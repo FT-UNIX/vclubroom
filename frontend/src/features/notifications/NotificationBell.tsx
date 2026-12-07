@@ -5,6 +5,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useNotificationsLive, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
+import { toast } from "sonner";
 
 /**
  * The bell in the top bar (08-frontend §9.3): the unread count, live, and the five newest notifications. A click
@@ -20,6 +21,7 @@ export function NotificationBell() {
   const latest = data?.pages[0]?.items?.slice(0, 5) ?? [];
 
   function open(notification: Notification) {
+    // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
     if (notification.link) void navigate(notification.link);
   }
@@ -42,7 +44,7 @@ export function NotificationBell() {
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications
             {unread > 0 && (
-              <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => markAllRead.mutate()}>
+              <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
                 Mark all as read
               </button>
             )}

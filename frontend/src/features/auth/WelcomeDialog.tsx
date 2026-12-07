@@ -22,9 +22,10 @@ export function WelcomeDialog({ me }: { me: Me }) {
     mutationFn: async () => { await api.POST("/api/me/welcome-seen"); },
     onSettled: () => queryClient.setQueryData(["me"], { ...me, welcomePending: false }),
   });
+  // errors: seen.mutate() below may fail quietly: the welcome closes anyway (onSettled) and shows again next time
   const firstName = (me.displayName ?? me.login ?? "").split(" ")[0];
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) seen.mutate(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open) seen.mutate(); /* errors: see above */ }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Welcome, {firstName}</DialogTitle>
@@ -48,10 +49,10 @@ export function WelcomeDialog({ me }: { me: Me }) {
           </div>
         )}
         <p className="text-sm text-muted-foreground">
-          You can also <Link to="/settings/security" className="underline" onClick={() => seen.mutate()}>set a password</Link> to log in without 42. It's optional.
+          You can also <Link to="/settings/security" className="underline" onClick={() => seen.mutate() /* errors: see above */}>set a password</Link> to log in without 42. It's optional.
         </p>
         <DialogFooter>
-          <Button onClick={() => seen.mutate()} disabled={seen.isPending}>Continue</Button>
+          <Button onClick={() => seen.mutate() /* errors: see above */} disabled={seen.isPending}>Continue</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
