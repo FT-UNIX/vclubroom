@@ -5,6 +5,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useChannelLive, useClubFeed } from "./api";
 import { PostCard } from "./PostCard";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** Listens to one channel of the feed (a component, so the feed can listen to as many channels as it shows). */
 function ChannelLive({ channelId }: { channelId: string }) {
@@ -23,7 +24,7 @@ export function ClubFeed({ clubId, era, channelLabel, empty }: {
   channelLabel?: (channelId: string) => ReactNode;
   empty?: { title: string; description?: string };
 }) {
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useClubFeed(clubId, era);
+  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useClubFeed(clubId, era);
   const posts = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const channels = [...new Set(posts.map((post) => post.channelId).filter((id): id is string => !!id))];
 
@@ -42,6 +43,8 @@ export function ClubFeed({ clubId, era, channelLabel, empty }: {
       {channels.map((channelId) => <ChannelLive key={channelId} channelId={channelId} />)}
       {isPending ? (
         <div className="space-y-4" aria-hidden="true">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+      ) : isError && !data ? (
+        <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (
         <EmptyState icon={NewspaperIcon} title={empty?.title ?? "No posts yet"} description={empty?.description} />
       ) : (

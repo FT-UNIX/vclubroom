@@ -12,6 +12,7 @@ import { type DirectMessage, useConversations } from "./api";
 import { plainText } from "./mentions";
 import { conversationName } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review). */
 export function preview(message: DirectMessage, myId: string | undefined): string {
@@ -33,13 +34,15 @@ export function preview(message: DirectMessage, myId: string | undefined): strin
 /** /messages (E27-S02): my conversations, the most recently active first, each with what I haven't read. */
 export function MessagesPage() {
   usePageTitle("Messages");
-  const { data, isPending } = useConversations();
+  const { data, isPending, isError, refetch, isRefetching } = useConversations();
   const { data: me } = useMe();
   const conversations = Array.isArray(data) ? data : [];
   return (
     <>
       <PageHeader title="Messages" actions={<NewMessageButton />} />
-      {isPending ? <Skeleton className="h-40 max-w-2xl" /> : conversations.length === 0 ? (
+      {isPending ? <Skeleton className="h-40 max-w-2xl" /> : isError && !data ? (
+        <ErrorState what="your conversations" onRetry={refetch} retrying={isRefetching} />
+      ) : conversations.length === 0 ? (
         <EmptyState icon={MessagesSquareIcon} title="No messages yet"
                     description="Message a friend from here or from their profile. Members of your clubs can message you too if you allow it in Settings." />
       ) : (

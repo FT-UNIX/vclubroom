@@ -9,12 +9,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
 import { toast } from "sonner";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** /notifications: the whole inbox, newest first; All or Unread; a click opens the target and marks it read. */
 export function NotificationsPage() {
   const navigate = useNavigate();
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useNotifications(unreadOnly);
+  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useNotifications(unreadOnly);
   const { data: unread = 0 } = useUnreadCount();
   const markRead = useMarkRead();
   const markAllRead = useMarkAllRead();
@@ -43,6 +44,8 @@ export function NotificationsPage() {
       </div>
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
+      ) : isError && !data ? (
+        <ErrorState what="your notifications" onRetry={refetch} retrying={isRefetching} />
       ) : notifications.length === 0 ? (
         <EmptyState pose="nap" title={unreadOnly ? "All caught up" : "No notifications yet"}
           description="Club decisions, new posts and comments, and events show up here." />

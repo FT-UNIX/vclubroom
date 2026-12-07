@@ -9,6 +9,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useSearchParams } from "react-router";
 import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, useAuditLog, usePeopleNames } from "./api";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** "CLUB_APPROVED" → "Club approved". */
 function describe(action?: string) {
@@ -41,7 +42,7 @@ export function AuditLogPage() {
   const [filters, setFilters] = useState<AuditFilters>({});
   const { data: actions = [] } = useAuditActions();
   const { data: actors = [] } = useAuditActors();                       // U-21: every admin, not only those on this page
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useAuditLog({ ...filters, target: person });
+  const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useAuditLog({ ...filters, target: person });
   const entries = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   const { data: names } = usePeopleNames([...entries.map((e) => e.actorId ?? ""), ...actors, person ?? ""].filter(Boolean));
   const set = (patch: AuditFilters) => setFilters((f) => ({ ...f, ...patch }));
@@ -75,7 +76,9 @@ export function AuditLogPage() {
                  onChange={(e) => set({ to: e.target.value ? new Date(`${e.target.value}T23:59:59`).toISOString() : undefined })} />
         </label>
       </div>
-      {isPending ? <Skeleton className="h-40" /> : entries.length === 0 ? (
+      {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
+        <ErrorState what="the audit log" onRetry={refetch} retrying={isRefetching} />
+      ) : entries.length === 0 ? (
         <EmptyState icon={ScrollTextIcon} title="Nothing recorded" description="Admin actions show up here as they happen." />
       ) : (
         <div className="space-y-4">

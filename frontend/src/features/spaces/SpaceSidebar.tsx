@@ -7,6 +7,7 @@ import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { cn } from "@/shared/lib/utils";
 import { useClubSpaces } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 const channelClass = ({ isActive }: { isActive: boolean }) => cn(
   "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
@@ -41,10 +42,11 @@ function LiveUnread({ channelId, type, clubId }: { channelId: string; type?: str
 
 /** The club's readable spaces and their channels (08-frontend §9.2); 🔒 marks spaces that are not public. */
 export function SpaceSidebar({ clubId, clubSlug }: { clubId: string; clubSlug: string }) {
-  const { data: spaces } = useClubSpaces(clubId);
+  const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(clubId);
   const { data: forumUnread } = useForumUnread(clubId);
   const { data: chatUnread } = useChatUnread(clubId);
   const unread = new Map([...(forumUnread ?? []), ...(chatUnread ?? [])].map((c) => [c.channelId, c.unread ?? 0]));
+  if (isError && !spaces) return <ErrorState compact what="the channels" onRetry={refetch} retrying={isRefetching} />;
   if (!spaces?.length) return null;
   return (
     <nav aria-label="Spaces" className="mt-4 space-y-4">

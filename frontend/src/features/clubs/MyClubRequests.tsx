@@ -5,10 +5,11 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge, type ClubStatus } from "@/shared/ui/StatusBadge";
 import { useMyClubRequests } from "./api";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** "My requests": pending and rejected club requests of the logged-in user (E04-S01). */
 export function MyClubRequests() {
-  const { data: requests, isPending, isError } = useMyClubRequests();
+  const { data: requests, isPending, isError, refetch, isRefetching } = useMyClubRequests();
   return (
     <Card>
       <CardHeader>
@@ -16,7 +17,7 @@ export function MyClubRequests() {
       </CardHeader>
       <CardContent className="space-y-3">
         {isPending && <Skeleton className="h-16" />}
-        {isError && <p className="text-sm text-destructive">Could not load your requests.</p>}
+        {isError && <ErrorState compact what="your requests" onRetry={refetch} retrying={isRefetching} />}
         {requests?.length === 0 && (
           <EmptyState icon={InboxIcon} title="No requests yet" description="Clubs you ask for appear here until an admin decides." />
         )}

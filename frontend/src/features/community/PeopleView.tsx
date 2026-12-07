@@ -12,6 +12,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 type Person = components["schemas"]["UserSummary"];
 
@@ -54,8 +55,8 @@ export function PeopleView() {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const searching = deferred.trim().length >= 2;
-  const { data: found = [], isFetching } = useUserSearch(deferred);
-  const { data: active = [], isPending: activePending } = useActiveNow();
+  const { data: found = [], isFetching, isError: searchFailed, refetch: retrySearch } = useUserSearch(deferred);
+  const { data: active = [], isPending: activePending, isError: activeFailed, refetch: retryActive } = useActiveNow();
   const { data: foundPresence } = usePresence(searching ? found.map((p) => p.id) : []);
 
   return (
@@ -66,6 +67,7 @@ export function PeopleView() {
                onChange={(e) => setQuery(e.target.value)} className="pl-8" />
       </div>
       {searching ? (
+        searchFailed && found.length === 0 ? <ErrorState compact what="the people found" onRetry={retrySearch} /> :
         found.length === 0 ? (isFetching ? <Skeleton className="h-16" />
           : <p className="text-sm text-muted-foreground">Nobody matches “{deferred.trim()}”.</p>) : (
           <ul aria-label="People found" className="divide-y rounded-xl border">
@@ -75,7 +77,9 @@ export function PeopleView() {
       ) : (
         <section aria-labelledby="active-now" className="space-y-2">
           <h3 id="active-now" className="text-sm font-semibold">Active now</h3>
-          {activePending ? <Skeleton className="h-24" /> : active.length === 0 ? (
+          {activePending ? <Skeleton className="h-24" /> : activeFailed && active.length === 0 ? (
+            <ErrorState compact what="who's around" onRetry={retryActive} />
+          ) : active.length === 0 ? (
             <EmptyState icon={UsersRoundIcon} title="It's quiet right now" description="Search for someone above, or post in the Community and see who answers." />
           ) : (
             <ul aria-label="Active now" className="divide-y rounded-xl border">

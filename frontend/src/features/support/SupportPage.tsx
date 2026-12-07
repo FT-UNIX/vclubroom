@@ -8,10 +8,11 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useMyTickets } from "./api";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** /support: my tickets, newest first (E17-S02). */
 export function SupportPage() {
-  const { data: tickets, isPending, isError } = useMyTickets();
+  const { data: tickets, isPending, isError, refetch, isRefetching } = useMyTickets();
   const newTicket = <Link to="/support/new" className={buttonVariants()}><PlusIcon aria-hidden="true" /> New ticket</Link>;
 
   return (
@@ -20,7 +21,7 @@ export function SupportPage() {
                   actions={newTicket} />
       <div className="max-w-3xl space-y-3">
         {isPending && <Skeleton className="h-20" />}
-        {isError && <p className="text-sm text-destructive">Could not load your tickets.</p>}
+        {isError && <ErrorState what="your tickets" onRetry={refetch} retrying={isRefetching} />}
         {tickets?.length === 0 && (
           <EmptyState icon={InboxIcon} title="No tickets yet" description="Tickets you send appear here, with the team's answers." />
         )}
