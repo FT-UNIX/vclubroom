@@ -28,5 +28,20 @@ export default defineConfig({
      "/media-private": { target: storage },
    },
  },
+ build: {
+   rolldownOptions: {
+     output: {
+       codeSplitting: {
+         groups: [
+           // E21-S01-T3: the libraries every page needs, in their own file. They change only on upgrades, so a deploy
+           // of app code leaves this file cached (about 165 KB gzipped).
+           { name: "vendor", test: /node_modules[\\/](react|react-dom|scheduler|react-router|@tanstack|@base-ui|@floating-ui)[\\/]/, priority: 2 },
+           // The rest of what the first page needs stays one file, rather than splitting into many small shared ones.
+           { name: "shell", tags: ["$initial"], priority: 1 },
+         ],
+       },
+     },
+   },
+ },
  test: { environment: "jsdom" },
 });
