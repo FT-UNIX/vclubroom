@@ -11,6 +11,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
 
@@ -62,6 +63,7 @@ function EditPostDialog({ post, onClose }: { post: Post; onClose: () => void }) 
   const [title, setTitle] = useState(post.title ?? "");
   const [body, setBody] = useState(post.body ?? "");
   const empty = !body.trim() && !post.media?.length;
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // #488: as in the composer
 
   function onSave() {
     edit.mutate({ postId: post.id ?? "", title: title.trim() || undefined, body: body.trim() }, {
@@ -71,7 +73,9 @@ function EditPostDialog({ post, onClose }: { post: Post; onClose: () => void }) 
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={(open, details) => {
+      if (!open && !(details.reason === "escape-key" && emoji.list)) onClose();    // Esc closes the emoji list first
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Edit post</DialogTitle>
@@ -83,7 +87,9 @@ function EditPostDialog({ post, onClose }: { post: Post; onClose: () => void }) 
         </Field>
         <Field>
           <FieldLabel htmlFor="post-body">Text</FieldLabel>
-          <Textarea id="post-body" rows={6} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} />
+          <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
+                    id="post-body" rows={6} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} />
+          {emoji.list}
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
