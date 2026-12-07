@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { FeaturedGoalStrip } from "./FeaturedGoalStrip";
 import { StreakRow } from "./StreakRow";
 import { TodayStrip } from "./TodayStrip";
 
@@ -44,6 +45,20 @@ describe("Challenges (E36-S02)", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/goals/{goalId}/checkin", { params: { path: { goalId: "c1" } } }));
     fireEvent.click(within(today).getByRole("button", { name: "See all (4)" }));
     expect(within(today).getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("a featured challenge shows its streak and check-in, not checklist counts", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [
+      { id: "c1", title: "A puzzle a day", featured: true, kind: "CHALLENGE", progress: "PERSONAL", itemCount: 0, myDone: 0, joiners: 3,
+        challenge: { currentStreak: 12, checkedInCount: 3, checkedIn: false, recent: [] } },
+    ] } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
+    wrap(<FeaturedGoalStrip clubId="club" slug="chess" />);
+    const strip = await screen.findByRole("region", { name: "Featured goal" });
+    expect(within(strip).getByText(/3 of 3 checked in/)).toBeTruthy();
+    expect(within(strip).queryByText(/0 of 0/)).toBeNull();
+    fireEvent.click(within(strip).getByRole("button", { name: "Check in to A puzzle a day" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/goals/{goalId}/checkin", { params: { path: { goalId: "c1" } } }));
   });
 
   it("the Today strip shows nothing when there's nothing", async () => {

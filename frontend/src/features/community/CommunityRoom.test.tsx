@@ -60,4 +60,27 @@ describe("CommunityRoom (E32-S02)", () => {
       { params: { path: { slug: "help" } }, body: { body: "Anyone?" } }));
     expect(await within(log).findByText("Anyone?")).toBeTruthy();
   });
+
+  it("survives browsers whose scrollIntoView returns a promise, when messages arrive and when it closes", async () => {
+    const original = Element.prototype.scrollIntoView;
+    const scroll = vi.fn(() => Promise.resolve());
+    Element.prototype.scrollIntoView = scroll as never;
+    try {
+      vi.mocked(api.GET).mockResolvedValue({ data: { items: [
+        { id: 1, author: author("ana", "Ana"), body: "Hi all", createdAt: "2026-12-03T10:00:00Z" },
+      ], nextBefore: null } } as never);
+      renderRoom();
+      const log = await screen.findByRole("log", { name: "Help room" });
+      expect(await within(log).findByText("Hi all")).toBeTruthy();
+
+      act(() => {
+        live.handler?.({ type: "message.created", payload: { id: 2, author: author("rui", "Rui"), body: "Live one" }, sentAt: "" });
+      });
+      expect(within(log).getByText("Live one")).toBeTruthy();
+      expect(scroll).toHaveBeenCalled();
+      expect(() => cleanup()).not.toThrow();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
 });
