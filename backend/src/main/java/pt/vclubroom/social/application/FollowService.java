@@ -2,6 +2,11 @@ package pt.vclubroom.social.application;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -10,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.api.Blocks;
 import pt.vclubroom.identity.api.UserDirectory;
+import pt.vclubroom.identity.api.UserSummary;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.social.api.Follows;
@@ -56,11 +63,115 @@ public class FollowService implements Follows {
     @Transactional(readOnly = true)
     public FollowStats stats(UUID me, UUID them) {
         var p = new MapSqlParameterSource("me", me).addValue("them", them);
+        boolean visible = canSeeLists(me, them);
         return jdbc.queryForObject("""
             select (select count(*) from social.follows where followee_id = :them) as followers,
                    (select count(*) from social.follows where follower_id = :them) as following,
                    exists (select 1 from social.follows where follower_id = :me and followee_id = :them) as mine""", p,
-            (rs, n) -> new FollowStats(rs.getLong("followers"), rs.getLong("following"), rs.getBoolean("mine")));
+            (rs, n) -> new FollowStats(visible ? rs.getLong("followers") : null, visible ? rs.getLong("following") : null,
+                rs.getBoolean("mine"), visible));
+    }
+
+    public static final int PAGE = 30;
+    public static final List<String> VISIBILITIES = List.of("EVERYONE", "FOLLOWED", "ONLY_ME");
+
+    /**
+     * E42-S07: someone's followers (followers = true) or who they follow, newest first, 30 at a time from before (the
+     * last page's nextBefore), filtered by name or handle. People blocked either way with the viewer never show.
+     */
+    @Transactional(readOnly = true)
+    public FollowList list(UUID viewer, UUID owner, boolean followers, String before, String query) {
+        if (users.findById(owner).isEmpty() || (!viewer.equals(owner) && blocks.eitherBlocked(viewer, owner))) {
+            throw new NotFoundException("USER_NOT_FOUND", "User not found");
+        }
+        if (!canSeeLists(viewer, owner)) {
+            throw new ForbiddenException("FOLLOW_LISTS_PRIVATE", "This person keeps these lists private.");
+        }
+        List<Row> rows = jdbc.query(followers
+                ? "select follower_id as person, created_at from social.follows where followee_id = :owner order by created_at desc, follower_id desc"
+                : "select followee_id as person, created_at from social.follows where follower_id = :owner order by created_at desc, followee_id desc",
+            new MapSqlParameterSource("owner", owner), (rs, n) -> new Row(rs.getObject("person", UUID.class), rs.getTimestamp("created_at").toInstant()));
+        Set<UUID> hidden = new HashSet<>(blocks.blockedBy(viewer));
+        hidden.addAll(blocks.blockersOf(viewer));
+        Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(Row::person).toList());
+        String q = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        List<Row> shown = rows.stream()
+            .filter(r -> !hidden.contains(r.person()) && people.containsKey(r.person()))
+            .filter(r -> q.isEmpty() || matches(people.get(r.person()), q))
+            .toList();
+        int from = 0;
+        if (before != null && !before.isBlank()) {
+            for (int i = 0; i < shown.size(); i++) {
+                if (cursor(shown.get(i)).equals(before)) {
+                    from = i + 1;
+                    break;
+                }
+            }
+        }
+        List<Row> page = shown.subList(Math.min(from, shown.size()), Math.min(from + PAGE, shown.size()));
+        Set<UUID> ids = page.stream().map(Row::person).collect(java.util.stream.Collectors.toSet());
+        Set<UUID> followMe = ids.isEmpty() ? Set.of() : Set.copyOf(jdbc.queryForList(
+            "select follower_id from social.follows where followee_id = :viewer and follower_id in (:ids)",
+            new MapSqlParameterSource("viewer", viewer).addValue("ids", ids), UUID.class));
+        Set<UUID> iFollow = ids.isEmpty() ? Set.of() : Set.copyOf(jdbc.queryForList(
+            "select followee_id from social.follows where follower_id = :viewer and followee_id in (:ids)",
+            new MapSqlParameterSource("viewer", viewer).addValue("ids", ids), UUID.class));
+        List<FollowList.Entry> items = page.stream().map(r -> new FollowList.Entry(people.get(r.person()), r.since(),
+            followMe.contains(r.person()), iFollow.contains(r.person()))).toList();
+        String next = from + PAGE < shown.size() ? cursor(page.getLast()) : null;
+        return new FollowList(items, next, shown.size());
+    }
+
+    private record Row(UUID person, Instant since) { }
+
+    /** Where a page ends: the follow's time and the person, unique within a list. */
+    private static String cursor(Row row) {
+        return row.since() + "|" + row.person();
+    }
+
+    private static boolean matches(UserSummary person, String q) {
+        return (person.login() != null && person.login().toLowerCase(Locale.ROOT).contains(q))
+            || (person.displayName() != null && person.displayName().toLowerCase(Locale.ROOT).contains(q));
+    }
+
+    /** E42-S07: "Remove follower": they stop following me, without a block and without being told. */
+    @Transactional
+    public void removeFollower(UUID me, UUID follower) {
+        jdbc.update("delete from social.follows where follower_id = :follower and followee_id = :me",
+            new MapSqlParameterSource("me", me).addValue("follower", follower));
+    }
+
+    /** E42-S08: who can see my lists and counts. */
+    @Transactional(readOnly = true)
+    public String listVisibility(UUID owner) {
+        return jdbc.queryForList("select list_visibility from social.follow_privacy where user_id = :me",
+            new MapSqlParameterSource("me", owner), String.class).stream().findFirst().orElse("EVERYONE");
+    }
+
+    @Transactional
+    public String chooseListVisibility(UUID me, String visibility) {
+        if (visibility == null || !VISIBILITIES.contains(visibility)) {
+            throw new InvalidRequestException("FOLLOW_VISIBILITY_INVALID", "Choose EVERYONE, FOLLOWED or ONLY_ME.");
+        }
+        jdbc.update("""
+            insert into social.follow_privacy (user_id, list_visibility) values (:me, :v)
+            on conflict (user_id) do update set list_visibility = excluded.list_visibility""",
+            new MapSqlParameterSource("me", me).addValue("v", visibility));
+        return visibility;
+    }
+
+    /** Me always; others as the owner chose: everyone, the people the owner follows, or nobody. Admins are no exception. */
+    boolean canSeeLists(UUID viewer, UUID owner) {
+        if (viewer.equals(owner)) {
+            return true;
+        }
+        return switch (listVisibility(owner)) {
+            case "FOLLOWED" -> Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists (select 1 from social.follows where follower_id = :owner and followee_id = :viewer)",
+                new MapSqlParameterSource("owner", owner).addValue("viewer", viewer), Boolean.class));
+            case "ONLY_ME" -> false;
+            default -> true;
+        };
     }
 
     /** Blocking ends follows both ways, silently. */

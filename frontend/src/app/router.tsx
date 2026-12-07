@@ -76,6 +76,8 @@ export const routes: RouteObject[] = [
               { path: "messages", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.MessagesPage })) },
               { path: "messages/:id", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.ConversationPage })) },
               { path: "u/:login", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.ProfilePage })) },
+              { path: "u/:login/followers", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.FollowersPage })) },   // E42-S07
+              { path: "u/:login/following", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.FollowingPage })) },
               { path: "invite/:token", lazy: () => import("@/features/membership").then((m) => ({ Component: m.InviteLinkPage })) },
               { path: "posts/:postId", lazy: () => import("@/features/forum").then((m) => ({ Component: m.PostRedirectPage })) },
               { path: "events/:eventId", lazy: () => import("@/features/calendar").then((m) => ({ Component: m.EventPage })) },
