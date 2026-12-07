@@ -4,8 +4,10 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 
-const backend = "http://localhost:8080";
-const storage = "http://localhost:8333";
+// Where the dev server sends API and media calls. Parallel local stacks set their own (e.g. VITE_STORAGE_PROXY=http://localhost:8433),
+// so one stack's uploads never land in another's storage.
+const backend = process.env.VITE_BACKEND_PROXY ?? "http://localhost:8080";
+const storage = process.env.VITE_STORAGE_PROXY ?? "http://localhost:8333";
 
 export default defineConfig({
  plugins: [react(), tailwindcss()],
