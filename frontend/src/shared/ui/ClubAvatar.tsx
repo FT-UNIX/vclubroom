@@ -2,17 +2,20 @@ import { Avatar, AvatarFallback, AvatarImage } from "./avatar";
 
 /**
  * Club (or user) picture with initials as the fallback while loading or when there is none. alt stays empty where the
- * name is next to it (the usual case); give one where it isn't (E42-S01: "Profile picture of {name}").
+ * name is next to it (the usual case); give one where it isn't (E42-S01: "Profile picture of {name}"). People are
+ * circles; clubs are rounded squares (shape "square", E42-S01), so the two never read as the same kind of thing.
  */
-export function ClubAvatar({ name, url, size = "default", alt = "" }: {
+export function ClubAvatar({ name, url, size = "default", alt = "", shape = "circle" }: {
   name: string;
   url?: string | null;
   size?: "sm" | "default" | "lg";
   alt?: string;
+  shape?: "circle" | "square";
 }) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("");
   return (
-    <Avatar size={size}>
+    <Avatar size={size} data-shape={shape}
+            className={shape === "square" ? "rounded-[22%] after:rounded-[22%] [&>*]:rounded-[22%]" : undefined}>
       {url && <AvatarImage src={url} alt={alt} />}
       <AvatarFallback>{initials || "?"}</AvatarFallback>
     </Avatar>

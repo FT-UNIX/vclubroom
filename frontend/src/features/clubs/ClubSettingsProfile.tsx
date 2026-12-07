@@ -79,7 +79,7 @@ export function ClubSettingsProfile() {
       <section aria-labelledby="images-heading" className="space-y-4">
         <h2 id="images-heading" className="text-base font-semibold">Images</h2>
         <ImageField label="Avatar" purpose="CLUB_AVATAR" picked={avatar} onPicked={setAvatar}
-          preview={(url) => <ClubAvatar name={club.name ?? ""} url={url ?? club.avatarUrl} size="lg" />} />
+          preview={(url) => <ClubAvatar name={club.name ?? ""} url={url ?? club.avatarUrl} size="lg" shape="square" />} />
         <ImageField label="Banner" purpose="CLUB_BANNER" picked={banner} onPicked={setBanner}
           preview={(url) => (url ?? club.bannerUrl)
             ? <img src={url ?? club.bannerUrl!} alt="" className="h-20 w-48 rounded-lg object-cover" />
