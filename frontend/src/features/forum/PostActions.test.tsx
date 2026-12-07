@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { CustomEmojiContext, type CustomEmojiSet } from "@/shared/ui/customEmoji";
 import type { Post } from "./api";
 import { PostCard } from "./PostCard";
 
@@ -10,12 +11,12 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 const base: Post = { id: "p1", channelId: "ch1", author: { displayName: "Ada" }, title: "Rules", body: "Be kind", createdAt: new Date().toISOString() };
 
-function renderCard(post: Post) {
+function renderCard(post: Post, emoji: CustomEmojiSet | null = null) {
   vi.mocked(api.GET).mockResolvedValue({ data: [] } as never);
   vi.mocked(api.POST).mockResolvedValue({} as never);
   vi.mocked(api.PATCH).mockResolvedValue({ data: post } as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient()}><PostCard post={post} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><CustomEmojiContext value={emoji}><PostCard post={post} /></CustomEmojiContext></QueryClientProvider>);
 }
 
 const openMenu = async () => fireEvent.click(await screen.findByRole("button", { name: "Post actions" }));
@@ -49,6 +50,25 @@ describe("PostActions", () => {
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/posts/{postId}",
       { params: { path: { postId: "p1" } }, body: { title: "Rules", body: "Be kind, always" } }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("the edit dialog suggests the place's emoji, and Esc closes the list before the dialog (#488)", async () => {
+    const set: CustomEmojiSet = { key: "c1", label: "Chess Club", items: [{ id: "k", name: "knight", url: "https://files.example/knight.png" }] };
+    renderCard({ ...base, canEdit: true }, set);
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const box = within(dialog).getByRole("combobox", { name: "Text" }) as HTMLTextAreaElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: "Be kind :kn", selectionStart: 11 } });
+    expect(await within(dialog).findByRole("listbox", { name: "Emoji" })).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(() => expect(within(dialog).queryByRole("listbox", { name: "Emoji" })).toBeNull());
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "Be kind :kni", selectionStart: 12 } });
+    await within(dialog).findByRole("listbox", { name: "Emoji" });
+    fireEvent.keyDown(box, { key: "Tab" });
+    await waitFor(() => expect(box.value).toBe("Be kind :knight: "));
   });
 
   it("pins, unpins and deletes after confirming", async () => {
