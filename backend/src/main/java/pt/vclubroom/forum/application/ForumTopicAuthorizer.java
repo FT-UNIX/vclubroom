@@ -50,6 +50,9 @@ class ForumTopicAuthorizer implements SubscriptionAuthorizer {
     }
 
     private boolean readsForum(Actor actor, UUID channelId) {
+        if (!spaceAccess.channelExists(channelId)) {
+            return false;                   // checked first: forChannel's NotFoundException would mark this transaction (#377)
+        }
         var access = spaceAccess.forChannel(channelId, actor);
         return access.type() == ChannelType.FORUM && access.canRead();
     }

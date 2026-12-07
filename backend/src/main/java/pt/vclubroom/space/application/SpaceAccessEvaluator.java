@@ -122,8 +122,10 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
 
     @Override
     public Set<UUID> clubMembersWithReadAccess(UUID spaceId) {
-        Space space = spaces.findById(spaceId)
-            .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
+        Space space = spaces.findById(spaceId).orElse(null);
+        if (space == null) {
+            return Set.of();               // gone: no one to tell, and no exception to mark the caller's transaction (#377)
+        }
         Set<UUID> members = clubAuthorization.activeMemberIds(space.clubId());
         if (space.readRule().level() != AccessLevel.GROUPS) {
             return members;                                            // PUBLIC or CLUB_MEMBERS → all members

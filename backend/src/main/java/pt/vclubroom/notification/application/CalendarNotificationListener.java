@@ -4,7 +4,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 import java.util.UUID;
@@ -77,14 +76,13 @@ class CalendarNotificationListener {
             e.spaceId() == null ? rsvps.attendees(e.eventId(), ANSWERED) : answeredReaders(e.eventId(), e.spaceId()));
     }
 
-    /** Those who answered and can still read the event's space: someone who left or lost access hears no more. */
+    /**
+     * Those who answered and can still read the event's space: someone who left or lost access hears no more, and nobody
+     * does once the space is gone (filterReadableSpaces doesn't throw, so the transaction stays usable: #377).
+     */
     private Set<UUID> answeredReaders(UUID eventId, UUID spaceId) {
-        try {
-            return rsvps.attendees(eventId, ANSWERED).stream()
-                .filter(userId -> spaceAccess.forSpace(spaceId, new Actor(userId, false)).canRead())
-                .collect(Collectors.toSet());
-        } catch (NotFoundException e) {
-            return Set.of();                                                    // the space is gone
-        }
+        return rsvps.attendees(eventId, ANSWERED).stream()
+            .filter(userId -> spaceAccess.filterReadableSpaces(new Actor(userId, false), Set.of(spaceId)).contains(spaceId))
+            .collect(Collectors.toSet());
     }
 }

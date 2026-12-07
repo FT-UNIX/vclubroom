@@ -34,7 +34,11 @@ class ChatTopicAuthorizer implements SubscriptionAuthorizer {
             return false;
         }
         try {
-            var access = spaceAccess.forChannel(UUID.fromString(m.group(1)), actor);
+            UUID channelId = UUID.fromString(m.group(1));
+            if (!spaceAccess.channelExists(channelId)) {
+                return false;               // same check as the forum's, in case this ever runs inside a transaction (#377)
+            }
+            var access = spaceAccess.forChannel(channelId, actor);
             return access.type() == ChannelType.CHAT && access.canRead();
         } catch (NotFoundException | IllegalArgumentException e) {
             return false;

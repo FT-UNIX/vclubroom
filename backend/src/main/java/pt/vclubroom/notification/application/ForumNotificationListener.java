@@ -10,7 +10,6 @@ import pt.vclubroom.forum.events.CommentAdded;
 import pt.vclubroom.forum.events.PostPublished;
 import pt.vclubroom.notification.domain.NotificationType;
 import pt.vclubroom.space.api.SpaceAudience;
-import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 
@@ -49,12 +48,11 @@ class ForumNotificationListener {
         }
     }
 
-    /** Someone who left the club or lost access to the space hears no more about its threads. */
+    /**
+     * Someone who left the club or lost access to the space hears no more about its threads. A space that's gone reads as
+     * not readable: filterReadableSpaces doesn't throw, so the listener's transaction isn't marked rollback-only (#377).
+     */
     private boolean canRead(UUID spaceId, UUID userId) {
-        try {
-            return spaceAccess.forSpace(spaceId, new Actor(userId, false)).canRead();
-        } catch (NotFoundException e) {
-            return false;
-        }
+        return spaceAccess.filterReadableSpaces(new Actor(userId, false), Set.of(spaceId)).contains(spaceId);
     }
 }
