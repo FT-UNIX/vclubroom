@@ -25,11 +25,13 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
   const style = look?.linkStyle ?? "ICON_AND_LABEL";
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const editButtons = useRef<(HTMLButtonElement | null)[]>([]);
-  const focusAfterSave = useRef<number | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const focusAfterSave = useRef<number | "new" | null>(null);
 
-  useEffect(() => {                                     // back on the row's Edit button once it's locked again
+  useEffect(() => {          // back where they were once it's locked again: the row's Edit, or Add link (the new row's Edit at the limit)
     if (focusAfterSave.current !== null && editing === null) {
-      editButtons.current[focusAfterSave.current]?.focus();
+      const target = focusAfterSave.current === "new" ? addButton.current ?? editButtons.current[links.length - 1] : editButtons.current[focusAfterSave.current];
+      target?.focus();
       focusAfterSave.current = null;
     }
   });
@@ -77,11 +79,11 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
       </ul>
       {editing === "new" ? (
         <div className="rounded-xl border p-2">
-          <LinkForm saving={save.isPending} onCancel={() => setEditing(null)}
-                    onSave={(added) => store([...links, added], style, () => setEditing(null))} />
+          <LinkForm saving={save.isPending} onCancel={() => { focusAfterSave.current = "new"; setEditing(null); }}
+                    onSave={(added) => store([...links, added], style, () => { focusAfterSave.current = "new"; setEditing(null); })} />
         </div>
       ) : links.length < MAX_LINKS && (
-        <Button type="button" variant="outline" size="sm" disabled={editing !== null} onClick={() => setEditing("new")}>
+        <Button ref={addButton} type="button" variant="outline" size="sm" disabled={editing !== null} onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden="true" /> Add link
         </Button>
       )}

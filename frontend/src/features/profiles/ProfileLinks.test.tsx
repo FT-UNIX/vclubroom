@@ -73,6 +73,7 @@ describe("profile links (E42-S03)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Address" }), { target: { value: "https://ana.social/@ana" } });
     fireEvent.submit(screen.getByRole("textbox", { name: "Address" }).closest("form")!);
     await waitFor(() => expect(vi.mocked(api.PUT).mock.calls[1]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }, { url: "https://ana.social/@ana" }] } }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Add link/ })).toBe(document.activeElement));   // back where they were
 
     fireEvent.click(screen.getByRole("button", { name: "Icons only" }));
     await waitFor(() => expect(vi.mocked(api.PUT).mock.calls[2]![1]).toMatchObject({ body: { linkStyle: "ICONS" } }));
