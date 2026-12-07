@@ -58,7 +58,7 @@ export function PictureCropDialog({ file, onCancel, onSave, saving }: {
           <p role="alert" className="text-sm text-destructive">This file isn't a picture we can open. Try a PNG, JPEG, WebP or GIF.</p>
         ) : (
           <div className="flex flex-col items-center gap-4">
-            <div role="img" aria-label="Picture to crop. Arrow keys move it." tabIndex={0}
+            <div role="group" aria-roledescription="crop area" aria-label="Picture to crop. Arrow keys move it." tabIndex={0}
                  className="relative cursor-move touch-none overflow-hidden rounded-lg bg-muted outline-none focus-visible:outline-2 focus-visible:outline-ring"
                  style={{ width: FRAME, height: FRAME }}
                  onKeyDown={(e) => {

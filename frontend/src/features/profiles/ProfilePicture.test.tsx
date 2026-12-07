@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ProfilePictureForm } from "./ProfilePictureForm";
@@ -37,6 +38,10 @@ describe("profile picture (E42-S01)", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/picture", { body: { source: "INITIALS" } }));
     expect(await screen.findByText("Initials")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove picture" })).toBeNull();
+    const [text, options] = vi.mocked(toast.success).mock.calls[0]! as unknown as [string, { action: { label: string; onClick: () => void } }];
+    expect(text).toBe("Picture removed.");
+    options.action.onClick();                                                                   // Undo: back to the upload
+    await waitFor(() => expect(api.PUT).toHaveBeenLastCalledWith("/api/me/picture", { body: { source: "UPLOAD" } }));
   });
 
   it("people without 42 or an upload only get to upload, and a chosen file opens the crop dialog", async () => {
