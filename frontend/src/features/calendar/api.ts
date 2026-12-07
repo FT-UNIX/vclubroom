@@ -67,9 +67,13 @@ export function useAttendees(eventId: string) {
 export function useRsvp(eventId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (status: RsvpStatus | null) => (status
-      ? await api.PUT("/api/events/{eventId}/rsvp", { params: { path: { eventId } }, body: { status } })
-      : await api.DELETE("/api/events/{eventId}/rsvp", { params: { path: { eventId } } })).data as ClubEvent,
+    mutationFn: async (status: RsvpStatus | null) => {
+      const { data, error } = status
+        ? await api.PUT("/api/events/{eventId}/rsvp", { params: { path: { eventId } }, body: { status } })
+        : await api.DELETE("/api/events/{eventId}/rsvp", { params: { path: { eventId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't save your answer.");   // E47-S06
+      return data as ClubEvent;
+    },
     onSuccess: (event) => eventChanged(queryClient, event),
   });
 }
