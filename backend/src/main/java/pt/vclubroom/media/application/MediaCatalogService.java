@@ -15,12 +15,15 @@ import pt.vclubroom.media.api.MediaCatalog;
 import pt.vclubroom.media.api.MediaPurpose;
 import pt.vclubroom.media.api.MediaView;
 import pt.vclubroom.media.domain.MediaObject;
+import pt.vclubroom.media.domain.MediaStatus;
 import pt.vclubroom.media.persistence.MediaObjectRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
 
 /** Implementation of the public API. Presigning is local signing: resolving URLs makes no network call. */
 @Service
 class MediaCatalogService implements MediaCatalog {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MediaCatalogService.class);
 
     private final MediaObjectRepository media;
     private final ObjectStorage storage;
@@ -51,6 +54,21 @@ class MediaCatalogService implements MediaCatalog {
             object.attach(ownerId, purpose, now);
             return view(object);
         }).toList();
+    }
+
+    @Override
+    @Transactional
+    public void discard(UUID mediaId, UUID ownerId) {
+        media.findAllForUpdate(List.of(mediaId)).stream()
+            .filter(m -> m.ownerId().equals(ownerId) && m.status() != MediaStatus.DELETED)
+            .forEach(m -> {
+                try {
+                    storage.delete(m.bucket(), m.storageKey());
+                } catch (RuntimeException e) {
+                    log.warn("Could not delete media {} ({}/{}): {}", m.id(), m.bucket(), m.storageKey(), e.getMessage());
+                }
+                m.markDeleted();
+            });
     }
 
     @Override

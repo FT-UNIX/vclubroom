@@ -148,19 +148,21 @@ public class AccountMergeService {
         boolean passwordMoves = keep.passwordHash() == null && mergeIn.passwordHash() != null;
         boolean expectationMoves = keep.ftId() == null && keep.expectedFtLogin() == null && !ftMoves && mergeIn.expectedFtLogin() != null;
         Map<String, Object> ft = jdbc.queryForMap("""
-            select ft_id, ft_login, ft_active, ft_pool_year, ft_pool_month, ft_alumni, ft_staff from identity.users where id = ?""",
+            select ft_id, ft_login, ft_active, ft_pool_year, ft_pool_month, ft_alumni, ft_staff, ft_avatar_url from identity.users where id = ?""",
             mergeIn.id());
         jdbc.update("""
-            update identity.users set merged_into = ?, merged_at = ?, status = 'DISABLED', ft_id = null, ft_login = null,
+            update identity.users set merged_into = ?, merged_at = ?, status = 'DISABLED', ft_id = null, ft_login = null, ft_avatar_url = null,
                 password_hash = null, expected_ft_login = null, welcome_pending = false, password_must_change = false,
                 updated_at = ?, version = version + 1
             where id = ?""", keep.id(), now, now, mergeIn.id());
         if (ftMoves) {
             jdbc.update("""
                 update identity.users set ft_id = ?, ft_login = ?, ft_active = ?, ft_pool_year = ?, ft_pool_month = ?,
-                    ft_alumni = ?, ft_staff = ?, expected_ft_login = null where id = ?""",
+                    ft_alumni = ?, ft_staff = ?, expected_ft_login = null, ft_avatar_url = ?,
+                    avatar_url = case when coalesce(avatar_source, 'FORTY_TWO') = 'FORTY_TWO' then ? else avatar_url end
+                where id = ?""",                                                 // E42-S01: the 42 picture comes along
                 ft.get("ft_id"), ft.get("ft_login"), ft.get("ft_active"), ft.get("ft_pool_year"), ft.get("ft_pool_month"),
-                ft.get("ft_alumni"), ft.get("ft_staff"), keep.id());
+                ft.get("ft_alumni"), ft.get("ft_staff"), ft.get("ft_avatar_url"), ft.get("ft_avatar_url"), keep.id());
         }
         if (passwordMoves) {
             jdbc.update("update identity.users set password_hash = ?, password_must_change = false where id = ?",

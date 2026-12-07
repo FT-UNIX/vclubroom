@@ -11,6 +11,7 @@ public enum MediaPurpose {
     CLUB_BANNER(true, EnumSet.of(MediaKind.IMAGE)),
     EVENT_COVER(true, EnumSet.of(MediaKind.IMAGE)),
     PROFILE_BANNER(true, EnumSet.of(MediaKind.IMAGE)),          // E32-S09
+    PROFILE_PICTURE(true, EnumSet.of(MediaKind.IMAGE)),         // E42-S01: cropped to 512×512 in the browser
     GROUP_PICTURE(false, EnumSet.of(MediaKind.IMAGE)),          // E38-S04: private, only the group's people
     EMOJI(true, EnumSet.of(MediaKind.IMAGE), 256 * 1024, Set.of("image/png", "image/gif", "image/webp"));   // E39-S01
 
