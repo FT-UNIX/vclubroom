@@ -25,6 +25,7 @@ import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 
 /**
@@ -217,7 +218,7 @@ public class ReportService {
                     .map(e -> new Target(e.clubId(), null, null, e.addedBy(), ":" + e.name() + ":", null, false));
                 case "DIRECT_MESSAGE" -> conversations.message(Long.parseLong(id))
                     .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted()));
-                default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, null, u.id(), null, "/u/" + u.login(), false));
+                default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, null, u.id(), null, AppLinks.profile(u.login()), false));
             };
         } catch (IllegalArgumentException e) {                         // not a uuid / not a number
             return Optional.empty();

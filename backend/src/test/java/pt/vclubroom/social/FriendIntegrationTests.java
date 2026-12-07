@@ -215,7 +215,7 @@ class FriendIntegrationTests {
         UUID id = requestId(ask(ada, bob));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(bob, get("/api/notifications"))
             .andExpect(jsonPath("$.items[*].type", hasItem("FRIEND_REQUEST_RECEIVED")))
-            .andExpect(jsonPath("$.items[?(@.type == 'FRIEND_REQUEST_RECEIVED')].link", hasItem("/settings#friends"))));
+            .andExpect(jsonPath("$.items[?(@.type == 'FRIEND_REQUEST_RECEIVED')].link", hasItem("/settings/privacy#friends"))));
 
         as(bob, post("/api/me/friend-requests/{id}/accept", id)).andExpect(status().isNoContent());
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(ada, get("/api/notifications"))

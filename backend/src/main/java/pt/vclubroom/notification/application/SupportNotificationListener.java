@@ -6,6 +6,7 @@ import java.util.Set;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.support.events.TicketReplied;
 import pt.vclubroom.support.events.TicketStatusChanged;
 import pt.vclubroom.support.events.TicketSubmitted;
@@ -58,6 +59,6 @@ class SupportNotificationListener {
     }
 
     private static String link(long number) {
-        return "/support/" + number;
+        return AppLinks.supportTicket(number);
     }
 }

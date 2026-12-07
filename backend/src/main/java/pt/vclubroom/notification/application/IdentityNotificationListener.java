@@ -13,6 +13,7 @@ import pt.vclubroom.identity.events.AccessTokenExpiring;
 import pt.vclubroom.identity.events.TwoFactorLockedOutRepeatedly;
 import pt.vclubroom.identity.events.TwoFactorReset;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Personal access tokens (E20-S02): a week before one expires, its owner is told, in the app and by email. A reset
@@ -38,7 +39,7 @@ class IdentityNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_TOKEN_EXPIRING,
             "Your token “" + e.tokenName() + "” expires on " + day.format(e.expiresAt()),
             "Create a new one in Settings › Developer tokens before then, and put it in the scripts that use this one.",
-            "/settings#tokens", Map.of("tokenId", e.tokenId().toString()), "ACCESS_TOKEN_EXPIRING:" + e.tokenId()),
+            AppLinks.tokenSettings(), Map.of("tokenId", e.tokenId().toString()), "ACCESS_TOKEN_EXPIRING:" + e.tokenId()),
             Set.of(e.userId()));
     }
 
@@ -48,7 +49,7 @@ class IdentityNotificationListener {
             "Two-factor sign-in was turned off on your account",
             "An administrator reset it on " + day.format(e.at()) + ", after a request about a lost phone. If you didn't "
                 + "ask for this, contact support now. Turn it on again in Settings › Two-factor sign-in.",
-            "/settings#security", Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
+            AppLinks.securitySettings(), Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
 
@@ -64,7 +65,7 @@ class IdentityNotificationListener {
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
             "An admin helped you get back into your account using " + method + ". If you didn't ask for this, reply to this email or contact support right away.",
-            "/settings/security", Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            AppLinks.securitySettings(), Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
 
@@ -75,14 +76,14 @@ class IdentityNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your accounts were merged",
             "An admin merged your other account, " + e.mergedLogin() + ", into this one (" + e.keptLogin() + "). Its clubs, posts, "
                 + "messages and friends are here now, and it can't be used any more. If you didn't ask for this, contact support right away.",
-            "/settings/security", Map.of("mergedLogin", e.mergedLogin()), key), Set.of(e.keptId()));
+            AppLinks.securitySettings(), Map.of("mergedLogin", e.mergedLogin()), key), Set.of(e.keptId()));
         if (!e.tellClosed()) {
             return;
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your account was merged",
             "An admin merged this account, " + e.mergedLogin() + ", into your other account, " + e.keptLogin() + ". Log in as "
                 + e.keptLogin() + " from now on: everything is there. If you didn't ask for this, contact support right away.",
-            "/login", Map.of("keptLogin", e.keptLogin()), key + ":closed"), Set.of(e.mergedId()));
+            AppLinks.login(), Map.of("keptLogin", e.keptLogin()), key + ":closed"), Set.of(e.mergedId()));
     }
 
     /** E37-S03: the reset link, by email only; never shown in the app. */
@@ -91,7 +92,7 @@ class IdentityNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.PASSWORD_RESET_LINK, "Reset your Virtual Clubroom password",
             "Someone asked to reset the password of your account. If it was you, open the link within 30 minutes. "
                 + "If it wasn't, you can ignore this email: your password stays as it is.",
-            "/reset-password?token=" + e.token(), Map.of(), "PASSWORD_RESET_LINK:" + e.userId() + ":" + e.expiresAt().toEpochMilli()),
+            AppLinks.resetPassword(e.token()), Map.of(), "PASSWORD_RESET_LINK:" + e.userId() + ":" + e.expiresAt().toEpochMilli()),
             Set.of(e.userId()));
     }
 
@@ -107,7 +108,7 @@ class IdentityNotificationListener {
         };
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
             "This happened on " + day.format(e.at()) + ". If it wasn't you, contact support now.",
-            "/settings/security", Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            AppLinks.securitySettings(), Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
 
@@ -118,17 +119,17 @@ class IdentityNotificationListener {
             case "NAME_ASSIGNED" -> new NotificationDraft(NotificationType.CLUBROOM_NAME_ASSIGNED, "Your Clubroom name is @" + e.handle(),
                 "Admins now hide 42 logins on profiles, so your profile shows @" + e.handle() + " instead of your 42 login. Your "
                     + "profile address changed to /u/" + e.handle() + ". You can pick another name or show your 42 login in Settings › Profile.",
-                "/settings/profile", Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
+                AppLinks.profileSettings(), Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
             case "SHOWN_AGAIN" -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_AGAIN, "Your 42 login shows on your profile again",
                 "Admins now show 42 logins for everyone, so your profile shows " + e.ftLogin() + " again. Your Clubroom name stays @"
                     + e.handle() + ".",
-                "/u/" + e.handle(), Map.of(), "FT_LOGIN_SHOWN_AGAIN:" + e.userId() + ":" + e.at().toEpochMilli());
+                AppLinks.profile(e.handle()), Map.of(), "FT_LOGIN_SHOWN_AGAIN:" + e.userId() + ":" + e.at().toEpochMilli());
             case "HIDDEN_BY_ADMIN" -> new NotificationDraft(NotificationType.FT_LOGIN_HIDDEN_BY_ADMIN, "An admin hid your 42 login",
                 "An admin hid your 42 login from your profile. Your profile shows @" + e.handle() + ".",
-                "/settings/profile", Map.of(), "FT_LOGIN_HIDDEN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
+                AppLinks.profileSettings(), Map.of(), "FT_LOGIN_HIDDEN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
             default -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_BY_ADMIN, "Your 42 login shows again",
                 "An admin made your 42 login visible on your profile again.",
-                "/u/" + e.handle(), Map.of(), "FT_LOGIN_SHOWN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
+                AppLinks.profile(e.handle()), Map.of(), "FT_LOGIN_SHOWN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
         };
         dispatcher.dispatch(draft, Set.of(e.userId()));
     }
@@ -141,7 +142,7 @@ class IdentityNotificationListener {
             "Repeated wrong two-factor codes",
             who + "'s code checks locked " + e.lockouts() + " times in a day: someone may be guessing codes with the "
                 + "password. Check with them, and disable the account in Admin › People if needed.",
-            "/admin/people/" + e.userId(), Map.of("userId", e.userId().toString()),
+            AppLinks.adminPerson(e.userId()), Map.of("userId", e.userId().toString()),
             "TWO_FACTOR_LOCKOUTS:" + e.userId() + ":" + day.format(e.at())), Set.copyOf(users.adminIds()));
     }
 }

@@ -27,6 +27,7 @@ import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Invite links (E07-S05): members who may approve members make links that let people join at once, whatever the
@@ -79,7 +80,7 @@ public class InviteLinkService {
         }
         String token = randomToken();
         InviteLink link = links.save(InviteLink.create(clubId, actor.userId(), token, lifetime, maxUses, now));
-        return new CreatedInviteLink("/invite/" + token, views(List.of(link), now).getFirst());
+        return new CreatedInviteLink(AppLinks.invite(token), views(List.of(link), now).getFirst());
     }
 
     @Transactional(readOnly = true)

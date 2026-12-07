@@ -17,6 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UriComponentsBuilder;
 import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Re-authentication (E28-S04, OIDC prompt=login and max_age): at /oauth2/authorize, prompt=login, or a max_age older
@@ -57,7 +58,7 @@ final class ReauthenticationFilter extends OncePerRequestFilter {
         SecurityContextHolder.clearContext();
         String back = UriComponentsBuilder.fromPath(request.getRequestURI()).query(request.getQueryString())
             .replaceQueryParam("prompt").replaceQueryParam("max_age").build().toUriString();
-        response.sendRedirect("/login?returnTo=" + URLEncoder.encode(back, StandardCharsets.UTF_8));
+        response.sendRedirect(AppLinks.login() + "?returnTo=" + URLEncoder.encode(back, StandardCharsets.UTF_8));
     }
 
     /** No max_age, or the sign-in completed within it. */

@@ -1,0 +1,34 @@
+# Every page the backend links to (notifications, emails, feeds, reports, redirects): one route pattern per line.
+# The backend builds these links in shared/web/AppLinks.java. Two tests keep the three in step (#470):
+# app-links.test.ts checks each pattern against the router here, AppLinksTests checks AppLinks against these patterns.
+# A query string or #anchor on a link isn't part of its pattern.
+/
+/login
+/login/two-factor
+/reset-password
+/oauth/consent
+/posts/:postId
+/events/:eventId
+/c/:slug
+/c/:slug/settings/requests
+/c/:slug/settings/reports
+/c/:slug/goals/:goalId
+/clubs
+/clubs/new
+/clubs/:slug/about
+/invite/:token
+/u/:handle
+/messages/:id
+/support/:number
+/community
+/community/reports
+/community/posts/:postId
+/admin/approvals
+/admin/revivals
+/admin/reports
+/admin/people/:id
+/settings/profile
+/settings/privacy
+/settings/notifications
+/settings/security
+/settings/developer

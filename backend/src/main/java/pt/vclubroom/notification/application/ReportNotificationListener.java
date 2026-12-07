@@ -14,6 +14,7 @@ import pt.vclubroom.notification.domain.NotificationType;
 import pt.vclubroom.report.events.ReportFiled;
 import pt.vclubroom.report.events.ReportHandled;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 
 /** Reports (E25-S02): the people who handle them hear of new ones; the reporter hears that theirs was handled. */
@@ -43,7 +44,7 @@ class ReportNotificationListener {
             Set<UUID> recipients = new java.util.HashSet<>(users.adminIds());
             recipients.addAll(community.moderatorIds());
             dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report to review",
-                "Someone reported something in the Community. Open the community reports to look at it.", "/community/reports",
+                "Someone reported something in the Community. Open the community reports to look at it.", AppLinks.communityReports(),
                 Map.of("reportId", e.reportId().toString()), "REPORT_RECEIVED:" + e.reportId()), recipients);
             return;
         }
@@ -52,7 +53,7 @@ class ReportNotificationListener {
             "New report to review",
             club ? "Someone reported something in your club. Open the club's reports to look at it."
                  : "Someone reported a person. Open Admin › Reports to look at it.",
-            club ? "/c/" + clubs.require(e.clubId()).slug() + "/settings/reports" : "/admin/reports",
+            club ? AppLinks.clubReports(clubs.require(e.clubId()).slug()) : AppLinks.adminReports(),
             Map.of("reportId", e.reportId().toString()),
             "REPORT_RECEIVED:" + e.reportId()),
             club ? moderatorsWhoCanRead(e) : Set.copyOf(users.adminIds()));

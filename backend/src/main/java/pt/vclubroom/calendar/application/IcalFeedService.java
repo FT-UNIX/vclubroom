@@ -23,6 +23,7 @@ import pt.vclubroom.club.api.ClubCatalog;
 import pt.vclubroom.club.api.ClubSnapshot;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 
 /**
@@ -75,7 +76,7 @@ public class IcalFeedService {
             v.setLocation(e.location() != null ? e.location() : e.onlineUrl());
             v.setDateStart(Date.from(e.startsAt()));
             v.setDateEnd(Date.from(e.endsAt()));
-            v.setUrl(publicUrl + "/events/" + e.id());
+            v.setUrl(publicUrl + AppLinks.event(e.id()));
             if (e.status() == EventStatus.CANCELLED) {
                 v.setStatus(Status.cancelled());
             }

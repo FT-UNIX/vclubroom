@@ -127,7 +127,7 @@ class NotificationModuleTests {
         assertThat(jdbc.queryForMap("select type, title, link, in_app, email_requested from notification.notifications where recipient_id = ?", ada))
             .containsEntry("type", "ACCESS_TOKEN_EXPIRING")
             .containsEntry("title", "Your token “Backup script” expires on 6 Nov 2026")
-            .containsEntry("link", "/settings#tokens")
+            .containsEntry("link", "/settings/developer#tokens")
             .containsEntry("in_app", true)
             .containsEntry("email_requested", true);
     }

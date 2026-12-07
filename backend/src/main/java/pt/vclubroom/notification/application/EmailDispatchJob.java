@@ -12,6 +12,7 @@ import pt.vclubroom.identity.api.UserContact;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.notification.domain.Notification;
 import pt.vclubroom.notification.persistence.NotificationRepository;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Email outbox worker. Safe with N instances (FOR UPDATE SKIP LOCKED); at most 5 attempts with exponential backoff
@@ -70,7 +71,7 @@ class EmailDispatchJob {
         StringBuilder text = new StringBuilder();
         if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
         if (n.link() != null) text.append("Open: ").append(publicUrl).append(n.link()).append("\n\n");
-        return text.append("--\nChoose which emails you get: ").append(publicUrl).append("/settings\n").toString();
+        return text.append("--\nChoose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
     }
 
     private String supportText(Notification n) {
@@ -79,6 +80,6 @@ class EmailDispatchJob {
         if (n.link() != null) text.append("Your ticket: ").append(publicUrl).append(n.link()).append("\n\n");
         return text.append("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n")
             .append("replies to this email don't reach the team.\n")
-            .append("Choose which emails you get: ").append(publicUrl).append("/settings\n").toString();
+            .append("Choose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
     }
 }

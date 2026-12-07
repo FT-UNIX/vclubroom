@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.forum.api.ForumContent;
 import pt.vclubroom.forum.persistence.CommentRepository;
 import pt.vclubroom.forum.persistence.PostRepository;
+import pt.vclubroom.shared.web.AppLinks;
 
 @Service
 class ForumContentService implements ForumContent {
@@ -26,14 +27,14 @@ class ForumContentService implements ForumContent {
     public Optional<ContentRef> post(UUID postId) {
         return posts.findById(postId).map(p -> new ContentRef(p.clubId(), p.channelId(), p.authorId(),
             p.isDeleted() ? null : excerpt(p.title() == null ? p.body() : p.title() + " — " + p.body()),
-            "/posts/" + p.id(), p.isDeleted()));
+            AppLinks.post(p.id()), p.isDeleted()));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<ContentRef> comment(UUID commentId) {
         return comments.findById(commentId).flatMap(c -> posts.findById(c.postId()).map(p ->
-            new ContentRef(p.clubId(), p.channelId(), c.authorId(), c.isDeleted() ? null : excerpt(c.body()), "/posts/" + p.id(),
+            new ContentRef(p.clubId(), p.channelId(), c.authorId(), c.isDeleted() ? null : excerpt(c.body()), AppLinks.post(p.id()),
                 c.isDeleted())));
     }
 

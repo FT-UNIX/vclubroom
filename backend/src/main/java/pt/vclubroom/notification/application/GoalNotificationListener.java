@@ -5,6 +5,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.goals.events.GoalItemDueSoon;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 
 /** Goals (E36-S02): a kind, private reminder the evening before an item is due, to joiners who haven't finished it. */
 @Component
@@ -21,7 +22,7 @@ class GoalNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.GOAL_DUE_SOON,
             e.itemTitle() + " is due tomorrow",
             e.goalTitle() + ": a little tonight gets you there.",
-            "/c/" + e.clubSlug() + "/goals/" + e.goalId(),
+            AppLinks.clubGoal(e.clubSlug(), e.goalId()),
             Map.of("goalId", e.goalId().toString(), "itemId", e.itemId().toString()),
             "GOAL_DUE_SOON:" + e.itemId()), e.recipients());
     }

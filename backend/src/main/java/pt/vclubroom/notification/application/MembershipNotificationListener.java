@@ -17,6 +17,7 @@ import pt.vclubroom.membership.events.OwnerAdded;
 import pt.vclubroom.membership.events.OwnerRemoved;
 import pt.vclubroom.membership.events.OwnershipInvitationSent;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Joining and ownership. Approvers hear about requests, requesters about decisions, invitees about invitations.
@@ -42,7 +43,7 @@ class MembershipNotificationListener {
     void on(JoinRequested e) {
         ClubSnapshot club = clubs.require(e.clubId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.JOIN_REQUEST_RECEIVED,
-            name(e.userId()) + " wants to join " + club.name(), null, "/c/" + club.slug() + "/settings/requests",
+            name(e.userId()) + " wants to join " + club.name(), null, AppLinks.clubJoinRequests(club.slug()),
             Map.of("clubId", e.clubId()), "JOIN_REQUEST_RECEIVED:" + e.requestId()),
             authorization.holdersOf(e.clubId(), ClubPermission.MEMBER_APPROVE));
     }
@@ -52,7 +53,7 @@ class MembershipNotificationListener {
         ClubSnapshot club = clubs.require(e.clubId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.JOIN_REQUEST_DECIDED,
             e.approved() ? "You are now a member of " + club.name() : "Your request to join " + club.name() + " was declined",
-            null, e.approved() ? "/c/" + club.slug() : "/clubs/" + club.slug() + "/about",
+            null, e.approved() ? AppLinks.club(club.slug()) : AppLinks.clubPublicPage(club.slug()),
             Map.of("clubId", e.clubId()), "JOIN_REQUEST_DECIDED:" + e.requestId()), Set.of(e.userId()));
     }
 
@@ -63,7 +64,7 @@ class MembershipNotificationListener {
             name(e.invitedBy()) + " invites you to become an owner of " + club.name(),
             e.transfer() ? "They step down when you accept. Answer in the banner at the top of the page."
                          : "Answer in the banner at the top of the page.",
-            "/c/" + club.slug(), Map.of("clubId", e.clubId()), "OWNERSHIP_INVITATION_RECEIVED:" + e.invitationId()),
+            AppLinks.club(club.slug()), Map.of("clubId", e.clubId()), "OWNERSHIP_INVITATION_RECEIVED:" + e.invitationId()),
             Set.of(e.inviteeId()));
     }
 
@@ -84,7 +85,7 @@ class MembershipNotificationListener {
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.OWNERSHIP_CHANGED,
             accepted ? name(e.userId()) + " is now an owner of " + club.name() : "You are now an owner of " + club.name(),
-            null, "/c/" + club.slug(), Map.of("clubId", e.clubId()),
+            null, AppLinks.club(club.slug()), Map.of("clubId", e.clubId()),
             "OWNER_ADDED:" + e.clubId() + ":" + e.userId() + ":" + e.occurredAt()), Set.of(recipient));
     }
 
@@ -92,7 +93,7 @@ class MembershipNotificationListener {
     void on(OwnerRemoved e) {
         ClubSnapshot club = clubs.require(e.clubId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.OWNERSHIP_CHANGED,
-            "You are no longer an owner of " + club.name(), null, "/c/" + club.slug(), Map.of("clubId", e.clubId()),
+            "You are no longer an owner of " + club.name(), null, AppLinks.club(club.slug()), Map.of("clubId", e.clubId()),
             "OWNER_REMOVED:" + e.clubId() + ":" + e.userId() + ":" + e.occurredAt()), Set.of(e.userId()));
     }
 

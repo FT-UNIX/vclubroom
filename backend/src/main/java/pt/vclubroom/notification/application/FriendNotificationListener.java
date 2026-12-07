@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.api.UserSummary;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.social.events.FriendRequestAccepted;
 import pt.vclubroom.social.events.FriendRequestSent;
 
@@ -31,7 +32,7 @@ class FriendNotificationListener {
             NotificationType.FRIEND_REQUEST_RECEIVED,
             name(sender) + " sent you a friend request",
             "Accept or decline it in Settings › Friends.",
-            "/settings#friends",
+            AppLinks.friendsSettings(),
             Map.of("requestId", e.requestId().toString(), "userId", sender.id().toString()),
             "FRIEND_REQUEST_RECEIVED:" + e.requestId()), Set.of(e.recipientId()), e.senderId()));
     }
@@ -42,7 +43,7 @@ class FriendNotificationListener {
             NotificationType.FRIEND_REQUEST_ACCEPTED,
             name(friend) + " accepted your friend request",
             "You're friends now.",
-            "/u/" + friend.login(),
+            AppLinks.profile(friend.login()),
             Map.of("userId", friend.id().toString()),
             "FRIEND_REQUEST_ACCEPTED:" + e.requestId()), Set.of(e.senderId()), e.acceptedBy()));
     }

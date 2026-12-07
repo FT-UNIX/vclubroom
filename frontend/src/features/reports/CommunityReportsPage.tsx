@@ -9,7 +9,7 @@ export function CommunityReportsPage() {
   const { data, isPending, isError } = useCommunityReports();
   return (
     <div className="max-w-2xl">
-      <Link to="/feed?tab=community" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <Link to="/community" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Community
       </Link>
       <PageHeader title="Community reports" description="Open each one, remove it if it breaks the rules, then mark the report handled." />

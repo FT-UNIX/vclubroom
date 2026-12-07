@@ -13,6 +13,7 @@ import pt.vclubroom.conversation.api.ConversationContent.ReadState;
 import pt.vclubroom.conversation.events.DirectMessageSent;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Direct messages (E27-S04): one notification per conversation until its recipient reads it (the dedup key holds their
@@ -56,13 +57,13 @@ class DirectMessageNotificationListener {
             if (e.mentionedIds().contains(recipient)) {             // E38-S03: its own type, so it can be muted on its own
                 dispatcher.dispatch(new NotificationDraft(NotificationType.DIRECT_MESSAGE_MENTION,
                     sender + " mentioned you in " + (e.groupTitle() != null ? e.groupTitle() : "a group conversation"),
-                    "Open the conversation to read it.", "/messages/" + e.conversationId(),
+                    "Open the conversation to read it.", AppLinks.conversation(e.conversationId()),
                     Map.of("conversationId", e.conversationId().toString()),
                     "DIRECT_MESSAGE_MENTION:" + e.messageId()), Set.of(recipient), e.authorId());
             }
             long position = read.lastReadMessageId() == null ? 0 : read.lastReadMessageId();
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_DIRECT_MESSAGE, title,
-                "Open the conversation to read it.", "/messages/" + e.conversationId(),
+                "Open the conversation to read it.", AppLinks.conversation(e.conversationId()),
                 Map.of("conversationId", e.conversationId().toString()),
                 "NEW_DIRECT_MESSAGE:" + e.conversationId() + ":" + position), Set.of(recipient), e.authorId());
         }

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import pt.vclubroom.forum.events.CommentAdded;
 import pt.vclubroom.forum.events.PostPublished;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.space.api.SpaceAudience;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
@@ -32,7 +33,7 @@ class ForumNotificationListener {
         Set<UUID> recipients = new HashSet<>(audience.clubMembersWithReadAccess(e.spaceId()));
         recipients.remove(e.authorId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_POST, e.title() != null ? e.title() : "New post",
-            e.excerpt(), "/posts/" + e.postId(), Map.of("clubId", e.clubId(), "postId", e.postId()),
+            e.excerpt(), AppLinks.post(e.postId()), Map.of("clubId", e.clubId(), "postId", e.postId()),
             "NEW_POST:" + e.postId()), recipients, e.authorId());
     }
 
@@ -40,11 +41,11 @@ class ForumNotificationListener {
     void on(CommentAdded e) {
         if (e.postAuthorId() != null && !e.postAuthorId().equals(e.authorId()) && canRead(e.spaceId(), e.postAuthorId())) {
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_COMMENT, "New comment on your post", e.excerpt(),
-                "/posts/" + e.postId(), Map.of("postId", e.postId()), "NEW_COMMENT:" + e.commentId()), Set.of(e.postAuthorId()), e.authorId());
+                AppLinks.post(e.postId()), Map.of("postId", e.postId()), "NEW_COMMENT:" + e.commentId()), Set.of(e.postAuthorId()), e.authorId());
         }
         if (e.parentAuthorId() != null && !e.parentAuthorId().equals(e.authorId()) && canRead(e.spaceId(), e.parentAuthorId())) {
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_REPLY, "New reply to your comment", e.excerpt(),
-                "/posts/" + e.postId(), Map.of("postId", e.postId()), "NEW_REPLY:" + e.commentId()), Set.of(e.parentAuthorId()), e.authorId());
+                AppLinks.post(e.postId()), Map.of("postId", e.postId()), "NEW_REPLY:" + e.commentId()), Set.of(e.parentAuthorId()), e.authorId());
         }
     }
 

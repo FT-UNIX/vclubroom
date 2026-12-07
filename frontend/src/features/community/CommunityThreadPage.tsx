@@ -16,7 +16,7 @@ export function CommunityThreadPage() {
   return (
     <CustomEmojiProvider clubId={null} label="Community">
     <div className="max-w-2xl space-y-4">
-      <Link to="/feed?tab=community" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <Link to="/community" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Community
       </Link>
       {isPending ? <Skeleton className="h-40" /> : isError || !data?.post ? (

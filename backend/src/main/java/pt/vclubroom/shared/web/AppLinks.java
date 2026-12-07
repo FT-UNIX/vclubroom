@@ -1,0 +1,77 @@
+package pt.vclubroom.shared.web;
+
+import java.util.UUID;
+
+/**
+ * Every page of the web app that the backend links to: in notifications and emails, feeds, reports and redirects.
+ * Build links here, never as string literals elsewhere: AppLinksTests checks each one against the route patterns in
+ * frontend/src/app/app-links.txt, and the frontend's own test checks those patterns against its router, so a moved
+ * page breaks a test instead of a link (#470).
+ */
+public final class AppLinks {
+
+    private AppLinks() { }
+
+    public static String home() { return "/"; }
+
+    public static String login() { return "/login"; }
+
+    public static String secondFactor() { return "/login/two-factor"; }
+
+    public static String resetPassword(String token) { return "/reset-password?token=" + token; }
+
+    public static String oauthConsent() { return "/oauth/consent"; }
+
+    public static String post(UUID postId) { return "/posts/" + postId; }
+
+    public static String event(UUID eventId) { return "/events/" + eventId; }
+
+    /** A club's home, for its members. */
+    public static String club(String slug) { return "/c/" + slug; }
+
+    /** A club's public page, for everyone else. */
+    public static String clubPublicPage(String slug) { return "/clubs/" + slug + "/about"; }
+
+    public static String clubJoinRequests(String slug) { return "/c/" + slug + "/settings/requests"; }
+
+    public static String clubReports(String slug) { return "/c/" + slug + "/settings/reports"; }
+
+    public static String clubGoal(String slug, UUID goalId) { return "/c/" + slug + "/goals/" + goalId; }
+
+    public static String clubs() { return "/clubs"; }
+
+    public static String newClub() { return "/clubs/new"; }
+
+    public static String invite(String token) { return "/invite/" + token; }
+
+    /** A person's profile, by their Clubroom name (U-15). */
+    public static String profile(String handle) { return "/u/" + handle; }
+
+    public static String conversation(UUID conversationId) { return "/messages/" + conversationId; }
+
+    public static String supportTicket(long number) { return "/support/" + number; }
+
+    public static String community() { return "/community"; }
+
+    public static String communityReports() { return "/community/reports"; }
+
+    public static String communityThread(UUID rootPostId) { return "/community/posts/" + rootPostId; }
+
+    public static String adminApprovals() { return "/admin/approvals"; }
+
+    public static String adminRevivals() { return "/admin/revivals"; }
+
+    public static String adminReports() { return "/admin/reports"; }
+
+    public static String adminPerson(UUID userId) { return "/admin/people/" + userId; }
+
+    public static String profileSettings() { return "/settings/profile"; }
+
+    public static String friendsSettings() { return "/settings/privacy#friends"; }
+
+    public static String notificationSettings() { return "/settings/notifications"; }
+
+    public static String securitySettings() { return "/settings/security"; }
+
+    public static String tokenSettings() { return "/settings/developer#tokens"; }
+}

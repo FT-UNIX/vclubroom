@@ -16,6 +16,7 @@ import pt.vclubroom.club.events.ClubRevived;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * A club's lifecycle: admins review creations and revivals, founders hear the decision, members hear about an
@@ -40,28 +41,28 @@ class ClubNotificationListener {
     @ApplicationModuleListener
     void on(ClubCreationRequested e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_CREATION_SUBMITTED, "New club request: " + e.name(),
-            "Waiting for your review.", "/admin/approvals", Map.of("clubId", e.clubId()),
+            "Waiting for your review.", AppLinks.adminApprovals(), Map.of("clubId", e.clubId()),
             "CLUB_CREATION_SUBMITTED:" + e.clubId()), Set.copyOf(users.adminIds()));
     }
 
     @ApplicationModuleListener
     void on(ClubApproved e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_APPROVED, e.name() + " is approved",
-            "Your club is open: invite your friends!", "/c/" + e.slug(), Map.of("clubId", e.clubId()),
+            "Your club is open: invite your friends!", AppLinks.club(e.slug()), Map.of("clubId", e.clubId()),
             "CLUB_APPROVED:" + e.clubId()), Set.of(e.founderId()));
     }
 
     @ApplicationModuleListener
     void on(ClubRejected e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_REJECTED, e.name() + " was not approved",
-            e.reason(), "/clubs/new", Map.of("clubId", e.clubId()), "CLUB_REJECTED:" + e.clubId()), Set.of(e.founderId()));
+            e.reason(), AppLinks.newClub(), Map.of("clubId", e.clubId()), "CLUB_REJECTED:" + e.clubId()), Set.of(e.founderId()));
     }
 
     @ApplicationModuleListener
     void on(ClubArchived e) {
         Set<UUID> members = new HashSet<>(authorization.activeMemberIds(e.clubId()));
         members.remove(e.archivedBy());
-        String link = clubs.findById(e.clubId()).map(c -> "/c/" + c.slug()).orElse("/clubs");
+        String link = clubs.findById(e.clubId()).map(c -> AppLinks.club(c.slug())).orElse(AppLinks.clubs());
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_ARCHIVED, e.name() + " was archived", e.reason(),
             link, Map.of("clubId", e.clubId()), "CLUB_ARCHIVED:" + e.clubId() + ":" + e.endedEra()), members);
     }
@@ -69,14 +70,14 @@ class ClubNotificationListener {
     @ApplicationModuleListener
     void on(ClubRevivalRequested e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_REVIVAL_REQUESTED, "Revival request: " + e.clubName(),
-            "Waiting for your review.", "/admin/revivals", Map.of("clubId", e.clubId()),
+            "Waiting for your review.", AppLinks.adminRevivals(), Map.of("clubId", e.clubId()),
             "CLUB_REVIVAL_REQUESTED:" + e.requestId()), Set.copyOf(users.adminIds()));
     }
 
     /** The members may not include the new owner yet (membership admits them in parallel), so they are told apart. */
     @ApplicationModuleListener
     void on(ClubRevived e) {
-        String link = clubs.findById(e.clubId()).map(c -> "/c/" + c.slug()).orElse("/clubs");
+        String link = clubs.findById(e.clubId()).map(c -> AppLinks.club(c.slug())).orElse(AppLinks.clubs());
         Map<String, Object> data = Map.of("clubId", e.clubId(), "era", e.newEra());
         String dedupKey = "CLUB_REVIVED:" + e.clubId() + ":" + e.newEra();
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_REVIVED, e.name() + " is yours",

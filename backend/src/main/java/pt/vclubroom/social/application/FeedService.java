@@ -21,6 +21,7 @@ import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.api.UserSummary;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 
 /**
@@ -133,9 +134,9 @@ public class FeedService {
 
     private static String link(Row row, ClubSnapshot club) {
         return switch (row.kind()) {
-            case "POSTED" -> "/posts/" + row.targetId();
-            case "SCHEDULED_EVENT" -> "/events/" + row.targetId();
-            default -> "/clubs/" + club.slug() + "/about";             // a join, a new club: its public page
+            case "POSTED" -> AppLinks.post(row.targetId());
+            case "SCHEDULED_EVENT" -> AppLinks.event(row.targetId());
+            default -> AppLinks.clubPublicPage(club.slug());             // a join, a new club: its public page
         };
     }
 

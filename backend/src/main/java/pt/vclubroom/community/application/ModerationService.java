@@ -21,6 +21,7 @@ import pt.vclubroom.realtime.api.RealtimePublisher;
 import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Community moderation (E32-S03): admins appoint moderators; admins and moderators remove posts, replies and room
@@ -133,7 +134,7 @@ public class ModerationService implements CommunityContent {
         return jdbc.queryForList("select author_id, body, root_id, deleted_at, hidden_at from community.posts where id = :id",
                 new MapSqlParameterSource("id", postId)).stream().findFirst()
             .map(r -> new ContentRef((UUID) r.get("author_id"), excerpt((String) r.get("body")),
-                "/community/posts/" + (r.get("root_id") == null ? postId : r.get("root_id")),
+                AppLinks.communityThread(r.get("root_id") == null ? postId : (UUID) r.get("root_id")),
                 r.get("deleted_at") != null || r.get("hidden_at") != null));
     }
 

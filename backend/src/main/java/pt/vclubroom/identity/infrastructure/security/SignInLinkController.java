@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.vclubroom.identity.application.PasswordResetService;
 import pt.vclubroom.identity.application.UserDirectoryService;
 import pt.vclubroom.identity.persistence.UserRepository;
+import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * E37-S06: the one-time sign-in link an admin sent while restoring access. It signs the person in (asking for their
@@ -39,16 +40,16 @@ class SignInLinkController {
         throws IOException {
         var user = links.useSignInLink(token).flatMap(users::findById).filter(u -> u.isActive()).orElse(null);
         if (user == null) {
-            response.sendRedirect("/login?error=link");
+            response.sendRedirect(AppLinks.login() + "?error=link");
             return;
         }
         LocalUserDetails details = new LocalUserDetails(user.id(), user.login(), user.passwordHash(), user.isAdmin(), user.isActive());
         Authentication authenticated = UsernamePasswordAuthenticationToken.authenticated(
             new LocalPrincipal(user.id(), user.login(), user.isAdmin()), null, details.getAuthorities());
         sessionStrategy.onAuthentication(authenticated, request, response);
-        String landing = "/settings/security?restored=1";
+        String landing = AppLinks.securitySettings() + "?restored=1";
         if (secondFactor.signIn(authenticated, request, response)) {
-            response.sendRedirect("/login/two-factor?returnTo=" + java.net.URLEncoder.encode(landing, java.nio.charset.StandardCharsets.UTF_8));
+            response.sendRedirect(AppLinks.secondFactor() + "?returnTo=" + java.net.URLEncoder.encode(landing, java.nio.charset.StandardCharsets.UTF_8));
             return;
         }
         directory.recordLogin(user.id());

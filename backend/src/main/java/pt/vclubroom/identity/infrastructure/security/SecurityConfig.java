@@ -1,5 +1,6 @@
 package pt.vclubroom.identity.infrastructure.security;
 
+import pt.vclubroom.shared.web.AppLinks;
 import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
@@ -144,13 +145,13 @@ class SecurityConfig {
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))
                 .successHandler((request, response, authentication) -> {
                     if (FortyTwoLinkIntent.finish(request.getSession(false))) {          // E37-S01: back to Settings
-                        response.sendRedirect("/settings/security?linked=forty-two");   // already signed in, second factor included
+                        response.sendRedirect(AppLinks.securitySettings() + "?linked=forty-two");   // already signed in, second factor included
                         return;
                     }
-                    response.sendRedirect(secondFactor.signIn(authentication, request, response) ? "/login/two-factor" : "/");   // E23-S02
+                    response.sendRedirect(secondFactor.signIn(authentication, request, response) ? AppLinks.secondFactor() : AppLinks.home());   // E23-S02
                 })
                 .failureHandler((request, response, exception) -> response.sendRedirect(
-                    FortyTwoLinkIntent.finish(request.getSession(false)) ? "/settings/security?link-error=forty-two" : "/login?error")))
+                    FortyTwoLinkIntent.finish(request.getSession(false)) ? AppLinks.securitySettings() + "?link-error=forty-two" : AppLinks.login() + "?error")))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
                 .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))

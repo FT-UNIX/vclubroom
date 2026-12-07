@@ -1,5 +1,6 @@
 package pt.vclubroom.identity.infrastructure.oauth;
 
+import pt.vclubroom.shared.web.AppLinks;
 import tools.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -195,7 +196,7 @@ class OAuthServerConfig {
         http
             .securityMatcher(server.getEndpointsMatcher())
             .with(server, s -> {
-                s.authorizationEndpoint(endpoint -> endpoint.consentPage("/oauth/consent")
+                s.authorizationEndpoint(endpoint -> endpoint.consentPage(AppLinks.oauthConsent())
                     .authenticationProviders(providers -> providers.forEach(provider -> {
                         if (provider instanceof org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider codes) {
                             codes.setAuthorizationConsentRequired(OAuthServerConfig::consentRequired);   // E31-S01
@@ -231,7 +232,7 @@ class OAuthServerConfig {
     private static void toLogin(HttpServletRequest request, HttpServletResponse response, AuthenticationException e)
         throws IOException {
         String back = request.getRequestURI() + (request.getQueryString() == null ? "" : "?" + request.getQueryString());
-        response.sendRedirect("/login?returnTo=" + URLEncoder.encode(back, StandardCharsets.UTF_8));
+        response.sendRedirect(AppLinks.login() + "?returnTo=" + URLEncoder.encode(back, StandardCharsets.UTF_8));
     }
 
     /** Single-page apps exchange codes and revoke tokens from their own origin, without cookies. */

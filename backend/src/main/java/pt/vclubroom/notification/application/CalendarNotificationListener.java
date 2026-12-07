@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.shared.web.AppLinks;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 import java.util.UUID;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -44,7 +45,7 @@ class CalendarNotificationListener {
         Set<UUID> recipients = new HashSet<>(audience.clubMembersWithReadAccess(e.spaceId()));
         recipients.remove(e.createdBy());
         dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_SCHEDULED, "New event: " + e.title(), null,
-            "/events/" + e.eventId(), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
+            AppLinks.event(e.eventId()), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
             "EVENT_SCHEDULED:" + e.eventId()), recipients);
     }
 
@@ -52,7 +53,7 @@ class CalendarNotificationListener {
     @ApplicationModuleListener
     void on(EventUpdated e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_UPDATED, e.title() + " changed",
-            "Check the new time and place.", "/events/" + e.eventId(), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
+            "Check the new time and place.", AppLinks.event(e.eventId()), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
             "EVENT_UPDATED:" + e.eventId() + ":" + e.occurredAt()), answeredReaders(e.eventId(), e.spaceId()));
     }
 
@@ -60,7 +61,7 @@ class CalendarNotificationListener {
     @ApplicationModuleListener
     void on(EventReminderDue e) {
         String title = ("DAY_BEFORE".equals(e.kind()) ? "Tomorrow: " : "In an hour: ") + e.title();
-        NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_REMINDER, title, null, "/events/" + e.eventId(),
+        NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_REMINDER, title, null, AppLinks.event(e.eventId()),
             Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
             "EVENT_REMINDER:" + e.eventId() + ":" + e.kind() + ":" + e.startsAt());
         Set<UUID> answered = answeredReaders(e.eventId(), e.spaceId());
@@ -72,7 +73,7 @@ class CalendarNotificationListener {
     @ApplicationModuleListener
     void on(EventCancelled e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_CANCELLED, e.title() + " is cancelled",
-                e.reason(), "/events/" + e.eventId(), Map.of("eventId", e.eventId()), "EVENT_CANCELLED:" + e.eventId()),
+                e.reason(), AppLinks.event(e.eventId()), Map.of("eventId", e.eventId()), "EVENT_CANCELLED:" + e.eventId()),
             e.spaceId() == null ? rsvps.attendees(e.eventId(), ANSWERED) : answeredReaders(e.eventId(), e.spaceId()));
     }
 

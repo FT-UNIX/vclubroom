@@ -120,7 +120,7 @@ class EmailDispatchJobTests {
             Open: https://clubroom.test/c/chess
 
             --
-            Choose which emails you get: https://clubroom.test/settings
+            Choose which emails you get: https://clubroom.test/settings/notifications
             """));
         verify(emailSender, never()).send(argThat(e -> e.to().equals("bob@example.test")));
         assertThat(row(id).get("email_sent_at")).isNotNull();
@@ -144,7 +144,7 @@ class EmailDispatchJobTests {
             --
             You get this email because you sent this ticket. Please answer on the ticket's page:
             replies to this email don't reach the team.
-            Choose which emails you get: https://clubroom.test/settings
+            Choose which emails you get: https://clubroom.test/settings/notifications
             """, "Virtual Clubroom Support <support@clubroom.test>"));
     }
 
