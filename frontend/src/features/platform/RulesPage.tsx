@@ -15,7 +15,7 @@ export function RulesPage() {
       <PageHeader title="Community rules" description={rules && (
         <>
           <span className="block">Last updated: {formatDate(rules.publishedAt)}</span>
-          {rules.note && <span className="block">What changed: {rules.note}</span>}
+          {rules.note && <span className="mt-0.5 block"><span className="font-medium">What changed:</span> {rules.note}</span>}
         </>
       )} />
       {rules ? <Markdown className="space-y-4 text-base [&_h2]:pt-4 [&_h2]:text-xl">{rules.body}</Markdown>

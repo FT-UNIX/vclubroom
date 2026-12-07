@@ -77,5 +77,13 @@ describe("CommunityRulesPage (E42-S10)", () => {
     expect(await screen.findByRole("heading", { name: "Leave without publishing?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect(router.state.location.pathname).toBe("/admin/rules");
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));                // asks first, like leaving
+    expect(screen.getByRole("group", { name: "Discard your changes?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect((screen.getByLabelText("Rules, in Markdown") as HTMLTextAreaElement).value).toBe("## Old rules");
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByLabelText("Rules, in Markdown")).toBeNull();
   });
 });

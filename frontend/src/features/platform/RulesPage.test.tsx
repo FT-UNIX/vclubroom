@@ -32,7 +32,7 @@ describe("community rules (E42-S09, E42-S10)", () => {
   it("says what changed when the admin wrote it", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { version: 2, body: BODY, note: "Emoji count too.", publishedAt: "2026-12-20T12:00:00Z" } } as never);
     renderPage();
-    expect(await screen.findByText("What changed: Emoji count too.")).toBeTruthy();
+    expect((await screen.findByText("What changed:")).parentElement!.textContent).toBe("What changed: Emoji count too.");
     expect(screen.getByText("Last updated: 20 Dec 2026")).toBeTruthy();
   });
 });

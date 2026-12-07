@@ -32,6 +32,7 @@ export function CommunityRulesPage() {
   const [confirming, setConfirming] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [viewing, setViewing] = useState<RulesVersion | null>(null);
+  const [discarding, setDiscarding] = useState(false);
 
   const dirty = !!editing && !!current && (editing.draft.trim() !== current.body.trim() || note.trim() !== "");
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
@@ -58,6 +59,7 @@ export function CommunityRulesPage() {
     setNote("");
     setTell(false);
     setConflict(false);
+    setDiscarding(false);
   }
 
   async function confirmPublish() {
@@ -86,9 +88,11 @@ export function CommunityRulesPage() {
 
   return (
     <>
+      <div className="max-w-prose">
       <PageHeader title="Community rules" level={2}
                   description={<>What everyone sees at <a href="/rules" target="_blank" rel="noreferrer" className="text-link underline">/rules</a>. Last updated {formatDateTime(current.publishedAt)}.</>}
                   actions={!editing && <Button onClick={() => startEditing()}>Edit</Button>} />
+      </div>
 
       {!editing ? (
         <section aria-label="Current rules" className="max-w-prose rounded-xl border p-5">
@@ -114,7 +118,7 @@ export function CommunityRulesPage() {
           {tab === "write" ? (
             <div className="grid gap-1">
               <label htmlFor="rules-body" className="sr-only">Rules, in Markdown</label>
-              <Textarea id="rules-body" rows={22} className="font-mono text-sm" value={draft} aria-invalid={tooLong || !draft.trim()}
+              <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-[13px]" value={draft} aria-invalid={tooLong || !draft.trim()}
                         onChange={(e) => setEditing({ ...editing, draft: e.target.value })} />
               <p className={tooLong ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
                 Markdown: ## for a rule's heading, - for a list. {draft.length.toLocaleString("en-GB")} / {MAX_BODY.toLocaleString("en-GB")} characters.
@@ -134,10 +138,18 @@ export function CommunityRulesPage() {
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={tell} onChange={(e) => setTell(e.target.checked)} />
             <span>Tell everyone<br /><span className="text-muted-foreground">An in-app notice with what changed. People can turn these off.</span></span>
           </label>
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={!canPublish || publish.isPending} onClick={() => setConfirming(true)}>Publish</Button>
-            <Button variant="ghost" onClick={stopEditing}>Discard changes</Button>
-          </div>
+          {discarding ? (
+            <div role="group" aria-label="Discard your changes?" className="flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm">
+              <span className="flex-1 font-medium">Discard your changes?</span>
+              <Button size="sm" variant="outline" onClick={stopEditing}>Discard</Button>
+              <Button size="sm" variant="ghost" onClick={() => setDiscarding(false)}>Keep editing</Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={!canPublish || publish.isPending} onClick={() => setConfirming(true)}>Publish</Button>
+              <Button variant="ghost" onClick={() => (dirty ? setDiscarding(true) : stopEditing())}>Discard changes</Button>
+            </div>
+          )}
           {unchanged && <p className="text-xs text-muted-foreground">Change the rules to publish a new version.</p>}
           {tell && !note.trim() && <p className="text-xs text-muted-foreground">Say what changed to tell everyone.</p>}
         </section>
