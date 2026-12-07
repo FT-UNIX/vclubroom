@@ -11,6 +11,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pt.vclubroom.media.api.MediaCatalog;
 import pt.vclubroom.media.api.MediaPurpose;
 import pt.vclubroom.media.api.MediaView;
@@ -62,12 +64,26 @@ class MediaCatalogService implements MediaCatalog {
         media.findAllForUpdate(List.of(mediaId)).stream()
             .filter(m -> m.ownerId().equals(ownerId) && m.status() != MediaStatus.DELETED)
             .forEach(m -> {
-                try {
-                    storage.delete(m.bucket(), m.storageKey());
-                } catch (RuntimeException e) {
-                    log.warn("Could not delete media {} ({}/{}): {}", m.id(), m.bucket(), m.storageKey(), e.getMessage());
-                }
                 m.markDeleted();
+                String bucket = m.bucket();
+                String key = m.storageKey();
+                Runnable deleteFile = () -> {
+                    try {
+                        storage.delete(bucket, key);
+                    } catch (RuntimeException e) {
+                        log.warn("Could not delete media {} ({}/{}): {}", mediaId, bucket, key, e.getMessage());
+                    }
+                };
+                if (TransactionSynchronizationManager.isSynchronizationActive()) {          // the file goes only once the row has
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            deleteFile.run();
+                        }
+                    });
+                } else {
+                    deleteFile.run();
+                }
             });
     }
 
