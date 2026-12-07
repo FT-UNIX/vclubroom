@@ -3,8 +3,10 @@ package pt.vclubroom.identity.application;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -74,6 +76,16 @@ public class UserDirectoryService implements UserDirectory {
     @Override
     public List<UUID> adminIds() {
         return users.findIdsByRole(PlatformRole.ADMIN);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> idsMatching(String query) {
+        String q = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        if (q.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(users.idsMatching(q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")));
     }
 
     @Override

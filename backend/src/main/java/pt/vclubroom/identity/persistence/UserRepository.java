@@ -69,6 +69,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
            """)
     List<User> search(@Param("q") String query, @Param("shown") boolean platformShows, Limit limit);
 
+    /** E42-S07: ids whose handle or display name contains q (already lowercase, with %, _ and \\ escaped). */
+    @Query("""
+           select u.id from User u
+           where lower(u.handle) like concat('%', :q, '%') escape '\\' or lower(u.displayName) like concat('%', :q, '%') escape '\\'
+           """)
+    List<UUID> idsMatching(@Param("q") String query);
+
     /** The admin list: every account, whatever its status; an empty query lists them all. Email too (E34-S06). */
     @Query("""
            select u from User u
