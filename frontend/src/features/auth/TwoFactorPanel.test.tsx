@@ -36,6 +36,22 @@ afterEach(() => {
 });
 
 describe("TwoFactorPanel", () => {
+  it("asks a 42 account for its password when it has set one (E47-S01)", async () => {
+    status = { available: true, enabled: false, recoveryCodesLeft: 0 };
+    backend();
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/me" ? { id: "u1", login: "ada", provider: "42" }
+        : path === "/api/me/sign-in-methods" ? { fortyTwoLinked: true, passwordSet: true }
+        : status,
+    })) as never);
+    renderPanel();
+    const field = await screen.findByLabelText("Your password, to confirm it's you");
+    expect(screen.getByRole("button", { name: "Turn on two-factor sign-in" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.change(field, { target: { value: "s3cret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor", expect.objectContaining({ body: expect.objectContaining({ password: "s3cret" }) })));
+  });
+
   it("turns on with a QR code and a first code, then shows the recovery codes once", async () => {
     status = { available: true, enabled: false, recoveryCodesLeft: 0 };
     backend();

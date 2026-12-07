@@ -17,6 +17,7 @@ import {
   useTwoFactorStatus,
 } from "./twoFactor";
 import { logout } from "./logout";
+import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
 
 /**
@@ -54,7 +55,9 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   const { data: me } = useMe();
   const [password, setPassword] = useState("");
   const [signInAgain, setSignInAgain] = useState(false);
-  const hasPassword = me?.provider === "LOCAL";
+  const { data: methods } = useSignInMethods();
+  // E47-S01: a 42 account can have a password too (E37-S01), and then the server asks for it
+  const hasPassword = methods?.passwordSet ?? me?.provider === "LOCAL";
   const run = () => start.mutate(hasPassword ? password : undefined, {
     onSuccess: onStarted,
     onError: (error) => {
