@@ -2,9 +2,19 @@ import * as React from "react"
 import { Input as InputPrimitive } from "@base-ui/react/input"
 import { cn } from "cn"
 
+/**
+ * Addresses are typed as they are (E42-S06, support T-5): URL and email fields switch off autocorrect, capitals and
+ * spellcheck, and URL fields bring up the URL keyboard. A field can still override each of them.
+ */
+const ADDRESS_FIELD: Partial<Record<string, React.ComponentProps<"input">>> = {
+  url: { inputMode: "url", autoCapitalize: "none", autoCorrect: "off", spellCheck: false },
+  email: { inputMode: "email", autoCapitalize: "none", autoCorrect: "off", spellCheck: false },
+}
+
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <InputPrimitive
+      {...(type ? ADDRESS_FIELD[type] : undefined)}
       type={type}
       data-slot="input"
       className={cn(

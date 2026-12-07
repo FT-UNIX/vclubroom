@@ -41,7 +41,7 @@ export function ForgotPasswordPage() {
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); ask.mutate(); }}>
         <Field>
           <FieldLabel htmlFor="reset-who">Name or email</FieldLabel>
-          <Input id="reset-who" autoComplete="username" value={value} onChange={(e) => setValue(e.target.value)} />
+          <Input id="reset-who" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} />
         </Field>
         {ask.isError && <p role="alert" className="text-sm text-destructive">{ask.error.message}</p>}
         <Button type="submit" className="w-full" disabled={!value.trim() || ask.isPending}>Send me a link</Button>
