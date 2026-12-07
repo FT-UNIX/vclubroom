@@ -28,6 +28,17 @@ export function ProfilePictureForm() {
   const source = picture?.source ?? "INITIALS";
   const failed = (e: Error) => toast.error(e.message);
 
+  /** Initials now, with Undo back to what showed before (as links do). */
+  function removePicture() {
+    const before = source;
+    choose.mutate("INITIALS", {
+      onError: failed,
+      onSuccess: () => toast.success("Picture removed.", {
+        duration: 5000, action: { label: "Undo", onClick: () => choose.mutate(before, { onError: failed }) },
+      }),
+    });
+  }
+
   async function save(cropped: File) {
     setUploading(true);
     try {
@@ -77,7 +88,7 @@ export function ProfilePictureForm() {
           </DropdownMenu>
           {source !== "INITIALS" && (
             <Button type="button" variant="ghost" disabled={choose.isPending}
-                    onClick={() => choose.mutate("INITIALS", { onError: failed })}>Remove picture</Button>
+                    onClick={() => removePicture()}>Remove picture</Button>
           )}
         </div>
       </div>
