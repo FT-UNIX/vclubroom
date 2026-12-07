@@ -14,6 +14,7 @@ const oldies = { clubId: "c2", slug: "oldies", name: "Old Radio", category: "Mus
 function backend(totalElements = 1) {
   vi.mocked(api.GET).mockImplementation(((path: string, init?: { params: { query: Record<string, unknown> } }) => {
     if (path === "/api/public/categories") return Promise.resolve({ data: ["Tech", "Games", "Music"] });
+    if (path === "/api/me") return Promise.resolve({ data: { id: "u1", login: "ana" } });
     const query = init?.params.query ?? {};
     const items = totalElements === 0 ? [] : query.status === "ALL" ? [chess, oldies] : [chess];
     return Promise.resolve({ data: { items, page: query.page, size: 12, totalElements: totalElements === 0 ? 0 : Math.max(totalElements, items.length) } });
@@ -45,6 +46,12 @@ afterEach(() => {
 });
 
 describe("ClubDirectoryPage", () => {
+  it("offers members \"Start a club\" (E47-S04)", async () => {
+    backend();
+    renderDirectory();
+    expect((await screen.findByRole("link", { name: "Start a club" })).getAttribute("href")).toBe("/clubs/new");
+  });
+
   it("reads its filters from the URL", async () => {
     backend();
     renderDirectory("/clubs?category=Games&sort=new&tag=chess");

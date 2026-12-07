@@ -1,9 +1,10 @@
-import { SearchIcon, SearchXIcon, XIcon } from "lucide-react";
+import { PlusIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { useMe } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
 import { useDebounce } from "@/shared/lib/useDebounce";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
@@ -74,12 +75,16 @@ export function ClubDirectoryPage() {
     setParams(new URLSearchParams());
   }
 
+  const { data: me } = useMe();
   const total = result?.totalElements ?? 0;
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Clubs" description="Find a club to join, or look back at clubs that are archived." />
+      <PageHeader title="Clubs" description="Find a club to join, or look back at clubs that are archived."
+                  actions={me && (   // E47-S04: where members look for it
+                    <Link to="/clubs/new" className={buttonVariants({ variant: "outline" })}><PlusIcon aria-hidden="true" /> Start a club</Link>
+                  )} />
 
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">

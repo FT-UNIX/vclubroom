@@ -98,6 +98,9 @@ function MyClubs() {
             <Link to="/clubs" className="inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline">
               Find your first club <ArrowRightIcon aria-hidden="true" className="size-4" />
             </Link>
+            <p className="text-sm text-muted-foreground">
+              Or <Link to="/clubs/new" className="text-link hover:underline">start a club</Link> of your own.
+            </p>
           </div>
         </div>
       ) : (
