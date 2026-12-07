@@ -3908,6 +3908,8 @@ export interface components {
             bannerUrl?: string;
             accent?: string;
             links?: components["schemas"]["ProfileLink"][];
+            /** @enum {string} */
+            linkStyle?: "ICON_AND_LABEL" | "ICONS" | "LABELS";
         };
         Pin: {
             /** Format: uuid */

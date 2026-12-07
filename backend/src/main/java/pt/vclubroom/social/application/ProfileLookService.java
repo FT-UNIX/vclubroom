@@ -42,7 +42,7 @@ public class ProfileLookService {
                 UUID banner = rs.getObject("banner_media_id", UUID.class);
                 var resolved = banner == null ? null : media.resolve(List.of(banner)).get(banner);
                 String url = resolved == null ? null : resolved.url();
-                return new ProfileLook(banner, url, rs.getString("accent"), links(rs.getString("links")));
+                return new ProfileLook(banner, url, rs.getString("accent"), links(rs.getString("links")), rs.getString("link_style"));
             })
             .stream().findFirst().orElse(ProfileLook.empty());
     }
@@ -60,6 +60,10 @@ public class ProfileLookService {
         if (links.size() > MAX_LINKS) {
             throw new InvalidRequestException("PROFILE_TOO_MANY_LINKS", "Up to " + MAX_LINKS + " links.");
         }
+        String linkStyle = look == null ? null : look.linkStyle();                // null: keep what's saved (E42-S03)
+        if (linkStyle != null && !ProfileLook.LINK_STYLES.contains(linkStyle)) {
+            throw new InvalidRequestException("PROFILE_LINK_STYLE_INVALID", "Show links as ICON_AND_LABEL, ICONS or LABELS.");
+        }
         UUID banner = look == null ? null : look.bannerMediaId();
         List<UUID> saved = jdbc.query("select banner_media_id from social.profile_looks where user_id = :me", new MapSqlParameterSource("me", me),
             (rs, n) -> rs.getObject(1, UUID.class));
@@ -68,9 +72,12 @@ public class ProfileLookService {
             media.attach(List.of(banner), me, MediaPurpose.PROFILE_BANNER);       // mine, uploaded, an image
         }
         jdbc.update("""
-            insert into social.profile_looks (user_id, banner_media_id, accent, links) values (:me, :banner, :accent, cast(:links as jsonb))
-            on conflict (user_id) do update set banner_media_id = excluded.banner_media_id, accent = excluded.accent, links = excluded.links""",
-            new MapSqlParameterSource("me", me).addValue("banner", banner).addValue("accent", accent).addValue("links", toJson(links)));
+            insert into social.profile_looks (user_id, banner_media_id, accent, links, link_style)
+            values (:me, :banner, :accent, cast(:links as jsonb), coalesce(:style, 'ICON_AND_LABEL'))
+            on conflict (user_id) do update set banner_media_id = excluded.banner_media_id, accent = excluded.accent, links = excluded.links,
+                link_style = coalesce(:style, social.profile_looks.link_style)""",
+            new MapSqlParameterSource("me", me).addValue("banner", banner).addValue("accent", accent).addValue("links", toJson(links))
+                .addValue("style", linkStyle));
         return of(me, me);
     }
 

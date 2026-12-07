@@ -15,15 +15,12 @@ afterEach(() => {
 });
 
 describe("Profile look (E32-S09)", () => {
-  it("picks an accent, adds a link and saves by accent name", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: { accent: "slate", links: [] } } as never);
+  it("picks an accent and saves by accent name, keeping the saved links", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { accent: "slate", links: [{ label: "GitHub", url: "https://github.com/me" }] } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { accent: "teal", links: [] } } as never);
     render(<QueryClientProvider client={new QueryClient()}><ProfileLookForm userId="me" /></QueryClientProvider>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Teal" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Link 1 label" }), { target: { value: "GitHub" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Link 1 address" }), { target: { value: "https://github.com/me" } });
     fireEvent.click(screen.getByRole("button", { name: "Save look" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/look", { body: expect.objectContaining({
       accent: "teal", links: [{ label: "GitHub", url: "https://github.com/me" }] }) }));

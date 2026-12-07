@@ -1,0 +1,82 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { ProfileLinks } from "./ProfileLinks";
+import { ProfileLinksEditor } from "./ProfileLinksEditor";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const look = { accent: "teal", bannerMediaId: "b1", linkStyle: "ICON_AND_LABEL" as const, links: [
+  { label: "GitHub", url: "https://github.com/ana" }, { url: "https://www.ana.dev/blog" },
+] };
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function renderEditor() {
+  vi.mocked(api.GET).mockResolvedValue({ data: look } as never);
+  vi.mocked(api.PUT).mockImplementation(async (_path, init) => ({ data: (init as { body: object }).body }) as never);
+  render(<QueryClientProvider client={new QueryClient()}><ProfileLinksEditor userId="me" /></QueryClientProvider>);
+}
+
+describe("profile links (E42-S03)", () => {
+  it("show as the owner chose, with the host in view and rel=me", () => {
+    const { rerender } = render(<ProfileLinks links={look.links} />);
+    const github = screen.getByRole("link", { name: /GitHub/ });
+    expect(github.getAttribute("rel")).toBe("me nofollow noopener noreferrer");
+    expect(github.textContent).toContain("github.com");
+    expect(screen.getByRole("link", { name: /ana\.dev/ })).toBeTruthy();                         // no label: the host
+
+    rerender(<ProfileLinks links={look.links} style="ICONS" />);
+    const icon = screen.getByRole("link", { name: "GitHub" });
+    expect(icon.getAttribute("title")).toBe("GitHub · github.com");
+    expect(icon.textContent).toBe("");
+  });
+
+  it("saved links are locked rows; editing one opens a form that Esc cancels", async () => {
+    renderEditor();
+    await screen.findByRole("button", { name: "Edit GitHub" });
+    const list = screen.getByRole("list", { name: "Your links" });
+    expect(within(list).queryByRole("textbox")).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Edit GitHub" }));
+    const label = screen.getByRole("textbox", { name: "Label" }) as HTMLInputElement;
+    expect(label.value).toBe("GitHub");
+    expect(screen.getByRole("button", { name: "Edit ana.dev" }).hasAttribute("disabled")).toBe(true);   // one at a time
+    fireEvent.keyDown(label, { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit GitHub" })).toBe(document.activeElement));
+    expect(api.PUT).not.toHaveBeenCalled();
+  });
+
+  it("saves an edit with the look as saved, then locks the row again", async () => {
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit GitHub" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Label" }), { target: { value: "Code" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/look", { body: {
+      bannerMediaId: "b1", accent: "teal", linkStyle: "ICON_AND_LABEL",
+      links: [{ label: "Code", url: "https://github.com/ana" }, { url: "https://www.ana.dev/blog" }] } }));
+    expect(await screen.findByRole("button", { name: "Edit Code" })).toBeTruthy();
+  });
+
+  it("removes at once with Undo, adds a link, and switches how links show", async () => {
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove GitHub" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Removed GitHub.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+    expect(vi.mocked(api.PUT).mock.calls[0]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }] } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Add link/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Address" }), { target: { value: "https://ana.social/@ana" } });
+    fireEvent.submit(screen.getByRole("textbox", { name: "Address" }).closest("form")!);
+    await waitFor(() => expect(vi.mocked(api.PUT).mock.calls[1]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }, { url: "https://ana.social/@ana" }] } }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Add link/ })).toBe(document.activeElement));   // back where they were
+
+    fireEvent.click(screen.getByRole("button", { name: "Icons only" }));
+    await waitFor(() => expect(vi.mocked(api.PUT).mock.calls[2]![1]).toMatchObject({ body: { linkStyle: "ICONS" } }));
+    expect(within(screen.getByRole("group", { name: "Preview" })).getByRole("link", { name: "ana.dev" })).toBeTruthy();
+  });
+});
