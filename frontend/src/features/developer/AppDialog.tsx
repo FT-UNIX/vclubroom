@@ -65,7 +65,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
           </Field>
           <Field>
             <FieldLabel htmlFor="app-redirects">Redirect URIs</FieldLabel>
-            <Textarea id="app-redirects" rows={3} className="font-mono text-xs" value={redirectUris}
+            <Textarea id="app-redirects" rows={3} className="font-mono text-xs" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={redirectUris}
                       placeholder="https://myapp.example/callback" onChange={(e) => setRedirectUris(e.target.value)} />
             <FieldDescription>
               One per line, up to five: where people come back after signing in. https://, http://localhost while you

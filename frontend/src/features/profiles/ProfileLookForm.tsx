@@ -68,7 +68,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
           <div key={i} className="flex gap-2">
             <Input aria-label={`Link ${i + 1} label`} placeholder="Label (GitHub, website…)" maxLength={30} value={link.label ?? ""} className="w-40"
                    onChange={(e) => setLinks((ls) => ls.map((l, j) => (j === i ? { ...l, label: e.target.value } : l)))} />
-            <Input aria-label={`Link ${i + 1} address`} placeholder="https://" value={link.url ?? ""}
+            <Input aria-label={`Link ${i + 1} address`} type="url" placeholder="https://" value={link.url ?? ""}
                    onChange={(e) => setLinks((ls) => ls.map((l, j) => (j === i ? { ...l, url: e.target.value } : l)))} />
             <Button type="button" variant="ghost" size="icon" aria-label={`Remove link ${i + 1}`}
                     onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}><XIcon aria-hidden="true" /></Button>
