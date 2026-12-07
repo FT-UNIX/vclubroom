@@ -4,6 +4,70 @@
  */
 
 export interface paths {
+    "/api/admin/community-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["publish"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community-rules/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community-rules/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["history_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/community-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/picture": {
         parameters: {
             query?: never;
@@ -3739,6 +3803,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PublishRequest: {
+            /** Format: int32 */
+            baseVersion: number;
+            body?: string;
+            note?: string;
+            tellEveryone?: boolean;
+        };
+        Version: {
+            /** Format: int32 */
+            version?: number;
+            body?: string;
+            note?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            publishedBy?: components["schemas"]["UserSummary"];
+        };
+        Current: {
+            /** Format: int32 */
+            version?: number;
+            body?: string;
+            note?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+        };
+        VersionSummary: {
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            publishedAt?: string;
+            publishedBy?: components["schemas"]["UserSummary"];
+            note?: string;
+        };
         CantLogIn: {
             fortyTwoLogin?: string;
             displayName?: string;
@@ -3848,13 +3944,13 @@ export interface components {
         };
         PreferenceRequest: {
             /** @enum {string} */
-            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
+            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
             inApp?: boolean;
             email?: boolean;
         };
         PreferenceView: {
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
             inApp?: boolean;
             email?: boolean;
             defaultInApp?: boolean;
@@ -5190,7 +5286,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
             title?: string;
             body?: string;
             link?: string;
@@ -5525,6 +5621,92 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Current"];
+                };
+            };
+        };
+    };
+    version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Version"];
+                };
+            };
+        };
+    };
+    history_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VersionSummary"][];
+                };
+            };
+        };
+    };
+    current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Current"];
+                };
+            };
+        };
+    };
     myClubroomName: {
         parameters: {
             query?: never;

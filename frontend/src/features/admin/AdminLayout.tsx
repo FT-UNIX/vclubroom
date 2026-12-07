@@ -10,6 +10,7 @@ const SECTIONS: { path: string; label: string; also?: string[] }[] = [
   { path: "clubs", label: "Clubs", also: ["approvals", "revivals"] },
   { path: "people", label: "People", also: ["users"] },
   { path: "reports", label: "Reports" },
+  { path: "rules", label: "Rules" },
   { path: "apps", label: "Apps" },
   { path: "campus-groups", label: "Campus groups" },
   { path: "community", label: "Community", also: ["community-emoji"] },

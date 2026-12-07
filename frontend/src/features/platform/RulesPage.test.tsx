@@ -1,22 +1,38 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import rules from "./community-rules.md?raw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
 import { RulesPage } from "./RulesPage";
 
-afterEach(cleanup);
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
-describe("community rules (E42-S09)", () => {
-  it("shows the approved text: a title, nine rules and what to do, with the staff address as a mailto link", () => {
-    render(<RulesPage />);
-    expect(screen.getByRole("heading", { level: 1, name: "Community rules" })).toBeTruthy();
-    const sections = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(sections).toHaveLength(10);
-    expect(sections[0]).toBe("1. Be respectful");
-    expect(sections.at(-1)).toBe("When something's wrong");
+const BODY = "Clubroom is for everyone.\n\n## 1. Be respectful\n\nWrite to marvin@42lisboa.com.\n\n## When something's wrong\n\nReport it.";
+
+function renderPage() {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RulesPage /></QueryClientProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("community rules (E42-S09, E42-S10)", () => {
+  it("shows the newest version under the page title, with when it last changed", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { version: 1, body: BODY, note: null, publishedAt: "2026-12-07T12:00:00Z" } } as never);
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 2, name: "1. Be respectful" })).toBeTruthy();
+    expect(api.GET).toHaveBeenCalledWith("/api/public/community-rules");
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Community rules"]);
+    expect(screen.getByText("Last updated: 7 Dec 2026")).toBeTruthy();
+    expect(screen.queryByText(/^What changed/)).toBeNull();
     expect(screen.getByRole("link", { name: "marvin@42lisboa.com" }).getAttribute("href")).toBe("mailto:marvin@42lisboa.com");
-    expect(rules).not.toContain("{date of release}");
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);                        // the page header only
-    const updated = screen.getByText(/^Last updated: /);
-    expect(updated.compareDocumentPosition(screen.getByRole("heading", { name: "1. Be respectful" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says what changed when the admin wrote it", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { version: 2, body: BODY, note: "Emoji count too.", publishedAt: "2026-12-20T12:00:00Z" } } as never);
+    renderPage();
+    expect(await screen.findByText("What changed: Emoji count too.")).toBeTruthy();
+    expect(screen.getByText("Last updated: 20 Dec 2026")).toBeTruthy();
   });
 });

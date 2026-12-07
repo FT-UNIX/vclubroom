@@ -1,6 +1,16 @@
-# Community rules
+-- E42-S10: the community rules, editable by admins. Every published version is kept; the newest is what /rules shows.
+-- body is Markdown without the title (the page has it). published_by is null for the first version, the text the owner
+-- approved on 7 December 2026 (U-24).
+create table report.community_rules (
+    version      int primary key check (version > 0),
+    body         text not null check (length(btrim(body)) between 1 and 20000),
+    note         text check (note is null or length(note) <= 300),
+    published_by uuid,
+    published_at timestamptz not null
+);
 
-Clubroom is where 42 Lisboa students, staff, alumni and guests meet, run clubs and help each other. It follows the same spirit as the campus: we want everyone to feel welcome and respected, online and offline.
+insert into report.community_rules (version, body, note, published_by, published_at)
+values (1, $rules$Clubroom is where 42 Lisboa students, staff, alumni and guests meet, run clubs and help each other. It follows the same spirit as the campus: we want everyone to feel welcome and respected, online and offline.
 
 **The 42 Code of Conduct comes first.** Everything in the 42 Lisboa Code of Conduct and in The Hitchhiker's Guide to 42 Lisboa and 42 Porto applies here too. These rules build on it for life online. Clubs can add their own rules on top, never weaker ones.
 
@@ -55,6 +65,4 @@ Depending on what happened, we may remove the content, remove someone from a clu
 
 **Clubroom moderation doesn't replace the school's.** For anything serious, like harassment, threats or your safety, also tell the 42 Lisboa staff in person or at marvin@42lisboa.com, or use the school's anonymous whistleblower channel (see the Hitchhiker's Guide). The school's own consequences (community service, strikes, suspension) are decided by the staff, not by Clubroom.
 
-**Don't panic.** Most problems are solved by talking. When in doubt, ask.
-
-*Last updated: 7 December 2026.*
+**Don't panic.** Most problems are solved by talking. When in doubt, ask.$rules$, null, null, timestamptz '2026-12-07 12:00:00+00');

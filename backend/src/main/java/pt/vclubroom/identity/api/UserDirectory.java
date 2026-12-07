@@ -23,4 +23,7 @@ public interface UserDirectory {
     Optional<UserProfile> profileByLogin(String login);
 
     List<UUID> adminIds();
+
+    /** Everyone who can sign in (E42-S10: a notice to all, such as new community rules). */
+    List<UUID> activeUserIds();
 }

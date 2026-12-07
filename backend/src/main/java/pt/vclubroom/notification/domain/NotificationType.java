@@ -42,7 +42,8 @@ public enum NotificationType {
     FRIEND_REQUEST_ACCEPTED(true, false),       // E26: someone accepted your friend request
     NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
     DIRECT_MESSAGE_MENTION(true, false),        // E38-S03: someone mentioned you in a group conversation (mutable on its own)
-    COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
+    COMMUNITY_CONTENT_REMOVED(true, false),
+    COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone     // E32-S03: a moderator removed your community post or message
     GOAL_DUE_SOON(true, false);                 // E36-S02: an item of a goal you joined is due tomorrow
 
     private final boolean defaultInApp;

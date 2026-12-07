@@ -30,3 +30,13 @@ export function useChangelog() {
     staleTime: Infinity,
   });
 }
+
+/** The community rules as /rules shows them (E42-S10): the newest version, its date and its "what changed" note. */
+export type CommunityRules = { version: number; body: string; note?: string | null; publishedAt: string };
+
+export function useCommunityRules() {
+  return useQuery({
+    queryKey: ["public", "community-rules"] as const,
+    queryFn: async () => (await api.GET("/api/public/community-rules")).data as CommunityRules,
+  });
+}

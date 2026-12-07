@@ -384,3 +384,31 @@ export function useFortyTwoLoginVisibility() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
 }
+
+/** E42-S10: the community rules' history, newest first; publishedBy is missing for the first, approved text. */
+export type RulesVersionSummary = { version: number; publishedAt: string; note?: string | null;
+  publishedBy?: { id: string; login?: string; displayName?: string } | null };
+export type RulesVersion = RulesVersionSummary & { body: string };
+
+export function useRulesHistory() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "community-rules"],
+    queryFn: async () => (await api.GET("/api/admin/community-rules/versions")).data as RulesVersionSummary[],
+  });
+}
+
+export async function fetchRulesVersion(version: number): Promise<RulesVersion> {
+  return (await api.GET("/api/admin/community-rules/versions/{version}", { params: { path: { version } } })).data as RulesVersion;
+}
+
+export function usePublishRules() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { baseVersion: number; body: string; note?: string; tellEveryone: boolean }) =>
+      (await api.PUT("/api/admin/community-rules", { body })).data,
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+      queryClient.invalidateQueries({ queryKey: ["public", "community-rules"] }),
+    ]),
+  });
+}
