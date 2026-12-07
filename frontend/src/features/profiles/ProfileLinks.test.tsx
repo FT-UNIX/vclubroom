@@ -75,6 +75,7 @@ describe("profile links (E42-S03)", () => {
   it("an address typed without a scheme is https", () => {
     expect(withScheme(" github.com/ensui-dev ")).toBe("https://github.com/ensui-dev");
     expect(withScheme("https://a.example")).toBe("https://a.example");
+    expect(withScheme("github.com:443/you")).toBe("https://github.com:443/you");
     expect(withScheme("http://a.example")).toBe("http://a.example");                                      // the server says no
   });
 

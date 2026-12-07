@@ -102,9 +102,12 @@ public class ProfileLookService {
         return new ProfileLook.Link(label, url);
     }
 
-    /** "github.com/ana" → "https://github.com/ana"; anything that already names a scheme stays as typed. */
+    /**
+     * "github.com/ana" → "https://github.com/ana"; anything that already names a scheme stays as typed. "host:443/x" is a
+     * host and port, not a scheme (a scheme is never followed by a digit).
+     */
     static String withScheme(String url) {
-        return url.isEmpty() || url.matches("(?i)^[a-z][a-z0-9+.-]*:.*") ? url : "https://" + url.replaceFirst("^/+", "");
+        return url.isEmpty() || url.matches("(?is)^[a-z][a-z0-9+.-]*:(?!\\d).*") ? url : "https://" + url.replaceFirst("^/+", "");
     }
 
     private List<ProfileLook.Link> links(String value) {

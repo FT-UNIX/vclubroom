@@ -118,8 +118,7 @@ function LinkForm({ initial, saving, onSave, onCancel }: { initial?: Link; savin
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }}>
       <Input aria-label="Label" placeholder="Label (GitHub, website…)" maxLength={30} value={label} autoFocus
              className="w-40" onChange={(e) => setLabel(e.target.value)} />
-      <Input aria-label="Address" type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-             placeholder="github.com/you" value={url} className="min-w-48 flex-1"
+      <Input aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
              onChange={(e) => setUrl(e.target.value)} />
       <Button type="submit" size="sm" disabled={!url.trim() || saving}>Save</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>

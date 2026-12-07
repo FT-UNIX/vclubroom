@@ -27,10 +27,10 @@ function iconHost(url?: string): string {
 /** After a miss, ask again after these waits (the server fetches a new site's icon right after the link is saved). */
 const RETRY_AFTER_MS = [2_000, 5_000, 15_000];
 
-/** "github.com/ana" → "https://github.com/ana": an address typed without a scheme is https. */
+/** "github.com/ana" → "https://github.com/ana": an address typed without a scheme is https ("host:443/x" is a port). */
 export function withScheme(url: string): string {
   const trimmed = url.trim();
-  return !trimmed || /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^\/+/, "")}`;
+  return !trimmed || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^\/+/, "")}`;
 }
 
 /**
