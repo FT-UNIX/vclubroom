@@ -25,12 +25,14 @@ public class ProfileLookService {
     private final MediaCatalog media;
     private final Blocks blocks;
     private final ObjectMapper json;
+    private final LinkIcons icons;
 
-    ProfileLookService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, Blocks blocks, ObjectMapper json) {
+    ProfileLookService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, Blocks blocks, ObjectMapper json, LinkIcons icons) {
         this.jdbc = jdbc;
         this.media = media;
         this.blocks = blocks;
         this.json = json;
+        this.icons = icons;
     }
 
     @Transactional(readOnly = true)
@@ -78,6 +80,7 @@ public class ProfileLookService {
                 link_style = coalesce(:style, social.profile_looks.link_style)""",
             new MapSqlParameterSource("me", me).addValue("banner", banner).addValue("accent", accent).addValue("links", toJson(links))
                 .addValue("style", linkStyle));
+        icons.queue(links.stream().map(l -> LinkIcons.hostOf(l.url())).toList());          // E42-S04: their icons, soon
         return of(me, me);
     }
 

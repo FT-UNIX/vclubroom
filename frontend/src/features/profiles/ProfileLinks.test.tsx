@@ -38,6 +38,20 @@ describe("profile links (E42-S03)", () => {
     expect(icon.textContent).toBe("");
   });
 
+  it("icons come from our server, show once loaded, and stay generic when a site has none (E42-S04)", () => {
+    const { container } = render(<ProfileLinks links={[{ label: "GitHub", url: "https://GitHub.com/ana" }, { url: "https://www.ana.dev/blog" }]} />);
+    const images = container.querySelectorAll("img");
+    expect(images[0]!.getAttribute("src")).toBe("/api/link-icons/github.com");
+    expect(images[1]!.getAttribute("srcset")).toBe("/api/link-icons/www.ana.dev?size=64 2x");
+    expect(container.querySelectorAll("svg")).toHaveLength(2);                                 // generic until loaded
+    expect(images[0]!.parentElement!.className).toContain("bg-muted");                       // a muted tile until then
+    fireEvent.load(images[0]!);
+    expect(images[0]!.parentElement!.className).toContain("bg-white");
+    fireEvent.error(images[1]!);
+    expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+  });
+
   it("saved links are locked rows; editing one opens a form that Esc cancels", async () => {
     renderEditor();
     await screen.findByRole("button", { name: "Edit GitHub" });
