@@ -15,5 +15,8 @@ describe("community rules (E42-S09)", () => {
     expect(sections.at(-1)).toBe("When something's wrong");
     expect(screen.getByRole("link", { name: "marvin@42lisboa.com" }).getAttribute("href")).toBe("mailto:marvin@42lisboa.com");
     expect(rules).not.toContain("{date of release}");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);                        // the page header only
+    const updated = screen.getByText(/^Last updated: /);
+    expect(updated.compareDocumentPosition(screen.getByRole("heading", { name: "1. Be respectful" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
