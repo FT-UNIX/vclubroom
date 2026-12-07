@@ -5,7 +5,9 @@ import { ChannelFeed } from "@/features/forum";
 import { Badge } from "@/shared/ui/badge";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
-import { useChannel, useClubSpaces, useManagedSpaces } from "./api";
+import { useArchivedNotice, useChannel, useClubSpaces, useManagedSpaces } from "./api";
+import { formatDate } from "@/shared/lib/dates";
+import { Link } from "react-router";
 import { ChannelIcon } from "./ChannelIcon";
 
 /**
@@ -14,19 +16,28 @@ import { ChannelIcon } from "./ChannelIcon";
  * clubs imports spaces for the sidebar).
  */
 export function ChannelPage() {
-  const club = useOutletContext<{ id?: string }>();
+  const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
   const { spaceSlug, channelSlug } = useParams();
   const { data: spaces } = useClubSpaces(club.id ?? "");
   const find = (list?: typeof spaces) => list?.flatMap((space) => (space.channels ?? []).map((channel) => ({ ...channel, archived: channel.archived || space.archived })))
     .find((channel) => channel.spaceSlug === spaceSlug && channel.slug === channelSlug);
-  // E47-S03: not in the sidebar may mean archived; links, notifications and feed items still lead there, read-only
+  // E47-S03: not in the sidebar may mean archived. Owners, space managers and admins read it, read-only; others who
+  // could read it before get a notice of what it was, so links, notifications and feed items never dead-end.
   const inSidebar = find(spaces);
   const { data: withArchived } = useManagedSpaces(spaces && !inSidebar ? (club.id ?? "") : "");
   const listed = inSidebar ?? find(withArchived);
+  const notice = useArchivedNotice(club.id ?? "", spaceSlug ?? "", channelSlug ?? "", !!withArchived && !listed);
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
   const { data: chatUnread } = useChatUnread(club.id ?? "");
 
-  if (!spaces || (!inSidebar && !withArchived)) return <FullPageSpinner />;
+  if (!spaces || (!inSidebar && !withArchived) || (!listed && notice.isPending)) return <FullPageSpinner />;
+  if (!listed && notice.data) {
+    return (
+      <EmptyState icon={ArchiveIcon} title="This channel was archived"
+                  description={`${notice.data.name} in ${notice.data.spaceName}${club.name ? `, ${club.name}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
+                  action={club.slug && <Link to={`/c/${club.slug}`} className="text-sm text-link underline-offset-4 hover:underline">Open the club</Link>} />
+    );
+  }
   if (!listed) {
     return <EmptyState icon={SearchXIcon} title="Channel not found" description="It does not exist, or you cannot read it." />;
   }

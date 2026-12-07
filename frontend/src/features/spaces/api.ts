@@ -33,6 +33,17 @@ export function useChannel(channelId: string, enabled = true) {
   });
 }
 
+/** E47-S03: what an archived channel was, for someone who can't open it; null when there's nothing to say. */
+export function useArchivedNotice(clubId: string, spaceSlug: string, channelSlug: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["club", clubId, "archived-notice", spaceSlug, channelSlug],
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}", {
+      params: { path: { clubId, spaceSlug, channelSlug } },
+    })).data ?? null,
+    enabled: enabled && !!clubId,
+  });
+}
+
 /** Club settings › Spaces: archived spaces and channels too. */
 export function useManagedSpaces(clubId: string) {
   return useQuery({

@@ -42,6 +42,14 @@ class SpaceController {
         return queries.spacesOf(clubId, me.actor(), includeArchived);
     }
 
+    /** E47-S03: an archived channel's name and date, for a link into it from someone who can't see archived content. */
+    @GetMapping("/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}")
+    org.springframework.http.ResponseEntity<pt.vclubroom.space.application.ArchivedChannelNotice> archivedNotice(
+            @AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
+            @PathVariable("spaceSlug") String spaceSlug, @PathVariable("channelSlug") String channelSlug) {
+        return org.springframework.http.ResponseEntity.of(queries.archivedNotice(clubId, spaceSlug, channelSlug, me.actor()));
+    }
+
     /** E34-S04: "Busy now" on the club Home. */
     @GetMapping("/api/clubs/{clubId}/busy")
     List<pt.vclubroom.space.application.BusyChannel> busy(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {

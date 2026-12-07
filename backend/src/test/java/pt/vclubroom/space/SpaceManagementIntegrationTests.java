@@ -147,12 +147,15 @@ class SpaceManagementIntegrationTests {
         spacesOf(ada, false).andExpect(jsonPath("$[0].channels[*].name", contains("Chat", "Proposals")));
         send(post("/api/channels/{id}/archive", channel), founder, "").andExpect(status().isNoContent());
         spacesOf(ada, false).andExpect(jsonPath("$[0].channels[*].name", contains("Chat")));
-        mvc.perform(get("/api/channels/{id}", channel).with(user(ada, false)))
+        mvc.perform(get("/api/channels/{id}", channel).with(user(founder, false)))
             .andExpect(jsonPath("$.archived").value(true)).andExpect(jsonPath("$.canWrite").value(false));
+        mvc.perform(get("/api/channels/{id}", channel).with(user(ada, false)))
+            .andExpect(status().isForbidden());                                       // E47-S03: owners and admins only
 
         send(post("/api/spaces/{id}/archive", lounge), founder, "").andExpect(status().isNoContent());
         spacesOf(ada, false).andExpect(jsonPath("$[*].name", not(hasItem("Hangout"))));
-        spacesOf(ada, true)
+        spacesOf(ada, true).andExpect(jsonPath("$[*].name", not(hasItem("Hangout"))));             // E47-S03
+        spacesOf(founder, true)
             .andExpect(jsonPath("$[?(@.name == 'Hangout')].archived", contains(true)))
             .andExpect(jsonPath("$[?(@.name == 'Hangout')].canWrite", contains(false)));
     }

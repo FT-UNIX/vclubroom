@@ -73,6 +73,8 @@ public class Channel {
     }
 
     public boolean isArchived() { return archivedAt != null; }
+
+    public java.time.Instant archivedAt() { return archivedAt; }
     public UUID id() { return id; }
     public UUID spaceId() { return spaceId; }
     public ChannelType type() { return type; }

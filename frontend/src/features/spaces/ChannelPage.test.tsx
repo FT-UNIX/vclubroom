@@ -74,6 +74,22 @@ describe("ChannelPage", () => {
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
   });
 
+  it("tells someone who can't open archived channels what it was, without its content (E47-S03)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => {
+      if (path === "/api/clubs/{clubId}/spaces") return Promise.resolve({ data: [{ id: "s1", name: "General", slug: "general", channels: [posts, lounge] }] });
+      if (path === "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}") {
+        return Promise.resolve({ data: { name: "Old lounge", type: "CHAT", spaceName: "General", archivedAt: "2026-11-02T10:00:00Z" } });
+      }
+      return Promise.reject(new Error(`unexpected GET ${path}`));
+    }) as never);
+    renderChannel("/c/chess/s/general/old-lounge");
+
+    expect(await screen.findByRole("heading", { name: "This channel was archived" })).toBeTruthy();
+    expect(screen.getByText(/Old lounge in General/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the club" }).getAttribute("href")).toBe("/c/chess");
+    expect(api.GET).not.toHaveBeenCalledWith("/api/channels/{channelId}", expect.anything());
+  });
+
   it("says when a channel does not exist or cannot be read", async () => {
     backend();
     renderChannel("/c/chess/s/general/secret");
