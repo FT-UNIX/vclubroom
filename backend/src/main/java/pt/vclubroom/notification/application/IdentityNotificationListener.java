@@ -134,6 +134,15 @@ class IdentityNotificationListener {
         dispatcher.dispatch(draft, Set.of(e.userId()));
     }
 
+    /** E42-S02: the admin's reason is for admins; the person hears what happened and what they can do. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.ProfilePictureRemovedByAdmin e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.PROFILE_PICTURE_REMOVED, "An admin removed your profile picture",
+            "An admin removed your profile picture because it didn't follow the community rules. You can upload a different one "
+                + "in Settings › Profile.",
+            AppLinks.profileSettings(), Map.of(), "PROFILE_PICTURE_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
+    }
+
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */
     @ApplicationModuleListener
     void on(TwoFactorLockedOutRepeatedly e) {

@@ -3,7 +3,8 @@ import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 
 export type Report = components["schemas"]["ReportView"];
-export type ReportTarget = "POST" | "COMMENT" | "MESSAGE" | "USER" | "DIRECT_MESSAGE" | "COMMUNITY_POST" | "ROOM_MESSAGE" | "EMOJI";
+export type ReportTarget = "POST" | "COMMENT" | "MESSAGE" | "USER" | "DIRECT_MESSAGE" | "COMMUNITY_POST" | "ROOM_MESSAGE" | "EMOJI"
+  | "PROFILE_PICTURE";
 export type ReportReason = "SPAM" | "HARASSMENT" | "INAPPROPRIATE" | "OTHER";
 
 const keys = {
@@ -44,6 +45,18 @@ export function useDecideReport() {
     mutationFn: async ({ reportId, handled }: { reportId: string; handled: boolean }) => {
       if (handled) await api.POST("/api/reports/{reportId}/handled", { params: { path: { reportId } } });
       else await api.POST("/api/reports/{reportId}/dismiss", { params: { path: { reportId } } });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
+/** E42-S02: an admin removes a reported profile picture; the reason is for the audit log only. */
+export function useRemoveReportedPicture() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ reportId, reason }: { reportId: string; reason: string }) => {
+      const { error } = await api.POST("/api/admin/reports/{reportId}/remove-picture", { params: { path: { reportId } }, body: { reason } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove the picture.");
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reports"] }),
   });

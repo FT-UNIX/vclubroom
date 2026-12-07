@@ -76,6 +76,9 @@ public class User {
     @Column(name = "avatar_upload_url")
     private String avatarUploadUrl;
 
+    @Column(name = "ft_avatar_removed_url")
+    private String ftAvatarRemovedUrl;                           // E42-S02: a 42 picture an admin removed
+
     @Column(name = "password_hash")
     private String passwordHash;
 
@@ -167,6 +170,9 @@ public class User {
         this.email = p.email();
         this.displayName = p.displayName();
         this.ftAvatarUrl = p.avatarUrl();                        // E42-S01: refreshed on every 42 sign-in
+        if (ftAvatarRemovedUrl != null && !ftAvatarRemovedUrl.equals(ftAvatarUrl)) {
+            this.ftAvatarRemovedUrl = null;                      // E42-S02: a new 42 picture may be chosen again
+        }
         showChosenPicture();
         this.ftPoolYear = p.poolYear();
         this.ftPoolMonth = p.poolMonth();
@@ -184,6 +190,10 @@ public class User {
             case "FORTY_TWO" -> {
                 if (ftAvatarUrl == null) {
                     throw new pt.vclubroom.shared.error.BusinessRuleException("NO_FORTY_TWO_PICTURE", "There's no 42 picture to use. Link 42 first.");
+                }
+                if (fortyTwoPictureRemoved()) {
+                    throw new pt.vclubroom.shared.error.BusinessRuleException("FORTY_TWO_PICTURE_REMOVED",
+                        "An admin removed your 42 picture. It can be used again once it changes on 42.");
                 }
             }
             case "UPLOAD" -> {
@@ -223,12 +233,53 @@ public class User {
         return removed;
     }
 
+    /**
+     * E42-S02: an admin removed the picture that was reported (ref: the upload's media id, or FORTY_TWO for the 42
+     * picture, as it was when reported: url). An upload is forgotten (returned, to delete); a 42 picture is blocked until
+     * it changes on 42. Either way initials show if it was showing. PICTURE_CHANGED: that picture isn't there any more.
+     */
+    public UUID removePictureByAdmin(String ref, String url, Instant now) {
+        UUID removed = null;
+        if ("FORTY_TWO".equals(ref)) {
+            if (ftAvatarUrl == null || !ftAvatarUrl.equals(url)) {
+                throw pictureChanged();
+            }
+            this.ftAvatarRemovedUrl = ftAvatarUrl;
+            if (avatarSource == null || "FORTY_TWO".equals(avatarSource)) {
+                this.avatarSource = "INITIALS";
+            }
+        } else {
+            if (avatarMediaId == null || !avatarMediaId.toString().equals(ref)) {
+                throw pictureChanged();
+            }
+            removed = avatarMediaId;
+            this.avatarMediaId = null;
+            this.avatarUploadUrl = null;
+            if ("UPLOAD".equals(avatarSource)) {
+                this.avatarSource = "INITIALS";
+            }
+        }
+        showChosenPicture();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+        return removed;
+    }
+
+    private static pt.vclubroom.shared.error.ConflictException pictureChanged() {
+        return new pt.vclubroom.shared.error.ConflictException("PICTURE_CHANGED",
+            "That picture isn't theirs any more: they changed or removed it since the report.");
+    }
+
+    /** E42-S02: the 42 picture is the one an admin removed. */
+    private boolean fortyTwoPictureRemoved() {
+        return ftAvatarRemovedUrl != null && ftAvatarRemovedUrl.equals(ftAvatarUrl);
+    }
+
     /** What everyone sees, from the choice: never chosen means the 42 picture when there is one (the default). */
     private void showChosenPicture() {
         this.avatarUrl = switch (avatarSource == null ? "FORTY_TWO" : avatarSource) {
             case "UPLOAD" -> avatarUploadUrl;
             case "INITIALS" -> null;
-            default -> ftAvatarUrl;
+            default -> fortyTwoPictureRemoved() ? null : ftAvatarUrl;
         };
     }
 
@@ -412,8 +463,10 @@ public class User {
     public String displayName() { return displayName; }
     public String avatarUrl() { return avatarUrl; }
     /** FORTY_TWO, UPLOAD or INITIALS: what shows now, including the default for people who never chose. */
-    public String avatarSource() { return avatarSource != null ? avatarSource : ftAvatarUrl != null ? "FORTY_TWO" : "INITIALS"; }
+    public String avatarSource() { return avatarSource != null ? avatarSource : ftAvatarUrl != null && !fortyTwoPictureRemoved() ? "FORTY_TWO" : "INITIALS"; }
     public String ftAvatarUrl() { return ftAvatarUrl; }
+    /** The 42 picture I may choose: none while an admin's removal holds (E42-S02). */
+    public String choosableFtAvatarUrl() { return fortyTwoPictureRemoved() ? null : ftAvatarUrl; }
     public UUID avatarMediaId() { return avatarMediaId; }
     public String avatarUploadUrl() { return avatarUploadUrl; }
     public String passwordHash() { return passwordHash; }

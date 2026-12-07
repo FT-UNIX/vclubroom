@@ -25,6 +25,8 @@ class ReportController {
 
     record Filed(UUID id) { }
 
+    record RemovePictureRequest(@Size(max = 300) String reason) { }
+
     private final ReportService reports;
 
     ReportController(ReportService reports) {
@@ -65,6 +67,14 @@ class ReportController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void dismissReport(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("reportId") UUID reportId) {
         reports.decide(me.actor(), reportId, "DISMISSED");
+    }
+
+    /** E42-S02: remove a reported profile picture (admins, with a reason for the audit log). */
+    @PostMapping("/api/admin/reports/{reportId}/remove-picture")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeReportedPicture(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("reportId") UUID reportId,
+                               @Valid @RequestBody RemovePictureRequest request) {
+        reports.removeReportedPicture(me.actor(), reportId, request.reason());
     }
 
     @PostMapping("/api/reports/{reportId}/handled")

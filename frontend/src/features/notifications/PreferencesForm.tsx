@@ -42,6 +42,7 @@ const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined>
   FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
   FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
   COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
+  PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
   GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
   SUPPORT_TICKET_RECEIVED: { label: "A ticket I sent is received" },
   SUPPORT_TICKET_REPLIED: { label: "The team answers one of my tickets" },
