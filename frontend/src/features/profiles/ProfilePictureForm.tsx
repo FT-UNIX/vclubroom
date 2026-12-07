@@ -1,0 +1,89 @@
+import { ChevronDownIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { useMe } from "@/features/auth";
+import { uploadMedia } from "@/features/media";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { useChoosePicture, useDeleteUploadedPicture, useMyPicture, useUploadPicture } from "./api";
+import { PictureCropDialog } from "./PictureCropDialog";
+
+const SOURCE_TEXT = { FORTY_TWO: "From your 42 profile", UPLOAD: "Uploaded by you", INITIALS: "Initials" } as const;
+
+/**
+ * Settings › Profile › picture (E42-S01): the picture as everyone sees it and where it comes from, "Change picture" with
+ * only the choices that make sense right now, and "Remove picture" for initials. An upload stays stored while another
+ * picture shows, so it can come back; "Delete uploaded picture" removes it for good.
+ */
+export function ProfilePictureForm() {
+  const { data: me } = useMe();
+  const { data: picture } = useMyPicture();
+  const choose = useChoosePicture();
+  const upload = useUploadPicture();
+  const deleteUpload = useDeleteUploadedPicture();
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const source = picture?.source ?? "INITIALS";
+  const failed = (e: Error) => toast.error(e.message);
+
+  async function save(cropped: File) {
+    setUploading(true);
+    try {
+      const mediaId = await uploadMedia(cropped, "PROFILE_PICTURE");
+      await upload.mutateAsync(mediaId);
+      setFile(null);
+      toast.success("Picture updated.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't upload the picture.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="picture-heading" className="space-y-3">
+      <h2 id="picture-heading" className="text-sm font-medium">Picture</h2>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-col items-center gap-1.5">
+          <span className="[&>[data-slot=avatar]]:size-24 [&_[data-slot=avatar-fallback]]:text-2xl">
+            <ClubAvatar name={me?.displayName ?? me?.login ?? ""} url={picture?.url} size="lg" alt="Your profile picture" />
+          </span>
+          <span className="text-xs text-muted-foreground">{SOURCE_TEXT[source]}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger className={buttonVariants({ variant: "outline" })}>
+              Change picture <ChevronDownIcon aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onClick={() => input.current?.click()}>Upload a picture</DropdownMenuItem>
+              {picture?.fortyTwoUrl && source !== "FORTY_TWO" && (
+                <DropdownMenuItem onClick={() => choose.mutate("FORTY_TWO", { onError: failed })}>Use my 42 picture</DropdownMenuItem>
+              )}
+              {picture?.uploadedUrl && source !== "UPLOAD" && (
+                <DropdownMenuItem onClick={() => choose.mutate("UPLOAD", { onError: failed })}>Use my uploaded picture</DropdownMenuItem>
+              )}
+              {picture?.uploadedUrl && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => deleteUpload.mutate(undefined, {
+                    onSuccess: () => toast.success("Uploaded picture deleted."), onError: failed,
+                  })}>Delete uploaded picture</DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {source !== "INITIALS" && (
+            <Button type="button" variant="ghost" disabled={choose.isPending}
+                    onClick={() => choose.mutate("INITIALS", { onError: failed })}>Remove picture</Button>
+          )}
+        </div>
+      </div>
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Picture file"
+             onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+      <PictureCropDialog file={file} saving={uploading} onCancel={() => setFile(null)} onSave={(cropped) => void save(cropped)} />
+    </section>
+  );
+}

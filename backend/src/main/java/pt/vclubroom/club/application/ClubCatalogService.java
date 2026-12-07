@@ -2,6 +2,7 @@ package pt.vclubroom.club.application;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -14,6 +15,8 @@ import pt.vclubroom.club.api.ClubCatalog;
 import pt.vclubroom.club.api.ClubSnapshot;
 import pt.vclubroom.club.domain.Club;
 import pt.vclubroom.club.persistence.ClubRepository;
+import pt.vclubroom.media.api.MediaCatalog;
+import pt.vclubroom.media.api.MediaView;
 import pt.vclubroom.shared.error.NotFoundException;
 
 /** Implementation of the public API. Returns snapshots, never entities. */
@@ -22,9 +25,11 @@ import pt.vclubroom.shared.error.NotFoundException;
 class ClubCatalogService implements ClubCatalog {
 
     private final ClubRepository clubs;
+    private final MediaCatalog media;
 
-    ClubCatalogService(ClubRepository clubs) {
+    ClubCatalogService(ClubRepository clubs, MediaCatalog media) {
         this.clubs = clubs;
+        this.media = media;
     }
 
     @Override
@@ -46,6 +51,22 @@ class ClubCatalogService implements ClubCatalog {
         return clubs.findByIdIn(clubIds).stream()
             .map(ClubCatalogService::snapshot)
             .collect(Collectors.toMap(ClubSnapshot::id, Function.identity()));
+    }
+
+    @Override
+    public Map<UUID, String> avatarUrls(Collection<UUID> clubIds) {
+        if (clubIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UUID> avatarByClub = clubs.findByIdIn(clubIds).stream().filter(c -> c.avatarMediaId() != null)
+            .collect(Collectors.toMap(Club::id, Club::avatarMediaId));
+        if (avatarByClub.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, MediaView> resolved = media.resolve(avatarByClub.values());
+        return avatarByClub.entrySet().stream()
+            .filter(e -> resolved.containsKey(e.getValue()) && Objects.nonNull(resolved.get(e.getValue()).url()))
+            .collect(Collectors.toMap(Map.Entry::getKey, e -> resolved.get(e.getValue()).url()));
     }
 
     @Override

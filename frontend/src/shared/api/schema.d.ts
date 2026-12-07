@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/me/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myPicture"];
+        put: operations["choosePicture"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/picture/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadPicture"];
+        delete: operations["deleteUploadedPicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/clubroom-name": {
         parameters: {
             query?: never;
@@ -4280,7 +4312,7 @@ export interface components {
         };
         CreateUploadRequest: {
             /** @enum {string} */
-            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "GROUP_PICTURE" | "EMOJI";
+            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "GROUP_PICTURE" | "EMOJI" | "PROFILE_PICTURE";
             fileName: string;
             contentType: string;
             /** Format: int64 */
@@ -4850,6 +4882,7 @@ export interface components {
             name?: string;
             owner?: boolean;
             shared?: boolean;
+            avatarUrl?: string;
         };
         UserProfile: {
             fortyTwoLogin?: string;
@@ -5102,6 +5135,7 @@ export interface components {
             roles?: components["schemas"]["RoleView"][];
             /** Format: date-time */
             joinedAt?: string;
+            avatarUrl?: string;
         };
         RoleView: {
             /** Format: uuid */
@@ -5411,6 +5445,94 @@ export interface operations {
                 };
                 content: {
                     "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
+                };
+            };
+        };
+    };
+    myPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
+                };
+            };
+        };
+    };
+    choosePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS" };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
+                };
+            };
+        };
+    };
+    uploadPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { mediaId?: string };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
+                };
+            };
+        };
+    };
+    deleteUploadedPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
                 };
             };
         };

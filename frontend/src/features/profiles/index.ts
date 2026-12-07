@@ -6,4 +6,5 @@ export { BlockedContent } from "./BlockedContent";
 export { BlockedPeople } from "./BlockedPeople";
 export { useBlocks } from "./api";
 export { ProfilePage } from "./ProfilePage";
+export { ProfilePictureForm } from "./ProfilePictureForm";
 export { ProfileLinksEditor } from "./ProfileLinksEditor";

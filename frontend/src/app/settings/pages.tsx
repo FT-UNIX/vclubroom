@@ -9,7 +9,7 @@ import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
 import { BusyBanner } from "@/features/presence";
-import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLinksEditor, ProfileLookForm } from "@/features/profiles";
+import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLinksEditor, ProfileLookForm, ProfilePictureForm } from "@/features/profiles";
 import { setPlayAnimatedEmoji, usePlayAnimatedEmoji } from "@/shared/lib/playAnimatedEmoji";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Switch } from "@/shared/ui/switch";
@@ -33,6 +33,7 @@ export function ProfileSettings() {
       <PageHeader title="Profile" description="What people see on your profile page." />
       {me?.login && (
         <div className="space-y-8">
+          <ProfilePictureForm />
           <ClubroomNameForm />
           <BioForm login={me.login} />
           {me.id && <ProfileLookForm userId={me.id} />}

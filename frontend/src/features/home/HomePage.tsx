@@ -118,7 +118,7 @@ function ClubTile({ club }: { club: MyClub }) {
     <li className="w-20 shrink-0">
       <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-ring"
             aria-label={unread > 0 ? `${name}, ${unread} unread` : name}>
-        <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} size="lg" /></span>
+        <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={club.avatarUrl} size="lg" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
         {unread > 0 && (
           <span aria-hidden="true" className="absolute top-0 right-1 min-w-5 rounded-sm bg-destructive px-1 text-center text-[11px] leading-5 font-bold text-white">

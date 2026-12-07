@@ -128,3 +128,40 @@ export function useShowFortyTwoLogin() {
     onSuccess: (data) => queryClient.setQueryData(["clubroom-name"], data),
   });
 }
+
+/** Settings › Profile › picture (E42-S01): where it comes from, and what I can switch to. */
+export type MyPicture = { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
+
+const pictureKey = ["my-picture"] as const;
+
+export function useMyPicture() {
+  return useQuery({ queryKey: pictureKey, queryFn: async () => (await api.GET("/api/me/picture")).data as MyPicture });
+}
+
+/** After a change my picture shows everywhere: every cached list with me in it is refreshed. */
+function usePictureChange<T>(change: (input: T) => Promise<{ data?: MyPicture; error?: unknown }>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: T) => {
+      const { data, error } = await change(input);
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change your picture.");
+      return data as MyPicture;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(pictureKey, data);
+      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== pictureKey[0] });
+    },
+  });
+}
+
+export function useChoosePicture() {
+  return usePictureChange((source: "FORTY_TWO" | "UPLOAD" | "INITIALS") => api.PUT("/api/me/picture", { body: { source } }));
+}
+
+export function useUploadPicture() {
+  return usePictureChange((mediaId: string) => api.POST("/api/me/picture/upload", { body: { mediaId } }));
+}
+
+export function useDeleteUploadedPicture() {
+  return usePictureChange(() => api.DELETE("/api/me/picture/upload"));
+}

@@ -11,16 +11,21 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pt.vclubroom.media.api.MediaCatalog;
 import pt.vclubroom.media.api.MediaPurpose;
 import pt.vclubroom.media.api.MediaView;
 import pt.vclubroom.media.domain.MediaObject;
+import pt.vclubroom.media.domain.MediaStatus;
 import pt.vclubroom.media.persistence.MediaObjectRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
 
 /** Implementation of the public API. Presigning is local signing: resolving URLs makes no network call. */
 @Service
 class MediaCatalogService implements MediaCatalog {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MediaCatalogService.class);
 
     private final MediaObjectRepository media;
     private final ObjectStorage storage;
@@ -51,6 +56,35 @@ class MediaCatalogService implements MediaCatalog {
             object.attach(ownerId, purpose, now);
             return view(object);
         }).toList();
+    }
+
+    @Override
+    @Transactional
+    public void discard(UUID mediaId, UUID ownerId) {
+        media.findAllForUpdate(List.of(mediaId)).stream()
+            .filter(m -> m.ownerId().equals(ownerId) && m.status() != MediaStatus.DELETED)
+            .forEach(m -> {
+                m.markDeleted();
+                String bucket = m.bucket();
+                String key = m.storageKey();
+                Runnable deleteFile = () -> {
+                    try {
+                        storage.delete(bucket, key);
+                    } catch (RuntimeException e) {
+                        log.warn("Could not delete media {} ({}/{}): {}", mediaId, bucket, key, e.getMessage());
+                    }
+                };
+                if (TransactionSynchronizationManager.isSynchronizationActive()) {          // the file goes only once the row has
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            deleteFile.run();
+                        }
+                    });
+                } else {
+                    deleteFile.run();
+                }
+            });
     }
 
     @Override

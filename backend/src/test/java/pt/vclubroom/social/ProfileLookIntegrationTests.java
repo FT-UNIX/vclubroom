@@ -54,6 +54,10 @@ class ProfileLookIntegrationTests {
         User rui = person("Rui");
         as(ana, put("/api/me/look"), "{\"accent\":\"teal\",\"links\":[{\"label\":\"GitHub\",\"url\":\"https://github.com/ana\"}]}")
             .andExpect(status().isOk()).andExpect(jsonPath("$.accent").value("teal"));
+        as(ana, put("/api/me/look"), "{\"accent\":\"coral\"}")                               // again, still without a banner
+            .andExpect(status().isOk()).andExpect(jsonPath("$.accent").value("coral"));
+        as(ana, put("/api/me/look"), "{\"accent\":\"teal\",\"links\":[{\"label\":\"GitHub\",\"url\":\"https://github.com/ana\"}]}")
+            .andExpect(status().isOk());
         mvc.perform(get("/api/users/{id}/look", ana.id()).with(user(rui.id(), false)))
             .andExpect(jsonPath("$.accent").value("teal"))
             .andExpect(jsonPath("$.links[0].label").value("GitHub"))

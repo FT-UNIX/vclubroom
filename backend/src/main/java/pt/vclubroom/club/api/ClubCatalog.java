@@ -15,6 +15,9 @@ public interface ClubCatalog {
     /** Batch lookup; missing IDs are simply absent. */
     Map<UUID, ClubSnapshot> findByIds(Collection<UUID> clubIds);
 
+    /** The clubs' pictures, by club; clubs without one (or missing) are absent. For lists that show clubs outside their pages. */
+    Map<UUID, String> avatarUrls(Collection<UUID> clubIds);
+
     /** @throws pt.vclubroom.shared.error.NotFoundException when the club does not exist */
     ClubSnapshot require(UUID clubId);
 }

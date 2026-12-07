@@ -115,6 +115,7 @@ public class MemberQueryService {
     public List<MyClubMembership> myMemberships(Actor actor) {
         List<Membership> mine = memberships.findActiveOfUser(actor.userId());
         Map<UUID, ClubSnapshot> clubById = clubs.findByIds(mine.stream().map(Membership::clubId).toList());
+        Map<UUID, String> pictures = clubs.avatarUrls(clubById.keySet());
         Map<UUID, ClubRole> roleById = byId(roles.findAllById(mine.stream().flatMap(m -> m.roleIds().stream()).toList()));
         return mine.stream()
             .filter(m -> clubById.containsKey(m.clubId()))
@@ -124,7 +125,7 @@ public class MemberQueryService {
                     .sorted(Comparator.comparingInt(ClubRole::position)).toList();
                 return new MyClubMembership(club.id(), club.slug(), club.name(), club.status(),
                     held.stream().anyMatch(ClubRole::isOwner), held.stream().map(MemberQueryService::view).toList(),
-                    m.joinedAt());
+                    m.joinedAt(), pictures.get(club.id()));
             })
             .sorted(Comparator.comparing(MyClubMembership::name, String.CASE_INSENSITIVE_ORDER))
             .toList();
