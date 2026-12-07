@@ -51,14 +51,14 @@ export function HomePage() {
         <TodayStrip />
         {live.map((event) => (
           <section key={event.id} aria-label="Happening now"
-                   className="rounded-xl border-2 border-dashed border-duck bg-card p-4">
+                   className="max-w-2xl rounded-xl border-2 border-dashed border-duck bg-card p-4">
             <p className="flex items-center gap-2 font-mono text-xs text-live-ink">
               <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
               happening now · {event.clubName}
             </p>
             <p className="mt-1 text-[17px] font-bold">{event.title}</p>
             <p className="font-mono text-xs text-muted-foreground">
-              {event.going ?? 0} going · until {timeOf(event.end!)}
+              {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
             </p>
             <Link to={`/events/${event.id}`} className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
           </section>

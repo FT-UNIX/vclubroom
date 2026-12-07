@@ -18,7 +18,7 @@ import pt.vclubroom.shared.security.Actor;
 
 /**
  * Members join like students do: an OPEN club admits at once; an APPROVAL club gets a request, which its owner
- * approves, except one left waiting in 42 Robotics so the queue has something to show.
+ * approves, except one left waiting in Robot Lab so the queue has something to show.
  */
 @Component
 @Profile(DemoData.PROFILE)
@@ -35,7 +35,7 @@ class MembershipDemoSeeder implements ApplicationRunner {
         new Join("hiking-club", "carol", "bob"),
         new Join("game-dev-club", "bob", "carol"),
         new Join(DemoData.FILM_SOCIETY, "carol", "dave"),
-        new Join("42-robotics", "dave", null));
+        new Join("robot-lab", "dave", null));
 
     private final JoinService joinService;
     private final ClubCatalog clubs;

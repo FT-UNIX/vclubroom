@@ -27,4 +27,7 @@ public interface UserDirectory {
 
     /** E42-S07: everyone whose Clubroom name or display name contains the query, ignoring case (follow list search). */
     Set<UUID> idsMatching(String query);
+
+    /** Everyone who can sign in (E42-S10: a notice to all, such as new community rules). */
+    List<UUID> activeUserIds();
 }

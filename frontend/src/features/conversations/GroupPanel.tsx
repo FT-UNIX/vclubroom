@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
 
@@ -78,7 +79,7 @@ export function GroupPanel({ conversation, meId }: { conversation: Conversation;
             {people.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 p-3 text-sm">
                 <span>
-                  <PersonLink login={p.login} name={p.displayName ?? p.login} />
+                  <PersonLink login={p.login} name={p.displayName ?? p.login} /><AccountLabel label={p.label} />
                   {p.id === conversation.createdBy && <span className="text-muted-foreground"> · started it</span>}
                 </span>
                 {creator && (
@@ -94,7 +95,7 @@ export function GroupPanel({ conversation, meId }: { conversation: Conversation;
               <ul aria-label="Friends to add" className="max-h-40 divide-y overflow-y-auto rounded-lg border">
                 {addable.map((f) => (
                   <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
-                    {f.person?.displayName ?? f.person?.login}
+                    <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>
                     <Button variant="ghost" size="sm" disabled={act.isPending}
                             onClick={() => run({ kind: "add", userId: f.person?.id ?? "" }, `${f.person?.displayName ?? "They"} joined.`)}>Add</Button>
                   </li>

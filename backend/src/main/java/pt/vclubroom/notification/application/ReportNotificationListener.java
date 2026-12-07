@@ -11,6 +11,7 @@ import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.membership.api.ClubPermission;
 import pt.vclubroom.notification.domain.NotificationType;
+import pt.vclubroom.report.events.CommunityRulesPublished;
 import pt.vclubroom.report.events.ReportFiled;
 import pt.vclubroom.report.events.ReportHandled;
 import pt.vclubroom.shared.security.Actor;
@@ -36,6 +37,17 @@ class ReportNotificationListener {
         this.users = users;
         this.clubs = clubs;
         this.access = access;
+    }
+
+    /** E42-S10: new community rules, when the admin chose to tell everyone (in the app only; people can turn it off). */
+    @ApplicationModuleListener
+    void on(CommunityRulesPublished e) {
+        if (!e.tellEveryone()) {
+            return;
+        }
+        dispatcher.dispatch(new NotificationDraft(NotificationType.COMMUNITY_RULES_UPDATED,
+            "The community rules were updated", e.note() == null ? "Read what changed." : "What changed: " + e.note(),
+            AppLinks.rules(), Map.of("version", e.version()), "COMMUNITY_RULES_UPDATED:" + e.version()), users.activeUserIds());
     }
 
     @ApplicationModuleListener

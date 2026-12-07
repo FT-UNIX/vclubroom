@@ -14,6 +14,7 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { Textarea } from "@/shared/ui/textarea";
 import {
   type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useMarkChatRead, useSendMessage,
@@ -227,6 +228,7 @@ function MessageItem({ message, channelId, canEdit, canDelete, canReport }: {
   const remove = useDeleteMessage(channelId);
   const [draft, setDraft] = useState<string | null>(null);              // null: not editing
   const [deleting, setDeleting] = useState(false);
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(draft ?? "", setDraft);     // #488: as in the composer
 
   function save() {
     edit.mutate({ messageId: message.id ?? 0, body: (draft ?? "").trim() }, {
@@ -252,7 +254,11 @@ function MessageItem({ message, channelId, canEdit, canDelete, canReport }: {
           <p className="text-muted-foreground italic">Message deleted.</p>
         ) : draft !== null ? (
           <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save(); }}>
-            <Textarea aria-label="Edit your message" rows={2} autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
+            <div className="space-y-1">
+              <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
+                        aria-label="Edit your message" rows={2} autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
+              {emoji.list}
+            </div>
             <div className="flex gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>Cancel</Button>
               <Button type="submit" size="sm" disabled={!draft.trim() || edit.isPending}>Save</Button>

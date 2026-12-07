@@ -32,7 +32,7 @@ class CalendarDemoSeeder implements ApplicationRunner {
     private static final List<DemoEvent> EVENTS = List.of(
         new DemoEvent("chess-club", "bob", "Blitz night", "Cluster 2", 3, LocalTime.of(19, 0), Duration.ofHours(3)),
         new DemoEvent("photo-club", "dave", "Golden hour walk", "Miradouro de Santa Luzia", 4, LocalTime.of(17, 30), Duration.ofMinutes(90)),
-        new DemoEvent("42-robotics", "carol", "Arduino workshop", "Lab 1", 6, LocalTime.of(18, 0), Duration.ofHours(2)));
+        new DemoEvent("robot-lab", "carol", "Arduino workshop", "Lab 1", 6, LocalTime.of(18, 0), Duration.ofHours(2)));
 
     private final EventService events;
     private final ClubEventRepository eventRepository;

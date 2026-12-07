@@ -125,6 +125,7 @@ export const routes: RouteObject[] = [
                   { path: "users", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
                   { path: "campus-groups", lazy: () => import("@/features/admin").then((m) => ({ Component: m.CampusGroupsPage })) },
                   { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.AdminReportsPage })) },
+                  { path: "rules", lazy: () => import("@/features/admin").then((m) => ({ Component: m.CommunityRulesPage })) },     // E42-S10
                   { path: "apps", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminAppsPage })) },
                   { path: "community", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityTopicsPage })) },
                   { path: "community-emoji", lazy: () => import("@/features/emoji").then((m) => ({ Component: m.CommunityEmojiSettings })) },
