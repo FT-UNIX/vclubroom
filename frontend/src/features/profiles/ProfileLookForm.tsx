@@ -37,7 +37,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   }
 
   return (
-    <form className="max-w-lg space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form noValidate className="max-w-lg space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Accent colour</legend>
         <div className="flex flex-wrap gap-2">
