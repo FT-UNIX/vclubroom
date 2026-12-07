@@ -29,6 +29,23 @@ export default [
           message: "Import other features only via their public API: '@/features/<feature>'.",
         }],
       }],
+      // E21-S01-T2: a feature's pages.ts is for the router only, so pages load with their route and not with the shell.
+      "no-restricted-syntax": ["error", {
+        selector: "ImportExpression[source.value=/^@\\/features\\/[^/]+\\/pages$/]",
+        message: "Only src/app/router.tsx loads a feature's pages; elsewhere import from '@/features/<feature>'.",
+      }],
+    },
+  },
+  {
+    files: ["src/app/router.tsx"],
+    rules: {
+      "no-restricted-syntax": "off",
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: [...FEATURES.map((f) => `@/features/${f}/*`), ...FEATURES.map((f) => `!@/features/${f}/pages`)],
+          message: "The router imports a feature's index, or lazily its pages ('@/features/<feature>/pages').",
+        }],
+      }],
     },
   },
   {

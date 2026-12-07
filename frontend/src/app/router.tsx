@@ -1,6 +1,6 @@
 import type { RouteObject } from "react-router";
 import { createBrowserRouter, Navigate, Outlet, useSearchParams } from "react-router";
-import { CantLogInPage, ForgotPasswordPage, LoginPage, RequireAdmin, RequireAuth, ResetPasswordPage, SecondFactorPage } from "@/features/auth";
+import { RequireAdmin, RequireAuth } from "@/features/auth";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { ErrorPage } from "./ErrorPage";
 import { AppLayout } from "./layouts/AppLayout";
@@ -8,7 +8,8 @@ import { NotFoundPage } from "./NotFoundPage";
 
 /**
  * Every route of 08-frontend §4. Exported separately so tests can mount it in a memory router. Each page is loaded
- * lazily from its feature's public index, so each feature becomes its own chunk.
+ * lazily from its feature's pages.ts, which only this file imports: pages load with their route, never with the shell
+ * that imports the features' index.ts (E21-S01-T2).
  */
 export const routes: RouteObject[] = [
   {
@@ -21,69 +22,69 @@ export const routes: RouteObject[] = [
         children: [
           // Public
           // Members get their Home, visitors the landing page (E34-S03)
-          { index: true, lazy: () => import("@/features/home").then((m) => ({ Component: m.IndexPage })) },
-          { path: "clubs", lazy: () => import("@/features/discovery").then((m) => ({ Component: m.ClubDirectoryPage })) },
-          { path: "clubs/:slug/about", lazy: () => import("@/features/discovery").then((m) => ({ Component: m.PublicClubProfilePage })) },
-          { path: "login", element: <LoginPage /> },
-          { path: "login/two-factor", element: <SecondFactorPage /> },
-          { path: "forgot-password", element: <ForgotPasswordPage /> },
-          { path: "reset-password", element: <ResetPasswordPage /> },
-          { path: "cant-log-in", element: <CantLogInPage /> },
-          { path: "status", lazy: () => import("@/features/platform").then((m) => ({ Component: m.StatusPage })) },
-          { path: "changelog", lazy: () => import("@/features/platform").then((m) => ({ Component: m.ChangelogPage })) },
-          { path: "rules", lazy: () => import("@/features/platform").then((m) => ({ Component: m.RulesPage })) },     // E42-S09
+          { index: true, lazy: () => import("@/features/home/pages").then((m) => ({ Component: m.IndexPage })) },
+          { path: "clubs", lazy: () => import("@/features/discovery/pages").then((m) => ({ Component: m.ClubDirectoryPage })) },
+          { path: "clubs/:slug/about", lazy: () => import("@/features/discovery/pages").then((m) => ({ Component: m.PublicClubProfilePage })) },
+          { path: "login", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.LoginPage })) },
+          { path: "login/two-factor", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.SecondFactorPage })) },
+          { path: "forgot-password", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.ForgotPasswordPage })) },
+          { path: "reset-password", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.ResetPasswordPage })) },
+          { path: "cant-log-in", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.CantLogInPage })) },
+          { path: "status", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.StatusPage })) },
+          { path: "changelog", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.ChangelogPage })) },
+          { path: "rules", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.RulesPage })) },     // E42-S09
 
           // Logged-in users
           {
             element: <RequireAuth><Outlet /></RequireAuth>,
             children: [
-              { path: "clubs/new", lazy: () => import("@/features/clubs").then((m) => ({ Component: m.CreateClubPage })) },
+              { path: "clubs/new", lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.CreateClubPage })) },
               {
                 path: "c/:slug",
-                lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubLayout })),
+                lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubLayout })),
                 children: [
-                  { index: true, lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubHome })) },
-                  { path: "channels", lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubChannelsPage })) },
-                  { path: "about", lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubAboutPage })) },
-                  { path: "s/:spaceSlug/:channelSlug", lazy: () => import("@/features/spaces").then((m) => ({ Component: m.ChannelPage })) },
-                  { path: "events", lazy: () => import("@/features/calendar").then((m) => ({ Component: m.ClubEventsPage })) },
-                  { path: "goals", lazy: () => import("@/features/goals").then((m) => ({ Component: m.ClubGoalsPage })) },
-                  { path: "goals/:goalId", lazy: () => import("@/features/goals").then((m) => ({ Component: m.GoalPage })) },
-                  { path: "members", lazy: () => import("@/features/membership").then((m) => ({ Component: m.MembersPage })) },
-                  { path: "history", lazy: () => import("@/features/history").then((m) => ({ Component: m.ClubHistoryPage })) },
+                  { index: true, lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubHome })) },
+                  { path: "channels", lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubChannelsPage })) },
+                  { path: "about", lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubAboutPage })) },
+                  { path: "s/:spaceSlug/:channelSlug", lazy: () => import("@/features/spaces/pages").then((m) => ({ Component: m.ChannelPage })) },
+                  { path: "events", lazy: () => import("@/features/calendar/pages").then((m) => ({ Component: m.ClubEventsPage })) },
+                  { path: "goals", lazy: () => import("@/features/goals/pages").then((m) => ({ Component: m.ClubGoalsPage })) },
+                  { path: "goals/:goalId", lazy: () => import("@/features/goals/pages").then((m) => ({ Component: m.GoalPage })) },
+                  { path: "members", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.MembersPage })) },
+                  { path: "history", lazy: () => import("@/features/history/pages").then((m) => ({ Component: m.ClubHistoryPage })) },
                   {
                     path: "settings",
-                    lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubSettingsLayout })),
+                    lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubSettingsLayout })),
                     children: [
-                      { index: true, lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubSettingsIndex })) },
-                      { path: "profile", lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubSettingsProfile })) },
-                      { path: "requests", lazy: () => import("@/features/membership").then((m) => ({ Component: m.JoinRequestsPage })) },
-                      { path: "invites", lazy: () => import("@/features/membership").then((m) => ({ Component: m.InviteLinksPage })) },
-                      { path: "roles", lazy: () => import("@/features/membership").then((m) => ({ Component: m.RolesEditor })) },
-                      { path: "groups", lazy: () => import("@/features/groups").then((m) => ({ Component: m.GroupsSettings })) },
-                      { path: "spaces", lazy: () => import("@/features/spaces").then((m) => ({ Component: m.SpaceSettings })) },
-                      { path: "emoji", lazy: () => import("@/features/emoji").then((m) => ({ Component: m.ClubEmojiSettings })) },
-                      { path: "ownership", lazy: () => import("@/features/membership").then((m) => ({ Component: m.OwnershipPanel })) },
-                      { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.ClubReportsPage })) },
+                      { index: true, lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubSettingsIndex })) },
+                      { path: "profile", lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubSettingsProfile })) },
+                      { path: "requests", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.JoinRequestsPage })) },
+                      { path: "invites", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.InviteLinksPage })) },
+                      { path: "roles", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.RolesEditor })) },
+                      { path: "groups", lazy: () => import("@/features/groups/pages").then((m) => ({ Component: m.GroupsSettings })) },
+                      { path: "spaces", lazy: () => import("@/features/spaces/pages").then((m) => ({ Component: m.SpaceSettings })) },
+                      { path: "emoji", lazy: () => import("@/features/emoji/pages").then((m) => ({ Component: m.ClubEmojiSettings })) },
+                      { path: "ownership", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.OwnershipPanel })) },
+                      { path: "reports", lazy: () => import("@/features/reports/pages").then((m) => ({ Component: m.ClubReportsPage })) },
                     ],
                   },
                 ],
               },
-              { path: "community/reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.CommunityReportsPage })) },
-              { path: "community/posts/:postId", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityThreadPage })) },
+              { path: "community/reports", lazy: () => import("@/features/reports/pages").then((m) => ({ Component: m.CommunityReportsPage })) },
+              { path: "community/posts/:postId", lazy: () => import("@/features/community/pages").then((m) => ({ Component: m.CommunityThreadPage })) },
               // Feed became the For you part of Home, and its Community tab a main tab (U-07): old links still land right
               { path: "feed", element: <FeedRedirect /> },
-              { path: "community", lazy: () => import("@/features/home").then((m) => ({ Component: m.CommunityPage })) },
-              { path: "messages", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.MessagesPage })) },
-              { path: "messages/:id", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.ConversationPage })) },
-              { path: "u/:login", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.ProfilePage })) },
-              { path: "u/:login/followers", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.FollowersPage })) },   // E42-S07
-              { path: "u/:login/following", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.FollowingPage })) },
-              { path: "invite/:token", lazy: () => import("@/features/membership").then((m) => ({ Component: m.InviteLinkPage })) },
-              { path: "posts/:postId", lazy: () => import("@/features/forum").then((m) => ({ Component: m.PostRedirectPage })) },
-              { path: "events/:eventId", lazy: () => import("@/features/calendar").then((m) => ({ Component: m.EventPage })) },
-              { path: "calendar", lazy: () => import("@/features/calendar").then((m) => ({ Component: m.CampusCalendarPage })) },
-              { path: "notifications", lazy: () => import("@/features/notifications").then((m) => ({ Component: m.NotificationsPage })) },
+              { path: "community", lazy: () => import("@/features/home/pages").then((m) => ({ Component: m.CommunityPage })) },
+              { path: "messages", lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.MessagesPage })) },
+              { path: "messages/:id", lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.ConversationPage })) },
+              { path: "u/:login", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.ProfilePage })) },
+              { path: "u/:login/followers", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowersPage })) },   // E42-S07
+              { path: "u/:login/following", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowingPage })) },
+              { path: "invite/:token", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.InviteLinkPage })) },
+              { path: "posts/:postId", lazy: () => import("@/features/forum/pages").then((m) => ({ Component: m.PostRedirectPage })) },
+              { path: "events/:eventId", lazy: () => import("@/features/calendar/pages").then((m) => ({ Component: m.EventPage })) },
+              { path: "calendar", lazy: () => import("@/features/calendar/pages").then((m) => ({ Component: m.CampusCalendarPage })) },
+              { path: "notifications", lazy: () => import("@/features/notifications/pages").then((m) => ({ Component: m.NotificationsPage })) },
               {
                 path: "settings",
                 lazy: () => import("./settings").then((m) => ({ Component: m.SettingsLayout })),
@@ -99,10 +100,10 @@ export const routes: RouteObject[] = [
                   { path: "developer", lazy: () => import("./settings").then((m) => ({ Component: m.DeveloperSettings })) },
                 ],
               },
-              { path: "oauth/consent", lazy: () => import("@/features/developer").then((m) => ({ Component: m.ConsentPage })) },
-              { path: "support", lazy: () => import("@/features/support").then((m) => ({ Component: m.SupportPage })) },
-              { path: "support/new", lazy: () => import("@/features/support").then((m) => ({ Component: m.NewTicketPage })) },
-              { path: "support/:number", lazy: () => import("@/features/support").then((m) => ({ Component: m.TicketPage })) },
+              { path: "oauth/consent", lazy: () => import("@/features/developer/pages").then((m) => ({ Component: m.ConsentPage })) },
+              { path: "support", lazy: () => import("@/features/support/pages").then((m) => ({ Component: m.SupportPage })) },
+              { path: "support/new", lazy: () => import("@/features/support/pages").then((m) => ({ Component: m.NewTicketPage })) },
+              { path: "support/:number", lazy: () => import("@/features/support/pages").then((m) => ({ Component: m.TicketPage })) },
             ],
           },
 
@@ -112,26 +113,26 @@ export const routes: RouteObject[] = [
             element: <RequireAdmin><Outlet /></RequireAdmin>,
             children: [
               {
-                lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminLayout })),
+                lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.AdminLayout })),
                 children: [
-                  { index: true, lazy: () => import("@/features/admin").then((m) => ({ Component: m.OverviewPage })) },
-                  { path: "approvals", lazy: () => import("@/features/admin").then((m) => ({ Component: m.ApprovalQueuePage })) },
-                  { path: "revivals", lazy: () => import("@/features/admin").then((m) => ({ Component: m.RevivalQueuePage })) },
-                  { path: "clubs", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminClubsPage })) },
-                  { path: "people", lazy: () => import("@/features/admin").then((m) => ({ Component: m.UsersPage })) },
-                  { path: "people/:id", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
-                  { path: "people/:id/merge", lazy: () => import("@/features/admin").then((m) => ({ Component: m.MergeAccountsPage })) },
+                  { index: true, lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.OverviewPage })) },
+                  { path: "approvals", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.ApprovalQueuePage })) },
+                  { path: "revivals", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.RevivalQueuePage })) },
+                  { path: "clubs", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.AdminClubsPage })) },
+                  { path: "people", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.UsersPage })) },
+                  { path: "people/:id", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.PersonRedirect })) },
+                  { path: "people/:id/merge", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.MergeAccountsPage })) },
                   // Before E34-S06: /admin/users, and /admin/users?user=<id> from older lockout notifications
-                  { path: "users", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
-                  { path: "campus-groups", lazy: () => import("@/features/admin").then((m) => ({ Component: m.CampusGroupsPage })) },
-                  { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.AdminReportsPage })) },
-                  { path: "rules", lazy: () => import("@/features/admin").then((m) => ({ Component: m.CommunityRulesPage })) },     // E42-S10
-                  { path: "apps", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminAppsPage })) },
-                  { path: "community", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityTopicsPage })) },
-                  { path: "community-emoji", lazy: () => import("@/features/emoji").then((m) => ({ Component: m.CommunityEmojiSettings })) },
-                  { path: "health", lazy: () => import("@/features/admin").then((m) => ({ Component: m.HealthPage })) },
-                  { path: "audit", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AuditLogPage })) },
-                  { path: "settings", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PlatformSettingsPage })) },
+                  { path: "users", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.PersonRedirect })) },
+                  { path: "campus-groups", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.CampusGroupsPage })) },
+                  { path: "reports", lazy: () => import("@/features/reports/pages").then((m) => ({ Component: m.AdminReportsPage })) },
+                  { path: "rules", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.CommunityRulesPage })) },     // E42-S10
+                  { path: "apps", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.AdminAppsPage })) },
+                  { path: "community", lazy: () => import("@/features/community/pages").then((m) => ({ Component: m.CommunityTopicsPage })) },
+                  { path: "community-emoji", lazy: () => import("@/features/emoji/pages").then((m) => ({ Component: m.CommunityEmojiSettings })) },
+                  { path: "health", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.HealthPage })) },
+                  { path: "audit", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.AuditLogPage })) },
+                  { path: "settings", lazy: () => import("@/features/admin/pages").then((m) => ({ Component: m.PlatformSettingsPage })) },
                 ],
               },
             ],
