@@ -1,11 +1,12 @@
 import { Fragment, type KeyboardEvent, useState } from "react";
+import { AccountLabel, type AccountLabelValue } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { cn } from "@/shared/lib/utils";
 
 /** E38-S03: a mention travels as <@user-id>, so it always shows the person's current name. */
 const TOKEN = /<@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/g;
 
-export type Mentionable = { id?: string; login?: string; displayName?: string };
+export type Mentionable = { id?: string; login?: string; displayName?: string; label?: AccountLabelValue };
 
 /** The text with each mention as "@login" (previews, the reply bar). */
 export function plainText(body: string | undefined, people: Mentionable[] | undefined): string {
@@ -29,7 +30,7 @@ export function MessageText({ body, mentions, myId }: { body: string; mentions?:
         // The link role (AA in both themes; mentions are links to profiles): mine stronger (design review).
         const look = cn("rounded px-0.5 text-link", part === myId ? "bg-link/20 font-semibold" : "bg-link/10 font-medium");
         return who
-          ? <PersonLink key={i} login={who.login} name={who.displayName ?? who.login} className={look}>@{who.login}</PersonLink>
+          ? <Fragment key={i}><PersonLink login={who.login} name={who.displayName ?? who.login} className={look}>@{who.login}</PersonLink><AccountLabel label={who.label} className="ml-1 leading-4" /></Fragment>
           : <span key={i} className={look}>@someone</span>;
       })}
     </>
@@ -113,7 +114,7 @@ export function MentionOptions({ options, active, onPick }: { options: Mentionab
         <li key={p.id} id={`mention-${p.id}`} role="option" aria-selected={i === active}
             className={cn("flex cursor-pointer items-baseline gap-2 rounded px-2 py-1.5", i === active && "bg-accent")}
             onMouseDown={(event) => { event.preventDefault(); onPick(p); }}>
-          <span className="truncate font-medium">{p.displayName ?? p.login}</span>
+          <span className="truncate font-medium">{p.displayName ?? p.login}<AccountLabel label={p.label} /></span>
           <span className="truncate text-xs text-muted-foreground">@{p.login}</span>
         </li>
       ))}

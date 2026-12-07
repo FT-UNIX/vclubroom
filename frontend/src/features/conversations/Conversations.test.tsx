@@ -206,6 +206,25 @@ describe("groups (E27-S03)", () => {
   const group = { ...conversation, kind: "GROUP", title: "Trip", people: [bob, cy], createdBy: "u-ada", lastReadMessageId: 12 };
   const lines = [...messages, { id: 13, conversationId: "c1", author: me, body: "Ada added Cy", system: true, deleted: false }];
 
+  it("shows account labels in the people list, friends to add, reply quotes, mentions and the mention picker (#489)", async () => {
+    const staff = { ...cy, id: "11111111-2222-3333-4444-555555555555", label: "STAFF" as const };     // mention tokens carry a uuid
+    const guest = { ...dan, label: "GUEST" as const };
+    const said = [{ id: 20, conversationId: "c1", author: bob, body: `ask <@${staff.id}>`, mentions: [staff], createdAt: "2026-12-01T09:03:00Z",
+      deleted: false, replyTo: { id: 19, author: staff, body: "ready?", deleted: false } }];
+    backend({ "/api/conversations/{conversationId}": { ...group, people: [bob, staff] }, "/api/conversations/{conversationId}/messages": said,
+      "/api/me": me, "/api/me/friends": [{ person: guest }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    expect(within(list).getByTitle("Older message, scroll up to find it").textContent).toContain("Cy, Staff: ready?");   // the quote
+    expect(within(list).getByRole("link", { name: "Profile of Cy" }).parentElement!.textContent).toContain("@cy, Staff");
+    const box = screen.getByRole("combobox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
+    expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");
+    fireEvent.click(screen.getByRole("button", { name: "People (3)" }));
+    expect(within(await screen.findByRole("list", { name: "People" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Cy, Staff")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Friends to add" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Dan, Guest")).toBeTruthy();
+  });
+
   it("shows system lines plainly, and lets whoever started it add, remove and rename", async () => {
     backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
       "/api/me/friends": [{ person: bob }, { person: dan }] });
