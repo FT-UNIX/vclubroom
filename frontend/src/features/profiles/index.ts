@@ -8,3 +8,4 @@ export { useBlocks } from "./api";
 export { ProfilePage } from "./ProfilePage";
 export { ProfilePictureForm } from "./ProfilePictureForm";
 export { ProfileLinksEditor } from "./ProfileLinksEditor";
+export { FollowersPage, FollowingPage } from "./FollowListPage";

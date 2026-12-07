@@ -2275,6 +2275,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{userId}/followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["followersOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["followingOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/followers/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeFollower"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/follow-privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["followPrivacy"];
+        put: operations["chooseFollowPrivacy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{userId}/look": {
         parameters: {
             query?: never;
@@ -3917,10 +3987,17 @@ export interface components {
         };
         FollowStats: {
             /** Format: int64 */
-            followers?: number;
+            followers?: number | null;
             /** Format: int64 */
-            following?: number;
+            following?: number | null;
             followedByMe?: boolean;
+            listsVisible?: boolean;
+        };
+        FollowList: {
+            items?: { person?: components["schemas"]["UserSummary"]; since?: string; followsMe?: boolean; followedByMe?: boolean }[];
+            nextBefore?: string | null;
+            /** Format: int32 */
+            total?: number;
         };
         PresenceView: {
             /** Format: uuid */
@@ -5533,6 +5610,120 @@ export interface operations {
                 };
                 content: {
                     "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
+                };
+            };
+        };
+    };
+    followersOf: {
+        parameters: {
+            query?: {
+                before?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowList"];
+                };
+            };
+        };
+    };
+    followingOf: {
+        parameters: {
+            query?: {
+                before?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowList"];
+                };
+            };
+        };
+    };
+    removeFollower: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    followPrivacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { visibility?: "EVERYONE" | "FOLLOWED" | "ONLY_ME" };
+                };
+            };
+        };
+    };
+    chooseFollowPrivacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { visibility?: "EVERYONE" | "FOLLOWED" | "ONLY_ME" };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { visibility?: "EVERYONE" | "FOLLOWED" | "ONLY_ME" };
                 };
             };
         };

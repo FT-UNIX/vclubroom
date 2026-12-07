@@ -73,7 +73,7 @@ export function ProfilePage() {
           <p className="text-sm text-muted-foreground">
             <span className="font-mono text-xs">@{person.login}</span>{person.fortyTwoLogin ? ` · 42: ${person.fortyTwoLogin}` : ""}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
-          {person.active && person.id && <FollowCounts userId={person.id} />}
+          {person.active && person.id && person.login && <FollowCounts userId={person.id} login={person.login} />}
         </div>
         {/* Actions get their own line on phones, so the name keeps its width. */}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">

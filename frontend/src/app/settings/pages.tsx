@@ -6,7 +6,7 @@ import { CalendarFeedPanel } from "@/features/calendar";
 import { MessagingSettingsForm, TypingSettingForm } from "@/features/conversations";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { ActivitySharingForm } from "@/features/feed";
-import { FriendsPanel } from "@/features/friends";
+import { FollowPrivacyForm, FriendsPanel } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
 import { BusyBanner } from "@/features/presence";
 import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLinksEditor, ProfileLookForm, ProfilePictureForm } from "@/features/profiles";
@@ -46,12 +46,14 @@ export function ProfileSettings() {
 }
 
 export function PrivacySettings() {
+  const { data: me } = useMe();
   return (
     <>
       <PageHeader title="Privacy and people" description="Who you're connected to, and who can reach you." />
       <div className="space-y-10">
         <Part id="friends" title="Friends"><FriendsPanel /><ActivitySharingForm /></Part>
         <Part id="messaging" title="Messages"><MessagingSettingsForm /><TypingSettingForm /></Part>
+        {me?.login && <Part id="followers" title="Followers"><FollowPrivacyForm login={me.login} /></Part>}
         <Part id="blocked" title="Blocked people"><BlockedPeople /></Part>
       </div>
     </>

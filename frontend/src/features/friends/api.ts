@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 
@@ -92,5 +92,61 @@ export function useFollow(userId: string) {
       queryClient.setQueryData(["follows", userId], data);
       void queryClient.invalidateQueries({ queryKey: ["community", "posts"] });
     },
+  });
+}
+
+export type FollowList = components["schemas"]["FollowList"];
+export type FollowEntry = NonNullable<FollowList["items"]>[number];
+export type FollowVisibility = "EVERYONE" | "FOLLOWED" | "ONLY_ME";
+
+/** Someone's followers or who they follow (E42-S07), 30 at a time, newest first; q filters by name or handle. */
+export function useFollowList(userId: string | undefined, kind: "followers" | "following", q: string) {
+  return useInfiniteQuery({
+    queryKey: ["follow-list", userId ?? "", kind, q],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const init = { params: { path: { userId: userId ?? "" }, query: { ...(pageParam ? { before: pageParam } : {}), ...(q ? { q } : {}) } } };
+      const { data } = kind === "followers"
+        ? await api.GET("/api/users/{userId}/followers", init)
+        : await api.GET("/api/users/{userId}/following", init);
+      return data as FollowList;
+    },
+    getNextPageParam: (last) => last?.nextBefore ?? undefined,
+    enabled: !!userId,
+    retry: false,
+  });
+}
+
+/** "Remove follower" (E42-S07): no block, no notification. */
+export function useRemoveFollower() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => {
+      await api.DELETE("/api/me/followers/{userId}", { params: { path: { userId } } });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["follow-list"] });
+      void queryClient.invalidateQueries({ queryKey: ["follows"] });
+    },
+  });
+}
+
+/** Who can see my followers and who I follow, and the counts (E42-S08). */
+export function useFollowPrivacy() {
+  return useQuery({
+    queryKey: ["follow-privacy"],
+    queryFn: async () => ((await api.GET("/api/me/follow-privacy")).data?.visibility ?? "EVERYONE") as FollowVisibility,
+  });
+}
+
+export function useChooseFollowPrivacy() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (visibility: FollowVisibility) => {
+      const { data, error } = await api.PUT("/api/me/follow-privacy", { body: { visibility } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't save that.");
+      return (data?.visibility ?? visibility) as FollowVisibility;
+    },
+    onSuccess: (data) => queryClient.setQueryData(["follow-privacy"], data),
   });
 }
