@@ -126,7 +126,7 @@ export function ProfilePage() {
                   <li key={club.id}>
                     <Link to={club.shared ? `/c/${club.slug}` : `/clubs/${club.slug}/about`}
                           className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50">
-                      <ClubAvatar name={club.name ?? ""} size="sm" />
+                      <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="sm" />
                       <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}
                     </Link>

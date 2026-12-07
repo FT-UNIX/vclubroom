@@ -4848,6 +4848,7 @@ export interface components {
             name?: string;
             owner?: boolean;
             shared?: boolean;
+            avatarUrl?: string;
         };
         UserProfile: {
             fortyTwoLogin?: string;
@@ -5100,6 +5101,7 @@ export interface components {
             roles?: components["schemas"]["RoleView"][];
             /** Format: date-time */
             joinedAt?: string;
+            avatarUrl?: string;
         };
         RoleView: {
             /** Format: uuid */

@@ -27,7 +27,7 @@ import pt.vclubroom.shared.security.Actor;
 public class ProfileService {
 
     /** One of the person's clubs: shared (the viewer is in it too) and/or owned by the person. */
-    public record ProfileClub(UUID id, String slug, String name, boolean owner, boolean shared) { }
+    public record ProfileClub(UUID id, String slug, String name, boolean owner, boolean shared, String avatarUrl) { }
 
     public record Profile(UserProfile person, List<ProfileClub> clubs) { }
 
@@ -53,12 +53,13 @@ public class ProfileService {
         List<Membership> theirs = memberships.findActiveOfUser(person.id());
         Set<UUID> mine = memberships.findActiveClubIds(viewer.userId());
         Map<UUID, ClubSnapshot> known = clubs.findByIds(theirs.stream().map(Membership::clubId).toList());
+        Map<UUID, String> pictures = clubs.avatarUrls(known.keySet());
         return new Profile(person, theirs.stream()
             .filter(m -> known.containsKey(m.clubId()) && known.get(m.clubId()).isActive())
             .map(m -> {
                 boolean owner = roles.findSystemRole(m.clubId(), SystemRole.OWNER).map(r -> m.holds(r.id())).orElse(false);
                 ClubSnapshot club = known.get(m.clubId());
-                return new ProfileClub(club.id(), club.slug(), club.name(), owner, mine.contains(m.clubId()));
+                return new ProfileClub(club.id(), club.slug(), club.name(), owner, mine.contains(m.clubId()), pictures.get(club.id()));
             })
             .filter(c -> c.shared() || c.owner())
             .sorted(Comparator.comparing(ProfileClub::name, String.CASE_INSENSITIVE_ORDER))
