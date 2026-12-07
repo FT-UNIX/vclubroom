@@ -31,7 +31,7 @@ class ForumDemoSeeder implements ApplicationRunner {
             "carol", "I'll bring two!", "dave", "Count me in.", "party"),
         new DemoPost("chess-club", "carol", null, "Puzzle of the week: white to play and mate in 3. Answers in the thread.",
             "dave", "Qh7+ first?", null, null, "thumbs_up"),
-        new DemoPost("42-robotics", "carol", "Competition team", "We are forming the team for the spring competition. Line followers this year!",
+        new DemoPost("robot-lab", "carol", "Competition team", "We are forming the team for the spring competition. Line followers this year!",
             null, null, null, null, "heart"),
         new DemoPost("photo-club", "dave", "This month's theme: reflections", "Puddles, windows, the river. Post your best by the 30th.",
             "bob", "The river at sunset, here I come.", null, null, "heart"),
