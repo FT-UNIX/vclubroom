@@ -49,6 +49,11 @@ export default [
     },
   },
   {
+    // Build scripts run in Node (E21-S01-T4: the size budget).
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: globals.node },
+  },
+  {
     // shared/ must never depend on features/
     files: ["src/shared/**/*.{ts,tsx}"],
     rules: {
