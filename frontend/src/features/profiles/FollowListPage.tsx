@@ -1,9 +1,10 @@
 import { LockIcon, MoreHorizontalIcon, UsersRoundIcon, UserRoundXIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { type FollowEntry, useFollow, useFollowList, useRemoveFollower } from "@/features/friends";
+import { csrfHeader } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { useDebounce } from "@/shared/lib/useDebounce";
 import { cn } from "@/shared/lib/utils";
@@ -21,7 +22,7 @@ const PAGE = 30;
 /**
  * /u/{handle}/followers and /u/{handle}/following (E42-S07): a compact header, a tab for each list, newest follow first,
  * Load more, and search once a list is longer than a page. On my own followers, "Remove follower" (with Undo: it only
- * happens when the toast goes); everywhere, Follow/Unfollow (with Undo). A list its owner keeps private says so (E42-S08).
+ * happens when the toast goes, or at once when they leave the page); everywhere, Follow/Unfollow (with Undo). A list its owner keeps private says so (E42-S08).
  */
 export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const { login = "" } = useParams();
@@ -33,6 +34,19 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const list = useFollowList(person?.id, kind, q);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const remove = useRemoveFollower();
+  const pending = useRef<Set<string>>(new Set());          // removals waiting for their toast to close
+
+  useEffect(() => {
+    // Leaving the page (another route, closing the tab) sends the waiting removals at once: they must not get lost.
+    const flush = () => {
+      for (const id of pending.current) {
+        void fetch(`/api/me/followers/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true, credentials: "same-origin", headers: csrfHeader() });
+      }
+      pending.current.clear();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => { window.removeEventListener("pagehide", flush); flush(); };
+  }, []);
 
   if (loadingProfile) return <Skeleton className="h-48" />;
   if (profileError instanceof ApiError && profileError.status === 404 || !person?.id) {
@@ -46,19 +60,19 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
 
   function removeFollower(entry: FollowEntry) {
     const id = entry.person?.id ?? "";
-    let undone = false;
+    pending.current.add(id);
     setRemoved((r) => new Set(r).add(id));
-    const commit = () => { if (!undone) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
+    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
     toast.success("Removed. They can follow you again; block them to stop that.", {
       duration: 5000,
-      action: { label: "Undo", onClick: () => { undone = true; setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },
+      action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },
       onAutoClose: commit,
       onDismiss: commit,
     });
   }
 
   const tab = (to: string, label: string) => (
-    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm pointer-coarse:min-h-11",
+    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
       isActive ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
   );
 

@@ -8,7 +8,7 @@ import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { FollowersPage } from "./FollowListPage";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }, csrfHeader: () => ({ "X-XSRF-TOKEN": "t" }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me", login: "ana" } }) }));
 
@@ -72,6 +72,30 @@ describe("follower lists (E42-S07, E42-S08)", () => {
     options.onDismiss();
     expect(await screen.findByText("Rui Costa")).toBeTruthy();
     expect(api.DELETE).not.toHaveBeenCalled();
+  });
+
+  it("a removal still waiting for its toast is sent at once when the page goes away", async () => {
+    routeGets({ total: 1, items: [{ person: rui, followsMe: true }] });
+    const sent = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", sent);
+    renderFollowers();
+    fireEvent.click(await screen.findByRole("button", { name: "More for Rui Costa" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove follower" }));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toHaveBeenCalledWith("/api/me/followers/rui", expect.objectContaining({ method: "DELETE", keepalive: true, headers: { "X-XSRF-TOKEN": "t" } }));
+    const options = vi.mocked(toast.success).mock.calls[0]![1] as unknown as { onAutoClose: () => void };
+    options.onAutoClose();                                                                      // already sent: not again
+    cleanup();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(api.DELETE).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("the tabs mark the open list", async () => {
+    routeGets({ total: 0, items: [] });
+    renderFollowers();
+    expect((await screen.findByRole("link", { name: "Followers" })).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Following" }).getAttribute("aria-current")).toBeNull();
   });
 
   it("says when a list is private, and when mine is empty", async () => {
