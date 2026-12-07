@@ -105,6 +105,13 @@ class AccountMergeIntegrationTests {
         return id;
     }
 
+    private void report(User reporter, String type, User about, String pictureUrl) {
+        jdbc.update("""
+            insert into report.reports (id, reporter_id, target_type, target_id, target_author_id, reason, created_at, picture_ref, picture_url)
+            values (?, ?, ?, ?, ?, 'OTHER', now(), ?, ?)""", UUID.randomUUID(), reporter.id(), type, about.id().toString(), about.id(),
+            pictureUrl == null ? null : "FORTY_TWO", pictureUrl);
+    }
+
     private void befriend(User a, User b) throws Exception {
         as(a, post("/api/me/friend-requests"), "{\"userId\":\"" + b.id() + "\"}").andExpect(status().isOk());
         as(b, post("/api/me/friend-requests"), "{\"userId\":\"" + a.id() + "\"}").andExpect(jsonPath("$.status").value("FRIENDS"));
@@ -143,6 +150,9 @@ class AccountMergeIntegrationTests {
         String kept = talk(keep, cy, "from the kept account");
         talk(keep, dup, "talking to myself");
         as(dup, put("/api/me/blocks/{id}", eve.id()), "").andExpect(status().is2xxSuccessful());
+        report(cy, "USER", dup, null);                     // reports about both accounts, and dup's picture, follow to keep
+        report(cy, "USER", keep, null);
+        report(cy, "PROFILE_PICTURE", dup, "https://cdn.intra.42.fr/users/dup.jpg");
 
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
             .andExpect(status().isOk())
@@ -167,6 +177,9 @@ class AccountMergeIntegrationTests {
             .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject("select merged_into from identity.users where id = ?", UUID.class, dup.id())).isEqualTo(keep.id());
+        assertThat(jdbc.queryForList("select target_type from report.reports where reporter_id = ? and target_id = ? order by target_type",
+            String.class, cy.id(), keep.id().toString())).containsExactly("PROFILE_PICTURE", "USER");
+        assertThat(jdbc.queryForObject("select count(*) from report.reports where target_id = ?", Integer.class, dup.id().toString())).isZero();
         assertThat(jdbc.queryForObject("select status from identity.users where id = ?", String.class, dup.id())).isEqualTo("DISABLED");
         assertThat(jdbc.queryForObject("select ft_login from identity.users where id = ?", String.class, keep.id())).isEqualTo(dup.login());
         assertThat(jdbc.queryForObject("select password_hash from identity.users where id = ?", String.class, keep.id())).isEqualTo("{noop}x-password-1");
