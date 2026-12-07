@@ -61,8 +61,9 @@ public class ProfileLookService {
             throw new InvalidRequestException("PROFILE_TOO_MANY_LINKS", "Up to " + MAX_LINKS + " links.");
         }
         UUID banner = look == null ? null : look.bannerMediaId();
-        UUID current = jdbc.query("select banner_media_id from social.profile_looks where user_id = :me", new MapSqlParameterSource("me", me),
-            (rs, n) -> rs.getObject(1, UUID.class)).stream().findFirst().orElse(null);
+        List<UUID> saved = jdbc.query("select banner_media_id from social.profile_looks where user_id = :me", new MapSqlParameterSource("me", me),
+            (rs, n) -> rs.getObject(1, UUID.class));
+        UUID current = saved.isEmpty() ? null : saved.getFirst();                // null when saved without a banner (findFirst can't)
         if (banner != null && !banner.equals(current)) {
             media.attach(List.of(banner), me, MediaPurpose.PROFILE_BANNER);       // mine, uploaded, an image
         }
