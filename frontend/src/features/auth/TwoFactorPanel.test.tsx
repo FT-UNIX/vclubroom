@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TwoFactorPanel } from "./TwoFactorPanel";
@@ -27,7 +28,10 @@ function backend() {
 }
 
 function renderPanel() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TwoFactorPanel /></QueryClientProvider>);
+  const router = createMemoryRouter([{ path: "/settings", element: <TwoFactorPanel /> }, { path: "/elsewhere", element: <p>elsewhere</p> }],
+    { initialEntries: ["/settings"] });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  return router;
 }
 
 afterEach(() => {
@@ -36,6 +40,25 @@ afterEach(() => {
 });
 
 describe("TwoFactorPanel", () => {
+  it("asks before leaving while the recovery codes haven't been saved (E47-S07)", async () => {
+    status = { available: true, enabled: false, recoveryCodesLeft: 0 };
+    backend();
+    const router = renderPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor sign-in" }));
+    fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    await screen.findByRole("list", { name: "Recovery codes" });
+
+    await act(() => router.navigate("/elsewhere"));
+    expect(await screen.findByRole("heading", { name: "Leave without saving your recovery codes?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+    expect(router.state.location.pathname).toBe("/settings");
+
+    fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));
+    await act(() => router.navigate("/elsewhere"));
+    expect(await screen.findByText("elsewhere")).toBeTruthy();                  // saved: no question
+  });
+
   it("asks a 42 account for its password when it has set one (E47-S01)", async () => {
     status = { available: true, enabled: false, recoveryCodesLeft: 0 };
     backend();
