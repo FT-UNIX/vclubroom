@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** How other modules look up users. Implemented by identity.application.UserDirectoryService. */
@@ -23,4 +24,7 @@ public interface UserDirectory {
     Optional<UserProfile> profileByLogin(String login);
 
     List<UUID> adminIds();
+
+    /** E42-S07: everyone whose Clubroom name or display name contains the query, ignoring case (follow list search). */
+    Set<UUID> idsMatching(String query);
 }

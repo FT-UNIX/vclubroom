@@ -82,6 +82,28 @@ class FollowListIntegrationTests {
     }
 
     @Test
+    void pagesHoldStillWhenSomeoneFollowsInBetweenAndSearchTakesTextLiterally() throws Exception {
+        User ana = person("Ana");
+        for (int i = 0; i < 31; i++) {
+            as(person("Fan_" + i), put("/api/users/{id}/follow", ana.id()), "");
+        }
+        String first = as(ana, get("/api/users/{id}/followers", ana.id()), "")
+            .andExpect(jsonPath("$.items.length()").value(30)).andReturn().getResponse().getContentAsString();
+        String oldest = JsonPath.read(first, "$.items[29].person.id");
+        as(person("Late"), put("/api/users/{id}/follow", ana.id()), "");             // lands on top, not on page 2
+        String next = JsonPath.read(first, "$.nextBefore");
+        mvc.perform(get("/api/users/{id}/followers", ana.id()).param("before", next).with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.total").value(32)).andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].person.id").value(org.hamcrest.Matchers.not(oldest)));
+        mvc.perform(get("/api/users/{id}/followers", ana.id()).param("before", "not a cursor").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items.length()").value(30));
+        mvc.perform(get("/api/users/{id}/followers", ana.id()).param("q", "%").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/users/{id}/followers", ana.id()).param("q", "FAN_1").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.total").value(11));                                           // Fan_1, Fan_10..Fan_19
+    }
+
+    @Test
     void removingAFollowerNeedsNoBlockAndTheyMayFollowAgain() throws Exception {
         User ana = person("Ana");
         User rui = person("Rui");

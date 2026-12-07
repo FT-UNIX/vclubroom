@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -77,7 +76,8 @@ public class FollowService implements Follows {
 
     /**
      * E42-S07: someone's followers (followers = true) or who they follow, newest first, 30 at a time from before (the
-     * last page's nextBefore), filtered by name or handle. People blocked either way with the viewer never show.
+     * last page's nextBefore), filtered by name or handle. People blocked either way with the viewer never show. Paged,
+     * filtered and searched in SQL (#513).
      */
     @Transactional(readOnly = true)
     public FollowList list(UUID viewer, UUID owner, boolean followers, String before, String query) {
@@ -87,39 +87,38 @@ public class FollowService implements Follows {
         if (!canSeeLists(viewer, owner)) {
             throw new ForbiddenException("FOLLOW_LISTS_PRIVATE", "This person keeps these lists private.");
         }
-        List<Row> rows = jdbc.query(followers
-                ? "select follower_id as person, created_at from social.follows where followee_id = :owner order by created_at desc, follower_id desc"
-                : "select followee_id as person, created_at from social.follows where follower_id = :owner order by created_at desc, followee_id desc",
-            new MapSqlParameterSource("owner", owner), (rs, n) -> new Row(rs.getObject("person", UUID.class), rs.getTimestamp("created_at").toInstant()));
+        String person = followers ? "follower_id" : "followee_id";
+        String side = followers ? "followee_id" : "follower_id";
         Set<UUID> hidden = new HashSet<>(blocks.blockedBy(viewer));
         hidden.addAll(blocks.blockersOf(viewer));
-        Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(Row::person).toList());
-        String q = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
-        List<Row> shown = rows.stream()
-            .filter(r -> !hidden.contains(r.person()) && people.containsKey(r.person()))
-            .filter(r -> q.isEmpty() || matches(people.get(r.person()), q))
-            .toList();
-        int from = 0;
-        if (before != null && !before.isBlank()) {
-            for (int i = 0; i < shown.size(); i++) {
-                if (cursor(shown.get(i)).equals(before)) {
-                    from = i + 1;
-                    break;
-                }
-            }
-        }
-        List<Row> page = shown.subList(Math.min(from, shown.size()), Math.min(from + PAGE, shown.size()));
-        Set<UUID> ids = page.stream().map(Row::person).collect(java.util.stream.Collectors.toSet());
+        String q = query == null ? "" : query.strip();
+        var p = new MapSqlParameterSource("owner", owner).addValue("hidden", array(hidden))
+            .addValue("searching", !q.isEmpty())
+            .addValue("matching", array(q.isEmpty() ? Set.of() : users.idsMatching(q)));
+        String where = "where " + side + " = :owner"
+            + " and not " + person + " = any(cast(:hidden as uuid[]))"
+            + " and (not :searching or " + person + " = any(cast(:matching as uuid[])))";
+        int total = jdbc.queryForObject("select count(*) from social.follows " + where, p, Integer.class);
+        Row after = parse(before);
+        p.addValue("at", after == null ? null : Timestamp.from(after.since())).addValue("person", after == null ? null : after.person());
+        List<Row> rows = jdbc.query("select " + person + " as person, created_at from social.follows " + where
+                + " and (cast(:at as timestamptz) is null or (created_at, " + person + ") < (cast(:at as timestamptz), cast(:person as uuid)))"
+                + " order by created_at desc, " + person + " desc limit " + (PAGE + 1),
+            p, (rs, n) -> new Row(rs.getObject("person", UUID.class), rs.getTimestamp("created_at").toInstant()));
+        List<Row> page = rows.subList(0, Math.min(PAGE, rows.size()));
+        Map<UUID, UserSummary> people = users.findByIds(page.stream().map(Row::person).toList());
+        Set<UUID> ids = people.keySet();
         Set<UUID> followMe = ids.isEmpty() ? Set.of() : Set.copyOf(jdbc.queryForList(
             "select follower_id from social.follows where followee_id = :viewer and follower_id in (:ids)",
             new MapSqlParameterSource("viewer", viewer).addValue("ids", ids), UUID.class));
         Set<UUID> iFollow = ids.isEmpty() ? Set.of() : Set.copyOf(jdbc.queryForList(
             "select followee_id from social.follows where follower_id = :viewer and followee_id in (:ids)",
             new MapSqlParameterSource("viewer", viewer).addValue("ids", ids), UUID.class));
-        List<FollowList.Entry> items = page.stream().map(r -> new FollowList.Entry(people.get(r.person()), r.since(),
-            followMe.contains(r.person()), iFollow.contains(r.person()))).toList();
-        String next = from + PAGE < shown.size() ? cursor(page.getLast()) : null;
-        return new FollowList(items, next, shown.size());
+        List<FollowList.Entry> items = page.stream().filter(r -> people.containsKey(r.person()))
+            .map(r -> new FollowList.Entry(people.get(r.person()), r.since(), followMe.contains(r.person()), iFollow.contains(r.person())))
+            .toList();
+        String next = rows.size() > PAGE ? cursor(page.getLast()) : null;
+        return new FollowList(items, next, total);
     }
 
     private record Row(UUID person, Instant since) { }
@@ -129,9 +128,22 @@ public class FollowService implements Follows {
         return row.since() + "|" + row.person();
     }
 
-    private static boolean matches(UserSummary person, String q) {
-        return (person.login() != null && person.login().toLowerCase(Locale.ROOT).contains(q))
-            || (person.displayName() != null && person.displayName().toLowerCase(Locale.ROOT).contains(q));
+    /** A Postgres array literal, bound as text and cast in the query (as the feed does). */
+    private static String array(Set<UUID> ids) {
+        return "{" + ids.stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(",")) + "}";
+    }
+
+    /** A cursor this list gave out; anything else starts from the top. */
+    private static Row parse(String cursor) {
+        if (cursor == null || cursor.isBlank()) {
+            return null;
+        }
+        int bar = cursor.indexOf('|');
+        try {
+            return new Row(UUID.fromString(cursor.substring(bar + 1)), Instant.parse(cursor.substring(0, bar)));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** E42-S07: "Remove follower": they stop following me, without a block and without being told. */
