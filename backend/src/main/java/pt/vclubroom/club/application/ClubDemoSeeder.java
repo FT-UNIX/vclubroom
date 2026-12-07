@@ -30,7 +30,7 @@ class ClubDemoSeeder implements ApplicationRunner {
     private static final List<DemoClub> CLUBS = List.of(
         new DemoClub("Chess Club", "Blitz on Fridays", "Games", List.of("chess", "blitz"),
             "**Every level welcome.** Blitz on Fridays, puzzles on Sundays, a tournament each month.", "bob", true),
-        new DemoClub("42 Robotics", "Robots, sensors and late nights", "Tech", List.of("robotics", "arduino"),
+        new DemoClub("Robot Lab", "Robots, sensors and late nights", "Tech", List.of("robotics", "arduino"),
             "We build small robots and enter the national competition every spring.", "carol", false),
         new DemoClub("Photo Club", "Golden hour, every season", "Arts", List.of("photography"),
             "Photo walks around the city, a monthly theme, and critiques that help.", "dave", false),

@@ -1,5 +1,5 @@
 // src/features/calendar/mockCalendar.ts
-const clubs = ["42 Robotics", "Game Dev Club", "Linux Club", "Photo Club"];
+const clubs = ["Robot Lab", "Game Dev Club", "Linux Club", "Photo Club"];
 
 export function mockCalendar(from: string, to: string, scope: "all" | "mine") {
   const items = [];

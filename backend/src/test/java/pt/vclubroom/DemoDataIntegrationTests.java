@@ -75,7 +75,7 @@ class DemoDataIntegrationTests {
         assertThat(List.of("alice", "bob", "carol", "dave")).allSatisfy(login -> assertThat(users.findByLogin(login)).isPresent());
         assertThat(users.adminIds()).contains(users.findByLogin("alice").orElseThrow().id());
 
-        assertThat(List.of("chess-club", "42-robotics", "photo-club", "hiking-club", "game-dev-club"))
+        assertThat(List.of("chess-club", "robot-lab", "photo-club", "hiking-club", "game-dev-club"))
             .allSatisfy(slug -> assertThat(club(slug).status()).isEqualTo(ClubStatus.ACTIVE));
         assertThat(club("chess-club").joinPolicy()).isEqualTo(JoinPolicy.OPEN);
         ClubSnapshot film = club("film-society");
