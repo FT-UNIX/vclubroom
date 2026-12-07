@@ -14,6 +14,7 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Duck } from "@/shared/ui/Duck";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MyClub, useMyClubs } from "./api";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -32,7 +33,7 @@ export function HomePage() {
   const firstName = (me?.displayName || me?.login || "").split(/\s+/)[0];
   // Rounded to the hour, so the query key stays the same while the page is open.
   const from = Math.floor(Date.now() / HOUR) * HOUR;
-  const { data: events, isPending: eventsPending } = useCampusCalendar("mine", {
+  const { data: events, isPending: eventsPending, isError: eventsFailed, refetch: retryEvents } = useCampusCalendar("mine", {
     from: new Date(from - 6 * HOUR).toISOString(), to: new Date(from + 14 * DAY).toISOString(),
   });
   const now = Date.now();
@@ -66,7 +67,7 @@ export function HomePage() {
       </div>
       <aside className="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-6">
         <MyClubs />
-        <NextUp events={next} pending={eventsPending} />
+        <NextUp events={next} pending={eventsPending} failed={eventsFailed && !events} onRetry={retryEvents} />
       </aside>
       <section id="for-you" aria-labelledby="for-you-title" className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
         <h2 id="for-you-title" className="mb-3 font-display text-[28px] leading-none font-normal">For you</h2>
@@ -86,11 +87,13 @@ function SectionHead({ title, more }: { title: string; more?: { to: string; labe
 }
 
 function MyClubs() {
-  const { data: clubs, isPending } = useMyClubs();
+  const { data: clubs, isPending, isError, refetch, isRefetching } = useMyClubs();
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
-      {isPending ? <Skeleton className="h-24" /> : !clubs?.length ? (
+      {isPending ? <Skeleton className="h-24" /> : isError && !clubs ? (
+        <ErrorState compact what="your clubs" onRetry={refetch} retrying={isRefetching} />
+      ) : !clubs?.length ? (
         <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
           <Duck pose="clipboard" size={60} />
           <div>
@@ -132,11 +135,11 @@ function ClubTile({ club }: { club: MyClub }) {
 
 type CalendarItem = NonNullable<ReturnType<typeof useCampusCalendar>["data"]>[number];
 
-function NextUp({ events, pending }: { events: CalendarItem[]; pending: boolean }) {
+function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; pending: boolean; failed: boolean; onRetry: () => unknown }) {
   return (
     <section aria-label="Next up">
       <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
-      {pending ? <Skeleton className="h-28" /> : events.length === 0 ? (
+      {pending ? <Skeleton className="h-28" /> : failed ? <ErrorState compact what="your events" onRetry={onRetry} /> : events.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing in the next two weeks. Your clubs' events show up here.</p>
       ) : (
         <ul className="flex flex-col gap-3">

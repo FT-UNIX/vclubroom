@@ -10,6 +10,7 @@ import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityRoom } from "./CommunityRoom";
 import { PeopleView } from "./PeopleView";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
@@ -40,7 +41,7 @@ function PostsAndChat() {
   const [view, setView] = useState<"posts" | "chat">("posts");
   const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
+  const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
     <div className="space-y-4">
@@ -77,7 +78,9 @@ function PostsAndChat() {
       {current && view === "chat" ? <CommunityRoom topic={current} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
-      {isPending ? <Skeleton className="h-40" /> : posts.length === 0 ? (
+      {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
+        <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
+      ) : posts.length === 0 ? (
         <EmptyState icon={UsersRoundIcon} title="No posts yet"
                     description={following ? "Nobody you follow has posted here yet. Find people in the People view." : "Be the first: say hello to everyone."} />
       ) : (

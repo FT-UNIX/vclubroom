@@ -45,6 +45,16 @@ afterEach(() => {
 });
 
 describe("ClubDirectoryPage", () => {
+  it("says the clubs couldn't load, with Retry, instead of \"no clubs\" (E57-S02)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/public/clubs"
+      ? Promise.reject(new Error("offline")) : Promise.resolve({ data: path === "/api/public/categories" ? [] : null })) as never);
+    renderDirectory();
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the clubs");
+    backend();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Chess Club")).toBeTruthy();
+  });
+
   it("reads its filters from the URL", async () => {
     backend();
     renderDirectory("/clubs?category=Games&sort=new&tag=chess");
