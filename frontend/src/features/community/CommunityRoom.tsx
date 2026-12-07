@@ -36,7 +36,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const emoji = useEmojiAutocomplete<HTMLInputElement>(text, setText);        // E39-S03
   const bottom = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setLive([]), [slug]);                   // a new room starts from its own history
+  useEffect(() => { setLive([]); }, [slug]);               // a new room starts from its own history
 
   useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => {
     const message = envelope.payload;
@@ -53,7 +53,8 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
     return [...byId.values()].sort((a, b) => (a.id ?? 0) - (b.id ?? 0)).filter((m) => !blocked.has(m.author?.id));
   }, [data, live, blocked]);
 
-  useEffect(() => bottom.current?.scrollIntoView?.({ block: "nearest" }), [messages.length]);
+  // A block body: browsers where scrollIntoView returns a promise would hand React that promise as the cleanup.
+  useEffect(() => { bottom.current?.scrollIntoView?.({ block: "nearest" }); }, [messages.length]);
 
   function submit() {
     const body = text.trim();
