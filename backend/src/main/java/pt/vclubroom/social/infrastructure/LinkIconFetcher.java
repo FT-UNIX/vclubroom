@@ -1,7 +1,6 @@
 package pt.vclubroom.social.infrastructure;
 
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -10,14 +9,23 @@ import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -27,11 +35,12 @@ import pt.vclubroom.social.application.LinkIcons;
 
 /**
  * Fetches a site's icon for profile links (E42-S04), carefully: https on port 443 only, a host name (never an IP
- * literal) whose every address is public, redirects followed by hand (3 at most) and checked again, short timeouts and
- * small size caps. Tries the page's apple-touch-icon and icon links, then /favicon.ico; SVG is skipped.
+ * literal) whose every address is public, redirects followed by hand (3 at most) and checked again, one 8 s deadline
+ * for all of it (headers and body: a server dribbling bytes can't hold the job) and small size caps. Tries the page's apple-touch-icon and icon links, then /favicon.ico; SVG is skipped.
  * <p>
- * Known limit: the address is checked before connecting, so a DNS answer that changes in between (rebinding) isn't
- * caught. The fetch only reads an image back and never shows the response to anyone, which keeps that harmless.
+ * DNS rebinding (the answer changing between the check and the connect) is unlikely to help anyone: Java caches the
+ * lookup for 30 s, the connection is https with host name verification (an internal server would need a valid
+ * certificate for the attacker's name), and the response is only decoded as an image, never shown.
  */
 @Component
 public class LinkIconFetcher implements LinkIcons.Fetcher {
@@ -42,6 +51,7 @@ public class LinkIconFetcher implements LinkIcons.Fetcher {
     private static final Pattern ATTR = Pattern.compile("([a-zA-Z-]+)\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))");
     static final int MAX_PAGE = 512 * 1024;
     static final int MAX_ICON = 256 * 1024;
+    static final Duration DEADLINE = Duration.ofSeconds(8);
 
     private final HttpClient http = HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NEVER)
@@ -105,6 +115,8 @@ public class LinkIconFetcher implements LinkIcons.Fetcher {
             }
             return (top & 0xfe) != 0xfc                             // fc00::/7 unique local
                 && !(top == 0x20 && (b[1] & 0xff) == 0x01 && (b[2] & 0xff) == 0x0d && (b[3] & 0xff) == 0xb8)   // 2001:db8::/32
+                && !(top == 0x20 && (b[1] & 0xff) == 0x02)                   // 2002::/16 6to4: an IPv4 address inside
+                && !(top == 0x20 && (b[1] & 0xff) == 0x01 && b[2] == 0 && b[3] == 0)                           // 2001::/32 Teredo
                 && (top & 0xe0) == 0x20;                            // only global unicast 2000::/3
         }
         return false;
@@ -114,6 +126,7 @@ public class LinkIconFetcher implements LinkIcons.Fetcher {
 
     private Optional<Page> get(URI uri, int maxBytes, String accept) {
         URI current = uri;
+        Instant deadline = Instant.now().plus(DEADLINE);                       // for all hops together
         for (int hop = 0; hop <= 3; hop++) {
             if (!safe(current)) {
                 return Optional.empty();
@@ -121,32 +134,104 @@ public class LinkIconFetcher implements LinkIcons.Fetcher {
             try {
                 HttpRequest request = HttpRequest.newBuilder(current).timeout(Duration.ofSeconds(6))
                     .header("User-Agent", "VirtualClubroom-LinkIcons/1.0").header("Accept", accept).GET().build();
-                HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-                int status = response.statusCode();
+                Optional<HttpResponse<byte[]>> response = send(http, request, maxBytes, deadline);
+                if (response.isEmpty()) {
+                    return Optional.empty();
+                }
+                int status = response.get().statusCode();
                 if (status >= 300 && status < 400) {
-                    response.body().close();
-                    Optional<String> location = response.headers().firstValue("Location");
+                    Optional<String> location = response.get().headers().firstValue("Location");
                     if (location.isEmpty()) {
                         return Optional.empty();
                     }
                     current = current.resolve(location.get().strip());
                     continue;
                 }
-                try (InputStream body = response.body()) {
-                    if (status != 200) {
-                        return Optional.empty();
-                    }
-                    byte[] bytes = body.readNBytes(maxBytes + 1);
-                    return bytes.length > maxBytes ? Optional.empty() : Optional.of(new Page(current, bytes));
-                }
-            } catch (IOException | IllegalArgumentException e) {
-                return Optional.empty();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+                byte[] body = response.get().body();
+                return status == 200 && body != null ? Optional.of(new Page(current, body)) : Optional.empty();
+            } catch (IllegalArgumentException e) {
                 return Optional.empty();
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * One request, headers and body together, within the deadline: a server that sends its body a byte at a time can't
+     * hold the job. The body is null when it would pass maxBytes (reading stops there). Empty on timeout or any error.
+     */
+    static Optional<HttpResponse<byte[]>> send(HttpClient client, HttpRequest request, int maxBytes, Instant deadline) {
+        long left = Duration.between(Instant.now(), deadline).toMillis();
+        if (left <= 0) {
+            return Optional.empty();
+        }
+        List<Flow.Subscription> subscriptions = new CopyOnWriteArrayList<>();
+        CompletableFuture<HttpResponse<byte[]>> future = client.sendAsync(request, info -> new Capped(maxBytes, subscriptions));
+        try {
+            return Optional.of(future.get(left, TimeUnit.MILLISECONDS));
+        } catch (TimeoutException | ExecutionException e) {
+            return Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } finally {
+            if (!future.isDone()) {
+                subscriptions.forEach(Flow.Subscription::cancel);                // closes the stream
+                future.cancel(true);
+            }
+        }
+    }
+
+    /** Collects up to max bytes; past that it stops reading and completes with null. */
+    private static final class Capped implements HttpResponse.BodySubscriber<byte[]> {
+
+        private final int max;
+        private final List<Flow.Subscription> subscriptions;
+        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        private final CompletableFuture<byte[]> result = new CompletableFuture<>();
+        private Flow.Subscription subscription;
+
+        Capped(int max, List<Flow.Subscription> subscriptions) {
+            this.max = max;
+            this.subscriptions = subscriptions;
+        }
+
+        @Override
+        public CompletionStage<byte[]> getBody() {
+            return result;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription s) {
+            subscription = s;
+            subscriptions.add(s);
+            s.request(1);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> items) {
+            for (ByteBuffer item : items) {
+                if (out.size() + item.remaining() > max) {
+                    subscription.cancel();
+                    result.complete(null);
+                    return;
+                }
+                byte[] chunk = new byte[item.remaining()];
+                item.get(chunk);
+                out.writeBytes(chunk);
+            }
+            subscription.request(1);
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            result.completeExceptionally(error);
+        }
+
+        @Override
+        public void onComplete() {
+            result.complete(out.toByteArray());
+        }
     }
 
     private static boolean safe(URI uri) {
