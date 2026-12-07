@@ -141,7 +141,7 @@ function ReplyQuote({ reply, loaded }: { reply: NonNullable<DirectMessage["reply
   const text = (
     <>
       <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
-      <span className="font-medium">{reply.author?.displayName ?? "Someone"}</span>
+      <span className="font-medium">{reply.author?.displayName ?? "Someone"}</span><AccountLabel label={reply.author?.label} className="ml-1 leading-4" />
       {": "}{reply.deleted ? <span className="italic">Message removed</span> : reply.body}
     </>
   );
