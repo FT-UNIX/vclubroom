@@ -16,6 +16,8 @@ import {
   useSendRoomMessage,
 } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { cn } from "@/shared/lib/utils";
+import { STICKY_COMPOSER } from "@/shared/ui/stickyComposer";
 
 /**
  * A topic's live room (E32-S02): its history, then new messages as they arrive, and a line to write in. Messages by
@@ -66,8 +68,8 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   }
 
   return (
-    <div className="flex h-[60vh] min-h-80 flex-col rounded-xl border">
-      <div className="flex-1 space-y-1 overflow-y-auto p-3" aria-live="polite" aria-label={`${topic.name} room`} role="log">
+    <div className="flex flex-col rounded-xl border sm:h-[60vh] sm:min-h-80">
+      <div className="max-h-[50svh] min-h-60 flex-1 space-y-1 overflow-y-auto p-3 sm:max-h-none" aria-live="polite" aria-label={`${topic.name} room`} role="log">
         {hasNextPage && (
           <Button variant="ghost" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
             {isFetchingNextPage ? "Loading…" : "Older messages"}
@@ -111,12 +113,14 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
         ))}
         <div ref={bottom} />
       </div>
+      <div className={cn(STICKY_COMPOSER, "rounded-b-xl")}>
       {emoji.list && <div className="border-t px-2 pt-2">{emoji.list}</div>}
       <form className="flex gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Input {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }} aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`} value={text} maxLength={MAX_MESSAGE_LENGTH}
                onChange={(e) => setText(e.target.value)} />
         <Button type="submit" disabled={!text.trim() || send.isPending}>Send</Button>
       </form>
+      </div>
     </div>
   );
 }

@@ -24,6 +24,7 @@ import { sendChatTyping } from "./typing";
 import { TypingLine, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { newNonce } from "./nonce";
+import { STICKY_COMPOSER } from "@/shared/ui/stickyComposer";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -150,7 +151,7 @@ export function ChatRoom({ channel, readFrom }: {
       )}
       <div
         ref={scroller}
-        className="h-[60svh] space-y-3 overflow-y-auto rounded-xl border p-3"
+        className="h-[50svh] space-y-3 overflow-y-auto rounded-xl border p-3 sm:h-[60svh]"
         onScroll={(event) => {
           const el = event.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -207,14 +208,14 @@ export function ChatRoom({ channel, readFrom }: {
         )}
       </div>
       {channel.canWrite && !viewingHistory && (
-        <TypingLine names={typists.names} />
-      )}
-      {channel.canWrite && !viewingHistory && (
-        <MessageComposer onTyping={typingSignal.typed} onSend={(body, mediaIds) => {
-          typingSignal.stop();
-          atBottom.current = true;
-          deliver({ clientNonce: newNonce(), body, mediaIds, failed: false });
-        }} />
+        <div data-testid="chat-composer" className={cn(STICKY_COMPOSER, "space-y-1 py-2")}>
+          <TypingLine names={typists.names} />
+          <MessageComposer onTyping={typingSignal.typed} onSend={(body, mediaIds) => {
+            typingSignal.stop();
+            atBottom.current = true;
+            deliver({ clientNonce: newNonce(), body, mediaIds, failed: false });
+          }} />
+        </div>
       )}
     </div>
   );
