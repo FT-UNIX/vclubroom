@@ -44,7 +44,9 @@ describe("profile links (E42-S03)", () => {
     expect(images[0]!.getAttribute("src")).toBe("/api/link-icons/github.com");
     expect(images[1]!.getAttribute("srcset")).toBe("/api/link-icons/www.ana.dev?size=64 2x");
     expect(container.querySelectorAll("svg")).toHaveLength(2);                                 // generic until loaded
+    expect(images[0]!.parentElement!.className).toContain("bg-muted");                       // a muted tile until then
     fireEvent.load(images[0]!);
+    expect(images[0]!.parentElement!.className).toContain("bg-white");
     fireEvent.error(images[1]!);
     expect(container.querySelectorAll("svg")).toHaveLength(1);
     expect(container.querySelectorAll("img")).toHaveLength(1);

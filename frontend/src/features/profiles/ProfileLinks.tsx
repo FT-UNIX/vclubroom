@@ -25,21 +25,24 @@ function iconHost(url?: string): string {
 }
 
 /**
- * A link's icon (E42-S04): the site's own, fetched and resized by our server (never loaded from the site), shown once
- * it has loaded; the generic link icon until then, and for good when the site has none.
+ * A link's icon (E42-S04): the site's own, fetched and resized by our server (never loaded from the site), on a white
+ * tile in both themes (favicons are drawn for light tabs); the generic link icon on a muted tile of the same size until
+ * it has loaded, and for good when the site has none. 20 px (16 px icon), or 24 px (20 px icon) when links show as icons.
  */
-export function LinkIcon({ url, className }: { url?: string; className?: string }) {
+export function LinkIcon({ url, large = false }: { url?: string; large?: boolean }) {
   const host = iconHost(url);
   const [state, setState] = useState<{ host: string; loaded: boolean; failed: boolean }>({ host, loaded: false, failed: false });
   const current = state.host === host ? state : { host, loaded: false, failed: false };
-  const size = cn("size-4 shrink-0", className);
+  const glyph = large ? "size-5" : "size-4";
   return (
-    <span className="relative inline-flex shrink-0">
-      {!current.loaded && <Link2Icon aria-hidden="true" className={cn(size, "text-muted-foreground")} />}
+    <span aria-hidden="true" data-loaded={current.loaded}
+          className={cn("relative inline-flex shrink-0 items-center justify-center rounded-[5px] ring-1 ring-border",
+            large ? "size-6" : "size-5", current.loaded ? "bg-white" : "bg-muted")}>
+      {!current.loaded && <Link2Icon className={cn(glyph, "p-px text-muted-foreground")} />}
       {host && !current.failed && (
         <img src={`/api/link-icons/${encodeURIComponent(host)}`} srcSet={`/api/link-icons/${encodeURIComponent(host)}?size=64 2x`}
-             alt="" aria-hidden="true" loading="lazy" draggable={false}
-             className={cn(size, "rounded-sm object-contain", !current.loaded && "absolute inset-0 opacity-0")}
+             alt="" loading="lazy" draggable={false}
+             className={cn(glyph, "object-contain", !current.loaded && "absolute opacity-0")}
              onLoad={() => setState({ host, loaded: true, failed: false })}
              onError={() => setState({ host, loaded: false, failed: true })} />
       )}
@@ -65,7 +68,7 @@ export function ProfileLinks({ links, style = "ICON_AND_LABEL" }: { links: Profi
                aria-label={style === "ICONS" ? label : undefined} title={`${label} · ${host}`}
                className={cn("inline-flex items-center gap-1.5 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring",
                  style === "ICONS" ? "size-9 justify-center hover:bg-muted pointer-coarse:size-11" : "pointer-coarse:min-h-11")}>
-              {style !== "LABELS" && <LinkIcon url={link.url} className={style === "ICONS" ? "size-5 text-foreground" : undefined} />}
+              {style !== "LABELS" && <LinkIcon url={link.url} large={style === "ICONS"} />}
               {style !== "ICONS" && (
                 <>
                   <span className="underline underline-offset-4">{label}</span>
