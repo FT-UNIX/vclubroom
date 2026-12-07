@@ -1,11 +1,12 @@
-import { CrownIcon, UserRoundXIcon } from "lucide-react";
+import { CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MessageButton } from "@/features/conversations";
 import { FollowButton, FollowCounts, FriendButton } from "@/features/friends";
-import { ReportButton } from "@/features/reports";
+import { ReportDialog } from "@/features/reports";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
@@ -34,6 +35,7 @@ export function ProfilePage() {
   const blocked = useBlockedIds();
   const block = useBlock();
   const [confirming, setConfirming] = useState(false);
+  const [reporting, setReporting] = useState<"USER" | "PROFILE_PICTURE" | null>(null);   // E42-S02: from the "…" menu
 
   const { data: presenceMap } = usePresence([profile?.person?.id]);       // E32-S06
   const { data: look } = useProfileLook(profile?.person?.id);              // E32-S09
@@ -86,9 +88,22 @@ export function ProfilePage() {
                 onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
               })}>Unblock</Button>
             : <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Block</Button>)}
-          {!isMe && person.id && person.active && <ReportButton targetType="USER" targetId={person.id} variant="icon" />}
+          {!isMe && person.id && person.active && (
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label={`More for ${name}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+                <MoreHorizontalIcon aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> Report {name}</DropdownMenuItem>
+                {person.avatarUrl && <DropdownMenuItem onClick={() => setReporting("PROFILE_PICTURE")}><ImageIcon /> Report picture</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </header>
+      {person.id && reporting && (
+        <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
+      )}
       <ConfirmDialog open={confirming} title={`Block ${name}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
                      confirmLabel="Block" onClose={() => setConfirming(false)}

@@ -2,7 +2,11 @@ package pt.vclubroom.identity.application;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import pt.vclubroom.identity.api.ProfilePictures;
+import pt.vclubroom.identity.events.ProfilePictureRemovedByAdmin;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.domain.User;
@@ -19,7 +23,7 @@ import pt.vclubroom.shared.error.NotFoundException;
  * then the file goes for good.
  */
 @Service
-public class ProfilePictureService {
+public class ProfilePictureService implements ProfilePictures {
 
     /** source: FORTY_TWO, UPLOAD or INITIALS. url: what everyone sees (null: initials). The others: what I can switch to. */
     public record MyPicture(String source, String url, String fortyTwoUrl, String uploadedUrl) { }
@@ -27,11 +31,13 @@ public class ProfilePictureService {
     private final UserRepository users;
     private final MediaCatalog media;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    ProfilePictureService(UserRepository users, MediaCatalog media, Clock clock) {
+    ProfilePictureService(UserRepository users, MediaCatalog media, Clock clock, ApplicationEventPublisher events) {
         this.users = users;
         this.media = media;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -73,11 +79,32 @@ public class ProfilePictureService {
         return view(user);
     }
 
+    /** E42-S02: the picture people see now, as a report keeps it: the upload's media id, or FORTY_TWO; empty for initials. */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PictureSnapshot> current(UUID userId) {
+        return users.findById(userId).filter(u -> u.avatarUrl() != null).map(u -> "UPLOAD".equals(u.avatarSource())
+            ? new PictureSnapshot(String.valueOf(u.avatarMediaId()), u.avatarUrl())
+            : new PictureSnapshot("FORTY_TWO", u.avatarUrl()));
+    }
+
+    /** E42-S02: an admin removes a reported picture; the person is told (in-app and by email), never the reason. */
+    @Override
+    @Transactional
+    public void removeByAdmin(UUID userId, String ref, String url) {
+        User user = load(userId);
+        UUID removed = user.removePictureByAdmin(ref, url, clock.instant());
+        if (removed != null) {
+            media.discard(removed, userId);
+        }
+        events.publishEvent(new ProfilePictureRemovedByAdmin(userId, clock.instant()));
+    }
+
     private User load(UUID userId) {
         return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
     }
 
     private static MyPicture view(User u) {
-        return new MyPicture(u.avatarSource(), u.avatarUrl(), u.ftAvatarUrl(), u.avatarUploadUrl());
+        return new MyPicture(u.avatarSource(), u.avatarUrl(), u.choosableFtAvatarUrl(), u.avatarUploadUrl());
     }
 }

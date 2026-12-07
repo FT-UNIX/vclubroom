@@ -36,7 +36,8 @@ import pt.vclubroom.space.api.SpaceAccessPolicy;
 public class ReportService {
 
     static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER", "DIRECT_MESSAGE", "COMMUNITY_POST", "ROOM_MESSAGE",
-        "EMOJI");                                                    // E39-S02: a club's emoji to its queue, the Community's to admins
+        "EMOJI",                                                     // E39-S02: a club's emoji to its queue, the Community's to admins
+        "PROFILE_PICTURE");                                          // E42-S02: someone's picture, to admins
 
     /** Community content (E32-S03): no club; admins and community moderators handle it. */
     static final Set<String> COMMUNITY_TYPES = Set.of("COMMUNITY_POST", "ROOM_MESSAGE");
@@ -58,12 +59,15 @@ public class ReportService {
     private final Clock clock;
     private final pt.vclubroom.club.api.ClubCatalog clubs;
     private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
+    private final pt.vclubroom.identity.api.ProfilePictures pictures;
 
     ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations,
                   pt.vclubroom.community.api.CommunityContent community, UserDirectory users,
                   ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events,
                   pt.vclubroom.audit.api.AuditTrail audit, Clock clock,
-                  pt.vclubroom.club.api.ClubCatalog clubs, pt.vclubroom.emoji.api.EmojiCatalog customEmoji) {
+                  pt.vclubroom.club.api.ClubCatalog clubs, pt.vclubroom.emoji.api.EmojiCatalog customEmoji,
+                  pt.vclubroom.identity.api.ProfilePictures pictures) {
+        this.pictures = pictures;
         this.clubs = clubs;
         this.customEmoji = customEmoji;
         this.audit = audit;
@@ -95,12 +99,16 @@ public class ReportService {
         if (target.authorId().equals(actor.userId())) {
             throw new InvalidRequestException("CANNOT_REPORT_YOURSELF", "You can't report yourself.");
         }
+        var picture = "PROFILE_PICTURE".equals(targetType) ? pictures.current(target.authorId())       // E42-S02: as it is now
+            .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "They don't show a picture anymore.")) : null;
         UUID id = UUID.randomUUID();
         int inserted = jdbc.update("""
-            insert into report.reports (id, reporter_id, target_type, target_id, club_id, target_author_id, reason, details, created_at)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (reporter_id, target_type, target_id) do nothing""",
+            insert into report.reports (id, reporter_id, target_type, target_id, club_id, target_author_id, reason, details, created_at,
+                                        picture_ref, picture_url)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (reporter_id, target_type, target_id) do nothing""",
             id, actor.userId(), targetType, targetId, target.clubId(), target.authorId(), reason,
-            details == null || details.isBlank() ? null : details.strip(), Timestamp.from(clock.instant()));
+            details == null || details.isBlank() ? null : details.strip(), Timestamp.from(clock.instant()),
+            picture == null ? null : picture.ref(), picture == null ? null : picture.url());
         if (inserted == 0) {
             throw new ConflictException("ALREADY_REPORTED", "You've already reported this. Moderators will look at it.");
         }
@@ -204,6 +212,40 @@ public class ReportService {
         }
     }
 
+    /**
+     * E42-S02: an admin removes a reported profile picture, with a reason (for the audit log, never shown to the person).
+     * Every open report of that picture is closed as handled; the person is told by identity. PICTURE_CHANGED when the
+     * reported picture is gone already: the admin can dismiss the report instead.
+     */
+    @Transactional
+    public void removeReportedPicture(Actor actor, UUID reportId, String reason) {
+        if (!actor.admin()) {
+            throw new ForbiddenException("PERMISSION_DENIED", "Only admins remove pictures.");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+        }
+        String why = reason.strip().length() > 300 ? reason.strip().substring(0, 300) : reason.strip();
+        Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
+            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
+        if (!"PROFILE_PICTURE".equals(row.get("target_type"))) {
+            throw new InvalidRequestException("REPORT_NOT_A_PICTURE", "This report isn't about a profile picture.");
+        }
+        if (!"OPEN".equals(row.get("status"))) {
+            throw new ConflictException("REPORT_ALREADY_HANDLED", "Someone already handled this report.");
+        }
+        UUID person = (UUID) row.get("target_author_id");
+        String ref = (String) row.get("picture_ref");
+        pictures.removeByAdmin(person, ref, (String) row.get("picture_url"));
+        List<Map<String, Object>> closed = jdbc.queryForList("""
+            update report.reports set status = 'ACTIONED', decided_by = ?, decided_at = ?
+            where target_type = 'PROFILE_PICTURE' and target_author_id = ? and picture_ref = ? and status = 'OPEN'
+            returning id, reporter_id""", actor.userId(), Timestamp.from(clock.instant()), person, ref);
+        closed.forEach(r -> events.publishEvent(new ReportHandled((UUID) r.get("id"), (UUID) r.get("reporter_id"))));
+        audit.record(actor.userId(), "PROFILE_PICTURE_REMOVED", "USER", person.toString(),
+            users.findById(person).map(UserSummary::login).orElse(null), Map.of("reason", why, "reportId", reportId.toString()));
+    }
+
     private Optional<Target> resolve(String type, String id) {
         try {
             return switch (type) {
@@ -260,7 +302,7 @@ public class ReportService {
             }
             return new ReportView((UUID) r.get("id"), type, targetId, (UUID) r.get("club_id"),
                 authors.get((UUID) r.get("target_author_id")), (String) r.get("reason"), (String) r.get("details"),
-                t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant());
+                t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant(), (String) r.get("picture_url"));
         }).filter(java.util.Objects::nonNull).toList();
     }
 }

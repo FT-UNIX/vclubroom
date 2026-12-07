@@ -3,4 +3,4 @@ export { AdminReportsPage } from "./AdminReportsPage";
 export { useAdminClubContentReports } from "./api";
 export { ClubReportsPage } from "./ClubReportsPage";
 export { CommunityReportsPage } from "./CommunityReportsPage";
-export { ReportButton } from "./ReportButton";
+export { ReportButton, ReportDialog } from "./ReportButton";

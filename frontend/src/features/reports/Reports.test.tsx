@@ -58,4 +58,21 @@ describe("reports (E25-S02)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. The reporter is told it was dealt with."));
   });
+
+  it("shows a reported picture as it was, and removes it only with a reason (E42-S02)", async () => {
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ReportQueue isPending={false} reports={[
+      { id: "r9", targetType: "PROFILE_PICTURE", reason: "INAPPROPRIATE", pictureUrl: "https://media/p.png", link: "/u/mo", targetAuthor: { displayName: "Mo" } },
+    ]} /></MemoryRouter></QueryClientProvider>);
+    expect(screen.getByRole("img", { name: "Reported picture of Mo" }).getAttribute("src")).toBe("https://media/p.png");
+    expect(screen.queryByRole("button", { name: "Handled" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "Remove picture" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);                                                         // a reason first
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "Graphic" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/reports/{reportId}/remove-picture",
+      { params: { path: { reportId: "r9" } }, body: { reason: "Graphic" } }));
+  });
 });

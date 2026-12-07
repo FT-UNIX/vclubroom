@@ -57,4 +57,17 @@ describe("ProfilePage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u1" } } }));
   });
+
+  it("reports the person or, when they show one, their picture from the … menu (E42-S02)", async () => {
+    renderAt("ada", { person: { ...ada, avatarUrl: "https://media/ada.png" }, clubs: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "More for Ada Lopes" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Report picture" }));
+    expect(await screen.findByRole("heading", { name: "Report this picture" })).toBeTruthy();
+    expect(screen.getByText(/The platform's admins will look at it/)).toBeTruthy();
+    cleanup();
+    renderAt("ada", { person: ada, clubs: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "More for Ada Lopes" }));
+    expect(await screen.findByRole("menuitem", { name: "Report Ada Lopes" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Report picture" })).toBeNull();           // initials: nothing to report
+  });
 });

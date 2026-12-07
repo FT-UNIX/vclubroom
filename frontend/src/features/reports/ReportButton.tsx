@@ -16,7 +16,7 @@ const REASONS: { value: ReportReason; label: string }[] = [
 ];
 
 const WHAT: Record<ReportTarget, string> = { POST: "post", COMMENT: "comment", MESSAGE: "message", USER: "person", DIRECT_MESSAGE: "message",
-  COMMUNITY_POST: "post", ROOM_MESSAGE: "message", EMOJI: "emoji" };
+  COMMUNITY_POST: "post", ROOM_MESSAGE: "message", EMOJI: "emoji", PROFILE_PICTURE: "picture" };
 
 /**
  * Report (E25-S02): a reason and optional details. Content in a club goes to its moderators, people to the platform's
@@ -27,6 +27,21 @@ export function ReportButton({ targetType, targetId, variant = "link", toAdmins 
   toAdmins?: boolean;                      // E39-S02: platform-level content outside clubs (a Community emoji): "Report to admins"
 }) {
   const [open, setOpen] = useState(false);
+  const what = WHAT[targetType];
+  return (
+    <>
+      {variant === "icon"
+        ? <Button variant="ghost" size="icon-sm" aria-label={`Report ${what}`} onClick={() => setOpen(true)}><FlagIcon /></Button>
+        : <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setOpen(true)}>{toAdmins ? "Report to admins" : "Report"}</Button>}
+      <ReportDialog targetType={targetType} targetId={targetId} toAdmins={toAdmins} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+/** The report form on its own, for menus that open it (E42-S02: the profile's "…" menu). */
+export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen }: {
+  targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void;
+}) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const file = useFileReport();
@@ -45,17 +60,13 @@ export function ReportButton({ targetType, targetId, variant = "link", toAdmins 
   }
 
   return (
-    <>
-      {variant === "icon"
-        ? <Button variant="ghost" size="icon-sm" aria-label={`Report ${what}`} onClick={() => setOpen(true)}><FlagIcon /></Button>
-        : <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setOpen(true)}>{toAdmins ? "Report to admins" : "Report"}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
               <DialogTitle>Report this {what}</DialogTitle>
               <DialogDescription>
-                {toAdmins || targetType === "USER" || targetType === "DIRECT_MESSAGE" ? "The platform's admins will look at it." : "The club's moderators will look at it."} They
+                {toAdmins || targetType === "USER" || targetType === "DIRECT_MESSAGE" || targetType === "PROFILE_PICTURE" ? "The platform's admins will look at it." : "The club's moderators will look at it."} They
                 won't tell anyone who reported it.
               </DialogDescription>
             </DialogHeader>
@@ -79,6 +90,5 @@ export function ReportButton({ targetType, targetId, variant = "link", toAdmins 
           </form>
         </DialogContent>
       </Dialog>
-    </>
   );
 }

@@ -34,6 +34,7 @@ public enum NotificationType {
     FT_LOGIN_SHOWN_AGAIN(true, false),          // U-15: 42 logins show for everyone again
     FT_LOGIN_HIDDEN_BY_ADMIN(true, true),       // U-15: an admin hid your 42 login
     FT_LOGIN_SHOWN_BY_ADMIN(true, false),       // U-15: an admin made your 42 login visible again
+    PROFILE_PICTURE_REMOVED(true, true),        // E42-S02: an admin removed your profile picture after a report
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
@@ -68,7 +69,7 @@ public enum NotificationType {
         if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
             || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")
             || n.startsWith("CLUBROOM_NAME_") || n.startsWith("FT_LOGIN_")
-            || n.equals("ACCOUNT_MERGED")) return Group.ACCOUNT;
+            || n.equals("ACCOUNT_MERGED") || n.equals("PROFILE_PICTURE_REMOVED")) return Group.ACCOUNT;
         return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
     }
 
