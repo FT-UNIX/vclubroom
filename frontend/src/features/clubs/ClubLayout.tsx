@@ -131,7 +131,7 @@ function ClubHeader({ club, canManage }: { club: Club; canManage: boolean }) {
         )}
       <div className="flex flex-wrap items-end gap-4 px-4 pb-4 sm:px-6">
         <div className="-mt-5 self-start rounded-full bg-card p-1">
-          <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" />
+          <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" />
         </div>
         <div className="min-w-0 flex-1 space-y-1 pt-3">
           <div className="flex flex-wrap items-center gap-2">

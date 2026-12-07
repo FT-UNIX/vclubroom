@@ -14,7 +14,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
     >
       <div className="flex items-center gap-3">
         {/* Decorative: the name follows, so screen readers announce "Chess Club…", not "CC Chess Club…". */}
-        <span aria-hidden="true"><ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" /></span>
+        <span aria-hidden="true"><ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" /></span>
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-medium group-hover:text-primary">{club.name}</h3>
           <p className="text-xs text-muted-foreground">{club.category}</p>
