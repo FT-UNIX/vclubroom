@@ -9,7 +9,7 @@ import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
 import { BusyBanner } from "@/features/presence";
-import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLookForm } from "@/features/profiles";
+import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLinksEditor, ProfileLookForm } from "@/features/profiles";
 import { setPlayAnimatedEmoji, usePlayAnimatedEmoji } from "@/shared/lib/playAnimatedEmoji";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Switch } from "@/shared/ui/switch";
@@ -36,6 +36,7 @@ export function ProfileSettings() {
           <ClubroomNameForm />
           <BioForm login={me.login} />
           {me.id && <ProfileLookForm userId={me.id} />}
+          {me.id && <ProfileLinksEditor userId={me.id} />}
           {me.id && <BadgeSettings userId={me.id} />}
         </div>
       )}

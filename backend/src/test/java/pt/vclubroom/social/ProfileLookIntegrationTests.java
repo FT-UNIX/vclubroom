@@ -64,6 +64,20 @@ class ProfileLookIntegrationTests {
     }
 
     @Test
+    void linksShowAsTheirOwnerChoseAndOtherSavesKeepTheChoice() throws Exception {             // E42-S03
+        User ana = person("Ana");
+        User rui = person("Rui");
+        as(ana, put("/api/me/look"), "{\"links\":[{\"label\":\"GitHub\",\"url\":\"https://github.com/ana\"}]}")
+            .andExpect(jsonPath("$.linkStyle").value("ICON_AND_LABEL"));                          // the default
+        as(ana, put("/api/me/look"), "{\"linkStyle\":\"ICONS\",\"links\":[{\"label\":\"GitHub\",\"url\":\"https://github.com/ana\"}]}")
+            .andExpect(jsonPath("$.linkStyle").value("ICONS"));
+        as(ana, put("/api/me/look"), "{\"accent\":\"teal\",\"links\":[{\"label\":\"GitHub\",\"url\":\"https://github.com/ana\"}]}")
+            .andExpect(jsonPath("$.linkStyle").value("ICONS"));                                    // not sent: kept
+        mvc.perform(get("/api/users/{id}/look", ana.id()).with(user(rui.id(), false))).andExpect(jsonPath("$.linkStyle").value("ICONS"));
+        as(ana, put("/api/me/look"), "{\"linkStyle\":\"BIG\"}").andExpect(jsonPath("$.code").value("PROFILE_LINK_STYLE_INVALID"));
+    }
+
+    @Test
     void onlyThePaletteHttpsLinksAndMyOwnUploads() throws Exception {
         User ana = person("Ana");
         as(ana, put("/api/me/look"), "{\"accent\":\"#ff0000\"}").andExpect(jsonPath("$.code").value("PROFILE_ACCENT_INVALID"));

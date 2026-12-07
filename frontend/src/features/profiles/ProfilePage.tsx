@@ -21,6 +21,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { BadgeList } from "@/features/goals";
 import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } from "./api";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
+import { ProfileLinks } from "./ProfileLinks";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -97,17 +98,7 @@ export function ProfilePage() {
       ) : (
         <>
           {person.bio && <p className="text-sm whitespace-pre-wrap break-words"><LinkedText>{person.bio}</LinkedText></p>}
-          {!!look?.links?.length && (
-            <ul aria-label="Links" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              {look.links.map((link) => (
-                <li key={link.url}>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-4">
-                    {link.label || new URL(link.url ?? "https://x").host}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ProfileLinks links={look?.links ?? []} style={look?.linkStyle} />
           {pinned && (
             <section aria-labelledby="profile-pinned" className="space-y-2">
               <h2 id="profile-pinned" className="text-lg font-bold">Pinned</h2>
