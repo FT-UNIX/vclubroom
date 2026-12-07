@@ -62,7 +62,19 @@ public class User {
     private String displayName;
 
     @Column(name = "avatar_url")
-    private String avatarUrl;
+    private String avatarUrl;                                    // the picture everyone sees; null = initials
+
+    @Column(name = "avatar_source")
+    private String avatarSource;                                 // E42-S01: FORTY_TWO, UPLOAD, INITIALS; null = never chosen
+
+    @Column(name = "ft_avatar_url")
+    private String ftAvatarUrl;                                  // E42-S01: the linked 42 account's picture
+
+    @Column(name = "avatar_media_id")
+    private UUID avatarMediaId;                                  // E42-S01: my uploaded picture, kept while unused
+
+    @Column(name = "avatar_upload_url")
+    private String avatarUploadUrl;
 
     @Column(name = "password_hash")
     private String passwordHash;
@@ -154,7 +166,8 @@ public class User {
         this.ftLogin = p.login();
         this.email = p.email();
         this.displayName = p.displayName();
-        this.avatarUrl = p.avatarUrl();
+        this.ftAvatarUrl = p.avatarUrl();                        // E42-S01: refreshed on every 42 sign-in
+        showChosenPicture();
         this.ftPoolYear = p.poolYear();
         this.ftPoolMonth = p.poolMonth();
         this.ftAlumni = p.alumni();
@@ -163,6 +176,60 @@ public class User {
             this.ftActive = p.active();
         }
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E42-S01: where my picture comes from. The 42 picture needs a linked 42 account with one; an upload needs one stored. */
+    public void choosePicture(String source, Instant now) {
+        switch (source) {
+            case "FORTY_TWO" -> {
+                if (ftAvatarUrl == null) {
+                    throw new pt.vclubroom.shared.error.BusinessRuleException("NO_FORTY_TWO_PICTURE", "There's no 42 picture to use. Link 42 first.");
+                }
+            }
+            case "UPLOAD" -> {
+                if (avatarMediaId == null) {
+                    throw new pt.vclubroom.shared.error.BusinessRuleException("NO_UPLOADED_PICTURE", "Upload a picture first.");
+                }
+            }
+            case "INITIALS" -> { }
+            default -> throw new pt.vclubroom.shared.error.InvalidRequestException("PICTURE_SOURCE_INVALID", "Choose FORTY_TWO, UPLOAD or INITIALS.");
+        }
+        this.avatarSource = source;
+        showChosenPicture();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E42-S01: a new upload replaces the stored one and becomes my picture. Returns the replaced file, to delete. */
+    public UUID uploadPicture(UUID mediaId, String url, Instant now) {
+        UUID replaced = avatarMediaId != null && !avatarMediaId.equals(mediaId) ? avatarMediaId : null;
+        this.avatarMediaId = mediaId;
+        this.avatarUploadUrl = url;
+        this.avatarSource = "UPLOAD";
+        showChosenPicture();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+        return replaced;
+    }
+
+    /** E42-S01: forgets my uploaded picture; if it was the one showing, initials show. Returns the file, to delete. */
+    public UUID deleteUploadedPicture(Instant now) {
+        UUID removed = avatarMediaId;
+        this.avatarMediaId = null;
+        this.avatarUploadUrl = null;
+        if ("UPLOAD".equals(avatarSource)) {
+            this.avatarSource = "INITIALS";
+        }
+        showChosenPicture();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+        return removed;
+    }
+
+    /** What everyone sees, from the choice: never chosen means the 42 picture when there is one (the default). */
+    private void showChosenPicture() {
+        this.avatarUrl = switch (avatarSource == null ? "FORTY_TWO" : avatarSource) {
+            case "UPLOAD" -> avatarUploadUrl;
+            case "INITIALS" -> null;
+            default -> ftAvatarUrl;
+        };
     }
 
     /** null or blank clears it. */
@@ -204,6 +271,8 @@ public class User {
         this.ftId = null;
         this.ftLogin = null;
         this.ftActive = null;
+        this.ftAvatarUrl = null;                                 // E42-S01: no 42 account, no 42 picture
+        showChosenPicture();
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
@@ -342,6 +411,11 @@ public class User {
     public String email() { return email; }
     public String displayName() { return displayName; }
     public String avatarUrl() { return avatarUrl; }
+    /** FORTY_TWO, UPLOAD or INITIALS: what shows now, including the default for people who never chose. */
+    public String avatarSource() { return avatarSource != null ? avatarSource : ftAvatarUrl != null ? "FORTY_TWO" : "INITIALS"; }
+    public String ftAvatarUrl() { return ftAvatarUrl; }
+    public UUID avatarMediaId() { return avatarMediaId; }
+    public String avatarUploadUrl() { return avatarUploadUrl; }
     public String passwordHash() { return passwordHash; }
     public AuthProvider provider() { return provider; }
     public PlatformRole platformRole() { return platformRole; }
