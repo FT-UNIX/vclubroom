@@ -3,6 +3,7 @@ package pt.vclubroom.club;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -134,6 +135,8 @@ class ClubProfileIntegrationTests {
         mvc.perform(get("/api/clubs/{slug}", slug).with(user(student, false)))
             .andExpect(jsonPath("$.avatarUrl").value(endsWith(avatar + ".png")))
             .andExpect(jsonPath("$.bannerUrl").doesNotExist());
+        mvc.perform(get("/api/me/memberships").with(user(founder, false)))          // the picture outside the club page too
+            .andExpect(jsonPath("$[?(@.clubId == '" + clubId + "')].avatarUrl").value(hasItem(endsWith(avatar + ".png"))));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(cardColumn("avatar_url")).endsWith(avatar + ".png"));
         assertThat(jdbc.queryForObject("select status from media.media_objects where id = ?", String.class, avatar)).isEqualTo("ATTACHED");
     }
