@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { notificationKeys } from "./api";
 import { NotificationBell } from "./NotificationBell";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -27,12 +28,20 @@ function backend(count: number) {
   vi.mocked(api.POST).mockResolvedValue({} as never);
 }
 
-function renderBell() {
+/**
+ * On a heavily loaded machine a render (router, menu, two fetches) can take well over findBy's default 1 s (#353):
+ * give it room. A passing test still moves on as soon as the bell shows what it should.
+ */
+const underLoad = { timeout: 10_000 };
+/** Room for those waits inside the test, past Vitest's default 5 s per test. */
+const testUnderLoad = 30_000;
+
+function renderBell(queryClient = new QueryClient()) {
   const router = createMemoryRouter([
     { path: "/", element: <NotificationBell /> },
     { path: "/posts/:postId", element: <p>post page</p> },
   ], { initialEntries: ["/"] });
-  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return router;
 }
 
@@ -44,22 +53,27 @@ afterEach(() => {
 describe("NotificationBell", () => {
   it("shows the unread count, live", async () => {
     backend(1);
-    renderBell();
+    const queryClient = new QueryClient();
+    renderBell(queryClient);
 
-    expect(await screen.findByRole("button", { name: "Notifications, 1 unread" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Notifications, 1 unread" }, underLoad)).toBeTruthy();
     unreadCount = 2;                                                               // a new notification arrives
     act(() => live.handlers.get("/user/queue/notifications")?.());                 // a push: ask again
-    expect(await screen.findByRole("button", { name: "Notifications, 2 unread" })).toBeTruthy();
-  });
+    // The push started a refetch: wait for that fetch itself, then for the bell to show it (React Query tells the
+    // component on its next tick), rather than racing both against findBy's default 1 s.
+    expect(queryClient.isFetching({ queryKey: notificationKeys.unreadCount })).toBe(1);
+    await act(() => queryClient.refetchQueries({ queryKey: notificationKeys.unreadCount }, { cancelRefetch: false }));
+    expect(await screen.findByRole("button", { name: "Notifications, 2 unread" }, underLoad)).toBeTruthy();
+  }, testUnderLoad);
 
   it("opens a notification: marks it read and goes to its target", async () => {
     backend(1);
     const router = renderBell();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }, underLoad));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Friday blitz/ }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/posts/p1"));
     expect(api.POST).toHaveBeenCalledWith("/api/notifications/{notificationId}/read", { params: { path: { notificationId: "n1" } } });
-  });
+  }, testUnderLoad);
 });
