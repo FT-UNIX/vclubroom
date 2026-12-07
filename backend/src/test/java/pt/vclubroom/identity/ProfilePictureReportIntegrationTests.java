@@ -110,7 +110,7 @@ class ProfilePictureReportIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
             "select count(*) from notification.notifications where recipient_id = ? and type = 'PROFILE_PICTURE_REMOVED'", Integer.class, ana) == 1);
         assertThat(jdbc.queryForObject("select body from notification.notifications where recipient_id = ? and type = 'PROFILE_PICTURE_REMOVED'",
-            String.class, ana)).doesNotContain("Graphic content");
+            String.class, ana)).doesNotContain("Graphic content").endsWith("/rules");                        // E42-S09
     }
 
     @Test

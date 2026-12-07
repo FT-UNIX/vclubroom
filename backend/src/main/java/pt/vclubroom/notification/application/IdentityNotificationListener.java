@@ -27,8 +27,12 @@ class IdentityNotificationListener {
     private final DateTimeFormatter day;
 
     /** Dates in the app's time zone, like the calendar's emails. */
+    private final String rulesUrl;
+
     IdentityNotificationListener(NotificationDispatcher dispatcher, UserDirectory users,
-                                 @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone) {
+                                 @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone,
+                                 @Value("${app.public-url}") String publicUrl) {
+        this.rulesUrl = publicUrl.replaceAll("/+$", "") + AppLinks.rules();
         this.dispatcher = dispatcher;
         this.users = users;
         this.day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(zone);
@@ -139,7 +143,7 @@ class IdentityNotificationListener {
     void on(pt.vclubroom.identity.events.ProfilePictureRemovedByAdmin e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.PROFILE_PICTURE_REMOVED, "An admin removed your profile picture",
             "An admin removed your profile picture because it didn't follow the community rules. You can upload a different one "
-                + "in Settings › Profile.",
+                + "in Settings › Profile.\n\nCommunity rules: " + rulesUrl,             // plain text in the app and email: the full address
             AppLinks.profileSettings(), Map.of(), "PROFILE_PICTURE_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
 

@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
@@ -17,7 +18,7 @@ afterEach(() => {
 
 function renderWith(picture: object) {
   vi.mocked(api.GET).mockResolvedValue({ data: picture } as never);
-  render(<QueryClientProvider client={new QueryClient()}><ProfilePictureForm /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProfilePictureForm /></MemoryRouter></QueryClientProvider>);
 }
 
 describe("profile picture (E42-S01)", () => {

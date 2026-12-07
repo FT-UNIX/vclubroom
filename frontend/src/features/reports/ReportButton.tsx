@@ -79,6 +79,9 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
                 </label>
               ))}
             </fieldset>
+            <a href="/rules" target="_blank" rel="noopener" className="block text-xs text-muted-foreground underline underline-offset-4">
+              Read the community rules
+            </a>
             <Field>
               <FieldLabel htmlFor="report-details">Anything else they should know? (optional)</FieldLabel>
               <Textarea id="report-details" rows={3} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} />

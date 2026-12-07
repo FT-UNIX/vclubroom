@@ -71,6 +71,9 @@ public final class AppLinks {
 
     public static String notificationSettings() { return "/settings/notifications"; }
 
+    /** E42-S09: the community rules, public. */
+    public static String rules() { return "/rules"; }
+
     public static String securitySettings() { return "/settings/security"; }
 
     public static String tokenSettings() { return "/settings/developer#tokens"; }
