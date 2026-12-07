@@ -105,7 +105,7 @@ public class ReportService {
         int inserted = jdbc.update("""
             insert into report.reports (id, reporter_id, target_type, target_id, club_id, target_author_id, reason, details, created_at,
                                         picture_ref, picture_url)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (reporter_id, target_type, target_id) do nothing""",
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing""",
             id, actor.userId(), targetType, targetId, target.clubId(), target.authorId(), reason,
             details == null || details.isBlank() ? null : details.strip(), Timestamp.from(clock.instant()),
             picture == null ? null : picture.ref(), picture == null ? null : picture.url());

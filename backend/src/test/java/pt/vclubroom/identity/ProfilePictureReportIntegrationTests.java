@@ -133,7 +133,10 @@ class ProfilePictureReportIntegrationTests {
         send(put("/api/me/picture"), ana, false, "{\"source\":\"FORTY_TWO\"}")
             .andExpect(jsonPath("$.url").value("https://cdn.intra.42.fr/users/a/new.jpg"));
 
-        UUID again = report(signInWith42(System.nanoTime(), login("fv"), null), ana);
+        UUID again = report(rui, ana);                                                           // #515: a later picture, again
+        send(post("/api/reports"), rui, false,                                                   // the same picture: once
+            "{\"targetType\":\"PROFILE_PICTURE\",\"targetId\":\"" + ana + "\",\"reason\":\"SPAM\"}")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ALREADY_REPORTED"));
         send(put("/api/me/picture"), ana, false, "{\"source\":\"INITIALS\"}");
         signInWith42(ftId, anaLogin, "https://cdn.intra.42.fr/users/a/newer.jpg");             // changed since the report
         send(post("/api/admin/reports/{id}/remove-picture", again), admin, true, "{\"reason\":\"x\"}")
