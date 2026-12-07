@@ -30,5 +30,6 @@
 /settings/profile
 /settings/privacy
 /settings/notifications
+/rules
 /settings/security
 /settings/developer

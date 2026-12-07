@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { ChevronDownIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -92,6 +93,9 @@ export function ProfilePictureForm() {
           )}
         </div>
       </div>
+      <p className="text-xs text-muted-foreground">
+        Pictures follow the <Link to="/rules" className="underline underline-offset-4">community rules</Link>.
+      </p>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Picture file"
              onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       <PictureCropDialog file={file} saving={uploading} onCancel={() => setFile(null)} onSave={(cropped) => void save(cropped)} />

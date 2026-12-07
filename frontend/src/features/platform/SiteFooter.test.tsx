@@ -18,6 +18,9 @@ describe("SiteFooter", () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SiteFooter /></MemoryRouter></QueryClientProvider>);
 
     const nav = screen.getByRole("navigation", { name: "Platform" });
+    const links = within(nav).getAllByRole("link");
+    expect(links[0]!.textContent).toBe("Community rules");                                     // E42-S09: first
+    expect(links[0]!.getAttribute("href")).toBe("/rules");
     expect(within(nav).getByRole("link", { name: "API docs" }).getAttribute("href")).toBe("/swagger-ui.html");
     expect(within(nav).getByRole("link", { name: "Status" }).getAttribute("href")).toBe("/status");
     expect(within(nav).getByRole("link", { name: "Changelog" }).getAttribute("href")).toBe("/changelog");
