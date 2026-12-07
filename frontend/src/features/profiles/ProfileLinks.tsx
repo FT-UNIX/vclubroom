@@ -1,4 +1,5 @@
 import { Link2Icon } from "lucide-react";
+import { useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import type { ProfileLook } from "./api";
 
@@ -14,9 +15,36 @@ export function hostOf(url?: string): string {
   }
 }
 
-/** A link's icon: the generic one until favicons come (E42-S04). */
-export function LinkIcon({ className }: { className?: string }) {
-  return <Link2Icon aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground", className)} />;
+/** The host as the server keys icons (www. kept, lower case), or "" for an address it can't read. */
+function iconHost(url?: string): string {
+  try {
+    return new URL(url ?? "").hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * A link's icon (E42-S04): the site's own, fetched and resized by our server (never loaded from the site), shown once
+ * it has loaded; the generic link icon until then, and for good when the site has none.
+ */
+export function LinkIcon({ url, className }: { url?: string; className?: string }) {
+  const host = iconHost(url);
+  const [state, setState] = useState<{ host: string; loaded: boolean; failed: boolean }>({ host, loaded: false, failed: false });
+  const current = state.host === host ? state : { host, loaded: false, failed: false };
+  const size = cn("size-4 shrink-0", className);
+  return (
+    <span className="relative inline-flex shrink-0">
+      {!current.loaded && <Link2Icon aria-hidden="true" className={cn(size, "text-muted-foreground")} />}
+      {host && !current.failed && (
+        <img src={`/api/link-icons/${encodeURIComponent(host)}`} srcSet={`/api/link-icons/${encodeURIComponent(host)}?size=64 2x`}
+             alt="" aria-hidden="true" loading="lazy" draggable={false}
+             className={cn(size, "rounded-sm object-contain", !current.loaded && "absolute inset-0 opacity-0")}
+             onLoad={() => setState({ host, loaded: true, failed: false })}
+             onError={() => setState({ host, loaded: false, failed: true })} />
+      )}
+    </span>
+  );
 }
 
 /**
@@ -37,7 +65,7 @@ export function ProfileLinks({ links, style = "ICON_AND_LABEL" }: { links: Profi
                aria-label={style === "ICONS" ? label : undefined} title={`${label} · ${host}`}
                className={cn("inline-flex items-center gap-1.5 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-ring",
                  style === "ICONS" ? "size-9 justify-center hover:bg-muted pointer-coarse:size-11" : "pointer-coarse:min-h-11")}>
-              {style !== "LABELS" && <LinkIcon className={style === "ICONS" ? "size-5 text-foreground" : undefined} />}
+              {style !== "LABELS" && <LinkIcon url={link.url} className={style === "ICONS" ? "size-5 text-foreground" : undefined} />}
               {style !== "ICONS" && (
                 <>
                   <span className="underline underline-offset-4">{label}</span>
