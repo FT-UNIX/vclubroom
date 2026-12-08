@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::time::Duration;
 
+use domain::text::java_strip;
 use platform::db::PgPool;
 use platform::realtime::{self, Push};
 use sqlx::PgExecutor;
@@ -202,14 +203,6 @@ pub fn next_four_am(now: OffsetDateTime) -> OffsetDateTime {
         _ => today.tomorrow().and_then(four_am),
     };
     next.ok().and_then(|t| OffsetDateTime::from_unix_timestamp_nanos(t.as_nanosecond()).ok()).unwrap_or(now)
-}
-
-/// Java's `String.strip`: whitespace by `Character.isWhitespace`, which leaves out the no-break spaces.
-fn java_strip(s: &str) -> &str {
-    s.trim_matches(|c: char| {
-        (c.is_whitespace() && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}' | '\u{85}'))
-            || ('\u{1c}'..='\u{1f}').contains(&c)
-    })
 }
 
 /// Stores my status.
