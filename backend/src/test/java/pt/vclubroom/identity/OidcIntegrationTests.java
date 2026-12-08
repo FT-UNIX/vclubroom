@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.vclubroom.TestRequests.user;
@@ -293,6 +294,13 @@ class OidcIntegrationTests {
 
     /** Signs who in to app asking for scope and consenting to consented; the ID token's claims. */
     private JWTClaimsSet appIdToken(pt.vclubroom.identity.application.RegisteredApp app, User who, String scope, String... consented) throws Exception {
+        String tokens = appTokens(app, who, scope, consented);
+        lastRefresh = JsonPath.read(tokens, "$.refresh_token");
+        return SignedJWT.parse(JsonPath.read(tokens, "$.id_token")).getJWTClaimsSet();
+    }
+
+    /** Signs who in to app asking for scope and consenting to consented; the token endpoint's answer. */
+    private String appTokens(pt.vclubroom.identity.application.RegisteredApp app, User who, String scope, String... consented) throws Exception {
         String clientId = app.app().clientId();
         String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
         String consentPage = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
@@ -313,8 +321,105 @@ class OidcIntegrationTests {
         String tokens = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic).param("grant_type", "authorization_code")
                 .param("code", query(back, "code")).param("redirect_uri", CALLBACK).param("code_verifier", verifier))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        lastRefresh = JsonPath.read(tokens, "$.refresh_token");
-        return SignedJWT.parse(JsonPath.read(tokens, "$.id_token")).getJWTClaimsSet();
+        return tokens;
+    }
+
+    @Autowired
+    org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService authorizations;
+
+    private static String basic(pt.vclubroom.identity.application.RegisteredApp app) {
+        return "Basic " + Base64.getEncoder().encodeToString((app.app().clientId() + ":" + app.clientSecret()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * #603: apps' access tokens are opaque, and /userinfo looks them up in the store (it used to decode them as JWTs and
+     * answer 401 to every app). It answers with the claims of the ID token the app got: the standard ones only here.
+     */
+    @Test
+    void userInfoAnswersAnAppWithTheClaimsOfItsIdToken() throws Exception {
+        User ada = person("Ada Lovelace");
+        var app = apps.register(person("Omar").id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), true);
+        String access = JsonPath.read(appTokens(app, ada, "openid", "openid"), "$.access_token");
+
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sub").value(ada.id().toString()))
+            .andExpect(jsonPath("$.preferred_username").value(ada.login()))
+            .andExpect(jsonPath("$.name").value("Ada Lovelace"))
+            .andExpect(jsonPath("$.status").doesNotExist())                                   // first-party only
+            .andExpect(jsonPath("$.ft_linked").doesNotExist())
+            .andExpect(jsonPath("$.login").doesNotExist())
+            .andExpect(jsonPath("$.clubs").doesNotExist())
+            .andExpect(jsonPath("$.amr").doesNotExist())                                      // about the token, not the person
+            .andExpect(jsonPath("$.nonce").doesNotExist())
+            .andExpect(jsonPath("$.aud").doesNotExist());
+
+        mvc.perform(post("/oauth2/revoke").header(HttpHeaders.AUTHORIZATION, basic(app)).param("token", access)).andExpect(status().isOk());
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, org.hamcrest.Matchers.containsString("invalid_token")));
+    }
+
+    /** #603: the 42 details come to /userinfo too when the person allowed platform:identity, as in the ID token. */
+    @Test
+    void userInfoCarriesTheFortyTwoDetailsWithConsentToPlatformIdentity() throws Exception {
+        User ada = person("Ada");
+        var app = apps.register(person("Omar").id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), true);
+        String access = JsonPath.read(appTokens(app, ada, "openid platform:identity", "openid", "platform:identity"), "$.access_token");
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sub").value(ada.id().toString()))
+            .andExpect(jsonPath("$.status").value("active"))
+            .andExpect(jsonPath("$.ft_linked").value(false));
+    }
+
+    /** #603: an access token past its expiry is refused, though still in the store. */
+    @Test
+    void userInfoRefusesAnExpiredAccessToken() throws Exception {
+        User ada = person("Ada");
+        var app = apps.register(person("Omar").id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), true);
+        String access = JsonPath.read(appTokens(app, ada, "openid", "openid"), "$.access_token");
+        var authorization = authorizations.findByToken(access, org.springframework.security.oauth2.server.authorization.OAuth2TokenType.ACCESS_TOKEN);
+        var token = authorization.getAccessToken().getToken();
+        Instant past = Instant.now().minus(java.time.Duration.ofHours(2));
+        authorizations.save(org.springframework.security.oauth2.server.authorization.OAuth2Authorization.from(authorization)
+            .token(new org.springframework.security.oauth2.core.OAuth2AccessToken(token.getTokenType(), access, past,
+                past.plus(java.time.Duration.ofHours(1)), token.getScopes()))
+            .build());
+
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, org.hamcrest.Matchers.containsString("invalid_token")));
+    }
+
+    /** #603: without a token, /userinfo answers 401 with a Bearer challenge, even to a browser; /oauth2/authorize still sends browsers to sign in. */
+    @Test
+    void userInfoWithoutATokenIsUnauthorizedNotARedirect() throws Exception {
+        mvc.perform(get("/userinfo"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, org.hamcrest.Matchers.startsWith("Bearer")));
+        mvc.perform(get("/userinfo").accept(MediaType.TEXT_HTML))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, org.hamcrest.Matchers.startsWith("Bearer")));
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, org.hamcrest.Matchers.containsString("invalid_token")));
+
+        var app = apps.register(person("Omar").id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), true);
+        mvc.perform(appAuthorize(app.app().clientId(), UUID.randomUUID() + "-" + UUID.randomUUID()).accept(MediaType.TEXT_HTML))
+            .andExpect(status().is3xxRedirection())
+            .andExpect(header().string(HttpHeaders.LOCATION, org.hamcrest.Matchers.containsString("returnTo=")));
+    }
+
+    /** #603: a token without "openid" is refused with insufficient_scope, Spring Authorization Server's 403. */
+    @Test
+    void userInfoNeedsTheOpenidScope() throws Exception {
+        User ada = person("Ada");
+        var app = apps.register(person("Omar").id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), true);
+        String access = JsonPath.read(appTokens(app, ada, "forum:read", "forum:read"), "$.access_token");
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error").value("insufficient_scope"));
     }
 
     private String lastRefresh;
