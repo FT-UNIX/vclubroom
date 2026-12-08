@@ -27,7 +27,8 @@ write_env() {
   fi
   {
     echo "$MARK"
-    grep -vE '^(COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
+    grep -vE '^(APP_PUBLIC_URL|COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
+    echo "APP_PUBLIC_URL=http://127.0.0.1:${HTTP_PORT:-18080}"   # the WebSocket Origin check and the OIDC issuer
     echo "COOKIE_SECURE=false"
     echo "BACKEND_REPLICAS=1"
     echo "HTTP_PORT=${HTTP_PORT:-18080}"
@@ -65,7 +66,8 @@ run_harness() {
   HARNESS_BASE_URL="http://127.0.0.1:$(env_value HTTP_PORT)"
   HARNESS_ADMIN_USERNAME=$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)
   HARNESS_ADMIN_PASSWORD=$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)
-  export HARNESS_MODE HARNESS_BASE_URL HARNESS_ADMIN_USERNAME HARNESS_ADMIN_PASSWORD
+  HARNESS_ORIGIN=$(env_value APP_PUBLIC_URL)
+  export HARNESS_MODE HARNESS_BASE_URL HARNESS_ADMIN_USERNAME HARNESS_ADMIN_PASSWORD HARNESS_ORIGIN
   # From backend-rs, so rustup picks its rust-toolchain.toml.
   (cd backend-rs && cargo test -q -p contract --test contract --locked -- --ignored)
   echo "The harness ($mode) took $((SECONDS - started)) s."

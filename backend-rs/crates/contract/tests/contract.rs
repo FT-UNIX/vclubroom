@@ -9,6 +9,8 @@ mod edge;
 mod oidc;
 #[path = "scenarios/ops.rs"]
 mod ops;
+#[path = "scenarios/outbox.rs"]
+mod outbox;
 #[path = "scenarios/presence.rs"]
 mod presence;
 #[path = "scenarios/probes.rs"]
