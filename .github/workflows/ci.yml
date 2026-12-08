@@ -199,12 +199,18 @@ jobs:
 
   # The images, then the production compose stack built from them with the contract harness run against it twice
   # (E61-S04): every API path on Java, then the real routing. A port is done when its area passes both.
+  # The two harness passes run side by side, each on its own stack (E21-S07). The routed pass also does the one-off
+  # checks (nginx, compose, egress) and writes the image cache. When Java is switched off (E61), drop the "java" entry.
   images:
-    name: Docker images, compose files and the contract harness
+    name: Docker images, compose files and the contract harness (${{ matrix.pass }})
     needs: changes
     if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pass: [java, routed]
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: always
@@ -225,13 +231,14 @@ jobs:
           tags: vclubroom-backend-rs:ci
           load: true
           cache-from: type=gha,scope=backend-rs
-          cache-to: type=gha,scope=backend-rs,mode=max
+          cache-to: ${{ matrix.pass == 'routed' && 'type=gha,scope=backend-rs,mode=max' || '' }}   # one writer
       - name: The Rust backend's binary runs in its empty image (statically linked)
         run: |
           docker images vclubroom-backend-rs:ci --format 'Rust backend image: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
           status=0; docker run --rm vclubroom-backend-rs:ci unknown-command || status=$?
           [ "$status" -eq 2 ] || { echo "::error::expected the usage exit code 2, got $status"; exit 1; }
       - name: The proxy's nginx config is valid, with the Rust backend's secret filled in (E61-S02)
+        if: matrix.pass == 'routed'
         env:
           PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
         run: |
@@ -240,6 +247,7 @@ jobs:
             --add-host seaweedfs:127.0.0.1 \
             vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -qF "$PROXY_SECRET" /etc/nginx/conf.d/backend-rs.conf'
       - name: Validate the compose files with the example environment
+        if: matrix.pass == 'routed'
         run: |
           cp .env.example .env
           printf 'BACKEND_RS_DB_PASSWORD=ci\nBACKEND_RS_PROXY_SECRET=ci\n' >> .env   # deploy.sh generates these on a server
@@ -263,15 +271,14 @@ jobs:
           IMAGE_REPO=vclubroom APP_VERSION=ci scripts/contract-harness.sh up
           printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
           wait $build
-      - name: The contract harness, every API path on Java
+      - name: The contract harness (java = every API path on Java; routed = as in production)
+        env:
+          PASS: ${{ matrix.pass }}
         run: |
-          s=$SECONDS; scripts/contract-harness.sh run java
-          echo "| The harness, Java only | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
-      - name: The contract harness, routed as in production
-        run: |
-          s=$SECONDS; scripts/contract-harness.sh run routed
-          echo "| The harness, routed | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+          s=$SECONDS; scripts/contract-harness.sh run "$PASS"
+          echo "| The harness, $PASS | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
       - name: Only the media role gets out to the internet
+        if: matrix.pass == 'routed'
         run: scripts/contract-harness.sh egress
       - name: The stack's logs, when something failed
         if: failure()
