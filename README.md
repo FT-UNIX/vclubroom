@@ -84,6 +84,7 @@ Then, in two terminals, from the repository root:
 ```bash
 cd backend && ./run-dev.sh              # Spring Boot on :8080, dev profile, emails to Mailpit
 cd frontend && npm ci && npm run dev    # Vite on :5173, proxying the API, WebSocket and media to the backend
+cd backend-rs && DB_PASSWORD=… PORT=8081 cargo run   # the Rust backend (E61), see backend-rs/README.md
 ```
 
 Open <http://localhost:5173> and log in with the password form: `admin` / `change-me-admin` (`APP_BOOTSTRAP_ADMIN_USERNAME` / `APP_BOOTSTRAP_ADMIN_PASSWORD` in `.env`).
@@ -92,7 +93,7 @@ Open <http://localhost:5173> and log in with the password form: `admin` / `chang
 - **Emails** land in Mailpit: <http://localhost:8025>.
 - **Support tickets** are printed in the backend's log instead of going to a tracker (`TICKETS_TRACKER=log`).
 
-Tests: `./mvnw verify` in `backend/` (Testcontainers needs Docker), and `npm run lint && npm test && npm run build` in `frontend/`.
+Tests: `./mvnw verify` in `backend/` (Testcontainers needs Docker), `cargo test --workspace` in `backend-rs/`, and `npm run lint && npm test && npm run build` in `frontend/`.
 
 ## Contributing
 

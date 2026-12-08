@@ -72,6 +72,27 @@ services:
           memory: ${BACKEND_MEMORY:-1g}      # per instance; the JVM heap is 75% of it (backend/Dockerfile)
     restart: unless-stopped
 
+  backend-rs:
+    # The Rust backend (E61), next to Java on the same database while areas move over: nginx sends it only the paths
+    # already ported (frontend/nginx/default.conf, upstream backend_rs). Flyway, in the Java backend, keeps owning the
+    # schema; this service only reads and writes rows. Health: the binary's own check of /health/ready (its Dockerfile).
+    image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-backend-rs:${APP_VERSION:-local}
+    build: ./backend-rs
+    environment:
+      APP_VERSION: ${APP_VERSION:-local}
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:-vclubroom}
+      DB_USER: ${DB_USER:-vclubroom}
+      DB_PASSWORD: ${DB_PASSWORD}
+      RUST_LOG: ${BACKEND_RS_LOG:-info}
+    depends_on:
+      postgres: { condition: service_healthy }
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_RS_MEMORY:-128m}   # about 6 MB idle with the S01 routes
+    restart: unless-stopped
+
   proxy:
     image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-proxy:${APP_VERSION:-local}
     build: ./frontend
@@ -80,6 +101,9 @@ services:
       - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
     depends_on:
       backend: { condition: service_healthy }
+      # nginx resolves upstreams at start-up; and a Rust service that doesn't come up healthy fails `up`, so
+      # deploy/deploy.sh puts the previous version back as it does for the Java backend.
+      backend-rs: { condition: service_healthy }
     restart: unless-stopped
 
   forgejo:                                   # the ticket tracker (E17): the team on TICKETS_PUBLIC_URL, the backend on this network
