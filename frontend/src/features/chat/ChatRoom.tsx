@@ -22,7 +22,7 @@ import { sendChatTyping } from "./typing";
 import { TypingLine, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { newNonce } from "./nonce";
-import { ChatMessages, ChatView, MessageRow, placeMessages } from "@/shared/chat";
+import { ChatMessages, ChatView, EditedMark, MessageRow, placeMessages } from "@/shared/chat";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -243,7 +243,7 @@ function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canR
 
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
-    <MessageRow author={message.author} createdAt={message.createdAt} edited={!!message.editedAt && !message.deleted} first={first} mine={mine}>
+    <MessageRow author={message.author} createdAt={message.createdAt} first={first} mine={mine}>
       <div className="group">
         {message.deleted ? (
           <p className="text-muted-foreground italic">Message deleted.</p>
@@ -261,7 +261,11 @@ function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canR
           </form>
         ) : (
           <>
-            {message.body && <p className="break-words whitespace-pre-wrap"><LinkedText>{message.body}</LinkedText></p>}
+            {message.body && (
+              <p className="break-words whitespace-pre-wrap">
+                <LinkedText>{message.body}</LinkedText>{message.editedAt && <EditedMark at={message.editedAt} />}
+              </p>
+            )}
             {!!message.media?.length && (
               <div className="mt-1 grid max-w-md gap-2">
                 {message.media.map((media, i) => <MediaView key={media.id ?? i} media={media} />)}

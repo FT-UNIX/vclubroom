@@ -90,25 +90,24 @@ export type MessageAuthor = { id?: string; login?: string; displayName?: string;
 /**
  * One message (E58-S01). The first of a group shows the 32 px avatar, the name ("You" for mine) and the time; the rest
  * are compact, with their time in the gutter on hover. Times are "22:19", with the full date on hover. My own messages
- * keep the same left-aligned layout, with a faint duck tint.
+ * keep the same left-aligned layout, with a faint duck tint: 5% over the card, 3% in dark, where yellow over navy reads as grey.
  */
-export function MessageRow({ id, author, createdAt, edited, first, mine, above, children, className }: {
+export function MessageRow({ id, author, createdAt, first, mine, above, children, className }: {
   /** The element id, for jumping to a replied-to message. */
   id?: string;
   author?: MessageAuthor;
   createdAt?: string;
-  edited?: boolean;
   first: boolean;
   mine: boolean;
   /** Above the name: a reply's quote. */
   above?: ReactNode;
-  /** The body, attachments, reactions and actions. */
+  /** The body (ending with `EditedMark` when edited), attachments, reactions and actions. */
   children: ReactNode;
   className?: string;
 }) {
   const name = author?.displayName ?? author?.login ?? "Someone";
   const shown = mine ? "You" : name;
-  const full = createdAt ? formatDateTime(createdAt) + (edited ? ", edited" : "") : undefined;
+  const full = createdAt ? formatDateTime(createdAt) : undefined;
   const time = createdAt && (
     <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">
       {formatTime(createdAt)}
@@ -117,7 +116,7 @@ export function MessageRow({ id, author, createdAt, edited, first, mine, above, 
   return (
     <li id={id} data-first={first || undefined}
         className={cn("group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
-                      first ? "mt-2.5 pt-1.5" : "", mine && "rounded-none bg-duck/5", className)}>
+                      first ? "mt-2.5 pt-1.5" : "", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
       {above && <div className="col-start-2 min-w-0">{above}</div>}
       {first ? (
         <>
@@ -125,7 +124,6 @@ export function MessageRow({ id, author, createdAt, edited, first, mine, above, 
           <p className="flex min-w-0 items-baseline gap-2 text-sm">
             <PersonLink login={author?.login} name={name} className="truncate font-semibold">{shown}</PersonLink>
             {time}
-            {edited && <span className="text-xs text-muted-foreground">(edited)</span>}
           </p>
         </>
       ) : (
@@ -140,8 +138,16 @@ export function MessageRow({ id, author, createdAt, edited, first, mine, above, 
       )}
       <div className={cn("col-start-2 min-w-0 text-sm", !first && "row-start-1")}>
         {children}
-        {!first && edited && <span className="text-xs text-muted-foreground"> (edited)</span>}
       </div>
     </li>
+  );
+}
+
+/** " (edited)" right after a message's text, 12 px and muted; its title says when (E58-S01 design review). */
+export function EditedMark({ at }: { at?: string }) {
+  return (
+    <span className="text-xs whitespace-nowrap text-muted-foreground" title={at ? `Edited ${formatDateTime(at)}` : undefined}>
+      {" "}(edited)
+    </span>
   );
 }

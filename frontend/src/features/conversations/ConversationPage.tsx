@@ -22,7 +22,7 @@ import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPic
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
-import { ChatMessages, ChatView, MessageRow, placeMessages } from "@/shared/chat";
+import { ChatMessages, ChatView, EditedMark, MessageRow, placeMessages } from "@/shared/chat";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -120,7 +120,7 @@ export function ConversationPage() {
   );
 
   return (
-    <ChatView label={`Conversation: ${conversationName(conversation)}`} hideTabsOnPhone className="max-w-3xl sm:w-full"
+    <ChatView label={`Conversation: ${conversationName(conversation)}`} hideTabsOnPhone
               header={header} footer={footer}>
       {messages.hasNextPage && (
         <Button variant="outline" size="sm" className="self-center" disabled={messages.isFetchingNextPage}
@@ -185,7 +185,6 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
       <MessageRow id={`dm-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine}
-                  edited={!!message.editedAt && !message.deleted}
                   above={message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}>
         <div className="group space-y-1">
         {message.deleted ? (
@@ -208,6 +207,7 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
               {message.body && (
                 <p className="text-sm whitespace-pre-wrap break-words">
                   <MessageText body={message.body} mentions={message.mentions} myId={myId} />
+                  {message.editedAt && <EditedMark at={message.editedAt} />}
                 </p>
               )}
               {!!message.media?.length && (                 // E38-S02: links only the conversation's people get
