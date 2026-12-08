@@ -199,7 +199,7 @@ jobs:
 
   # The images, then the production compose stack built from them with the contract harness run against it twice
   # (E61-S04): every API path on Java, then the real routing. A port is done when its area passes both.
-  # The two harness passes run side by side, each on its own stack (E21-S07). The routed pass also does the one-off
+  # The two harness passes run side by side, each on its own stack (#705). The routed pass also does the one-off
   # checks (nginx, compose, egress) and writes the image cache. When Java is switched off (E61), drop the "java" entry.
   images:
     name: Docker images, compose files and the contract harness (${{ matrix.pass }})
