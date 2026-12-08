@@ -412,3 +412,30 @@ export function usePublishRules() {
     ]),
   });
 }
+
+/**
+ * Admin > Health's per-instance view (E61-S14, SP-3). Only the Rust backend serves it and it isn't in Java's OpenAPI
+ * document, so the type is written here.
+ */
+export type HealthState = "OPERATIONAL" | "UPDATING" | "DEGRADED" | "DOWN";
+export type HealthInstance = {
+  instance: string; roles: string[]; version: string | null; revision: string | null; startedAt: string | null;
+  lastBeat: string | null; status: HealthState; memory: { used: number; limit: number | null } | null; previousVersion: boolean;
+};
+export type HealthService = {
+  id: string; name: string; status: HealthState; reason: string | null; checkedAt: string | null; newestVersion: string | null;
+  instances: HealthInstance[];
+  /** By service: live-updates {openConnections}, notifications {backlog, oldestSeconds, failedLastHour, emailsGivenUp},
+   * pictures {storageReachable, oldestPendingUploadSeconds}, database {connections, maxConnections, replicationLagSeconds}. */
+  signals: Record<string, number | boolean | null>;
+};
+export type PlatformHealth = { checkedAt: string; deploy: { since: string; version: string | null } | null; services: HealthService[] };
+
+/** Asked every 15 s unless paused (SP-3). */
+export function usePlatformHealth(paused: boolean) {
+  return useQuery({
+    queryKey: ["admin", "platform-health"],
+    queryFn: async () => (await api.GET("/api/admin/platform/health" as never)).data as unknown as PlatformHealth,
+    refetchInterval: paused ? false : 15_000,
+  });
+}

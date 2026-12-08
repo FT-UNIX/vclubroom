@@ -1,6 +1,6 @@
 import { MessageSquareIcon, PinIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { MediaView } from "@/features/media";
+import { MediaGallery, usePostViewer } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
@@ -26,6 +26,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
   const count = post.commentCount ?? 0;
   const remove = useDeletePost(post.channelId ?? "");
   const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
+  const { viewer, onImage } = usePostViewer(post.media, post.body, !!post.deleted);   // E62-S01: one viewer per post
   if (undo.isHidden(post.id ?? "")) return null;
   return (
     <BlockedContent authorId={post.author?.id} kind="post">
@@ -57,12 +58,9 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         ) : (
           <>
             {post.title && <h3 className="text-lg font-semibold">{post.title}</h3>}
-            {post.body && <Markdown>{post.body}</Markdown>}
-            {!!post.media?.length && (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {post.media.map((media) => <MediaView key={media.id} media={media} />)}
-              </div>
-            )}
+            {post.body && <Markdown onImage={onImage}>{post.body}</Markdown>}
+            {!!post.media?.length && <MediaGallery media={post.media} viewer={viewer} />}
+            {viewer.element}
           </>
         )}
         <div className="flex flex-wrap items-center gap-2">

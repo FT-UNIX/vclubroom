@@ -2,10 +2,14 @@ import { cn } from "@/shared/lib/utils";
 
 /** What the backend's MediaView carries (posts, chat messages, avatars…). */
 export interface MediaItem {
+  id?: string;
   kind?: "IMAGE" | "VIDEO" | "AUDIO";
   url?: string;
   contentType?: string;
   name?: string;
+  /** In pixels, for pictures and videos (E62-S03, MV-6): reserves the space before loading. Older media has none. */
+  width?: number | null;
+  height?: number | null;
 }
 
 /** Alt text when none is given: the file's name without its extension, never empty (E38-S02 review). */
