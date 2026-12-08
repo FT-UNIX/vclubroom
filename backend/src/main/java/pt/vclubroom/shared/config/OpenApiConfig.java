@@ -14,33 +14,25 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pt.vclubroom.shared.security.ApiArea;
 import pt.vclubroom.shared.security.ApiScopes;
-import pt.vclubroom.shared.security.RateLimitProperties;
-import pt.vclubroom.shared.security.RateLimitProperties.Limit;
 
-/** The API's documentation (/v3/api-docs, /swagger-ui.html): public in production, without the admin endpoints (E19-S01). */
+/**
+ * The API's documentation as OpenAPI (/v3/api-docs, .yaml): public in production, without the admin endpoints (E19-S01).
+ * The app shows it at /developers (E64-S01); Swagger UI is no longer served.
+ */
 @Configuration
 class OpenApiConfig {
 
+    /** Short: the guides (sessions, tokens, scopes, OAuth, rate limits, errors) are the docs' own pages (E64-S01). */
     private static final String DESCRIPTION = """
-        The REST API of Clubroom, the 42 clubs platform. Endpoints under `/api/public` need no login.
-        The others use the session of someone logged in to the app: the `SESSION` cookie, and for any change the
-        `X-XSRF-TOKEN` header echoing the `XSRF-TOKEN` cookie (first `GET /api/auth/csrf`). Logged in to the app in this
-        browser, **Try it out** works as you. Errors are RFC 9457 problem details with a stable `code`.
-
-        Scripts and apps use a token instead (E20): `Authorization: Bearer vcr_pat_…`, created in Settings › Developer
-        tokens, with neither cookie nor CSRF. Each endpoint names the scope a token needs: its area, `:read` for GET,
-        `:write` for changes.
-
-        Apps that people sign in to are registered in Settings › Your apps, and use OAuth 2's authorization code with
-        PKCE (`S256`): send people to `/oauth2/authorize` with the scopes the app needs; they log in and consent; the
-        app exchanges the code at `/oauth2/token`. Their access tokens last an hour and are sent like personal ones.
-        Confidential apps also get a refresh token, valid 30 days and replaced at each use, and can revoke tokens at
-        `/oauth2/revoke`. The server describes itself at `/.well-known/oauth-authorization-server`.""";
+        The REST API of Clubroom, the 42 clubs platform. The guides, the reference and a place to try requests are at
+        [/developers](/developers). Endpoints under `/api/public` need no login; the others take the app's session or a
+        token (`Authorization: Bearer …`) with the scope each endpoint names. The rate limits: `GET /api/public/limits`.
+        Errors are RFC 9457 problem details with a stable `code`.""";
 
     @Bean
-    OpenAPI clubroomOpenApi(RateLimitProperties limits) {
+    OpenAPI clubroomOpenApi() {
         return new OpenAPI()
-            .info(new Info().title("Clubroom App API").description(DESCRIPTION + "\n\n" + rateLimits(limits)).version("v1"))
+            .info(new Info().title("Clubroom App API").description(DESCRIPTION).version("v1"))
             .components(new Components()
                 .addSecuritySchemes("session", new SecurityScheme().type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE)
                     .name("SESSION").description("Set by logging in to the app"))
@@ -51,21 +43,6 @@ class OpenApiConfig {
                         + Arrays.stream(ApiArea.values())
                             .map(a -> "- `" + a.read() + "`, `" + a.write() + "`: " + a.description())
                             .collect(Collectors.joining("\n")))));
-    }
-
-    /** The limits of E20-S03, from the configuration they are applied with. */
-    private static String rateLimits(RateLimitProperties limits) {
-        return "**Rate limits.** Each token may make " + bucket(limits.token()) + "; its changes (POST, PUT, PATCH, DELETE) "
-            + bucket(limits.tokenWrites()) + "; all the tokens of one person together " + bucket(limits.user())
-            + ". Without logging in, `/api/public` allows " + bucket(limits.anonymous()) + " per IP. Limited responses say "
-            + "where you stand: `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` (seconds until full). Past a "
-            + "limit: `429`, code `RATE_LIMITED`, and `Retry-After` in seconds. Signed-in browser sessions (the app) have their own limits on changes: "
-            + bucket(limits.sessionWrites()) + " in general, chat messages " + bucket(limits.chatMessages())
-            + ", reports " + bucket(limits.reports()) + ".";
-    }
-
-    private static String bucket(Limit limit) {
-        return limit.burst() + " requests at once, refilled at " + limit.perHour() + " an hour";
     }
 
     /** Each operation: the session (and CSRF for changes), or a token with the scope its path needs (E20-S01). */

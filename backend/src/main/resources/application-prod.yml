@@ -7,5 +7,3 @@ logging:
 
 springdoc:
   paths-to-exclude: /api/admin/**
-  swagger-ui:
-    enabled: true

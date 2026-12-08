@@ -3800,6 +3800,45 @@
         "required" : [ "baseVersion" ],
         "type" : "object"
       },
+      "RateLimitBucket" : {
+        "properties" : {
+          "burst" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "perHour" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RateLimits" : {
+        "properties" : {
+          "anonymous" : {
+            "$ref" : "#/components/schemas/RateLimitBucket"
+          },
+          "chatMessages" : {
+            "$ref" : "#/components/schemas/RateLimitBucket"
+          },
+          "reports" : {
+            "$ref" : "#/components/schemas/RateLimitBucket"
+          },
+          "sessionWrites" : {
+            "$ref" : "#/components/schemas/RateLimitBucket"
+          },
+          "token" : {
+            "$ref" : "#/components/schemas/RateLimitBucket"
+          },
+          "tokenWrites" : {
+            "$ref" : "#/components/schemas/RateLimitBucket"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/RateLimitBucket"
+          }
+        },
+        "type" : "object"
+      },
       "ReactionOption" : {
         "properties" : {
           "code" : {
@@ -13807,6 +13846,26 @@
           }
         },
         "tags" : [ "public-directory-controller" ]
+      }
+    },
+    "/api/public/limits" : {
+      "get" : {
+        "description" : "Each bucket allows `burst` requests at once and refills at `perHour` an hour. Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; past a limit, `429` with code `RATE_LIMITED` and `Retry-After`.",
+        "operationId" : "limits",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RateLimits"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The rate limits",
+        "tags" : [ "public-limits-controller" ]
       }
     },
     "/api/public/password-reset" : {

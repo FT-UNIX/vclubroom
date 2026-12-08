@@ -83,3 +83,24 @@ fn errors_are_problems_with_a_code() {
             .status_and_code_if_any(404, "NOT_FOUND");
     });
 }
+
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_old_swagger_addresses_lead_to_the_apps_docs() {
+    run(async {
+        // E64-S01: Swagger UI isn't served; its addresses move permanently to the app's reference.
+        for old in ["/swagger-ui.html", "/swagger-ui/index.html"] {
+            let moved = Client::anonymous().get(old).await;
+            moved.status(301);
+            assert!(
+                moved.header("location").is_some_and(|l| l.ends_with("/developers/api")),
+                "{old}: {:?}",
+                moved.header("location")
+            );
+        }
+        Client::anonymous().get("/v3/api-docs").await.status(200);
+        Client::anonymous().get("/v3/api-docs.yaml").await.status(200);
+        let limits = Client::anonymous().get("/api/public/limits").await;
+        limits.status(200).matches_schema("/api/public/limits");
+    });
+}

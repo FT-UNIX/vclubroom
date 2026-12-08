@@ -134,11 +134,7 @@ management:
 
 springdoc:
   api-docs:
-    path: /v3/api-docs
-  swagger-ui:
-    path: /swagger-ui.html
-    csrf:
-      enabled: true      # Try it out sends X-XSRF-TOKEN from the XSRF-TOKEN cookie, like the app (E19-S01)
+    path: /v3/api-docs   # and /v3/api-docs.yaml; the app's /developers pages read it (E64-S01: no Swagger UI)
 
 app:
   public-url: ${APP_PUBLIC_URL:http://localhost:5173}
