@@ -1,0 +1,66 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NewMessagesPill, useChatScroll } from "./useChatScroll";
+
+afterEach(cleanup);
+
+/** jsdom has no layout: each item is 50 px tall, the view 200 px. */
+function Chat({ items, loadOlder = () => {} }: { items: number[]; loadOlder?: () => void }) {
+  const scroll = useChatScroll({ oldestKey: items[0], newestKey: items.at(-1), count: items.length, hasOlder: true, loadingOlder: false, loadOlder });
+  return (
+    <div style={{ position: "relative" }}>
+      <div data-testid="view" ref={(node) => {
+        scroll.scrollRef.current = node;
+        if (node && !Object.getOwnPropertyDescriptor(node, "scrollHeight")) {
+          Object.defineProperty(node, "scrollHeight", { get: () => node.querySelectorAll("li").length * 50 });
+          Object.defineProperty(node, "clientHeight", { value: 200 });
+        }
+      }} onScroll={scroll.onScroll}>
+        <ul>{items.map((i) => <li key={i}>message {i}</li>)}</ul>
+      </div>
+      <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
+      <button onClick={scroll.stickToBottom}>I send</button>
+    </div>
+  );
+}
+
+const view = () => screen.getByTestId("view");
+const scrollTo = (top: number) => { view().scrollTop = top; fireEvent.scroll(view()); };
+
+describe("useChatScroll (E58-S02)", () => {
+  it("opens at the newest, and stays there when a message arrives while I'm at the bottom", () => {
+    const { rerender } = render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
+    expect(view().scrollTop).toBe(300);
+    rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7]} />);
+    expect(view().scrollTop).toBe(350);
+    expect(screen.queryByRole("button", { name: /new message/ })).toBeNull();
+  });
+
+  it("while I read further up, new messages wait under the pill, which takes me down", () => {
+    const { rerender } = render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
+    scrollTo(0);
+    rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7, 8]} />);
+    expect(view().scrollTop).toBe(0);
+    const pill = screen.getByRole("button", { name: "2 new messages" });
+    view().scrollTo = vi.fn();
+    fireEvent.click(pill);
+    expect(view().scrollTo).toHaveBeenCalledWith({ top: 400, behavior: "smooth" });
+    expect(screen.queryByRole("button", { name: /new message/ })).toBeNull();
+  });
+
+  it("my own message brings me down wherever I was", () => {
+    const { rerender } = render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
+    scrollTo(0);
+    fireEvent.click(screen.getByRole("button", { name: "I send" }));
+    rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7]} />);
+    expect(view().scrollTop).toBe(350);
+  });
+
+  it("older messages added above keep my place", () => {
+    const { rerender } = render(<Chat items={[5, 6, 7, 8, 9, 10]} />);
+    scrollTo(20);
+    rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]} />);
+    expect(view().scrollTop).toBe(220);                                        // 4 × 50 px added above
+    act(() => {});
+  });
+});

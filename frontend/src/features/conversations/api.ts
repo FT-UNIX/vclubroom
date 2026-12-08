@@ -1,4 +1,4 @@
-import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { type Typist, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { api } from "@/shared/api/client";
@@ -50,7 +50,8 @@ export function useDirectMessages(id: string) {
       params: { path: { conversationId: id }, query: pageParam ? { before: pageParam } : {} },
     })).data ?? [],
     initialPageParam: 0,
-    getNextPageParam: (page) => (page.length === 50 ? page[0]?.id : undefined),
+    // E58-S02: at least 50, not exactly: new messages are added to the newest page, which can then hold more than 50
+    getNextPageParam: (page) => (page.length >= 50 ? page[0]?.id : undefined),
     enabled: !!id,
   });
 }
@@ -58,6 +59,17 @@ export function useDirectMessages(id: string) {
 /** Everything in one place, in time order: the pages come newest first. */
 export function flatten(data: InfiniteData<DirectMessage[]> | undefined): DirectMessage[] {
   return data ? [...data.pages].reverse().flat() : [];
+}
+
+/** A new message goes at the end of the newest page once, whether the POST's answer or the push brings it first. */
+function addDirectMessage(queryClient: QueryClient, id: string, message: DirectMessage) {
+  queryClient.setQueryData<InfiniteData<DirectMessage[]>>(conversationKeys.messages(id), (data) => {
+    if (!data) return data;
+    const known = data.pages.some((page) => page.some((m) => m.id === message.id || (!!message.clientNonce && m.clientNonce === message.clientNonce)));
+    if (known) return data;
+    const [newest, ...older] = data.pages;
+    return { ...data, pages: [[...(newest ?? []), message], ...older] };
+  });
 }
 
 /**
@@ -72,14 +84,9 @@ export function useConversationsLive() {
     if (id && type === "conversation.updated") {             // people or name changed (E27-S03): fetch it again
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     } else if (id) {
-      queryClient.setQueryData<InfiniteData<DirectMessage[]>>(conversationKeys.messages(id), (data) => {
-        if (!data) return data;
-        const known = data.pages.some((page) => page.some((m) => m.id === payload.id));
-        if (type === "message.created" && !known) {
-          const [newest, ...older] = data.pages;
-          return { ...data, pages: [[...(newest ?? []), payload], ...older] };
-        }
-        return { ...data, pages: data.pages.map((page) => page.map((m) => (m.id === payload.id ? payload : m))) };
+      if (type === "message.created") addDirectMessage(queryClient, id, payload);
+      else queryClient.setQueryData<InfiniteData<DirectMessage[]>>(conversationKeys.messages(id), (data) => data && {
+        ...data, pages: data.pages.map((page) => page.map((m) => (m.id === payload.id ? payload : m))),
       });
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     }
@@ -142,14 +149,16 @@ export function useSendDirectMessage(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     // E38-S01: a reply names the message it answers.
-    mutationFn: async (input: string | { body: string; replyToId?: number; mediaIds?: string[] }) => {
+    // E58-S02: with a client nonce, a retry gets the same message back, and the pending row finds its copy.
+    mutationFn: async (input: string | { body: string; replyToId?: number; mediaIds?: string[]; clientNonce?: string }) => {
       const message = typeof input === "string" ? { body: input } : input;
       return (await api.POST("/api/conversations/{conversationId}/messages", {
         params: { path: { conversationId: id } }, body: message,
       })).data as DirectMessage;
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) });
+    onSuccess: (message) => {
+      if (message?.id !== undefined) addDirectMessage(queryClient, id, message);
+      else void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) });
       void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
     },
   });

@@ -60,7 +60,7 @@ describe("CommunityRoom (E32-S02)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Message Help" }), { target: { value: "Anyone?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/topics/{slug}/messages",
-      { params: { path: { slug: "help" } }, body: { body: "Anyone?" } }));
+      { params: { path: { slug: "help" } }, body: { body: "Anyone?", clientNonce: expect.any(String) } }));
     expect(await within(log).findByText("Anyone?")).toBeTruthy();
   });
 
@@ -79,8 +79,7 @@ describe("CommunityRoom (E32-S02)", () => {
       act(() => {
         live.handler?.({ type: "message.created", payload: { id: 2, author: author("rui", "Rui"), body: "Live one" }, sentAt: "" });
       });
-      expect(within(log).getByText("Live one")).toBeTruthy();
-      expect(scroll).toHaveBeenCalled();
+      expect(within(log).getByText("Live one")).toBeTruthy();       // E58-S02: the room scrolls its own area now
       expect(() => cleanup()).not.toThrow();
     } finally {
       Element.prototype.scrollIntoView = original;
