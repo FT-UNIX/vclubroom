@@ -71,7 +71,8 @@ public class CommunityRules {
         rows.forEach(r -> { if (r.get("published_by") != null) by.add((UUID) r.get("published_by")); });
         Map<UUID, UserSummary> people = directory.findByIds(by);
         return rows.stream().map(r -> new VersionSummary((Integer) r.get("version"), ((Timestamp) r.get("published_at")).toInstant(),
-            people.get((UUID) r.get("published_by")), (String) r.get("note"))).toList();
+            r.get("published_by") == null ? null : people.get((UUID) r.get("published_by")),   // the seeded version has none
+            (String) r.get("note"))).toList();
     }
 
     @Transactional(readOnly = true)
