@@ -8,7 +8,8 @@ import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
-import { ChatLayoutProvider } from "@/shared/chat";
+// its own module, not the barrel: the chat views and the composer load with their routes (size budget)
+import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
 import { buttonVariants } from "@/shared/ui/button";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
@@ -68,7 +69,7 @@ export function AppLayout() {
         </header>
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-        <main className={cn("mx-auto w-full max-w-6xl flex-1 px-4", chat ? "flex min-h-0 flex-col sm:py-4" : "py-8")}>
+        <main className={cn("mx-auto w-full max-w-6xl flex-1 px-4", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           {me && <OwnershipInvitations />}
           <Outlet />
         </main>

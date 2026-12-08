@@ -1,6 +1,6 @@
 import { Loader2Icon, SendHorizontalIcon, SmilePlusIcon } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
+import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { ReactionPicker } from "@/shared/ui/ReactionBar";
@@ -125,14 +125,9 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
       {waiting && <p id="composer-waiting" className="mt-1 text-xs text-muted-foreground">Waiting for uploads</p>}
       {below}
       {onEmoji && (
-        <Dialog open={picker === "sheet"} onOpenChange={(next) => { if (!next) close("outside"); }}>
-          <DialogContent showCloseButton={false} data-emoji-sheet=""
-                         className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
-            <DialogTitle className="sr-only">Pick an emoji</DialogTitle>
-            <span aria-hidden="true" className="mx-auto mb-2 h-1.5 w-9 rounded-full bg-border" />
-            {picker === "sheet" && <ReactionPicker write inSheet width="100%" className="border-0 shadow-none" onClose={close} onPick={pick} />}
-          </DialogContent>
-        </Dialog>
+        <BottomSheet open={picker === "sheet"} onOpenChange={(next) => { if (!next) close("outside"); }} title="Pick an emoji" data-emoji-sheet="">
+          {picker === "sheet" && <ReactionPicker write inSheet width="100%" className="border-0 shadow-none" onClose={close} onPick={pick} />}
+        </BottomSheet>
       )}
     </form>
   );

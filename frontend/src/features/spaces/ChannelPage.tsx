@@ -49,7 +49,7 @@ export function ChannelPage() {
   const base = fresh ?? listed;
   const channel = { ...base, archived, canWrite: base.canWrite && !archived };
   return (
-    <div className={cn(channel.type === "CHAT" ? cn(FILL, "gap-3") : "space-y-4")}>
+    <div className={cn(channel.type === "CHAT" ? cn(FILL, "gap-2") : "space-y-4")}>
       <header className={cn("flex flex-wrap items-center gap-2", channel.type === "CHAT" ? "shrink-0" : "border-b pb-3")}>
         <ChannelIcon type={channel.type} className="size-5 text-muted-foreground" />
         <h2 className="text-lg font-semibold">{channel.name}</h2>

@@ -1,12 +1,17 @@
 import { CommunityTab } from "@/features/community";
 import { CustomEmojiProvider } from "@/features/emoji";
+import { useInChatLayout } from "@/shared/chat";
 import { PageHeader } from "@/shared/ui/PageHeader";
 
 /** `/community` (U-07): everyone on Virtual Clubroom, beyond your clubs. A main tab of its own. */
 export function CommunityPage() {
+  const chat = useInChatLayout();
   return (
     <>
-      <PageHeader title="Community" description="Everyone on Virtual Clubroom: post, reply and meet people beyond your clubs." />
+      {/* E58-S05 (design review): a room on a phone gives the title's height to the chat; screen readers keep it */}
+      <div className={chat ? "max-sm:sr-only" : undefined}>
+        <PageHeader title="Community" description="Everyone on Virtual Clubroom: post, reply and meet people beyond your clubs." />
+      </div>
       <CustomEmojiProvider clubId={null} label="Community"><CommunityTab /></CustomEmojiProvider>
     </>
   );

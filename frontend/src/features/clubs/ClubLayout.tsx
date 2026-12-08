@@ -73,15 +73,16 @@ export function ClubLayout() {
   const canManage = club.status === "ACTIVE" && visibleSettingsTabs(membership).length > 0;
   const showRail = open && (current !== "Channels" || inChannel);
   return (
-    <div className={cn("space-y-4", chat && FILL)}>
+    // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
+    <div className={cn(chat ? cn(FILL, "gap-2") : "space-y-4")}>
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
       {inChannel && (
         <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
           <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · channels
         </Link>
       )}
-      <div className={cn("space-y-4", inChannel && "hidden md:block")}>
-        <ClubHeader club={club} canManage={canManage} />
+      <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden md:block")}>
+        <ClubHeader club={club} canManage={canManage} compact={chat} />
         {!open && <ReviewNotice club={club} />}
         {club.status === "ARCHIVED" && <ArchivedBanner club={club} />}
         {open && (
@@ -91,7 +92,7 @@ export function ClubLayout() {
                 <li key={label}>
                   <Link to={path ? `/c/${slug}/${path}` : `/c/${slug}`} aria-current={current === label ? "page" : undefined}
                         className={cn(
-                          "relative flex min-h-11 items-center px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                          chat ? "min-h-10 pointer-coarse:min-h-11" : "min-h-11", "relative flex items-center px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                           current === label
                             ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary"
                             : "text-muted-foreground hover:text-foreground",
@@ -123,7 +124,32 @@ export function ClubLayout() {
   );
 }
 
-function ClubHeader({ club, canManage }: { club: Club; canManage: boolean }) {
+function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boolean; compact: boolean }) {
+  const actions = (
+    <>
+      {canManage && (
+        <Link to={`/c/${club.slug}/settings`} aria-label="Club settings" className={buttonVariants({ variant: "outline", size: "icon" })}>
+          <SettingsIcon aria-hidden="true" />
+        </Link>
+      )}
+      <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "" }} />
+    </>
+  );
+  if (compact) {
+    // E58-S05 (design review): while a chat channel is open, a 64 px header instead of the banner, so the chat gets the
+    // height; the banner, the big title and the tagline come back on the club's other tabs.
+    return (
+      <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5">
+        <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" />
+        <div className="flex min-w-0 flex-1 items-baseline gap-3">
+          <h1 className="truncate text-lg font-semibold">{club.name}</h1>
+          {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
+          <MemberLine club={club} />
+        </div>
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      </header>
+    );
+  }
   return (
     <header className="overflow-hidden rounded-xl border bg-card">
       {club.bannerUrl
@@ -146,14 +172,7 @@ function ClubHeader({ club, canManage }: { club: Club; canManage: boolean }) {
           <MemberLine club={club} />
         </div>
         {/* Its own row on phones, so the club's name keeps the width it needs. */}
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          {canManage && (
-            <Link to={`/c/${club.slug}/settings`} aria-label="Club settings" className={buttonVariants({ variant: "outline", size: "icon" })}>
-              <SettingsIcon aria-hidden="true" />
-            </Link>
-          )}
-          <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "" }} />
-        </div>
+        <div className="flex w-full items-center gap-2 sm:w-auto">{actions}</div>
       </div>
     </header>
   );
