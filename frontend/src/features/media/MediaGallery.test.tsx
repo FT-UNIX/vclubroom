@@ -18,6 +18,16 @@ describe("MediaGallery (E62-S01)", () => {
     expect(tiles[3]!.textContent).toBe("+3");
   });
 
+  it("gives a lone picture its own shape before it loads when the size is known, a square when not (E62-S11)", () => {
+    render(<MediaGallery media={[{ ...pic(1), width: 1200, height: 800 }]} />);
+    const known = screen.getByRole("button", { name: /^Open picture 1 of 1/ });
+    expect(known.style.aspectRatio).toBe("1.5 / 1");
+    expect(known.style.width).toContain("1200px");                     // never upscaled past its own width
+    cleanup();
+    render(<MediaGallery media={[pic(2)]} />);
+    expect(screen.getByRole("button", { name: /^Open picture 1 of 1/ }).style.aspectRatio).toBe("1 / 1");
+  });
+
   it("keeps audio as a player under the gallery, not a tile", () => {
     const { container } = render(<MediaGallery media={[pic(1), { id: "a", kind: "AUDIO", url: "/files/a.mp3" }]} />);
     expect(screen.getAllByRole("button")).toHaveLength(1);
