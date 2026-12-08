@@ -97,9 +97,10 @@ describe("ConversationPage (E27-S02)", () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    const items = within(list).getAllByRole("listitem");
-    expect(items).toHaveLength(3);
-    expect(within(items[1]).getByRole("separator", { name: "New messages" })).toBeTruthy();         // first unread: 11
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    // E58-S01: the divider is a separator of its own, right above the first unread message (11)
+    const divider = within(list).getByRole("separator", { name: "New messages" });
+    expect(divider.nextElementSibling?.id).toBe("dm-11");
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
       { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
 

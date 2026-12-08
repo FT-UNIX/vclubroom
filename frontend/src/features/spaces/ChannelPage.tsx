@@ -8,6 +8,8 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useChannel, useClubSpaces } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { FILL } from "@/shared/chat";
+import { cn } from "@/shared/lib/utils";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -30,8 +32,8 @@ export function ChannelPage() {
   }
   const channel = fresh ?? listed;
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-center gap-2 border-b pb-3">
+    <div className={cn(channel.type === "CHAT" ? cn(FILL, "gap-3") : "space-y-4")}>
+      <header className={cn("flex flex-wrap items-center gap-2", channel.type === "CHAT" ? "shrink-0" : "border-b pb-3")}>
         <ChannelIcon type={channel.type} className="size-5 text-muted-foreground" />
         <h2 className="text-lg font-semibold">{channel.name}</h2>
         <span className="text-sm text-muted-foreground">in {channel.spaceName}</span>

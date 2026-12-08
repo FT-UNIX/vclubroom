@@ -8,11 +8,15 @@ import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
+import { ChatLayoutProvider } from "@/shared/chat";
 import { buttonVariants } from "@/shared/ui/button";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 
-/** Top bar, page area and footer for every route; logged-in users also get the live connection. */
+/**
+ * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
+ * (E58-S01) the frame is exactly the screen's height, without the footer: only the chat's messages scroll.
+ */
 export function AppLayout() {
   const { data: me } = useMe();
   const location = useLocation();
@@ -23,10 +27,14 @@ export function AppLayout() {
 
   return (
     <RealtimeProvider enabled={!!me}>
-      <div className={cn("flex min-h-svh flex-col bg-background", me && "pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0")}>
+      <ChatLayoutProvider>{(chat) => {
+      const tabs = !!me && !chat?.hideTabsOnPhone;
+      return (
+      <div className={cn("flex flex-col bg-background", chat ? "h-dvh overflow-hidden" : "min-h-svh",
+                         tabs && "pb-[calc(var(--bottom-tabs-height)+env(safe-area-inset-bottom))] sm:pb-0")}>
         <PostLoginRedirect />
         {me && <><PresenceHeartbeat /><MyStatusLive /></>}
-        <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
+        <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-4 sm:gap-2">
             <Link to="/" aria-label="Virtual Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
               <img src="/logo.svg" alt="" className="size-8 rounded-[6px] [image-rendering:pixelated] dark:ring-1 dark:ring-input" />
@@ -60,13 +68,16 @@ export function AppLayout() {
         </header>
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+        <main className={cn("mx-auto w-full max-w-6xl flex-1 px-4", chat ? "flex min-h-0 flex-col sm:py-4" : "py-8")}>
           {me && <OwnershipInvitations />}
           <Outlet />
         </main>
-        <SiteFooter />
-        {me && <BottomTabs />}
+        {!chat && <SiteFooter />}
+        {/* Phones, in a conversation: it takes the whole screen (the mockup), so no tab bar, and toasts sit at the bottom */}
+        {tabs && <BottomTabs />}
       </div>
+      );
+      }}</ChatLayoutProvider>
     </RealtimeProvider>
   );
 }

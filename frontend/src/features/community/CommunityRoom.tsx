@@ -4,11 +4,9 @@ import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { useBlocks } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
-import { formatTime } from "@/shared/lib/dates";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useUndoable } from "@/shared/ui/useUndoable";
@@ -17,10 +15,12 @@ import {
   useSendRoomMessage,
 } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { ChatMessages, ChatView, MessageRow, placeMessages } from "@/shared/chat";
 
 /**
  * A topic's live room (E32-S02): its history, then new messages as they arrive, and a line to write in. Messages by
- * people I blocked are hidden here; the server leaves them out of the history both ways.
+ * people I blocked are hidden here; the server leaves them out of the history both ways. E58-S01: in the shared
+ * ChatView, full height, grouped by person with day separators.
  */
 export function CommunityRoom({ topic }: { topic: Topic }) {
   const slug = topic.slug ?? "";
@@ -67,60 +67,65 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
     });
   }
 
+  const placed = placeMessages(messages.filter((m) => !undo.isHidden(String(m.id))),
+    (m) => ({ id: m.id ?? 0, authorId: m.author?.id, createdAt: m.createdAt }));
+
   return (
-    <div className="flex h-[60vh] min-h-80 flex-col rounded-xl border">
-      <div className="flex-1 space-y-1 overflow-y-auto p-3" aria-live="polite" aria-label={`${topic.name} room`} role="log">
-        {hasNextPage && (
-          <Button variant="ghost" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
-            {isFetchingNextPage ? "Loading…" : "Older messages"}
-          </Button>
-        )}
-        {isPending ? <Skeleton className="h-24" /> : messages.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi to everyone in {topic.name}!</p>
-        ) : messages.filter((m) => !undo.isHidden(String(m.id))).map((m) => (
-          <div key={m.id} className="group flex items-start gap-2 text-sm">
-            <time dateTime={m.createdAt} className="w-11 shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">
-              {m.createdAt ? formatTime(m.createdAt) : ""}
-            </time>
-            <div className="min-w-0 flex-1 break-words">
-              {m.deleted ? (
-                <span className="text-muted-foreground italic">{m.hidden ? "Removed by a moderator." : "This message was deleted."}</span>
-              ) : (
+    <ChatView label={`${topic.name} room`} scrollProps={{ role: "log", "aria-live": "polite", "aria-label": `${topic.name} room` }}
+              footer={(
                 <>
-                  <PersonLink login={m.author?.login} name={m.author?.displayName ?? m.author?.login} className="mr-1.5 font-medium" />
-                  <span className="whitespace-pre-wrap"><EmojiText>{m.body ?? ""}</EmojiText></span>
+                  {emoji.list}
+                  <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+                    <Input {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }} aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`} value={text} maxLength={MAX_MESSAGE_LENGTH}
+                           onChange={(e) => setText(e.target.value)} />
+                    <Button type="submit" disabled={!text.trim() || send.isPending}>Send</Button>
+                  </form>
                 </>
-              )}
-            </div>
-            {!m.deleted && m.author?.id === me?.id && (
-              <Button variant="ghost" size="icon" aria-label="Delete message" className="size-6 opacity-60 group-hover:opacity-100"
-                      onClick={() => undo.run(String(m.id), {
-                        message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(m.id ?? 0),
-                      })}>
-                <Trash2Icon aria-hidden="true" className="size-3.5" />
-              </Button>
-            )}
-            {!m.deleted && m.author?.id !== me?.id && (
-              <span className="flex opacity-60 group-hover:opacity-100">
-                <ReportButton targetType="ROOM_MESSAGE" targetId={String(m.id)} variant="icon" />
-                {moderation?.moderator && (
-                  <Button variant="ghost" size="icon" aria-label="Remove message as moderator" className="size-6"
-                          onClick={() => moderate.mutate(m.id ?? 0, { onError: (e) => toast.error(e.message) })}>
-                    <ShieldXIcon aria-hidden="true" className="size-3.5" />
+              )}>
+      {hasNextPage && (
+        <Button variant="ghost" size="sm" className="self-center" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+          {isFetchingNextPage ? "Loading…" : "Older messages"}
+        </Button>
+      )}
+      {isPending ? <Skeleton className="h-24" /> : messages.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi to everyone in {topic.name}!</p>
+      ) : (
+        <ChatMessages placed={placed} keyOf={(m) => m.id ?? 0}>
+          {({ item: m, first }) => (
+            <MessageRow author={m.author} createdAt={m.createdAt} first={first} mine={!!me?.id && m.author?.id === me.id}>
+              <div className="group flex items-start gap-2">
+                <div className="min-w-0 flex-1 break-words">
+                  {m.deleted ? (
+                    <span className="text-muted-foreground italic">{m.hidden ? "Removed by a moderator." : "This message was deleted."}</span>
+                  ) : (
+                    <span className="whitespace-pre-wrap"><EmojiText>{m.body ?? ""}</EmojiText></span>
+                  )}
+                </div>
+                {!m.deleted && m.author?.id === me?.id && (
+                  <Button variant="ghost" size="icon" aria-label="Delete message" className="size-6 opacity-60 group-hover:opacity-100"
+                          onClick={() => undo.run(String(m.id), {
+                            message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(m.id ?? 0),
+                          })}>
+                    <Trash2Icon aria-hidden="true" className="size-3.5" />
                   </Button>
                 )}
-              </span>
-            )}
-          </div>
-        ))}
-        <div ref={bottom} />
-      </div>
-      {emoji.list && <div className="border-t px-2 pt-2">{emoji.list}</div>}
-      <form className="flex gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <Input {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }} aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`} value={text} maxLength={MAX_MESSAGE_LENGTH}
-               onChange={(e) => setText(e.target.value)} />
-        <Button type="submit" disabled={!text.trim() || send.isPending}>Send</Button>
-      </form>
-    </div>
+                {!m.deleted && m.author?.id !== me?.id && (
+                  <span className="flex opacity-60 group-hover:opacity-100">
+                    <ReportButton targetType="ROOM_MESSAGE" targetId={String(m.id)} variant="icon" />
+                    {moderation?.moderator && (
+                      <Button variant="ghost" size="icon" aria-label="Remove message as moderator" className="size-6"
+                              onClick={() => moderate.mutate(m.id ?? 0, { onError: (e) => toast.error(e.message) })}>
+                        <ShieldXIcon aria-hidden="true" className="size-3.5" />
+                      </Button>
+                    )}
+                  </span>
+                )}
+              </div>
+            </MessageRow>
+          )}
+        </ChatMessages>
+      )}
+      <div ref={bottom} />
+    </ChatView>
   );
 }

@@ -6,11 +6,8 @@ import { useMe } from "@/features/auth";
 import { MediaView } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
-import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
-import { PersonLink } from "@/shared/ui/PersonLink";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -25,6 +22,7 @@ import { sendChatTyping } from "./typing";
 import { TypingLine, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { newNonce } from "./nonce";
+import { ChatMessages, ChatView, MessageRow, placeMessages } from "@/shared/chat";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -41,7 +39,7 @@ const describeMedia = (count: number) => (count === 1 ? "1 attachment" : `${coun
 /**
  * A chat channel (08-frontend §9.3): history that grows upwards, live messages, and my own messages shown at once as
  * "sending", then replaced by the server's copy, matched by nonce, whichever arrives first, the answer or the push.
- * ?era=n shows an earlier era, read-only (BR-15).
+ * ?era=n shows an earlier era, read-only (BR-15). E58-S01: in the shared ChatView, full height, grouped by person.
  */
 export function ChatRoom({ channel, readFrom }: {
   channel: ChatChannel;
@@ -142,91 +140,90 @@ export function ChatRoom({ channel, readFrom }: {
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  type Row = { kind: "message"; message: ChatMessage } | { kind: "pending"; item: Pending };
+  const rows: Row[] = [
+    ...messages.filter((m) => !undo.isHidden(String(m.id))).map((message) => ({ kind: "message" as const, message })),
+    ...waiting.map((item) => ({ kind: "pending" as const, item })),
+  ];
+  const placed = placeMessages(rows, (row) => row.kind === "message"
+    ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: !!row.message.systemKind && !row.message.deleted }
+    : { id: row.item.clientNonce, authorId: me?.id, createdAt: new Date().toISOString() }, { firstNewId: firstUnreadId });
+
   return (
-    <div className="space-y-3">
+    <ChatView label="Chat" scrollRef={scroller}
+              scrollProps={{ onScroll: (event) => {
+                const el = event.currentTarget;
+                atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+              } }}
+              header={viewingHistory && (
+                <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="flex items-center gap-2"><HistoryIcon className="size-4" aria-hidden="true" /> Era {era}: read-only history.</span>
+                  <Link to="?" className={buttonVariants({ variant: "outline", size: "sm" })}>Back to era {channel.currentEra}</Link>
+                </div>
+              )}
+              footer={channel.canWrite && !viewingHistory && (
+                <>
+                  <TypingLine names={typists.names} />
+                  <MessageComposer onTyping={typingSignal.typed} onSend={(body, mediaIds) => {
+                    typingSignal.stop();
+                    atBottom.current = true;
+                    deliver({ clientNonce: newNonce(), body, mediaIds, failed: false });
+                  }} />
+                </>
+              )}>
       <p aria-live="polite" className="sr-only">{announcement}</p>
-      {viewingHistory && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/50 p-3 text-sm">
-          <span className="flex items-center gap-2"><HistoryIcon className="size-4" aria-hidden="true" /> Era {era}: read-only history.</span>
-          <Link to="?" className={buttonVariants({ variant: "outline", size: "sm" })}>Back to era {channel.currentEra}</Link>
+      <div ref={top} />
+      {hasNextPage && (
+        <div className="flex justify-center">
+          <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => {
+            previousHeight.current = scroller.current?.scrollHeight ?? 0;
+            void fetchNextPage();
+          }}>
+            {isFetchingNextPage ? "Loading…" : "Load older messages"}
+          </Button>
         </div>
       )}
-      <div
-        ref={scroller}
-        className="h-[60svh] space-y-3 overflow-y-auto rounded-xl border p-3"
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
-      >
-        <div ref={top} />
-        {hasNextPage && (
-          <div className="flex justify-center">
-            <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => {
-              previousHeight.current = scroller.current?.scrollHeight ?? 0;
-              void fetchNextPage();
-            }}>
-              {isFetchingNextPage ? "Loading…" : "Load older messages"}
-            </Button>
-          </div>
-        )}
-        {isPending ? (
-          <Skeleton className="h-16" aria-hidden="true" />
-        ) : messages.length === 0 && waiting.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi.</p>
-        ) : (
-          <ol aria-label="Messages" className="space-y-3">
-            {messages.map((message) => {
-              // Authors edit and delete their own, moderators delete anyone's; never in an earlier era (BR-15).
-              const current = !message.deleted && message.era === channel.currentEra;
-              const mine = !!me?.id && message.author?.id === me.id && !!channel.canWrite;
-              const firstNew = message.id === firstUnreadId;
-              if (undo.isHidden(String(message.id))) return null;
+      {isPending ? (
+        <Skeleton className="h-16" aria-hidden="true" />
+      ) : rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi.</p>
+      ) : (
+        <ChatMessages placed={placed} keyOf={(row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.clientNonce)}>
+          {({ item: row, first }) => {
+            if (row.kind === "pending") {
+              const { item } = row;
               return (
-                <li key={message.id}>
-                  {firstNew && (
-                    <div role="separator" aria-label="New messages" className="my-2 flex items-center gap-2 text-xs font-medium text-destructive">
-                      <span className="h-px flex-1 bg-destructive/40" /> New <span className="h-px flex-1 bg-destructive/40" />
-                    </div>
-                  )}
-                  {message.systemKind && !message.deleted ? (
-                    <SystemRow kind={message.systemKind} person={message.author} body={message.body} at={message.createdAt} />
-                  ) : (
-                  <MessageItem message={message} channelId={channelId} canEdit={current && mine} canDelete={current && (mine || !!channel.canModerate)}
-                               onDeleteOwn={() => undo.run(String(message.id), { message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(message.id ?? 0) })}
-                               canReport={!message.deleted && !!me?.id && message.author?.id !== me.id} />
-                  )}
-                </li>
+                <MessageRow author={me ?? undefined} first={first} mine className={cn(!item.failed && "opacity-60")}>
+                  {item.body && <p className="break-words whitespace-pre-wrap"><LinkedText>{item.body}</LinkedText></p>}
+                  {item.mediaIds.length > 0 && <p className="text-xs text-muted-foreground">{describeMedia(item.mediaIds.length)}</p>}
+                  {item.failed
+                    ? <p className="text-xs text-destructive">Not sent. <Button variant="link" size="sm" className="h-auto p-0" onClick={() => deliver(item)}>Retry</Button></p>
+                    : <p className="text-xs text-muted-foreground">Sending…</p>}
+                </MessageRow>
               );
-            })}
-            {waiting.map((item) => (
-              <li key={item.clientNonce} className={cn("text-sm", !item.failed && "opacity-60")}>
-                {item.body && <p className="break-words whitespace-pre-wrap"><LinkedText>{item.body}</LinkedText></p>}
-                {item.mediaIds.length > 0 && <p className="text-xs text-muted-foreground">{describeMedia(item.mediaIds.length)}</p>}
-                {item.failed
-                  ? <p className="text-xs text-destructive">Not sent. <Button variant="link" size="sm" className="h-auto p-0" onClick={() => deliver(item)}>Retry</Button></p>
-                  : <p className="text-xs text-muted-foreground">Sending…</p>}
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-      {channel.canWrite && !viewingHistory && (
-        <TypingLine names={typists.names} />
+            }
+            const { message } = row;
+            if (message.systemKind && !message.deleted) {
+              return <li><SystemRow kind={message.systemKind} person={message.author} body={message.body} at={message.createdAt} /></li>;
+            }
+            // Authors edit and delete their own, moderators delete anyone's; never in an earlier era (BR-15).
+            const current = !message.deleted && message.era === channel.currentEra;
+            const mine = !!me?.id && message.author?.id === me.id && !!channel.canWrite;
+            return (
+              <MessageItem message={message} channelId={channelId} first={first} mine={!!me?.id && message.author?.id === me.id}
+                           canEdit={current && mine} canDelete={current && (mine || !!channel.canModerate)}
+                           onDeleteOwn={() => undo.run(String(message.id), { message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(message.id ?? 0) })}
+                           canReport={!message.deleted && !!me?.id && message.author?.id !== me.id} />
+            );
+          }}
+        </ChatMessages>
       )}
-      {channel.canWrite && !viewingHistory && (
-        <MessageComposer onTyping={typingSignal.typed} onSend={(body, mediaIds) => {
-          typingSignal.stop();
-          atBottom.current = true;
-          deliver({ clientNonce: newNonce(), body, mediaIds, failed: false });
-        }} />
-      )}
-    </div>
+    </ChatView>
   );
 }
 
-function MessageItem({ message, channelId, canEdit, canDelete, canReport, onDeleteOwn }: {
-  message: ChatMessage; channelId: string; canEdit: boolean; canDelete: boolean; canReport: boolean;
+function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canReport, onDeleteOwn }: {
+  message: ChatMessage; channelId: string; first: boolean; mine: boolean; canEdit: boolean; canDelete: boolean; canReport: boolean;
   /** Your own message: it goes at once, with Undo. A moderator deleting someone else's is asked first. */
   onDeleteOwn: () => void;
 }) {
@@ -245,18 +242,9 @@ function MessageItem({ message, channelId, canEdit, canDelete, canReport, onDele
   }
 
   return (
-    <BlockedContent authorId={message.author?.id} kind="message">
-    <div className="group flex gap-2 text-sm">
-      <ClubAvatar name={author} url={message.author?.avatarUrl} size="sm" />
-      <div className="min-w-0 flex-1">
-        <p>
-          <PersonLink login={message.author?.login} name={author} className="font-medium" />{" "}
-          {message.createdAt && (
-            <time dateTime={message.createdAt} title={formatDateTime(message.createdAt)} className="text-xs text-muted-foreground">
-              {formatTime(message.createdAt)}{message.editedAt && " · edited"}
-            </time>
-          )}
-        </p>
+    <BlockedContent authorId={message.author?.id} kind="message" listItem>
+    <MessageRow author={message.author} createdAt={message.createdAt} edited={!!message.editedAt && !message.deleted} first={first} mine={mine}>
+      <div className="group">
         {message.deleted ? (
           <p className="text-muted-foreground italic">Message deleted.</p>
         ) : draft !== null ? (
@@ -291,7 +279,7 @@ function MessageItem({ message, channelId, canEdit, canDelete, canReport, onDele
       </div>
       <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${author}'s message?`} confirmLabel="Delete message"
                      busyLabel="Deleting…" description="It is replaced by “Message deleted.” for everyone." onConfirm={() => remove.mutateAsync(message.id ?? 0)} />
-    </div>
+    </MessageRow>
     </BlockedContent>
   );
 }

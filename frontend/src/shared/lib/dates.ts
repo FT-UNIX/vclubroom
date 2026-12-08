@@ -67,3 +67,24 @@ export function fromLisbonInput(input: string): string {
   instant = wall - offset(instant);                                       // right on both sides of a DST change
   return new Date(instant).toISOString();
 }
+
+const dayKeyFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+const dayLabelFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short" });
+const dayLabelYearFormat = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric",
+});
+
+/** The Lisbon calendar day of an instant: "2026-12-08". */
+export function lisbonDay(value: DateInput): string {
+  return dayKeyFormat.format(toDate(value));
+}
+
+/** E58-S01, a chat's day separator: "Today", "Yesterday", "Thu 3 Dec", and the year only when it isn't this year. */
+export function formatDayLabel(value: DateInput, now: Date = new Date()): string {
+  const day = lisbonDay(value);
+  const today = lisbonDay(now);
+  if (day === today) return "Today";
+  const [y, m, d] = today.split("-").map(Number);
+  if (day === new Date(Date.UTC(y!, m! - 1, d! - 1)).toISOString().slice(0, 10)) return "Yesterday";
+  return (day.slice(0, 4) === today.slice(0, 4) ? dayLabelFormat : dayLabelYearFormat).format(toDate(value)).replace(",", "");
+}

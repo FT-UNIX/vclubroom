@@ -1,5 +1,6 @@
 import { ChevronLeftIcon, SearchXIcon, SettingsIcon } from "lucide-react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
+import { FILL, useInChatLayout } from "@/shared/chat";
 import { useMe } from "@/features/auth";
 import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } from "@/features/membership";
 import { SpaceSidebar } from "@/features/spaces";
@@ -40,6 +41,8 @@ export function ClubLayout() {
   const { data: me } = useMe();
   const { data: membership } = useMyMembership(club?.id ?? "", !!club?.id);
   const { pathname, search } = useLocation();
+  // E58-S01: a chat channel takes the height left under the club's header; only its messages scroll
+  const chat = useInChatLayout();
   const rest = pathname.slice(`/c/${slug}/`.length);
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
@@ -70,7 +73,7 @@ export function ClubLayout() {
   const canManage = club.status === "ACTIVE" && visibleSettingsTabs(membership).length > 0;
   const showRail = open && (current !== "Channels" || inChannel);
   return (
-    <div className="space-y-4">
+    <div className={cn("space-y-4", chat && FILL)}>
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
       {inChannel && (
         <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
@@ -102,13 +105,13 @@ export function ClubLayout() {
         )}
       </div>
       {/* Laptops: the channel list stays on the left (U-08), except on the Channels tab, which is that list. */}
-      <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]")}>
+      <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
         {showRail && (
-          <aside aria-label="Channels" className="hidden min-w-0 md:block">
+          <aside aria-label="Channels" className={cn("hidden min-w-0 md:block", chat && "overflow-y-auto")}>
             <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} />
           </aside>
         )}
-        <section className="min-w-0">
+        <section className={cn("min-w-0", chat && FILL)}>
           {/* E39-S02: the club's own emoji in everything below, for its members */}
           <CustomEmojiProvider clubId={club.id ?? ""} label={club.name ?? "This club"} iconUrl={club.avatarUrl}
                                enabled={!!membership?.member || !!me?.admin}>
