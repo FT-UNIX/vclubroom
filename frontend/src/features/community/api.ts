@@ -122,11 +122,34 @@ export function useRoomHistory(slug: string) {
 export function useSendRoomMessage(slug: string) {
   return useMutation({
     // E58-S02: with a client nonce, a retry gets the same message back, and the pending row finds its copy.
-    mutationFn: async (input: string | { body: string; clientNonce?: string }) => {
+    mutationFn: async (input: string | { body: string; clientNonce?: string; mediaIds?: string[]; replyToId?: number }) => {
       const message = typeof input === "string" ? { body: input } : input;
       const { data, error } = await api.POST("/api/community/topics/{slug}/messages", { params: { path: { slug } }, body: message });
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't send.");
       return data as RoomMessage;
+    },
+  });
+}
+
+/** E58-S05: rooms get edits and reactions, as in the other chats. Both return the message as I see it. */
+export function useEditRoomMessage() {
+  return useMutation({
+    mutationFn: async ({ messageId, body }: { messageId: number; body: string }) => {
+      const { data, error } = await api.PATCH("/api/community/messages/{messageId}", { params: { path: { messageId } }, body: { body } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't save the change.");
+      return data as RoomMessage;
+    },
+  });
+}
+
+export function useReactToRoomMessage() {
+  return useMutation({
+    mutationFn: async ({ messageId, emoji, add }: { messageId: number; emoji: string; add: boolean }) => {
+      const params = { params: { path: { messageId, emoji } } };
+      const { data, error } = add ? await api.PUT("/api/community/messages/{messageId}/reactions/{emoji}", params)
+                                  : await api.DELETE("/api/community/messages/{messageId}/reactions/{emoji}", params);
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't react.");
+      return data as RoomMessage | undefined;
     },
   });
 }

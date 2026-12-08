@@ -154,14 +154,21 @@ wait_healthy() {
   fi
 }
 
-# Secrets only machines use (E61-S02: the Rust backend's database login and the proxy's secret for it): generated
-# once, the first time a deploy needs them, appended to .env and never printed. Nobody has to know or type them.
+# Secrets only machines use (E61-S02: the Rust backend's database login and the proxy's secret for it; E23: the
+# key that encrypts authenticator secrets): generated once, the first time a deploy needs them, appended to .env and
+# never printed. Nobody has to know or type them. An existing value is never replaced: a new two-factor key would make
+# every enrolled authenticator unreadable. 32 random bytes, as hex, or as base64 with "base64".
 ensure_secret() {
-  local name=$1 value
+  local name=$1 format=${2:-hex} value
   grep -q "^$name=." .env && return 0
   sed -i "/^$name=\$/d" .env                    # an empty assignment would shadow nothing and confuse readers
-  value=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-  [ ${#value} -eq 64 ] || { say "Couldn't generate $name."; return 1; }
+  if [ "$format" = base64 ]; then
+    value=$(head -c 32 /dev/urandom | base64 | tr -d '\n')
+    [ ${#value} -eq 44 ] || { say "Couldn't generate $name."; return 1; }
+  else
+    value=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    [ ${#value} -eq 64 ] || { say "Couldn't generate $name."; return 1; }
+  fi
   printf '%s=%s\n' "$name" "$value" >> .env
   chmod 600 .env
   say "Generated $name in .env."
@@ -171,6 +178,7 @@ ensure_secret() {
 # script, so the login exists when backend-rs starts and Java's migration grants its rights in the same deploy. A
 # release from before the script (a rollback) has neither, and skips this.
 prepare_database() {
+  ensure_secret APP_TWO_FACTOR_KEY base64 || return 1   # E23: without it, two-factor sign-in is unavailable
   [ -x scripts/backend-rs-db-role.sh ] || return 0
   ensure_secret BACKEND_RS_DB_PASSWORD || return 1
   ensure_secret BACKEND_RS_PROXY_SECRET || return 1

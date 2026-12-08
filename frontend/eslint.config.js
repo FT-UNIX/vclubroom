@@ -10,6 +10,8 @@ const FEATURES = readdirSync(`${import.meta.dirname}/src/features`, { withFileTy
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
 
+const CHAT_BARREL = "The chat barrel would put every chat view in the first visit (size budget): import its module, e.g. '@/shared/chat/chatLayout'.";
+
 export default [
   { ignores: ["dist", "src/shared/api/schema.d.ts"] },
   js.configs.recommended,
@@ -54,10 +56,28 @@ export default [
     languageOptions: { globals: globals.node },
   },
   {
-    // shared/ must never depend on features/
+    // The app shell is in every first visit: it may not take the chat barrel, which carries the chat views, the
+    // composer and the pickers (size budget, E58). Import the module it needs, such as "@/shared/chat/chatLayout".
+    files: ["src/app/**/*.{ts,tsx}"],
+    ignores: ["src/app/router.tsx"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [{ name: "@/shared/chat", message: CHAT_BARREL }],
+        patterns: [{
+          group: FEATURES.map((f) => `@/features/${f}/*`),
+          message: "Import other features only via their public API: '@/features/<feature>'.",
+        }],
+      }],
+    },
+  },
+  {
+    // shared/ must never depend on features/, nor (outside the chat) on the chat barrel, for the same reason as the shell
     files: ["src/shared/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": ["error", { patterns: [{ group: ["@/features/*"], message: "shared must not import features." }] }],
+      "no-restricted-imports": ["error", {
+        paths: [{ name: "@/shared/chat", message: CHAT_BARREL }],
+        patterns: [{ group: ["@/features/*"], message: "shared must not import features." }],
+      }],
     },
   },
 ];

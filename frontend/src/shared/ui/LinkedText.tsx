@@ -16,7 +16,7 @@ export function LinkedText({ children }: { children: string }) {
     const start = match.index;
     if (start > last) parts.push(<EmojiText>{children.slice(last, start)}</EmojiText>);
     parts.push(
-      <a key={start} href={url} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline underline-offset-4">
+      <a key={start} href={url} target="_blank" rel="noopener noreferrer nofollow" className="text-link underline underline-offset-4">
         {url}
       </a>,
     );
