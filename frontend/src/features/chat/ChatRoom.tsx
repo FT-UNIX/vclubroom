@@ -1,12 +1,11 @@
 import { HistoryIcon } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MediaView } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
-import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { LinkedText } from "@/shared/ui/LinkedText";
@@ -21,8 +20,7 @@ import { MessageComposer } from "./MessageComposer";
 import { sendChatTyping } from "./typing";
 import { TypingLine, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
-import { newNonce } from "./nonce";
-import { ChatMessages, ChatView, EditedMark, MessageRow, placeMessages } from "@/shared/chat";
+import { ChatMessages, ChatView, EditedMark, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -32,7 +30,7 @@ export interface ChatChannel {
   currentEra?: number;
 }
 
-type Pending = { clientNonce: string; body: string; mediaIds: string[]; failed: boolean };
+type Outgoing = { body: string; mediaIds: string[] };
 
 const describeMedia = (count: number) => (count === 1 ? "1 attachment" : `${count} attachments`);
 
@@ -53,7 +51,6 @@ export function ChatRoom({ channel, readFrom }: {
   const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useChatMessages(channelId, era);
   const send = useSendMessage(channelId);
   const { data: me } = useMe();
-  const [pending, setPending] = useState<Pending[]>([]);
   // Screen readers hear other people's new messages (aria-live); my own are already on screen as I send them.
   const mine = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState("");
@@ -90,71 +87,35 @@ export function ChatRoom({ channel, readFrom }: {
   const newest = messages.at(-1)?.id;
   if (newest !== undefined && !viewingHistory) lastShown.current = { channelId, id: newest };
   const known = new Set(messages.map((m) => m.clientNonce));
+  // E58-S02: shown at once, matched by nonce to the server's copy (the answer or the push, whichever comes first)
+  const outbox = usePendingSends<Outgoing>((item, clientNonce) => {
+    mine.current.add(clientNonce);
+    return send.mutateAsync({ ...item, clientNonce });     // errors: the row says "Not sent", with Retry
+  }, (nonce) => known.has(nonce));
   // The first message by someone else after where I stopped (only when I had a position: a first visit has no divider).
   const firstUnreadId = typeof stoppedAt === "number" && !viewingHistory
     ? messages.find((m) => (m.id ?? 0) > stoppedAt && !(me?.id && m.author?.id === me.id))?.id
     : undefined;
-  const waiting = pending.filter((p) => !known.has(p.clientNonce));
+  const waiting = outbox.waiting;
 
-  function deliver(item: Pending) {
-    mine.current.add(item.clientNonce);
-    setPending((list) => [...list.filter((p) => p.clientNonce !== item.clientNonce), { ...item, failed: false }]);
-    send.mutate({ body: item.body, mediaIds: item.mediaIds, clientNonce: item.clientNonce }, {
-      onError: (error) => {
-        setPending((list) => list.map((p) => p.clientNonce === item.clientNonce ? { ...p, failed: true } : p));
-        toast.error(error.message);
-      },
-    });
-  }
-
-  // Stay at the bottom when something new arrives, if the reader was already there; keep the reading position
-  // when older messages are added on top.
-  const scroller = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const previousHeight = useRef(0);
-  const pageCount = data?.pages.length ?? 0;
-  const lastPageCount = useRef(0);
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    if (pageCount > lastPageCount.current && lastPageCount.current > 0) {
-      el.scrollTop += el.scrollHeight - previousHeight.current;          // older page added above
-    } else if (atBottom.current) {
-      el.scrollTop = el.scrollHeight;
-    }
-    lastPageCount.current = pageCount;
-    previousHeight.current = el.scrollHeight;
-  }, [messages.length, waiting.length, pageCount]);
-
-  // Scrolling to the top loads the older page (the button does the same where IntersectionObserver is missing).
-  const top = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!hasNextPage || !top.current || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting && !isFetchingNextPage) {
-        previousHeight.current = scroller.current?.scrollHeight ?? 0;
-        void fetchNextPage();
-      }
-    });
-    observer.observe(top.current);
-    return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  type Row = { kind: "message"; message: ChatMessage } | { kind: "pending"; item: Pending };
+  type Row = { kind: "message"; message: ChatMessage } | { kind: "pending"; item: PendingSend<Outgoing> };
   const rows: Row[] = [
     ...messages.filter((m) => !undo.isHidden(String(m.id))).map((message) => ({ kind: "message" as const, message })),
     ...waiting.map((item) => ({ kind: "pending" as const, item })),
   ];
   const placed = placeMessages(rows, (row) => row.kind === "message"
     ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: !!row.message.systemKind && !row.message.deleted }
-    : { id: row.item.clientNonce, authorId: me?.id, createdAt: new Date().toISOString() }, { firstNewId: firstUnreadId });
+    : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt }, { firstNewId: firstUnreadId });
+  const keyOf = (row: Row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.nonce);
+
+  const scroll = useChatScroll({
+    oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
+    hasOlder: !!hasNextPage, loadingOlder: isFetchingNextPage, loadOlder: fetchNextPage, resetKey: `${channelId}:${era}`, pendingKey: outbox.settlingKey,
+  });
 
   return (
-    <ChatView label="Chat" scrollRef={scroller}
-              scrollProps={{ onScroll: (event) => {
-                const el = event.currentTarget;
-                atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-              } }}
+    <ChatView label="Chat" scrollRef={scroll.scrollRef} scrollProps={{ onScroll: scroll.onScroll }}
+              overlay={<NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />}
               header={viewingHistory && (
                 <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="flex items-center gap-2"><HistoryIcon className="size-4" aria-hidden="true" /> Era {era}: read-only history.</span>
@@ -166,39 +127,28 @@ export function ChatRoom({ channel, readFrom }: {
                   <TypingLine names={typists.names} />
                   <MessageComposer onTyping={typingSignal.typed} onSend={(body, mediaIds) => {
                     typingSignal.stop();
-                    atBottom.current = true;
-                    deliver({ clientNonce: newNonce(), body, mediaIds, failed: false });
+                    scroll.stickToBottom();
+                    outbox.send({ body, mediaIds });
                   }} />
                 </>
               )}>
       <p aria-live="polite" className="sr-only">{announcement}</p>
-      <div ref={top} />
-      {hasNextPage && (
-        <div className="flex justify-center">
-          <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => {
-            previousHeight.current = scroller.current?.scrollHeight ?? 0;
-            void fetchNextPage();
-          }}>
-            {isFetchingNextPage ? "Loading…" : "Load older messages"}
-          </Button>
-        </div>
-      )}
+      <OlderMessages topRef={scroll.topRef} hasOlder={!!hasNextPage} loading={isFetchingNextPage} onLoad={() => void fetchNextPage()} />
       {isPending ? (
         <Skeleton className="h-16" aria-hidden="true" />
       ) : rows.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi.</p>
       ) : (
-        <ChatMessages placed={placed} keyOf={(row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.clientNonce)}>
+        <ChatMessages placed={placed} keyOf={keyOf}>
           {({ item: row, first }) => {
             if (row.kind === "pending") {
               const { item } = row;
               return (
-                <MessageRow author={me ?? undefined} first={first} mine className={cn(!item.failed && "opacity-60")}>
-                  {item.body && <p className="break-words whitespace-pre-wrap"><LinkedText>{item.body}</LinkedText></p>}
-                  {item.mediaIds.length > 0 && <p className="text-xs text-muted-foreground">{describeMedia(item.mediaIds.length)}</p>}
-                  {item.failed
-                    ? <p className="text-xs text-destructive">Not sent. <Button variant="link" size="sm" className="h-auto p-0" onClick={() => deliver(item)}>Retry</Button></p>
-                    : <p className="text-xs text-muted-foreground">Sending…</p>}
+                <MessageRow author={me ?? undefined} createdAt={item.createdAt} first={first} mine
+                            status={item.error === undefined ? { sending: true }
+                              : { error: item.error, onRetry: () => outbox.retry(item.nonce), onDiscard: () => outbox.discard(item.nonce) }}>
+                  {item.payload.body && <p className="break-words whitespace-pre-wrap"><LinkedText>{item.payload.body}</LinkedText></p>}
+                  {item.payload.mediaIds.length > 0 && <p className="text-xs text-muted-foreground">{describeMedia(item.payload.mediaIds.length)}</p>}
                 </MessageRow>
               );
             }

@@ -61,11 +61,11 @@ describe("ChatRoom", () => {
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
 
     write("hello");
-    expect(await screen.findByText("Sending…")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Sending" })).toBeTruthy();                 // E58-S02: the clock
     const sent = vi.mocked(api.POST).mock.calls[0]?.[1] as { body: { body: string; clientNonce: string } };
     expect(sent.body.body).toBe("hello");
     push("message.created", message(4, "hello", sent.body.clientNonce));                 // the push wins the race
-    await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("img", { name: "Sending" })).toBeNull());
     await act(async () => answer({ data: message(4, "hello", sent.body.clientNonce) }));
     expect(bodies()).toEqual(["second", "third", "hello"]);
   });

@@ -22,7 +22,9 @@ import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPic
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
-import { ChatMessages, ChatView, EditedMark, MessageRow, placeMessages } from "@/shared/chat";
+import { ChatMessages, ChatView, EditedMark, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
+
+type Outgoing = { body: string; replyToId?: number; mediaIds: string[]; reply?: DirectMessage };
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -41,11 +43,25 @@ export function ConversationPage() {
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);   // E38-S01
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
   usePageTitle(conversationName(conversation), "Messages");
 
   const list = flatten(messages.data);
   const lastId = list.at(-1)?.id;
+  // E58-S02: my message shows at once, until the server's copy with the same nonce is loaded
+  const nonces = new Set(list.map((m) => m.clientNonce).filter(Boolean));
+  const outbox = usePendingSends<Outgoing>(({ body, replyToId, mediaIds }, clientNonce) =>
+    send.mutateAsync({ body, replyToId, mediaIds, clientNonce }),       // errors: the row says "Not sent", with Retry
+  (nonce) => nonces.has(nonce));
+  type Row = { kind: "message"; message: DirectMessage } | { kind: "pending"; item: PendingSend<Outgoing> };
+  const rows: Row[] = [
+    ...list.filter((message) => !undo.isHidden(String(message.id))).map((message) => ({ kind: "message" as const, message })),
+    ...outbox.waiting.map((item) => ({ kind: "pending" as const, item })),
+  ];
+  const keyOf = (row: Row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.nonce);
+  const scroll = useChatScroll({
+    oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
+    hasOlder: !!messages.hasNextPage, loadingOlder: messages.isFetchingNextPage, loadOlder: messages.fetchNextPage, resetKey: id, pendingKey: outbox.settlingKey,
+  });
 
   // Where I had stopped, captured once per conversation before anything marks it read.
   useEffect(() => {
@@ -57,10 +73,6 @@ export function ConversationPage() {
     if (typeof lastId === "number") markRead(lastId);
   }, [lastId, markRead]);
 
-  useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: "end" });
-  }, [lastId]);
-
   if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
   if (error instanceof ApiError && error.status === 404) {
     return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
@@ -71,9 +83,9 @@ export function ConversationPage() {
   const firstNewId = stopped === undefined ? undefined
     : list.find((m) => (m.id ?? 0) > (stopped ?? 0) && m.author?.id !== me?.id && !m.deleted && !m.system)?.id;
 
-  const placed = placeMessages(list.filter((message) => !undo.isHidden(String(message.id))), (m) => ({
-    id: m.id ?? 0, authorId: m.author?.id, createdAt: m.createdAt, system: m.system, reply: !!m.replyTo,
-  }), { firstNewId });
+  const placed = placeMessages(rows, (row) => row.kind === "message"
+    ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: row.message.system, reply: !!row.message.replyTo }
+    : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt, reply: !!row.item.payload.reply }, { firstNewId });
 
   const header = (
     <header className="flex items-center gap-2">
@@ -109,7 +121,8 @@ export function ConversationPage() {
                 people={conversation.kind === "GROUP" ? (conversation.people ?? []).filter((p) => p.id !== me?.id) : []}
                 onSend={(body, mediaIds) => {
                   typing.stop();
-                  send.mutate({ body, replyToId: replyingTo?.id, mediaIds }, { onError: (e) => toast.error(e.message) });
+                  scroll.stickToBottom();
+                  outbox.send({ body, replyToId: replyingTo?.id, mediaIds, reply: replyingTo ?? undefined });
                   setReplyingTo(null);
                 }} />
     </>
@@ -119,31 +132,47 @@ export function ConversationPage() {
     </p>
   );
 
+  const renderMessage = (message: DirectMessage, first: boolean) => message.system ? (
+      // E27-S03: who joined, left, was removed, or renamed it
+      <li className="py-1 text-center text-xs text-muted-foreground italic">{message.body}</li>
+    ) : (
+      <DirectMessageItem message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id} first={first}
+                         canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
+                         quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id}
+                         onDelete={() => undo.run(String(message.id), {
+                           message: "Message deleted.", keepHidden: true, commit: () => change.mutateAsync({ messageId: message.id ?? 0 }),
+                         })} />
+    );
+
   return (
     <ChatView label={`Conversation: ${conversationName(conversation)}`} hideTabsOnPhone
-              header={header} footer={footer}>
-      {messages.hasNextPage && (
-        <Button variant="outline" size="sm" className="self-center" disabled={messages.isFetchingNextPage}
-                onClick={() => void messages.fetchNextPage()}>Show older messages</Button>
-      )}
-      {list.length === 0 ? (
+              header={header} footer={footer} scrollRef={scroll.scrollRef} scrollProps={{ onScroll: scroll.onScroll }}
+              overlay={<NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />}>
+      <OlderMessages topRef={scroll.topRef} hasOlder={!!messages.hasNextPage} loading={messages.isFetchingNextPage}
+                     onLoad={() => void messages.fetchNextPage()} />
+      {rows.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hello.</p>
       ) : (
-        <ChatMessages placed={placed} keyOf={(message) => message.id ?? 0}>
-          {({ item: message, first }) => message.system ? (
-            // E27-S03: who joined, left, was removed, or renamed it
-            <li className="py-1 text-center text-xs text-muted-foreground italic">{message.body}</li>
-          ) : (
-            <DirectMessageItem message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id} first={first}
-                               canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
-                               quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id}
-                               onDelete={() => undo.run(String(message.id), {
-                                 message: "Message deleted.", keepHidden: true, commit: () => change.mutateAsync({ messageId: message.id ?? 0 }),
-                               })} />
-          )}
+        <ChatMessages placed={placed} keyOf={keyOf}>
+          {({ item: row, first }) => row.kind === "pending" ? (
+            <MessageRow author={me ?? undefined} createdAt={row.item.createdAt} first={first} mine
+                        above={row.item.payload.reply && <ReplyQuote reply={row.item.payload.reply} loaded={list.some((m) => m.id === row.item.payload.reply?.id)} />}
+                        status={row.item.error === undefined ? { sending: true }
+                          : { error: row.item.error, onRetry: () => outbox.retry(row.item.nonce), onDiscard: () => outbox.discard(row.item.nonce) }}>
+              {row.item.payload.body && (
+                <p className="text-sm whitespace-pre-wrap break-words">
+                  <MessageText body={row.item.payload.body} mentions={conversation.people} myId={me?.id} />
+                </p>
+              )}
+              {!!row.item.payload.mediaIds.length && (
+                <p className="text-xs text-muted-foreground">
+                  {row.item.payload.mediaIds.length === 1 ? "1 attachment" : `${row.item.payload.mediaIds.length} attachments`}
+                </p>
+              )}
+            </MessageRow>
+          ) : renderMessage(row.message, first)}
         </ChatMessages>
       )}
-      <div ref={bottom} />
     </ChatView>
   );
 }

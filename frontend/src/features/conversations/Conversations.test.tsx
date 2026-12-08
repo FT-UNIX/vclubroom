@@ -107,7 +107,7 @@ describe("ConversationPage (E27-S02)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "on my way" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
-      { params: { path: { conversationId: "c1" } }, body: { body: "on my way", mediaIds: [] } }));
+      { params: { path: { conversationId: "c1" } }, body: { body: "on my way", mediaIds: [], clientNonce: expect.any(String) } }));
   });
 
   it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {
@@ -137,7 +137,7 @@ describe("ConversationPage (E27-S02)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "sure" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
-      { params: { path: { conversationId: "c1" } }, body: { body: "sure", replyToId: 11, mediaIds: [] } }));
+      { params: { path: { conversationId: "c1" } }, body: { body: "sure", replyToId: 11, mediaIds: [], clientNonce: expect.any(String) } }));
     expect(screen.queryByText(/Replying to/)).toBeNull();
   });
 
@@ -168,7 +168,7 @@ describe("ConversationPage (E27-S02)", () => {
     await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("hi @cy "));
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
-      { params: { path: { conversationId: "c1" } }, body: { body: "hi <@u-cy>", mediaIds: [] } }));
+      { params: { path: { conversationId: "c1" } }, body: { body: "hi <@u-cy>", mediaIds: [], clientNonce: expect.any(String) } }));
   });
 
   it("lets me edit and delete only my own messages", async () => {
