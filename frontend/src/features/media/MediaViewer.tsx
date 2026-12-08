@@ -5,6 +5,8 @@ import { cn } from "@/shared/lib/utils";
 import type { ViewerItem } from "./MediaGallery";
 
 const barButton = "inline-flex size-11 items-center justify-center rounded-full text-white/90 outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-white/60";
+/** A chip that stays findable over a dark picture or the dark backdrop, in both themes. */
+const arrowButton = "absolute top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/12 bg-[rgb(23_27_48/0.75)] text-white outline-none hover:bg-[rgb(23_27_48/0.9)] focus-visible:ring-3 focus-visible:ring-white/60 pointer-coarse:hidden";
 
 /**
  * The picture viewer (E62-S01, MV-2 and MV-5): full screen over a dark backdrop, the picture as large as fits (never
@@ -29,7 +31,8 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-[rgb(5_6_14/0.92)]" />
+        {/* phones: solid, so the counter never sits over the page (it showed through at 8% in light) */}
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-[rgb(5_6_14/0.92)] max-sm:bg-[rgb(5_6_14)]" />
         <DialogPrimitive.Popup data-media-viewer aria-label="Picture viewer" initialFocus={closeRef} finalFocus={false} onKeyDown={onKeyDown}
                                className="fixed inset-0 z-50 flex flex-col text-white outline-none">
           <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
@@ -50,14 +53,14 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
           <div className="relative flex min-h-0 flex-1 items-center justify-center">
             <Stage key={index} item={item} onBackdrop={onClose} />
             {index > 0 && (
-              <button type="button" onClick={() => step(index - 1)} aria-label="Previous" title="Previous (←)"
-                      className={cn(barButton, "absolute top-1/2 left-3 -translate-y-1/2 bg-[rgb(5_6_14/0.5)] pointer-coarse:hidden")}>
+              <button type="button" onClick={() => step(index - 1)} aria-label="Previous picture" title="Previous picture (←)"
+                      className={cn(arrowButton, "left-3")}>
                 <ChevronLeftIcon aria-hidden="true" className="size-7" />
               </button>
             )}
             {index < count - 1 && (
-              <button type="button" onClick={() => step(index + 1)} aria-label="Next" title="Next (→)"
-                      className={cn(barButton, "absolute top-1/2 right-3 -translate-y-1/2 bg-[rgb(5_6_14/0.5)] pointer-coarse:hidden")}>
+              <button type="button" onClick={() => step(index + 1)} aria-label="Next picture" title="Next picture (→)"
+                      className={cn(arrowButton, "right-3")}>
                 <ChevronRightIcon aria-hidden="true" className="size-7" />
               </button>
             )}

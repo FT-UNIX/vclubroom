@@ -14,7 +14,7 @@ describe("MediaGallery (E62-S01)", () => {
     render(<MediaGallery media={[1, 2, 3, 4, 5, 6, 7].map(pic)} />);
     const tiles = within(screen.getByRole("group", { name: "7 attachments" })).getAllByRole("button");
     expect(tiles).toHaveLength(4);
-    expect(tiles[3]!.getAttribute("aria-label")).toBe("Open picture 4 of 7: photo 4, and 3 more");
+    expect(tiles[3]!.getAttribute("aria-label")).toBe("Open picture 4 of 7, 3 more");
     expect(tiles[3]!.textContent).toBe("+3");
   });
 
@@ -34,10 +34,10 @@ describe("MediaGallery (E62-S01)", () => {
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Close"));
     fireEvent.keyDown(viewer, { key: "ArrowRight" });
     expect(within(viewer).getByText("Picture 4 of 4")).toBeTruthy();
-    expect(within(viewer).queryByRole("button", { name: "Next" })).toBeNull();          // no wrap-around
+    expect(within(viewer).queryByRole("button", { name: "Next picture" })).toBeNull();          // no wrap-around
     fireEvent.keyDown(viewer, { key: "Home" });
     expect(within(viewer).getByText("Picture 1 of 4")).toBeTruthy();
-    expect(within(viewer).queryByRole("button", { name: "Previous" })).toBeNull();
+    expect(within(viewer).queryByRole("button", { name: "Previous picture" })).toBeNull();
     fireEvent.click(within(viewer).getByRole("button", { name: "Picture 2: photo 2" }));   // the thumbnail strip
     expect(within(viewer).getByText("Picture 2 of 4")).toBeTruthy();
     fireEvent.keyDown(viewer, { key: "Escape" });

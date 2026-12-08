@@ -103,10 +103,10 @@ const tileButton = "relative block size-full cursor-zoom-in overflow-hidden bg-m
 /** One tile of a gallery: cropped to fill (the viewer shows it whole), a play badge on videos, "+N" on the last. */
 function Tile({ item, index, count, more, onOpen }: { item: MediaItem; index: number; count: number; more: number; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} aria-label={more > 0 ? `${label(item, index, count)}, and ${more} more` : label(item, index, count)} className={tileButton}>
+    <button type="button" onClick={onOpen} aria-label={more > 0 ? `Open picture ${index + 1} of ${count}, ${more} more` : label(item, index, count)} className={tileButton}>
       <Visual item={item} className="size-full object-cover" />
       {more > 0 && (
-        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-[rgb(5_6_14/0.55)] text-2xl font-semibold text-white">+{more}</span>
+        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-[rgb(5_6_14/0.6)] text-[28px] font-bold text-white">+{more}</span>
       )}
     </button>
   );
