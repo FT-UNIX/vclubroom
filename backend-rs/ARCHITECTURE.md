@@ -42,7 +42,7 @@ Each crate is one cohesive part of the product:
 | Crate | What it owns | From the Java modules |
 |---|---|---|
 | `identity` | accounts, sign-in (42, password), sessions, tokens, two-factor, OAuth for apps | identity |
-| `clubs` | clubs, spaces, membership, groups, roles | club, space, membership, group |
+| `clubs` | clubs, spaces, membership, groups, roles (from S06: read-only lookups and club permissions over Java's tables, until the area moves) | club, space, membership, group |
 | `social` | people to people: presence and status, profile look and links (with their icons), friends, follows, blocks, the activity feed | social |
 | `posts` | threads and comments: community posts and the forum | community (posts), forum |
 | `messages` | real-time conversation: club chat, direct messages, community rooms | chat, conversation, community (rooms) |
@@ -280,6 +280,22 @@ wire format, so Java delivers them to browsers until the gateway moves (S10):
 **The probe** (until S12): `POST /api/v2-probe/events` (administrators) raises `probe.ping` for Java; Java's
 `BridgeProbe` pushes it to `/topic/probe` and answers `probe.pong`; Rust pushes that. The harness watches the topic
 over STOMP, which proves both directions and both realtime paths.
+
+**Events between the backends while areas move** (from S06). A moved area raises its events in the outbox for Java's
+listeners that haven't moved, as `<area>.<event>` rows with the Java event record's JSON as the payload. On the Java
+side, one bridge per area (`goals/bridge/GoalsBridge`) reads the `BridgeEvent` and publishes the record it always
+published, so chat, forum and notification listeners don't change. The other way, the bridge listens to the Java
+event the moved area needs (`MemberLeft`) and writes a row for Rust (`membership.member_left`), handled in
+`server::events`. The event records and the bridge stay when the rest of the area's Java code goes, until the last
+listener moves.
+
+Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
+announcement), `goals.item_due_soon` (notification's reminder); taken: `membership.member_left`.
+
+**Periodic jobs Java also runs.** Goals' 18:00 reminder runs in the worker (`goals::calendar::remind_periodically`)
+without a lock, like Java's job ran on every Java replica: notification's dedup key (`GOAL_DUE_SOON:<item>`, unique
+per person) makes a second run a no-op. While Java's code is kept for its release, Java's job runs too, with the same
+effect.
 
 ## 9. The HTTP contract and Java's warts
 
