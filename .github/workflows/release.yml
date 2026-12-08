@@ -58,3 +58,53 @@ jobs:
             --tag "$image" \
             "$CONTEXT"
           echo "Pushed $image" >> "$GITHUB_STEP_SUMMARY"
+
+  # Release notes for Halite Deploy (E22): the commits since the previous tag, read with .halite/changelog.toml and
+  # uploaded to the vclubroom changelog, where Deploy shows them next to the version. It doesn't block the images:
+  # without its two secrets (HALITE_CHANGELOG_TOKEN from Deploy's changelog page, HALITE_DEPLOY_URL) it says so and
+  # skips. The CLI is built once per halite-common tag and cached.
+  changelog:
+    name: Release notes to Halite Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HALITE_COMMON_TAG: v0.7.0
+      HALITE_RUST: 1.100.1                       # halite-common's pinned toolchain; cargo install --git doesn't read it
+    steps:
+      - name: Check the secrets
+        id: secrets
+        env:
+          TOKEN: ${{ secrets.HALITE_CHANGELOG_TOKEN }}
+          URL: ${{ secrets.HALITE_DEPLOY_URL }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "$URL" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::HALITE_CHANGELOG_TOKEN or HALITE_DEPLOY_URL isn't set: release notes not published."; fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          fetch-depth: 0                         # the notes run back to the previous tag
+
+      - name: Cache the CLI
+        if: steps.secrets.outputs.ready == 'true'
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/halite-changelog
+          key: halite-changelog-${{ env.HALITE_COMMON_TAG }}-${{ env.HALITE_RUST }}
+
+      - name: Install the CLI
+        if: steps.secrets.outputs.ready == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install "$HALITE_RUST" --profile minimal
+          cargo "+$HALITE_RUST" install --locked --git https://github.com/ensui-dev/halite-common --tag "$HALITE_COMMON_TAG" halite-changelog
+
+      - name: Publish
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          HALITE_CHANGELOG_TOKEN: ${{ secrets.HALITE_CHANGELOG_TOKEN }}
+          HALITE_DEPLOY_URL: ${{ secrets.HALITE_DEPLOY_URL }}
+        run: |
+          halite-changelog check
+          halite-changelog publish --project vclubroom --version "$GITHUB_REF_NAME"
+          echo "Release notes for $GITHUB_REF_NAME published to Halite Deploy" >> "$GITHUB_STEP_SUMMARY"
