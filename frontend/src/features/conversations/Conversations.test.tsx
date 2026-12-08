@@ -175,17 +175,21 @@ describe("ConversationPage (E27-S02)", () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    expect(within(list).getAllByRole("button", { name: "Delete message" })).toHaveLength(1);         // mine only
-    fireEvent.click(within(list).getByRole("button", { name: "Edit message" }));
+    expect(within(list).getAllByRole("button", { name: "Edit" })).toHaveLength(1);                  // mine only
+    const deleteMine = async () => {                                                               // E58-S03: in the toolbar's menu
+      fireEvent.click(within(within(list).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    };
+    fireEvent.click(within(list).getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Edit your message" }), { target: { value: "hello Bob" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/conversation-messages/{messageId}",
       { params: { path: { messageId: 10 } }, body: { body: "hello Bob" } }));
-    fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
+    await deleteMine();
     expect(within(list).queryByText("hi Bob")).toBeNull();                                         // gone at once, with Undo
     lastUndoToast(toast).undo();
     expect(within(list).getByText("hi Bob")).toBeTruthy();
-    fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
+    await deleteMine();
     expect(api.DELETE).not.toHaveBeenCalled();
     lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversation-messages/{messageId}", { params: { path: { messageId: 10 } } }));
@@ -195,9 +199,13 @@ describe("ConversationPage (E27-S02)", () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    const reports = within(list).getAllByRole("button", { name: "Report message" });
-    expect(reports).toHaveLength(2);                                                               // Bob's two, not mine
-    fireEvent.click(reports[0]);
+    const theirs = within(list).getAllByRole("toolbar", { name: /^Actions for message from Bob/ });
+    expect(theirs).toHaveLength(2);                                                                // Bob's two
+    fireEvent.click(within(within(list).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                         // not mine
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    fireEvent.click(within(theirs[0]!).getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Report" }));
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 

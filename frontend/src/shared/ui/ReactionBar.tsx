@@ -13,49 +13,24 @@ export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "😢"
 
 /**
  * Reactions with any emoji (E32-S04): those used so far with their counts (mine highlighted; a click toggles mine), and
- * a button that opens quick picks plus the full emoji picker. Read-only targets only show the counts.
+ * a button that opens quick picks plus the full emoji picker. Read-only targets only show the counts. In a chat
+ * (E58-S03) there's no add button: reacting starts from the message's toolbar or its long-press sheet.
  */
-export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_REACTIONS }: {
+export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_REACTIONS, addButton = true }: {
   counts?: Record<string, number>;
   mine?: string[];
   onToggle: (emoji: string, add: boolean) => void;
   readOnly?: boolean;
   quick?: string[];
+  addButton?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [full, setFull] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
   const myEmoji = new Set(mine);
   const used = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
   const set = useCustomEmoji();                                        // E39-S02: the place's own emoji
-  const custom = set && set.items.length > 0 ? set : null;
-  const [tab, setTab] = useState<"custom" | "standard">("custom");
   const itemFor = (emoji: string) => (isEmojiToken(emoji) ? set?.items.find((e) => `:${e.name}:` === emoji) : undefined);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !panel.current?.contains(event.target as Node)) {
-        setOpen(false);
-        setFull(false);
-      }
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-
-  function pick(emoji: string) {
-    if (set) rememberEmoji(set.key, emoji);
-    onToggle(emoji, !myEmoji.has(emoji));
-    setOpen(false);
-    setFull(false);
-  }
-
-  if (readOnly && used.length === 0) return null;
+  if ((readOnly || !addButton) && used.length === 0) return null;
   return (
     <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 pointer-coarse:gap-3 pointer-coarse:py-2">
       {used.map(([emoji, n]) => (
@@ -70,45 +45,91 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
             : <span aria-hidden="true" className={isEmojiToken(emoji) ? "font-mono text-xs" : "text-sm"}>{emoji}</span>}{n}
         </button>
       ))}
-      {!readOnly && (
-        <div ref={panel} className="relative">
+      {!readOnly && addButton && (
+        <div className="relative">
           <button type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}
                   className={cn(HIT_AREA_44, "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>
             <SmilePlusIcon aria-hidden="true" className="size-4" />
           </button>
           {open && (
-            <div role="dialog" aria-label="Pick a reaction" className="absolute bottom-full left-0 z-50 mb-1 rounded-xl border bg-popover p-1 shadow-lg">
-              {custom && (
-                <div role="tablist" aria-label="Emoji sets" className="mb-1 flex gap-1 border-b pb-1">
-                  <button type="button" role="tab" aria-label={custom.label} aria-selected={tab === "custom"} onClick={() => setTab("custom")}
-                          className={cn("flex max-w-40 items-center gap-1.5 rounded-md px-2 py-1 text-xs", tab === "custom" ? "bg-muted font-medium" : "hover:bg-muted")}>
-                    <span className="inline-flex size-5 shrink-0 overflow-hidden rounded [&_[data-slot=avatar]]:size-5"><ClubAvatar name={custom.label} url={custom.iconUrl} size="sm" /></span><span className="truncate">{custom.label}</span>
-                  </button>
-                  <button type="button" role="tab" aria-selected={tab === "standard"} onClick={() => setTab("standard")}
-                          className={cn("rounded-md px-2 py-1 text-xs", tab === "standard" ? "bg-muted font-medium" : "hover:bg-muted")}>Standard</button>
-                </div>
-              )}
-              {custom && tab === "custom" ? (
-                <CustomEmojiPanel set={custom} onPick={pick} />
-              ) : full ? (
-                <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading emoji…</p>}>
-                  <EmojiPicker onEmojiClick={(data) => pick(data.emoji)} lazyLoadEmojis skinTonesDisabled={false}
-                               previewConfig={{ showPreview: false }} width={300} height={360}
-                               // native emoji: nothing is fetched from another site (the CSP wouldn't allow it)
-                               emojiStyle={"native" as never} theme={"auto" as never} />
-                </Suspense>
-              ) : (
-                <div className="flex items-center gap-0.5">
-                  {quick.map((emoji) => (
-                    <button key={emoji} type="button" aria-label={`React with ${emoji}`} onClick={() => pick(emoji)}
-                            className="rounded-md px-1.5 py-1 text-lg hover:bg-muted">{emoji}</button>
-                  ))}
-                  <button type="button" onClick={() => setFull(true)}
-                          className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">More…</button>
-                </div>
-              )}
-            </div>
+            <ReactionPicker quick={quick} className="absolute bottom-full left-0 z-50 mb-1" onClose={() => setOpen(false)}
+                            onPick={(emoji) => { onToggle(emoji, !myEmoji.has(emoji)); setOpen(false); }} />
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The reaction picker on its own (E58-S03: a message's toolbar and sheet open it too): quick picks, "More…" for the
+ * full picker, and the place's own emoji in a tab. Escape or a click outside closes it.
+ */
+export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, className, autoFocus = false }: {
+  onPick: (emoji: string) => void; quick?: string[]; className?: string;
+  /** Escape (focus goes back to the opener) or a click elsewhere. */
+  onClose: (how: "escape" | "outside") => void;
+  /** Opened from a toolbar button: focus the first quick pick. */
+  autoFocus?: boolean;
+}) {
+  const [full, setFull] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const set = useCustomEmoji();                                        // E39-S02: the place's own emoji
+  const custom = set && set.items.length > 0 ? set : null;
+  const [tab, setTab] = useState<"custom" | "standard">("custom");
+  const latestClose = useRef(onClose);
+  useEffect(() => { latestClose.current = onClose; });
+
+  useEffect(() => {
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent) { if (event.key === "Escape") latestClose.current("escape"); }
+      else if (!panel.current?.contains(event.target as Node)) latestClose.current("outside");
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, []);
+  useEffect(() => {
+    if (autoFocus) panel.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [autoFocus]);
+
+  function pick(emoji: string) {
+    if (set) rememberEmoji(set.key, emoji);
+    onPick(emoji);
+  }
+
+  return (
+    <div ref={panel} role="dialog" aria-label="Pick a reaction" className={cn("rounded-xl border bg-popover p-1 shadow-lg", className)}>
+      {custom && (
+        <div role="tablist" aria-label="Emoji sets" className="mb-1 flex gap-1 border-b pb-1">
+          <button type="button" role="tab" aria-label={custom.label} aria-selected={tab === "custom"} onClick={() => setTab("custom")}
+                  className={cn("flex max-w-40 items-center gap-1.5 rounded-md px-2 py-1 text-xs", tab === "custom" ? "bg-muted font-medium" : "hover:bg-muted")}>
+            <span className="inline-flex size-5 shrink-0 overflow-hidden rounded [&_[data-slot=avatar]]:size-5"><ClubAvatar name={custom.label} url={custom.iconUrl} size="sm" /></span><span className="truncate">{custom.label}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "standard"} onClick={() => setTab("standard")}
+                  className={cn("rounded-md px-2 py-1 text-xs", tab === "standard" ? "bg-muted font-medium" : "hover:bg-muted")}>Standard</button>
+        </div>
+      )}
+      {custom && tab === "custom" ? (
+        <CustomEmojiPanel set={custom} onPick={pick} />
+      ) : full ? (
+        <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading emoji…</p>}>
+          <EmojiPicker onEmojiClick={(data) => pick(data.emoji)} lazyLoadEmojis skinTonesDisabled={false}
+                       previewConfig={{ showPreview: false }} width={300} height={360}
+                       // native emoji: nothing is fetched from another site (the CSP wouldn't allow it)
+                       emojiStyle={"native" as never} theme={"auto" as never} />
+        </Suspense>
+      ) : (
+        <div className="flex items-center gap-0.5">
+          {quick.map((emoji) => (
+            <button key={emoji} type="button" aria-label={`React with ${emoji}`} onClick={() => pick(emoji)}
+                    className="rounded-md px-1.5 py-1 text-lg hover:bg-muted">{emoji}</button>
+          ))}
+          <button type="button" onClick={() => setFull(true)}
+                  className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">More…</button>
         </div>
       )}
     </div>
