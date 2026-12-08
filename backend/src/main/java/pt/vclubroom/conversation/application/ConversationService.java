@@ -78,7 +78,7 @@ public class ConversationService {
     }
 
     private record Message(long id, UUID conversationId, UUID authorId, String body, Instant createdAt, Instant editedAt,
-                           Instant deletedAt, boolean system, Long replyToId, List<UUID> mediaIds) { }
+                           Instant deletedAt, boolean system, Long replyToId, List<UUID> mediaIds, UUID clientNonce) { }
 
     // --- who may message whom -------------------------------------------------------------------------------------
 
@@ -332,16 +332,26 @@ public class ConversationService {
 
     @Transactional
     public DirectMessageView send(UUID me, UUID conversationId, String body) {
-        return send(me, conversationId, body, null, List.of());
+        return send(me, conversationId, body, null, List.of(), null);
+    }
+
+    @Transactional
+    public DirectMessageView send(UUID me, UUID conversationId, String body, Long replyToId, List<UUID> mediaIds) {
+        return send(me, conversationId, body, replyToId, mediaIds, null);
     }
 
     /**
      * E38-S01: replyToId, a message of this conversation that mine answers (null: none). E38-S02: up to 10 attachments
-     * uploaded for chat; a message needs text or an attachment.
+     * uploaded for chat; a message needs text or an attachment. E58: clientNonce, made by the app before sending and the
+     * same on every retry (null: none, as from older clients); a retry answers the message it already created.
      */
     @Transactional
-    public DirectMessageView send(UUID me, UUID conversationId, String body, Long replyToId, List<UUID> mediaIds) {
+    public DirectMessageView send(UUID me, UUID conversationId, String body, Long replyToId, List<UUID> mediaIds, UUID clientNonce) {
         requireParticipant(me, conversationId);
+        Optional<Message> existing = byNonce(conversationId, me, clientNonce);
+        if (existing.isPresent()) {
+            return views(List.of(existing.get()), me).getFirst();          // a retry: the same message, not a new one
+        }
         List<UUID> attached = mediaIds == null ? List.of() : mediaIds.stream().distinct().toList();
         if (attached.size() > MAX_ATTACHMENTS) {
             throw new InvalidRequestException("TOO_MANY_ATTACHMENTS", "Up to " + MAX_ATTACHMENTS + " attachments per message.");
@@ -358,9 +368,14 @@ public class ConversationService {
         media.attach(attached, me, pt.vclubroom.media.api.MediaPurpose.CHAT_ATTACHMENT);       // BR-19, as in club chat
         Timestamp now = now();
         String files = attached.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));   // uuid[] literal
-        Long id = jdbc.queryForObject("""
-            insert into conversation.messages (conversation_id, author_id, body, created_at, reply_to_id, media_ids)
-            values (?, ?, ?, ?, ?, cast(? as uuid[])) returning id""", Long.class, conversationId, me, text, now, replyToId, files);
+        Long id = jdbc.query("""
+            insert into conversation.messages (conversation_id, author_id, body, created_at, reply_to_id, media_ids, client_nonce)
+            values (?, ?, ?, ?, ?, cast(? as uuid[]), ?)
+            on conflict (conversation_id, author_id, client_nonce) where client_nonce is not null do nothing returning id""",
+            (rs, n) -> rs.getLong(1), conversationId, me, text, now, replyToId, files, clientNonce).stream().findFirst().orElse(null);
+        if (id == null) {                                                   // the same retry, at the same moment
+            return views(List.of(byNonce(conversationId, me, clientNonce).orElseThrow()), me).getFirst();
+        }
         jdbc.update("update conversation.conversations set last_message_at = ? where id = ?", now, conversationId);
         jdbc.update("""
             update conversation.participants set last_read_message_id = ?, last_read_at = ? where conversation_id = ? and user_id = ?""",
@@ -531,6 +546,14 @@ public class ConversationService {
         return message;
     }
 
+    private Optional<Message> byNonce(UUID conversationId, UUID authorId, UUID clientNonce) {
+        if (clientNonce == null) {
+            return Optional.empty();
+        }
+        return jdbc.query("select * from conversation.messages where conversation_id = ? and author_id = ? and client_nonce = ?",
+            ConversationService::message, conversationId, authorId, clientNonce).stream().findFirst();
+    }
+
     private Optional<Message> byId(long id) {
         return jdbc.query("select * from conversation.messages where id = ?", ConversationService::message, id).stream().findFirst();
     }
@@ -590,7 +613,7 @@ public class ConversationService {
                 m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null, m.system(), reply,
                 counts.getOrDefault(m.id(), Map.of()), mine.getOrDefault(m.id(), List.of()),
                 m.deletedAt() != null ? List.of() : m.mediaIds().stream().map(files::get).filter(java.util.Objects::nonNull).toList(),
-                mentions);
+                mentions, m.clientNonce());
         }).toList();
     }
 
@@ -604,7 +627,7 @@ public class ConversationService {
         return new Message(rs.getLong("id"), rs.getObject("conversation_id", UUID.class), rs.getObject("author_id", UUID.class),
             rs.getString("body"), rs.getTimestamp("created_at").toInstant(), edited == null ? null : edited.toInstant(),
             deleted == null ? null : deleted.toInstant(), rs.getBoolean("system"), (Long) rs.getObject("reply_to_id", Long.class),
-            uuids(rs.getArray("media_ids")));
+            uuids(rs.getArray("media_ids")), rs.getObject("client_nonce", UUID.class));
     }
 
     private static List<UUID> uuids(java.sql.Array array) throws SQLException {

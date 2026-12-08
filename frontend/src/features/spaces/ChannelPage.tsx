@@ -1,11 +1,13 @@
-import { SearchXIcon } from "lucide-react";
+import { ArchiveIcon, SearchXIcon } from "lucide-react";
 import { useOutletContext, useParams } from "react-router";
 import { ChatRoom, useChatUnread } from "@/features/chat";
 import { ChannelFeed } from "@/features/forum";
 import { Badge } from "@/shared/ui/badge";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
-import { useChannel, useClubSpaces } from "./api";
+import { useArchivedNotice, useChannel, useClubSpaces, useManagedSpaces } from "./api";
+import { formatDate } from "@/shared/lib/dates";
+import { Link } from "react-router";
 import { ChannelIcon } from "./ChannelIcon";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL } from "@/shared/chat";
@@ -17,28 +19,49 @@ import { cn } from "@/shared/lib/utils";
  * clubs imports spaces for the sidebar).
  */
 export function ChannelPage() {
-  const club = useOutletContext<{ id?: string }>();
+  const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
   const { spaceSlug, channelSlug } = useParams();
   const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(club.id ?? "");
-  const listed = spaces?.flatMap((space) => space.channels ?? [])
+  const find = (list?: typeof spaces) => list?.flatMap((space) => (space.channels ?? []).map((channel) => ({ ...channel, archived: channel.archived || space.archived })))
     .find((channel) => channel.spaceSlug === spaceSlug && channel.slug === channelSlug);
+  // E47-S03: not in the sidebar may mean archived. Owners, space managers and admins read it, read-only; others who
+  // could read it before get a notice of what it was, so links, notifications and feed items never dead-end.
+  const inSidebar = find(spaces);
+  const { data: withArchived } = useManagedSpaces(spaces && !inSidebar ? (club.id ?? "") : "");
+  const listed = inSidebar ?? find(withArchived);
+  const notice = useArchivedNotice(club.id ?? "", spaceSlug ?? "", channelSlug ?? "", !!withArchived && !listed);
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
   const { data: chatUnread } = useChatUnread(club.id ?? "");
 
   if (isError && !spaces) return <ErrorState what="this channel" onRetry={refetch} retrying={isRefetching} />;
-  if (!spaces) return <FullPageSpinner />;
+  if (!spaces || (!inSidebar && !withArchived) || (!listed && notice.isPending)) return <FullPageSpinner />;
+  if (!listed && notice.data) {
+    return (
+      <EmptyState icon={ArchiveIcon} title="This channel was archived"
+                  description={`${notice.data.name} in ${notice.data.spaceName}${club.name ? `, ${club.name}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
+                  action={club.slug && <Link to={`/c/${club.slug}`} className="text-sm text-link underline-offset-4 hover:underline">Open the club</Link>} />
+    );
+  }
   if (!listed) {
     return <EmptyState icon={SearchXIcon} title="Channel not found" description="It does not exist, or you cannot read it." />;
   }
-  const channel = fresh ?? listed;
+  const archived = !!(listed.archived || fresh?.archived);
+  const base = fresh ?? listed;
+  const channel = { ...base, archived, canWrite: base.canWrite && !archived };
   return (
     <div className={cn(channel.type === "CHAT" ? cn(FILL, "gap-3") : "space-y-4")}>
       <header className={cn("flex flex-wrap items-center gap-2", channel.type === "CHAT" ? "shrink-0" : "border-b pb-3")}>
         <ChannelIcon type={channel.type} className="size-5 text-muted-foreground" />
         <h2 className="text-lg font-semibold">{channel.name}</h2>
         <span className="text-sm text-muted-foreground">in {channel.spaceName}</span>
-        {!channel.canWrite && <Badge variant="secondary">Read-only</Badge>}
+        {!channel.canWrite && !channel.archived && <Badge variant="secondary">Read-only</Badge>}
       </header>
+      {channel.archived && (
+        <p role="status" className="flex shrink-0 items-center gap-2 rounded-xl bg-muted px-4 py-3 text-sm">
+          <ArchiveIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          This channel is archived. You can read it, but nothing new can be posted.
+        </p>
+      )}
       {channel.type === "CHAT"
         ? <ChatRoom channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />
         : <ChannelFeed channel={channel} />}

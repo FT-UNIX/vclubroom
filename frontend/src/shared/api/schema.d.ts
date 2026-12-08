@@ -421,15 +421,29 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                messageId: number;
-            };
+            path?: never;
             cookie?: never;
         };
         get?: never;
         put?: never;
         post?: never;
         delete: operations["deleteRoomMessage"];
+        options?: never;
+        head?: never;
+        patch: operations["editRoomMessage"];
+        trace?: never;
+    };
+    "/api/community/messages/{messageId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reactToRoomMessage"];
+        post?: never;
+        delete: operations["unreactToRoomMessage"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2013,6 +2027,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["archivedNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/busy": {
         parameters: {
             query?: never;
@@ -2066,6 +2096,24 @@ export interface paths {
         head?: never;
         /** @description Token scope: `forum:write`. */
         patch: operations["edit"];
+        trace?: never;
+    };
+    "/api/messages/{messageId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `chat:write`. */
+        put: operations["reactToChatMessage"];
+        post?: never;
+        /** @description Token scope: `chat:write`. */
+        delete: operations["unreactToChatMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/messages/{messageId}": {
@@ -3913,6 +3961,14 @@ export interface components {
             currentPassword?: string;
             newPassword?: string;
         };
+        ArchivedChannelNotice: {
+            name?: string;
+            /** @enum {string} */
+            type?: "FORUM" | "CHAT";
+            spaceName?: string;
+            /** Format: date-time */
+            archivedAt?: string;
+        };
         BusyChannel: {
             /** Format: uuid */
             channelId?: string;
@@ -4040,6 +4096,16 @@ export interface components {
             createdAt?: string;
             deleted?: boolean;
             hidden?: boolean;
+            /** Format: uuid */
+            clientNonce?: string;
+            /** Format: date-time */
+            editedAt?: string;
+            replyTo?: components["schemas"]["ReplyPreview"];
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
+            media?: components["schemas"]["MediaView"][];
         };
         RoomPage: {
             items?: components["schemas"]["RoomMessageView"][];
@@ -4047,6 +4113,14 @@ export interface components {
             nextBefore?: number;
         };
         NewRoomMessage: {
+            body?: string;
+            /** Format: uuid */
+            clientNonce?: string;
+            /** Format: int64 */
+            replyToId?: number;
+            mediaIds?: string[];
+        };
+        EditRoomMessage: {
             body?: string;
         };
         ModeratorView: {
@@ -4678,6 +4752,8 @@ export interface components {
             myReactions?: string[];
             media?: components["schemas"]["MediaView"][];
             mentions?: components["schemas"]["UserSummary"][];
+            /** Format: uuid */
+            clientNonce?: string;
         };
         ReplyPreview: {
             /** Format: int64 */
@@ -4695,6 +4771,8 @@ export interface components {
             /** Format: int64 */
             replyToId?: number;
             mediaIds?: string[];
+            /** Format: uuid */
+            clientNonce?: string;
         };
         CreateClubRequest: {
             name: string;
@@ -4899,6 +4977,8 @@ export interface components {
             mediaIds?: string[];
             /** Format: uuid */
             clientNonce: string;
+            /** Format: int64 */
+            replyToId?: number;
         };
         ChatMessageView: {
             /** @description E36-S03: a row the platform writes (GOAL_MILESTONE, GOAL_FINISHED) */
@@ -4919,6 +4999,11 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             editedAt?: string;
+            replyTo?: components["schemas"]["ReplyPreview"];
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
         };
         SecondFactorRequest: {
             code?: string;
@@ -6464,6 +6549,30 @@ export interface operations {
             };
         };
     };
+    archivedNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+                spaceSlug: string;
+                channelSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ArchivedChannelNotice"];
+                };
+            };
+        };
+    };
     busy: {
         parameters: {
             query?: never;
@@ -6687,6 +6796,78 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    editRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditRoomMessage"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
+    reactToRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
+    unreactToRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
             };
         };
     };
@@ -10258,6 +10439,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PostResponse"];
+                };
+            };
+        };
+    };
+    reactToChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
+                };
+            };
+        };
+    };
+    unreactToChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
                 };
             };
         };

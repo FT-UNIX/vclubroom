@@ -8,7 +8,7 @@ import pt.vclubroom.shared.merge.AccountMergeStep;
 import pt.vclubroom.shared.merge.MergeCount;
 import pt.vclubroom.shared.merge.MergeSql;
 
-/** E37-S04: chat messages and read positions. */
+/** E37-S04: chat messages, read positions and reactions (E58). */
 @Component
 class ChatMergeStep implements AccountMergeStep {
 
@@ -24,6 +24,7 @@ class ChatMergeStep implements AccountMergeStep {
         int messages = m.moveDistinct("chat.messages", "author_id", null, "channel_id", "client_nonce");
         m.move("chat.messages", "deleted_by");
         m.moveDistinct("chat.read_positions", "user_id", null, "channel_id");
+        m.moveDistinct("chat.reactions", "user_id", null, "message_id", "emoji");
         return List.of(MergeCount.of("CHAT_MESSAGES", messages));
     }
 }

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.vclubroom.TestRequests.user;
@@ -185,5 +186,99 @@ class ChatIntegrationTests {
             .andExpect(jsonPath("$[0].spaceSlug").isNotEmpty())
             .andExpect(jsonPath("$[1].channelId").value(forum))
             .andExpect(jsonPath("$[1].messagesLastHour").value(1));
+    }
+
+    @Autowired
+    pt.vclubroom.identity.persistence.UserRepository userRepository;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    pt.vclubroom.realtime.api.RealtimePublisher realtime;
+
+    private UUID realMember(String name) throws Exception {
+        String login = "chat-" + TestRequests.suffix();
+        UUID id = userRepository.save(pt.vclubroom.identity.domain.User.createLocal(login, name, login + "@example.test", "{noop}x",
+            pt.vclubroom.identity.api.PlatformRole.USER, Instant.now())).id();
+        send(post("/api/clubs/{id}/join", clubId), id, "{}").andExpect(status().isCreated());
+        return id;
+    }
+
+    private ResultActions sayReplying(UUID as, String body, long replyToId) throws Exception {
+        return send(post("/api/channels/{id}/messages", lounge), as,
+            "{\"body\":\"" + body + "\",\"clientNonce\":\"" + UUID.randomUUID() + "\",\"replyToId\":" + replyToId + "}");
+    }
+
+    /** E58: a reply quotes a message of the same channel; anything else is REPLY_NOT_FOUND. */
+    @Test
+    void repliesQuoteAMessageOfTheSameChannel() throws Exception {
+        long question = idOf(say(founder, "pizza tonight?", UUID.randomUUID()));
+        sayReplying(member, "yes!", question).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.replyTo.id").value(question))
+            .andExpect(jsonPath("$.replyTo.body").value("pizza tonight?"))
+            .andExpect(jsonPath("$.replyTo.deleted").value(false))
+            .andExpect(jsonPath("$.reactionCounts").isEmpty())
+            .andExpect(jsonPath("$.myReactions").isEmpty());
+        sayReplying(member, "to nothing", Long.MAX_VALUE)
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));
+
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", clubId).with(user(founder, false))).andReturn().getResponse().getContentAsString();
+        String forum = JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'FORUM')].id").getFirst();
+        jdbc.update("""
+            insert into chat.messages (channel_id, space_id, club_id, author_id, era, body, client_nonce, created_at)
+            select ?::uuid, space_id, club_id, author_id, era, 'elsewhere', gen_random_uuid(), now() from chat.messages where id = ?""",
+            forum, question);                                                             // a message of another channel
+        long elsewhere = jdbc.queryForObject("select max(id) from chat.messages where body = 'elsewhere'", Long.class);
+        sayReplying(member, "x", elsewhere).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));
+
+        long gone = idOf(say(founder, "oops", UUID.randomUUID()));
+        send(delete("/api/messages/{id}", gone), founder, "").andExpect(status().isOk());
+        sayReplying(member, "x", gone).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));
+        send(delete("/api/messages/{id}", question), founder, "").andExpect(status().isOk());   // the quote then says so
+        mvc.perform(get("/api/channels/{id}/messages", lounge).with(user(member, false)))
+            .andExpect(jsonPath("$.items[?(@.body == 'yes!')].replyTo.deleted").value(contains(true)))
+            .andExpect(jsonPath("$.items[?(@.body == 'yes!')].replyTo.body").value(contains(nullValue())));
+    }
+
+    /**
+     * E58: reactions by people who may write, live with the new counts; each caller's copy leaves out people across a
+     * block and lists their own; never in an earlier era, never with something that isn't one emoji.
+     */
+    @Test
+    void writersReactAndCountsLeaveOutPeopleAcrossABlock() throws Exception {
+        UUID ana = realMember("Ana Chat");
+        UUID cy = realMember("Cy Chat");
+        long message = idOf(say(founder, "we won!", UUID.randomUUID()));
+
+        send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), ana, "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.reactionCounts['🎉']").value(1)).andExpect(jsonPath("$.myReactions[0]").value("🎉"));
+        send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), cy, "")
+            .andExpect(jsonPath("$.reactionCounts['🎉']").value(2));
+        send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), cy, "")                      // idempotent
+            .andExpect(jsonPath("$.reactionCounts['🎉']").value(2));
+        org.mockito.Mockito.verify(realtime, org.mockito.Mockito.atLeastOnce()).toTopic(
+            org.mockito.ArgumentMatchers.eq("/topic/channels/" + lounge + "/messages"), org.mockito.ArgumentMatchers.eq("message.updated"),
+            org.mockito.ArgumentMatchers.argThat(v -> v instanceof pt.vclubroom.chat.application.ChatMessageView m && m.id() == message
+                && Long.valueOf(2).equals(m.reactionCounts().get("🎉")) && m.myReactions().isEmpty()));
+
+        send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), stranger, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHANNEL_WRITE_DENIED"));
+        send(put("/api/messages/{id}/reactions/{e}", message, "not an emoji"), ana, "")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REACTION_INVALID"));
+        send(put("/api/messages/{id}/reactions/{e}", message, ":no_such_emoji:"), ana, "")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REACTION_INVALID"));
+
+        send(put("/api/me/blocks/{id}", cy), ana, "").andExpect(status().isNoContent());     // Cy's reaction hides for Ana
+        mvc.perform(get("/api/channels/{id}/messages", lounge).with(user(ana, false)))
+            .andExpect(jsonPath("$.items[?(@.id == " + message + ")].reactionCounts['🎉']").value(contains(1)))
+            .andExpect(jsonPath("$.items[?(@.id == " + message + ")].myReactions[0]").value(contains("🎉")));
+        mvc.perform(get("/api/channels/{id}/messages", lounge).with(user(member, false)))
+            .andExpect(jsonPath("$.items[?(@.id == " + message + ")].reactionCounts['🎉']").value(contains(2)))
+            .andExpect(jsonPath("$.items[?(@.id == " + message + ")].myReactions").value(contains(org.hamcrest.Matchers.empty())));
+        send(delete("/api/messages/{id}/reactions/{e}", message, "🎉"), ana, "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.myReactions").isEmpty());
+
+        jdbc.update("update club.clubs set current_era = current_era + 1 where id = ?", clubId);   // as after a revival
+        send(put("/api/messages/{id}/reactions/{e}", message, "🎉"), ana, "")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("HISTORY_READ_ONLY"));
+        jdbc.update("update club.clubs set current_era = current_era - 1 where id = ?", clubId);
     }
 }

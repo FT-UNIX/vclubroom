@@ -57,6 +57,9 @@ class ChatModuleTests {
     @MockitoBean
     pt.vclubroom.social.api.Presence presence;           // typing indicators (E40-S01)
 
+    @MockitoBean
+    pt.vclubroom.emoji.api.EmojiCatalog customEmoji;     // the club's own emoji as reactions (E58)
+
     @Autowired
     ChatService chat;
 
