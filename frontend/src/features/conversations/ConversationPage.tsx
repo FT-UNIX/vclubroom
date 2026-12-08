@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
 import { ApiError } from "@/shared/api/errors";
+import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -28,6 +29,7 @@ export function ConversationPage() {
   const { data: conversation, error, isPending } = useConversation(id);
   const messages = useDirectMessages(id);
   const { data: me } = useMe();
+  const besideList = useMediaQuery("(min-width: 64rem)");                 // lg: the list is on screen too
   const send = useSendDirectMessage(id);
   const typing = useConversationTyping(id, me?.id);
   const change = useChangeDirectMessage(id);
@@ -65,6 +67,8 @@ export function ConversationPage() {
     <Link to="/messages" aria-label="All messages" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-2 shrink-0 lg:hidden")}><ArrowLeftIcon /></Link>
   );
   const group = conversation.kind === "GROUP";
+  // one h1 per screen (design review): beside the list, "Messages" is the h1 and this an h2; on its own, this is the h1
+  const level = besideList ? 2 : 1;
   const header = (
     <header className="flex min-h-11 items-center gap-2">
       {back}
@@ -72,10 +76,10 @@ export function ConversationPage() {
         <GroupPanel conversation={conversation} meId={me?.id} trigger={(open) => (
           // E58-S06: the stacked avatars and the name open the group panel
           <button type="button" onClick={open} aria-haspopup="dialog"
-                  className="-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
-            <ConversationAvatar conversation={conversation} meId={me?.id} size={36} />
+                  className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+            <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
             <span className="min-w-0 flex-1">
-              <span role="heading" aria-level={1} className="block truncate text-base leading-tight font-semibold">{name}</span>
+              <span role="heading" aria-level={level} className="block truncate text-base leading-tight font-semibold">{name}</span>
               <span className="block truncate text-xs text-muted-foreground" title={conversation.description}>
                 {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${conversationName({ ...conversation, title: undefined }, me?.id)}` : ""}
                 {conversation.description ? ` · ${conversation.description}` : ""}
@@ -86,7 +90,7 @@ export function ConversationPage() {
         )} />
       ) : (
         // E58-S06: a 1:1 shows only the other person, with their presence and status; the block opens their profile
-        <PersonHeader person={others[0]} conversation={conversation} meId={me?.id} />
+        <PersonHeader person={others[0]} conversation={conversation} meId={me?.id} level={level} />
       )}
     </header>
   );
@@ -122,7 +126,7 @@ export function ConversationPage() {
 }
 
 /** A 1:1's header: their 36 px avatar with presence, their name and label, and their status line; all of it a link. */
-function PersonHeader({ person, conversation, meId }: { person?: NonNullable<Conversation["people"]>[number]; conversation: Conversation; meId?: string }) {
+function PersonHeader({ person, conversation, meId, level }: { person?: NonNullable<Conversation["people"]>[number]; conversation: Conversation; meId?: string; level: number }) {
   const { data: presence } = usePresence([person?.id]);
   const theirs = person?.id ? presence?.get(person.id) : undefined;
   const name = person?.displayName ?? person?.login ?? "Someone";
@@ -130,7 +134,7 @@ function PersonHeader({ person, conversation, meId }: { person?: NonNullable<Con
     <>
       <ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} />
       <span className="min-w-0 flex-1">
-        <h1 className="flex items-baseline gap-1 truncate text-base leading-tight font-semibold">{name}<AccountLabel label={person?.label} /></h1>
+        <span role="heading" aria-level={level} className="flex items-baseline gap-1 truncate text-base leading-tight font-semibold">{name}<AccountLabel label={person?.label} /></span>
         <span className="block truncate text-xs text-muted-foreground">
           {theirs?.text || theirs?.emoji ? <CustomStatus presence={theirs} className="text-xs" /> : presenceLabel(theirs)}
         </span>

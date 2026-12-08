@@ -2,6 +2,7 @@ import { CalendarDaysIcon, HouseIcon, LayoutGridIcon, type LucideIcon, MessageCi
 import { NavLink } from "react-router";
 import { useUnreadMessages } from "@/features/conversations";
 import { cn } from "@/shared/lib/utils";
+import { CountBadge } from "@/shared/ui/CountBadge";
 
 const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/", label: "Home", icon: HouseIcon, end: true },
@@ -32,11 +33,8 @@ export function BottomTabs() {
                        )}>
                 <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
                 {label}
-                {count > 0 && (
-                  <span aria-hidden="true" className="absolute top-1.5 left-[calc(50%+4px)] min-w-4 rounded-sm bg-destructive px-1 text-center text-[10px] leading-4 font-bold text-white">
-                    {count >= 100 ? "99+" : count}
-                  </span>
-                )}
+                {/* E58-S06 (design review): the shared count badge, duck yellow like the list's */}
+                <CountBadge count={count} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
               </NavLink>
             </li>
           );

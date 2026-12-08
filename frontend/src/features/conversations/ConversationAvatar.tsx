@@ -6,10 +6,15 @@ import { conversationName, othersIn } from "./names";
 
 /**
  * A conversation's picture (E58-S06, mockup): a 1:1 shows the other person with their presence; a group its own picture,
- * or the two latest speakers stacked. `size` is in px (36 in a header, 40 in the laptop list, 48 on a phone).
+ * or the two latest speakers overlapping. `size` is in px (36 in a header, 40 in the list).
  */
-export function ConversationAvatar({ conversation, meId, presence, size = 40, className }: {
-  conversation: Conversation; meId?: string; presence?: Map<string, Presence>; size?: number; className?: string;
+export function ConversationAvatar({ conversation, meId, presence, size = 40, stack = 32, ring = "ring-card", className }: {
+  conversation: Conversation; meId?: string; presence?: Map<string, Presence>; size?: number;
+  /** A group's two avatars, each this many px (32 in the list, 28 in a header). */
+  stack?: number;
+  /** The ring around a group's avatars: the background they sit on. */
+  ring?: string;
+  className?: string;
 }) {
   const others = othersIn(conversation, meId);
   const fill = "[&>[data-slot=avatar]]:size-full";
@@ -27,16 +32,16 @@ export function ConversationAvatar({ conversation, meId, presence, size = 40, cl
       </span>
     );
   }
-  // the latest speaker first (when it isn't me), then whoever else
+  // the latest speaker first (when it isn't me), then whoever else; side by side, the second 10 px under the first, so
+  // both faces read (design review), each ringed in the row's own colour
   const last = conversation.lastMessage?.author?.id;
   const pair = [...others.filter((p) => p.id === last), ...others.filter((p) => p.id !== last)].slice(0, 2);
-  const small = Math.round(size * 0.72);
   return (
-    <span role="img" aria-label={conversationName(conversation, meId)} style={{ width: size, height: size }} className={cn("relative inline-block shrink-0", className)}>
+    <span role="img" aria-label={conversationName(conversation, meId)} className={cn("inline-flex shrink-0 items-center", className)}>
       {pair.map((p, i) => (
-        <span key={p.id ?? i} style={{ width: small, height: small }}
-              className={cn("absolute inline-flex rounded-full ring-2 ring-card", fill, i === 0 ? "right-0 bottom-0 z-10" : "top-0 left-0")}>
-          <ClubAvatar name={p.displayName ?? p.login ?? "?"} url={p.avatarUrl} />
+        <span key={p.id ?? i} style={{ width: stack, height: stack }}
+              className={cn("relative inline-flex rounded-full ring-2", ring, fill, i === 0 ? "z-10" : "-ml-2.5")}>
+          <ClubAvatar name={p.displayName ?? p.login ?? "?"} url={p.avatarUrl} size="sm" />{/* sm: smaller initials, so the back one still reads */}
         </span>
       ))}
     </span>

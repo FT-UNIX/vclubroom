@@ -112,9 +112,10 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               return (
                 <li key={c.id}>
                   <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
-                        className={cn("flex items-center gap-3 rounded-lg px-2.5 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                        className={cn("group/conv flex items-center gap-3 rounded-lg px-2.5 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
                                       selected && "bg-muted")}>
-                    <ConversationAvatar conversation={c} meId={me?.id} presence={presence} size={40} className="max-lg:size-12" />
+                    <ConversationAvatar conversation={c} meId={me?.id} presence={presence} size={40}
+                                        ring={selected ? "ring-muted" : "ring-card group-hover/conv:ring-muted"} />
                     <span className="min-w-0 flex-1">
                       <span className={cn("block truncate", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>
                       <span className={cn("block truncate text-sm", unread > 0 ? "text-foreground" : "text-muted-foreground")}>

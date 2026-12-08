@@ -1,6 +1,7 @@
 import { MessageCircleIcon } from "lucide-react";
 import { NavLink } from "react-router";
 import { cn } from "@/shared/lib/utils";
+import { CountBadge } from "@/shared/ui/CountBadge";
 import { useConversationsLive, useUnreadMessages } from "./api";
 
 /**
@@ -15,11 +16,7 @@ export function MessagesNavLink({ className }: { className: (state: { isActive: 
              aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}>
       <MessageCircleIcon aria-hidden="true" className="size-4 sm:hidden" />
       <span className="hidden sm:inline">Messages</span>
-      {unread > 0 && (
-        <span aria-hidden="true" className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground">
-          {unread >= 100 ? "99+" : unread}
-        </span>
-      )}
+      <CountBadge count={unread} />{/* E58-S06: the shared badge, as in the list */}
     </NavLink>
   );
 }
