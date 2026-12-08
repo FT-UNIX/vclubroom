@@ -10,6 +10,8 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 pub use sqlx::PgPool;
 
+use crate::config::{ConfigError, number, text};
+
 /// Where to connect: the same settings the Java backend reads (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
 /// `DB_PASSWORD`).
 #[derive(Clone)]
@@ -20,6 +22,8 @@ pub struct DbConfig {
     pub user: String,
     pub password: String,
     pub max_connections: u32,
+    /// How long a request waits for a free connection before it fails (`DB_ACQUIRE_TIMEOUT_MS`, default 3000).
+    pub acquire_timeout: Duration,
 }
 
 impl std::fmt::Debug for DbConfig {
@@ -31,41 +35,23 @@ impl std::fmt::Debug for DbConfig {
             .field("user", &self.user)
             .field("password", &"<redacted>")
             .field("max_connections", &self.max_connections)
+            .field("acquire_timeout", &self.acquire_timeout)
             .finish()
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ConfigError {
-    #[error("{0} is not set")]
-    Missing(&'static str),
-    #[error("{name} is not a valid number: {value:?}")]
-    NotANumber { name: &'static str, value: String },
 }
 
 impl DbConfig {
     /// Reads the settings through `var` (normally `std::env::var`), so tests don't touch the process environment.
     pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
-        let text = |name: &str, default: &str| var(name).unwrap_or_else(|| default.to_owned());
         Ok(Self {
-            host: text("DB_HOST", "localhost"),
-            port: parse_number(&var, "DB_PORT", 5432)?,
-            name: text("DB_NAME", "vclubroom"),
-            user: text("DB_USER", "vclubroom"),
+            host: text(&var, "DB_HOST", "localhost"),
+            port: number(&var, "DB_PORT", 5432)?,
+            name: text(&var, "DB_NAME", "vclubroom"),
+            user: text(&var, "DB_USER", "vclubroom"),
             password: var("DB_PASSWORD").ok_or(ConfigError::Missing("DB_PASSWORD"))?,
-            max_connections: parse_number(&var, "DB_MAX_CONNECTIONS", 5)?,
+            max_connections: number(&var, "DB_MAX_CONNECTIONS", 5)?,
+            acquire_timeout: Duration::from_millis(number(&var, "DB_ACQUIRE_TIMEOUT_MS", 3000)?),
         })
-    }
-}
-
-fn parse_number<T: std::str::FromStr>(
-    var: impl Fn(&str) -> Option<String>,
-    name: &'static str,
-    default: T,
-) -> Result<T, ConfigError> {
-    match var(name) {
-        None => Ok(default),
-        Some(value) => value.parse().map_err(|_| ConfigError::NotANumber { name, value }),
     }
 }
 
@@ -82,7 +68,7 @@ pub fn connect_lazy(config: &DbConfig) -> PgPool {
         .application_name("vclubroom-backend-rs");
     PgPoolOptions::new()
         .max_connections(config.max_connections)
-        .acquire_timeout(Duration::from_secs(3))
+        .acquire_timeout(config.acquire_timeout)
         .connect_lazy_with(options)
 }
 
@@ -94,12 +80,7 @@ pub async fn ping(pool: &PgPool) -> Result<(), sqlx::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
-
-    fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let map: HashMap<String, String> = pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
-        move |k| map.get(k).cloned()
-    }
+    use crate::config::vars;
 
     #[test]
     fn defaults_match_the_java_backend() {
@@ -108,6 +89,7 @@ mod tests {
             (c.host.as_str(), c.port, c.name.as_str(), c.user.as_str()),
             ("localhost", 5432, "vclubroom", "vclubroom")
         );
+        assert_eq!(c.acquire_timeout, Duration::from_secs(3));
     }
 
     #[test]
@@ -125,7 +107,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_lazy_pool_does_not_connect_until_used() {
-        let c = DbConfig::from_vars(vars(&[("DB_PASSWORD", "s"), ("DB_HOST", "127.0.0.1"), ("DB_PORT", "1")])).unwrap();
+        let c = DbConfig::from_vars(vars(&[
+            ("DB_PASSWORD", "s"),
+            ("DB_HOST", "127.0.0.1"),
+            ("DB_PORT", "1"),
+            ("DB_ACQUIRE_TIMEOUT_MS", "200"),
+        ]))
+        .unwrap();
         let pool = connect_lazy(&c);
         assert!(ping(&pool).await.is_err());
     }

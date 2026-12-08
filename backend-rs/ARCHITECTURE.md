@@ -185,6 +185,18 @@ A route without a scope doesn't compile. The scope layer checks the caller's sco
 walks every registered route to compare it with the OpenAPI document (a route that is in one but not the other fails).
 This replaces Java's `EveryEndpointHasAScope` test with a type.
 
+**The sign-in bridge (S02).** nginx asks Java's `/internal/whoami` before each authenticated Rust route and passes
+the verdict in `X-Vc-*` headers, proven by `X-Vc-Proxy-Secret`. Public routes skip the question, so Java being down
+never breaks them. Because they never learn who is calling, they differ from Java in two small ways, both on purpose:
+
+- an invalid `Bearer` token on a public route is ignored, where Java answers 401 `TOKEN_INVALID`;
+- under `/api/public/`, signed-in people and tokens count against the per-address bucket too, where Java counts only
+  anonymous visitors there.
+
+The order of checks is Java's. CSRF and token CORS come first, before a method is picked, in the edge layer. Then each
+route's guard checks for a bad token, takes from the rate-limit buckets (the same Redis keys and script as Java, so
+both backends share them) and applies the route's access rule.
+
 ## 8. Events and background work: no event bus
 
 Java has 72 event listeners, most of them `@ApplicationModuleListener`s over Spring Modulith's event registry. Every
@@ -238,7 +250,7 @@ every port re-checks the ones it touches against the harness (S04).
 |---|---|---|---|
 | W1 | Problem bodies `{type,title,status,detail,instance,code}`, plus `errors:[{field,message}]` on `VALIDATION_FAILED` and `scope` on `INSUFFICIENT_SCOPE`. Token errors leave out `instance`. | `platform::http::problem` | always `instance` |
 | W5 | `TWO_FACTOR_REQUIRED` is 401 for a pending session and 403 for an admin who hasn't set up a second factor. | identity's `http.rs` | two codes |
-| W6 | Cookies `SESSION` and `XSRF-TOKEN` (readable by JS, rewritten on every response). The CSRF header is `X-XSRF-TOKEN`, raw or XOR-masked. `Authorization: Bearer` (any case) is the only CSRF exemption. `GET /api/auth/csrf` answers 204. | the CSRF layer | — (sound, keep) |
+| W6 | Cookies `SESSION` and `XSRF-TOKEN` (readable by JS, rewritten on every response). The CSRF header is `X-XSRF-TOKEN`, carrying the cookie's value as it is (Spring accepts a masked token only in a `_csrf` form field, which no API route takes, so Rust doesn't). `Authorization: Bearer` (any case) is the only CSRF exemption. Java issues the cookie; Rust only checks it until S11. `GET /api/auth/csrf` answers 204. | the CSRF layer | — (sound, keep) |
 | W7 | Rate limits: the draft `RateLimit-Limit/-Remaining/-Reset` headers, and on a 429 `Retry-After` plus a `RATE_LIMITED` problem whose detail repeats the seconds. If Redis is down the limiter **fails open** and leaves the headers out. | the rate-limit layer | the RFC's final header names |
 | W8 | Four pagination shapes: `{items,page,size,totalElements}` with `page`/`size`; `{items,nextCursor}` with `cursor`/`limit`; `{items,nextBefore}` with `before`, where `nextBefore` is a number (chat, rooms) or a timestamp (feed, community, audit); and follow lists `{items,nextBefore:string,total}`. Defaults and maxima vary per route. | `platform::http::page` (one wire type per shape) | one envelope, opaque cursors |
 | W9 | Chat, DM and room message ids are JSON **numbers** (`bigint`); every other id is a UUID string. | `domain::ids::MessageId(i64)` | string ids |

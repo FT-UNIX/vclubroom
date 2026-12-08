@@ -60,17 +60,27 @@ fn serve() -> ExitCode {
 
 async fn run() -> Result<(), String> {
     let port = port()?;
-    let config = db::DbConfig::from_vars(|k| std::env::var(k).ok()).map_err(|e| e.to_string())?;
+    let var = |k: &str| std::env::var(k).ok();
+    let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
+    let redis = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
+    let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
+    let redis = platform::kv::connect_lazy(&redis, Duration::from_millis(500))
+        .map_err(|e| format!("bad Redis settings: {e}"))?;
     let state = AppState {
-        pool: db::connect_lazy(&config),
+        pool: platform::db::connect_lazy(&db),
         version: std::env::var("APP_VERSION").unwrap_or_else(|_| "local".to_owned()),
+        edge: platform::http::Edge {
+            secret,
+            limiter: platform::rate_limit::RateLimiter::new(redis, platform::rate_limit::Limits::default()),
+        },
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
         .map_err(|e| format!("couldn't listen on port {port}: {e}"))?;
     tracing::info!(port, version = %state.version, "backend-rs listening");
     let pool = state.pool.clone();
-    axum::serve(listener, router(state))
+    // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
+    axum::serve(listener, router(state).into_make_service_with_connect_info::<std::net::SocketAddr>())
         .with_graceful_shutdown(shutdown())
         .await
         .map_err(|e| format!("server error: {e}"))?;

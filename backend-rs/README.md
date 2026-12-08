@@ -9,7 +9,7 @@ in production on the same PostgreSQL; nginx sends each area's paths to this serv
 | Crate | What it holds | May depend on |
 |---|---|---|
 | `crates/domain` | Types, validation, the Markdown, mention and emoji token rules, the API's problem body | `serde` (optional) only |
-| `crates/db` | The connection pool and the queries (sqlx, PostgreSQL) | `domain`, sqlx |
+| `crates/platform` | What every area shares: settings, PostgreSQL (sqlx), Redis, rate limits, and the HTTP edge (who is calling, CSRF, scopes, errors) | `domain`, sqlx, redis, axum |
 | `crates/server` | The HTTP service (axum, tokio), the `backend-rs` binary | everything |
 
 `domain` does no I/O (no async runtime, no database, no HTTP), so that the native apps' Rust core (E49, E50) can use
@@ -21,15 +21,26 @@ global allocator (mimalloc: musl's own is slow under tokio) is set in `server` o
 ```sh
 cd backend-rs
 docker compose -f ../compose.yaml -f ../compose.dev.yaml up -d postgres   # or the whole dev stack
-DB_PASSWORD=<from ../.env> PORT=8081 cargo run    # 8081: the Java backend has 8080 in development
+DB_PASSWORD=<from ../.env> BACKEND_RS_PROXY_SECRET=local-dev-secret-0123 PORT=8081 cargo run   # Java has 8080
 curl localhost:8081/api/v2-probe
 ```
 
 Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclubroom), `DB_USER` (vclubroom),
-`DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `PORT` (8080), `APP_VERSION` (local), `RUST_LOG` (info).
+`DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `DB_ACQUIRE_TIMEOUT_MS` (3000), `REDIS_HOST` (localhost),
+`REDIS_PORT` (6379), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local),
+`RUST_LOG` (info).
+
+**Who is calling (E61-S02).** Until this service has its own sessions, nginx asks Java's `/internal/whoami` before an
+authenticated route, and passes the answer in `X-Vc-*` headers with `X-Vc-Proxy-Secret`. Without the right secret those
+headers are ignored and the caller is anonymous. Public routes skip the question, so they keep working while Java is
+down. Every API route is registered through `platform::http::ApiRoutes`, which takes its access rule (public, a scope,
+session only, admin). See `frontend/nginx/snippets/` for nginx's side, and `platform::http` for the checks and their
+errors. The tests that compare with Java's sources (the rate-limit script and limits, the scope names) skip themselves
+once those sources are gone. The rate limiter's Redis test runs when `TEST_REDIS_URL` is set (CI sets it).
 
 Routes: `/health` (the process answers), `/health/ready` (the database answers; Docker's health check, through
-`backend-rs healthcheck`), `/api/v2-probe` (the smoke route). Errors are RFC 9457 problem details with a `code`, the same
+`backend-rs healthcheck`), `/api/v2-probe` (the smoke route), `/api/v2-probe/caller` (who the service thinks you
+are: a session, or a token with `profile:read`). Errors are RFC 9457 problem details with a `code`, the same
 shape as the Java backend's, from `domain::problem::Problem`.
 
 ## Checks
