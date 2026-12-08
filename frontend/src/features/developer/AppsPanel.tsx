@@ -16,7 +16,7 @@ function copy(value: string) {
 }
 
 /**
- * Settings › Your apps (E20-S04): OAuth apps you registered, so other students sign in to them with Virtual Clubroom.
+ * Settings › Your apps (E20-S04): OAuth apps you registered, so other students sign in to them with Clubroom.
  * A confidential app's secret is shown once, when registered or renewed.
  */
 export function AppsPanel() {
@@ -32,11 +32,11 @@ export function AppsPanel() {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
-        Build an app other students sign in to with their Virtual Clubroom account (OAuth 2, authorization code with PKCE).
+        Build an app other students sign in to with their Clubroom account (OAuth 2, authorization code with PKCE).
         It asks them for the scopes it needs, and they can take its access back at any time.
       </p>
       <p className="text-muted-foreground">
-        To offer “Sign in with Virtual Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
+        To offer “Sign in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
         nonce, the token response includes an ID token with the person's id, username and name. Discovery:{" "}
         <code>{window.location.origin}/.well-known/openid-configuration</code>. Add <code>clubs:roles</code> to learn,
         if they allow it, their clubs: a <code>clubs</code> claim with each club's <code>slug</code>, <code>owner</code>,

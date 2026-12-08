@@ -19,7 +19,7 @@ function hostOf(url: string): string {
 }
 
 /**
- * /oauth/consent (E20-S05; U-23, Discord's pattern): an app asks to use Virtual Clubroom as you. One plain line per
+ * /oauth/consent (E20-S05; U-23, Discord's pattern): an app asks to use Clubroom as you. One plain line per
  * thing it asks for, its Verified mark when admins checked it, and all or nothing: Authorize or Cancel (signing in is
  * what the app is for, E31-S01). Consent is remembered per app and set of scopes; it's asked again only for new ones.
  */

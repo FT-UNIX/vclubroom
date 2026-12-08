@@ -22,7 +22,7 @@ function AdminOnly({ children }: { children: ReactNode }) {
       <EmptyState
         icon={ShieldAlertIcon}
         title="Admins only"
-        description="This part of Virtual Clubroom is for platform administrators only."
+        description="This part of Clubroom is for platform administrators only."
         action={<Link to="/" className={buttonVariants({ variant: "outline" })}>Back home</Link>}
       />
     );

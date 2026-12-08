@@ -128,7 +128,7 @@ describe("routes", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("Something went wrong")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Virtual Clubroom, home" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Clubroom, home" })).toBeTruthy();
     vi.restoreAllMocks();
   });
 });

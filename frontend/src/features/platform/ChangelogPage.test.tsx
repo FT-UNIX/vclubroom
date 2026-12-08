@@ -29,7 +29,8 @@ describe("ChangelogPage", () => {
     expect(await screen.findByRole("heading", { name: "Coming in the next release" }, { timeout: 3000 })).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith("/api/public/changelog");
     expect(screen.getByText("merged, not released yet · 1 change")).toBeTruthy();
-    const features = screen.getByRole("region", { name: "v1.0.0: Features" });
+    expect(screen.getByRole("heading", { name: "Clubroom App 1.0.0" })).toBeTruthy();            // E63-S01: the software's name
+    const features = screen.getByRole("region", { name: "Clubroom App 1.0.0: Features" });
     expect(within(features).getAllByRole("listitem").map((li) => li.textContent))
       .toEqual(["Request club creationE04-S01", "Join a clubBreakingE07-S02"]);
     expect(screen.getByText(/· 3 changes/).textContent).toContain("19 Oct 2026");

@@ -27,7 +27,7 @@ describe("installable app (E42-S05)", () => {
 
   it("the manifest and page say what the design asks for", () => {
     const m = JSON.parse(manifest);
-    expect(m).toMatchObject({ id: "/", name: "Virtual Clubroom", short_name: "Clubroom", start_url: "/", scope: "/",
+    expect(m).toMatchObject({ id: "/", name: "Clubroom App", short_name: "Clubroom", start_url: "/", scope: "/",
       display: "standalone", theme_color: "#0f1222", background_color: "#0f1222" });
     expect(m.icons.map((i: { sizes: string; purpose: string }) => `${i.sizes} ${i.purpose}`)).toEqual(["192x192 any", "512x512 any", "512x512 maskable"]);
     expect(m.shortcuts.map((s: { url: string }) => s.url)).toEqual(["/messages", "/calendar"]);

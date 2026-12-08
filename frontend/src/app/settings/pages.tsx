@@ -146,7 +146,7 @@ export function ConnectedAppsSettings() {
 export function DeveloperSettings() {
   return (
     <>
-      <PageHeader title="Developer" description="Use the Virtual Clubroom API from your own scripts and apps." />
+      <PageHeader title="Developer" description="Use the Clubroom API from your own scripts and apps." />
       <div className="space-y-10">
         <Part id="tokens" title="Tokens"><TokensPanel /></Part>
         <Part id="apps" title="Your apps"><AppsPanel /></Part>

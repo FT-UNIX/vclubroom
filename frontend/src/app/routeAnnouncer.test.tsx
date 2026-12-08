@@ -25,7 +25,7 @@ describe("navigating", () => {
 
     await act(() => router.navigate("/clubs"));
     expect(await screen.findByRole("heading", { name: "Clubs" }, { timeout: 5000 })).toBeTruthy();
-    expect(document.title).toBe("Clubs · Virtual Clubroom");
-    await waitFor(() => expect(live.textContent).toBe("Clubs · Virtual Clubroom"));
+    expect(document.title).toBe("Clubs · Clubroom");
+    await waitFor(() => expect(live.textContent).toBe("Clubs · Clubroom"));
   });
 });

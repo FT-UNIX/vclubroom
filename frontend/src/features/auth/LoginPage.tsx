@@ -60,7 +60,7 @@ export function LoginPage() {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Log in to Virtual Clubroom</CardTitle>
+          <CardTitle className="text-xl">Log in to Clubroom</CardTitle>
           <CardDescription>
             42 students use their intra account. Staff and partners use the account an admin created for them.
           </CardDescription>

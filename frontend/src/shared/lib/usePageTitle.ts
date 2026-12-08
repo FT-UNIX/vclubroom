@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-export const SITE_NAME = "Virtual Clubroom";
+export const SITE_NAME = "Clubroom";
 
 /**
  * The browser tab's title, and what screen readers announce after a navigation (AppLayout): "Members · Chess · Virtual
