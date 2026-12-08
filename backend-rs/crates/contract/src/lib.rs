@@ -226,6 +226,30 @@ impl Client {
         Answer { method, path: path.to_owned(), status, headers, body, bytes }
     }
 
+    /// A form post (`application/x-www-form-urlencoded`), as OAuth's endpoints take, with extra headers. A browser's
+    /// carries `X-XSRF-TOKEN` like any change.
+    pub async fn form(&self, path: &str, fields: &[(&str, &str)], headers: &[(&str, &str)]) -> Answer {
+        let url = SETTINGS.base.join(path).expect("a path");
+        let mut request = self.http.post(url).form(fields);
+        if let Some(token) = &self.bearer {
+            request = request.bearer_auth(token);
+        }
+        if self.bearer.is_none()
+            && let Some(token) = self.cookie("XSRF-TOKEN")
+        {
+            request = request.header("X-XSRF-TOKEN", token);
+        }
+        for (k, v) in headers {
+            request = request.header(*k, *v);
+        }
+        let response = request.send().await.unwrap_or_else(|e| panic!("POST {path}: {e}"));
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = response.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        Answer { method: Method::POST, path: path.to_owned(), status, headers, body, bytes }
+    }
+
     pub async fn get(&self, path: &str) -> Answer {
         self.send(Method::GET, path, None).await
     }

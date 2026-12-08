@@ -27,7 +27,7 @@ write_env() {
   fi
   {
     echo "$MARK"
-    grep -vE '^(COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|BACKEND_RS_[A-Z_]*)=' .env.example
+    grep -vE '^(COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
     echo "COOKIE_SECURE=false"
     echo "BACKEND_REPLICAS=1"
     echo "HTTP_PORT=${HTTP_PORT:-18080}"
@@ -39,6 +39,8 @@ write_env() {
     echo "S3_SECRET_KEY=$(secret)"
     echo "BACKEND_RS_DB_PASSWORD=$(secret)"
     echo "BACKEND_RS_PROXY_SECRET=$(secret)"
+    # OpenID Connect is on only with a signing key: inline PKCS#8 PEM, newlines as \n.
+    echo "APP_OIDC_SIGNING_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | awk '{printf "%s\\n", $0}')"
   } > .env.tmp
   mv .env.tmp .env
   chmod 600 .env

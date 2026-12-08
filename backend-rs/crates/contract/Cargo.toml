@@ -10,13 +10,15 @@ publish.workspace = true
 [dependencies]
 jsonschema.workspace = true
 # Plain HTTP to the proxy on localhost: no TLS.
-reqwest = { workspace = true, features = ["json", "cookies"] }
+reqwest = { workspace = true, features = ["json", "cookies", "form"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
 
 [dev-dependencies]
+base64.workspace = true
 serde = { workspace = true }
 server.workspace = true
+sha2.workspace = true
 toml.workspace = true
 
 [lints]

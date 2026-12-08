@@ -5,6 +5,8 @@
 
 #[path = "scenarios/edge.rs"]
 mod edge;
+#[path = "scenarios/oidc.rs"]
+mod oidc;
 #[path = "scenarios/ops.rs"]
 mod ops;
 #[path = "scenarios/presence.rs"]
