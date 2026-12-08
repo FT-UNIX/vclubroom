@@ -30,7 +30,8 @@ global allocator (mimalloc: musl's own is slow under tokio) is set in `server` o
 ```sh
 cd backend-rs
 docker compose -f ../compose.yaml -f ../compose.dev.yaml up -d postgres   # or the whole dev stack
-DB_PASSWORD=<from ../.env> BACKEND_RS_PROXY_SECRET=local-dev-secret-0123 PORT=8081 cargo run   # Java has 8080
+DB_PASSWORD=<from ../.env> BACKEND_RS_PROXY_SECRET=local-dev-secret-0123 \
+  S3_ACCESS_KEY=<from ../.env> S3_SECRET_KEY=<from ../.env> PORT=8081 cargo run   # Java has 8080
 curl localhost:8081/api/v2-probe
 ```
 
@@ -38,7 +39,8 @@ Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclu
 `DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `DB_ACQUIRE_TIMEOUT_MS` (3000), `REDIS_HOST` (localhost),
 `REDIS_PORT` (6379), `RATE_LIMIT_PUBLIC_BURST` (600), `RATE_LIMIT_PUBLIC_PER_HOUR` (36000), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local), `APP_REVISION` (none; the image has it), `HOSTNAME` (the heartbeat's instance; Docker sets it),
 `RUST_LOG` (info), `RELEASE_NOTES_FILE` (none: no changelog), `S3_PUBLIC_ENDPOINT` (else `APP_PUBLIC_URL`; one is required: where
-browsers fetch public files). The outbox (ARCHITECTURE.md §8): `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
+browsers fetch public files), `S3_ENDPOINT` (http://localhost:8333), `S3_ACCESS_KEY` and `S3_SECRET_KEY` (required in the
+`api` and `media` roles, which use storage; never given to the others). The outbox (ARCHITECTURE.md §8): `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
 (50), `OUTBOX_LEASE_SECS` (60), `OUTBOX_MAX_ATTEMPTS` (10), `OUTBOX_RETENTION_HOURS` (168),
 `OUTBOX_CLEANUP_INTERVAL_SECS` (3600); realtime: `APP_REALTIME_REDIS_CHANNEL` (vclubroom:rt).
 

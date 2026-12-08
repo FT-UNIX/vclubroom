@@ -38,14 +38,10 @@ fn state(pool: platform::db::PgPool) -> AppState {
         redis: platform::kv::connect_lazy(&nowhere, Duration::from_millis(200)).unwrap(),
         release_notes: None,
         public_files: platform::storage::PublicFiles::new("https://club.invalid"),
-        objects: platform::objects::ObjectStore::new(
-            "http://127.0.0.1:1",
-            "https://club.invalid",
-            "us-east-1",
-            "k",
-            "s",
-        )
-        .unwrap(),
+        objects: Some(
+            platform::objects::ObjectStore::new("http://127.0.0.1:1", "https://club.invalid", "us-east-1", "k", "s")
+                .unwrap(),
+        ),
         public_url: "https://club.invalid".into(),
     }
 }

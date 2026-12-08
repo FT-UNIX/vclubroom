@@ -78,7 +78,7 @@ async fn create_upload(
     Body(new): Body<Option<uploads::NewUpload>>,
 ) -> Result<(StatusCode, Json<uploads::Slot>), ApiProblem> {
     let new = new.unwrap_or_default().validate().map_err(ApiProblem)?;
-    let slot = uploads::create_slot(&state.pool, &state.objects, me.0, new, OffsetDateTime::now_utc()).await?;
+    let slot = uploads::create_slot(&state.pool, storage(&state)?, me.0, new, OffsetDateTime::now_utc()).await?;
     Ok((StatusCode::CREATED, Json(slot)))
 }
 
@@ -87,7 +87,15 @@ async fn complete_upload(
     Me(me): Me,
     PathParam(id): PathParam<Uuid>,
 ) -> Result<Json<uploads::Completed>, ApiProblem> {
-    Ok(Json(uploads::complete(&state.pool, &state.objects, me.0, id).await?))
+    Ok(Json(uploads::complete(&state.pool, storage(&state)?, me.0, id).await?))
+}
+
+/// The object store, which the `api` role always has (`server` builds it for `api` and `media`): a 500 otherwise.
+fn storage(state: &AppState) -> Result<&platform::objects::ObjectStore, ApiProblem> {
+    state.objects.as_ref().ok_or_else(|| {
+        tracing::error!("an upload route ran in a role without object storage");
+        ApiProblem::from(domain::problem::Problem::new(500, "INTERNAL_ERROR", "Something went wrong on our side."))
+    })
 }
 
 /// Attaches uploads, in the caller's transaction: each must be its owner's, made for this purpose, and uploaded

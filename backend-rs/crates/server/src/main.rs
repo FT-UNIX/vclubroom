@@ -92,7 +92,12 @@ async fn run(roles: Roles) -> Result<(), String> {
         redis,
         release_notes: var("RELEASE_NOTES_FILE").filter(|f| !f.is_empty()).map(std::path::PathBuf::from),
         public_files: platform::storage::PublicFiles::from_vars(var).map_err(|e| e.to_string())?,
-        objects: platform::objects::ObjectStore::from_vars(var).map_err(|e| e.to_string())?,
+        objects: if roles.has(Role::Api) || roles.has(Role::Media) {
+            let store = platform::objects::ObjectStore::from_vars(var);
+            Some(store.map_err(|e| format!("{e}: the api and media roles use storage"))?)
+        } else {
+            None
+        },
         public_url: platform::state::public_url(var),
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
@@ -116,19 +121,10 @@ async fn run(roles: Roles) -> Result<(), String> {
         let icons = platform::egress::Egress::new(social::icon_fetch::USER_AGENT)
             .map_err(|e| format!("couldn't set up TLS for link icons: {e}"))?;
         tasks.spawn(social::link_icons::run_periodically(pool.clone(), icons, stopped(stopping.clone())));
-        tasks.spawn(media::uploads::clean_up_periodically(
-            pool.clone(),
-            state.objects.clone(),
-            stopped(stopping.clone()),
-        ));
-        tasks.spawn(media::uploads::report_storage_periodically(
-            state.objects.clone(),
-            signals,
-            stopped(stopping.clone()),
-        ));
-        let measuring =
-            media::sizes::consume(pool.clone(), state.objects.clone(), outbox.clone(), stopped(stopping.clone()));
-        tasks.spawn(measuring);
+        let objects = state.objects.clone().ok_or("the media role has no object store")?;
+        tasks.spawn(media::uploads::clean_up_periodically(pool.clone(), objects.clone(), stopped(stopping.clone())));
+        tasks.spawn(media::uploads::report_storage_periodically(objects.clone(), signals, stopped(stopping.clone())));
+        tasks.spawn(media::sizes::consume(pool.clone(), objects, outbox.clone(), stopped(stopping.clone())));
         tracing::info!("media: link icons, orphaned uploads, the buckets, storage's health and measuring uploads");
     }
     // The worker role's tasks. Each is safe on several instances at once.
