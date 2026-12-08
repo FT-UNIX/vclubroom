@@ -16,6 +16,7 @@ const matches = (query: string) => window.matchMedia?.(query).matches ?? false;
 const reducedMotion = () => matches("(prefers-reduced-motion: reduce)");
 const SETTLE_MS = 200;
 const GAP = 16;                                                              // px between pictures while swiping
+const EDGE = 20;                                                             // px at the screen edges left to the system
 
 /**
  * The picture viewer (E62-S01, MV-2 and MV-5): full screen over a dark backdrop, the picture as large as fits (never
@@ -32,7 +33,7 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
   const count = items.length;
   const closeRef = useRef<HTMLButtonElement>(null);
   const [bars, setBars] = useState(true);
-  const [pull, setPull] = useState(0);                                       // swiping down: 0 to 1, fades the backdrop
+  const [pull, setPull] = useState(0);                                       // swiping down: how far, in px; fades the backdrop
   const share = useShareableFile(item);
   const step = (to: number) => { if (to >= 0 && to < count) onIndex(to); };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -47,10 +48,11 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
     <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogPrimitive.Portal>
         {/* phones: solid, so the counter never sits over the page (it showed through at 8% in light) */}
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-[rgb(5_6_14/0.92)] max-sm:bg-[rgb(5_6_14)]"
-                                  style={pull > 0 ? { opacity: 1 - pull * 0.85 } : undefined} />
+        <DialogPrimitive.Backdrop className={cn("fixed inset-0 z-50 bg-[rgb(5_6_14/0.92)] max-sm:bg-[rgb(5_6_14)]",
+                                                    pull === 0 && "motion-safe:transition-opacity motion-safe:duration-200")}
+                                  style={pull > 0 ? { opacity: Math.max(0.4, 1 - pull / 400) } : undefined} />
         <DialogPrimitive.Popup data-media-viewer aria-label="Picture viewer" initialFocus={closeRef} finalFocus={false} onKeyDown={onKeyDown}
-                               className="fixed inset-0 z-50 flex flex-col text-white outline-none">
+                               className="fixed inset-0 z-50 flex touch-none flex-col overscroll-contain text-white outline-none">
           <div onFocus={() => setBars(true)}
                className={cn("flex shrink-0 items-center justify-between gap-2 px-3 py-2",
                              "pointer-coarse:absolute pointer-coarse:inset-x-0 pointer-coarse:top-0 pointer-coarse:z-10 pointer-coarse:pb-10",
@@ -91,7 +93,7 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
                            "pointer-coarse:pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-coarse:bg-linear-to-t pointer-coarse:from-[rgb(5_6_14/0.85)] pointer-coarse:to-transparent",
                            (!bars || pull > 0) && "opacity-0", "motion-safe:transition-opacity")}>{item.alt}</p>
           {count > 1 && (
-            <div role="group" aria-label="All pictures" className="flex shrink-0 justify-center gap-2 overflow-x-auto px-4 py-3 max-sm:hidden">
+            <div role="group" aria-label="All pictures" className="flex shrink-0 touch-pan-x justify-center gap-2 overflow-x-auto overscroll-contain px-4 py-3 max-sm:hidden">
               {items.map((m, i) => (
                 <button key={m.id ?? m.url ?? i} type="button" onClick={() => onIndex(i)} aria-label={`Picture ${i + 1}: ${m.alt}`} aria-current={i === index || undefined}
                         className={cn("size-14 shrink-0 overflow-hidden rounded-md outline-none focus-visible:ring-3 focus-visible:ring-white/60",
@@ -147,7 +149,7 @@ type Gesture =
  */
 function Stage({ item, prev, next, onBackdrop, onStep, onTap, onPull }: {
   item: ViewerItem; prev?: ViewerItem; next?: ViewerItem; onBackdrop: () => void;
-  onStep: (by: 1 | -1) => void; onTap: () => void; onPull: (progress: number) => void;
+  onStep: (by: 1 | -1) => void; onTap: () => void; onPull: (px: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -240,6 +242,8 @@ function Stage({ item, prev, next, onBackdrop, onStep, onTap, onPull }: {
     }
     const target = e.target as Element;
     if (target.closest("button, a")) return;                                  // Retry and Open original stay buttons
+    // the system's back gestures start at the screen edges (iOS from the left, Android from either): leave them be
+    if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
     if (target instanceof HTMLVideoElement && e.clientY > target.getBoundingClientRect().bottom - 56) return;   // its controls
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
     points.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -288,7 +292,7 @@ function Stage({ item, prev, next, onBackdrop, onStep, onTap, onPull }: {
     } else {
       const downBy = Math.max(0, dy);
       setShift({ x: 0, y: downBy, settle: false });
-      onPull(Math.min(1, downBy / 300));
+      onPull(downBy);
     }
   };
 
