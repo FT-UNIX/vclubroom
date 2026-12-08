@@ -18,7 +18,7 @@ const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
 export function BottomTabs() {
   const unread = useUnreadMessages();
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] sm:hidden">
+    <nav aria-label="Main" data-bottom-tabs className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] sm:hidden">
       <ul className="grid h-16 grid-cols-5">
         {TABS.map(({ to, label, icon: Icon, end }) => {
           const count = to === "/messages" ? unread : 0;

@@ -62,7 +62,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
                 title={isEmojiToken(emoji) ? emoji : undefined}
                 onClick={() => onToggle(emoji, !myEmoji.has(emoji))}
                 className={cn(
-                  "inline-flex h-7 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "inline-flex h-7 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-3 items-center justify-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
                   myEmoji.has(emoji) && "border-primary/50 bg-primary/10",
                 )}>
           {itemFor(emoji) ? <EmojiGlyph item={itemFor(emoji)!} className="size-4" />
@@ -72,7 +72,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
       {!readOnly && (
         <div ref={panel} className="relative">
           <button type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-                  className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                  className="inline-flex size-7 pointer-coarse:size-11 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
             <SmilePlusIcon aria-hidden="true" className="size-4" />
           </button>
           {open && (
