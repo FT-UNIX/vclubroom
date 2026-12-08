@@ -84,6 +84,8 @@ export const routes: RouteObject[] = [
                   { path: ":id", lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.ConversationPage })) },
                 ],
               },
+              // E59-S01: friends and requests, out of Settings; tabs are /people and /people/requests
+              { path: "people/:tab?", lazy: () => import("@/features/people/pages").then((m) => ({ Component: m.PeoplePage })) },
               { path: "u/:login", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.ProfilePage })) },
               { path: "u/:login/followers", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowersPage })) },   // E42-S07
               { path: "u/:login/following", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowingPage })) },
