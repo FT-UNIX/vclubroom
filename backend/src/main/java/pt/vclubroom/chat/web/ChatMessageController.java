@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -56,6 +57,19 @@ class ChatMessageController {
     ChatMessageView edit(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
                          @Valid @RequestBody EditMessageRequest request) {
         return chat.edit(me.actor(), messageId, request.body());
+    }
+
+    /** E58: my reaction with one emoji (or the club's :name:), added or taken back; the message as I see it. */
+    @PutMapping("/api/messages/{messageId}/reactions/{emoji}")
+    ChatMessageView reactToChatMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                                       @PathVariable("emoji") String emoji) {
+        return chat.react(me.actor(), messageId, emoji, true);
+    }
+
+    @DeleteMapping("/api/messages/{messageId}/reactions/{emoji}")
+    ChatMessageView unreactToChatMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                                         @PathVariable("emoji") String emoji) {
+        return chat.react(me.actor(), messageId, emoji, false);
     }
 
     @DeleteMapping("/api/messages/{messageId}")
