@@ -18,7 +18,9 @@ describe("navigating", () => {
     queryClient.setQueryData(["me"], null);
     const router = createMemoryRouter(routes, { initialEntries: ["/login"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
-    const live = document.querySelector('[aria-live="polite"][aria-atomic="true"]')!;
+    const announcer = () => document.querySelector('[aria-live="polite"][aria-atomic="true"]');
+    await waitFor(() => expect(announcer()).not.toBeNull(), { timeout: 5000 });   // the login page loads lazily
+    const live = announcer()!;
     expect(live.textContent).toBe("");                                     // nothing on the first page
 
     await act(() => router.navigate("/clubs"));

@@ -57,6 +57,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Size budget of the first visit (E21-S01-T4)
+        run: npm run size
 
   images:
     name: Docker images and compose files
