@@ -26,6 +26,8 @@ const EMAIL_ATTEMPTS: i32 = 5;
 pub struct PublicStatus {
     /// The worst row (and Updating while a deploy runs).
     pub status: State,
+    /// `status` in the design lead's words: what the page says at the top (E61-S14, additive to Java's answer).
+    pub summary: &'static str,
     /// The status page's rows in display order (with a `group`), then the entries from before E61-S14 (`group`
     /// null).
     pub services: Vec<Service>,
@@ -255,7 +257,7 @@ pub fn public(snapshot: &Snapshot, (summary, rows): &(State, Vec<Found>)) -> Pub
         reason: None,
         checked_at: Some(snapshot.now),
     }));
-    PublicStatus { status: *summary, services, checked_at: snapshot.now }
+    PublicStatus { status: *summary, summary: status::sentence(*summary, rows), services, checked_at: snapshot.now }
 }
 
 fn instances<'a>(snapshot: &'a Snapshot, needs: &[Need]) -> Vec<&'a Beat> {
