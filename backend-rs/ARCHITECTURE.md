@@ -339,6 +339,85 @@ Every route Java serves is accounted for before Java is switched off.
   is reported in its PR. The dev profile keeps line tables only. CI uses sccache.
 - Adding a crate is cheap; adding an edge in the crate graph is not. Keep the graph wide.
 
+## 15. Roles: one binary, several processes (E61-S13)
+
+One modular core for everything that belongs together. Every part that can run on its own, without turning a function
+call into a network call, gets its own process. It is still one binary and one image: `backend-rs serve --role <role>`,
+one compose service per role. `--role all` runs everything in one process, for development and tests.
+
+| Role | Runs | Why it's separate |
+|---|---|---|
+| `api` | every request/response route not listed for `public`, and the same-transaction calls inside them | the modular core |
+| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections |
+| `worker` | the outbox consumers (§8) and the periodic tasks, each under a PostgreSQL advisory lock | background work never competes with requests |
+| `media` | the link-icon fetch, orphan media cleanup, and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) |
+| `public` | unauthenticated, cacheable reads: the iCal feeds, link icon serving, the public status page, the changelog, the public directory and landing page | calendar polling and scrapers can't starve signed-in people |
+
+Appendix A gives the role of every Java entry point.
+
+**Roles talk only through PostgreSQL (rows, the outbox, `LISTEN/NOTIFY`) and Redis, never HTTP to each other.** Every
+role links all the crates. A role is only a choice of which routes, consumers and tasks `server` starts. When the
+gateway checks whether someone may subscribe to a club's channel, it calls `clubs` directly on its own connection: the
+code is shared, there is no network hop. The pieces that make this work without any per-process state:
+- the S02 `Caller` and the CSRF check are decided per request, from headers and cookies;
+- sessions (Java's until S11), rate-limit buckets and presence heartbeats are in Redis, so `api` and `public` share them;
+- outbox rows are claimed with `FOR UPDATE SKIP LOCKED`, so any number of workers is safe, and periodic tasks take an
+  advisory lock;
+- realtime envelopes go to the Redis channel `vclubroom:rt`, whichever role writes them.
+
+**Routing:**
+- nginx sends `/ws` to `gateway` and the public paths to `public`;
+- if `public` is down, those requests fall back to `api` (`error_page 502 503 504 = @api`);
+- everything else goes to `api`;
+- the route inventory (§13) gets a role column.
+
+**Egress:**
+- `media` has general egress;
+- `api` reaches only 42's API (sign-in and profile sync) and internal object storage;
+- `worker` reaches only SMTP and the ticket tracker;
+- `gateway` and `public` have none.
+
+**Where the split meets the line the owner drew** (no same-transaction call becomes cross-process):
+- **The 8 same-transaction calls** (§8) all run inside `api` request handling, in `clubs` and `social`. None crosses a
+  role.
+- **Media completion:** `POST /api/media/{id}/complete` does a metadata `HEAD` against internal storage and answers
+  `READY` or `MEDIA_REJECTED` in the same request. That stays in `api`, and it touches no uploaded bytes.
+  Inspecting the bytes later (type sniffing, EXIF stripping, thumbnails) would belong in `media`, which makes
+  completion asynchronous. That needs an additive `PROCESSING` state and the frontend's agreement, and must be
+  decided before such a check is added. It must never be done inside `api` to keep the request synchronous.
+- **Public routes must not depend on the caller.** A `public` route that would vary by session (for example, showing
+  "joined" in the directory) stays in `api`. Each port checks this when it marks a route `public`.
+- **The status page** keeps Java's behaviour when `ops` moves (one checker, a 10 s cache) and runs in `public`, so it
+  survives an `api` outage. If `public` ever runs more than one replica, the checker takes an advisory lock.
+
+**Other candidates under the same rule**, not split yet:
+- the bulk 42 campus sync, if it becomes periodic: `worker`, not `api`;
+- OAuth for apps and OIDC (`/oauth2/…`, `/.well-known/…`): they are tied to sessions and consent, so they stay in `api`;
+- iCal generation is already in `public`.
+
+No sixth role is proposed now.
+
+**Heartbeats for the status page (planned with S13, built in S14 #601):**
+- **Table:** `ops.process_heartbeats (instance_id uuid PRIMARY KEY, role text, version text, started_at timestamptz,
+  beat_at timestamptz, stopping boolean, signals jsonb)`, in a new `ops` schema created by a Flyway migration. The
+  DML role covers it through its default privileges.
+- **Beats:** each process upserts its row every 10 s, and once more on SIGTERM with `stopping = true`.
+- **Signals per role:**
+  - `api`: pool connections in use and requests in flight;
+  - `gateway`: open sockets and the Redis subscription;
+  - `worker`: the oldest pending outbox row's age, and each task's last run;
+  - `media`: queued fetches and the last fetch result;
+  - `public`: the checker's last result.
+- **States per role, derived by `public`:**
+  - `UP`: a fresh beat with signals within limits;
+  - `DEGRADED`: a fresh beat with a signal past its limit;
+  - `DOWN`: no beat for 30 s;
+  - `UPDATING`: every instance is `stopping`, or started under 60 s ago, for at most 2 minutes. This needs no
+    change to deploy.sh.
+- **Output:** the entries are added to `/api/public/status` `services` (an additive change), with names chosen by the
+  design lead.
+- **Fallback:** nginx falls back from `public` to `api`, then to a static answer.
+
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 
 Generated on 2026-12-08 from `origin/main` (08a56bd1). It lists every controller, every scheduled job, and every event
@@ -347,6 +426,8 @@ separately by the route inventory (§13). A port updates the rows it moves. A ro
 document.
 
 ### A.0 `shared/` and the cross-cutting pieces
+
+Everything here is linked into every role, except TypingThrottle (`gateway`) and the demo seeding (a one-off command).
 
 | Java | Rust home | Note |
 |---|---|---|
@@ -369,181 +450,180 @@ document.
 
 ### A.1 Controllers (76)
 
-| Java | Rust crate | Note |
-|---|---|---|
-| audit/AuditController | `admin` |  |
-| calendar/CalendarController | `calendar` |  |
-| calendar/ClubEventController | `calendar` |  |
-| calendar/FeedTokenController | `calendar` |  |
-| calendar/IcalFeedController | `calendar` | W14 fixed additively |
-| calendar/RsvpController | `calendar` |  |
-| chat/ChatMessageController | `messages` |  |
-| chat/ChatReadController | `messages` |  |
-| club/ClubAdminController | `clubs` | an area's admin routes live in the area, with an admin scope |
-| club/ClubController | `clubs` |  |
-| club/RevivalController | `clubs` |  |
-| community/CommunityController | `posts` |  |
-| community/ModerationController | `moderation` |  |
-| community/RoomController | `messages` |  |
-| community/TopicAdminController | `messages` |  |
-| conversation/ConversationController | `messages` |  |
-| discovery/PublicDirectoryController | `discovery` |  |
-| emoji/EmojiController | `emoji` |  |
-| forum/CommentController | `posts` |  |
-| forum/FeedController | `posts` |  |
-| forum/ForumReadController | `posts` |  |
-| forum/PostController | `posts` |  |
-| forum/ReactionController | `posts` |  |
-| goals/GoalBadgeController | `goals` |  |
-| goals/GoalCalendarController | `goals` |  |
-| goals/GoalController | `goals` |  |
-| group/AdminCampusGroupController | `clubs` | campus groups are platform-wide groups, the same type as club groups (audiences of space rules) |
-| group/CampusGroupController | `clubs` | see AdminCampusGroupController |
-| group/ClubGroupController | `clubs` |  |
-| history/TimelineController | `history` |  |
-| identity/SignInLinkController | `identity` |  |
-| identity/AdminAccountMergeController | `admin` | runs each area's `merge_accounts` (§1) |
-| identity/AdminAppController | `identity` |  |
-| identity/AdminPlatformSettingsController | `identity` | 42 sign-in setting, with sign-in |
-| identity/AdminUserController | `identity` |  |
-| identity/AuthController | `identity` |  |
-| identity/AuthorizedAppController | `identity` |  |
-| identity/BlockController | `social` | blocks are people-to-people, with the rest of `social` |
-| identity/ClubroomNameController | `identity` |  |
-| identity/MeController | `identity` |  |
-| identity/OAuthAppController | `identity` |  |
-| identity/OAuthConsentController | `identity` |  |
-| identity/PasswordResetController | `identity` |  |
-| identity/ProfilePictureController | `identity` |  |
-| identity/SignInMethodsController | `identity` |  |
-| identity/TokenController | `identity` |  |
-| identity/TwoFactorController | `identity` |  |
-| identity/UserController | `identity` |  |
-| media/MediaController | `media` |  |
-| membership/AdminOwnershipController | `clubs` |  |
-| membership/InviteLinkController | `clubs` |  |
-| membership/JoinRequestController | `clubs` |  |
-| membership/MemberController | `clubs` |  |
-| membership/MembershipController | `clubs` |  |
-| membership/OwnershipController | `clubs` |  |
-| membership/ProfileController | `social` | a member's public profile page; `social` reads `clubs` membership through a join (§4) |
-| membership/RoleController | `clubs` |  |
-| notification/NotificationController | `notify` |  |
-| notification/PreferenceController | `notify` |  |
-| ops/ChangelogController | `ops` |  |
-| ops/OpsController | `ops` | admin scope |
-| ops/PublicStatusController | `ops` |  |
-| report/CommunityRulesController | `moderation` |  |
-| report/ReportController | `moderation` |  |
-| social/ActivitySharingController | `social` |  |
-| social/FollowController | `social` |  |
-| social/FollowListController | `social` |  |
-| social/FriendController | `social` |  |
-| social/LinkIconController | `social` | W14 fixed additively |
-| social/MyFeedController | `social` |  |
-| social/PresenceController | `social` |  |
-| social/ProfileLookController | `social` |  |
-| space/ChannelController | `clubs` |  |
-| space/SpaceController | `clubs` |  |
-| support/CantLogInController | `admin` | public, rate-limited by IP |
-| support/SupportController | `admin` |  |
+| Java | Rust crate | Role | Note |
+|---|---|---|---|
+| audit/AuditController | `admin` | api |  |
+| calendar/CalendarController | `calendar` | api |  |
+| calendar/ClubEventController | `calendar` | api |  |
+| calendar/FeedTokenController | `calendar` | api |  |
+| calendar/IcalFeedController | `calendar` | public | W14 fixed additively |
+| calendar/RsvpController | `calendar` | api |  |
+| chat/ChatMessageController | `messages` | api |  |
+| chat/ChatReadController | `messages` | api |  |
+| club/ClubAdminController | `clubs` | api | an area's admin routes live in the area, with an admin scope |
+| club/ClubController | `clubs` | api |  |
+| club/RevivalController | `clubs` | api |  |
+| community/CommunityController | `posts` | api |  |
+| community/ModerationController | `moderation` | api |  |
+| community/RoomController | `messages` | api |  |
+| community/TopicAdminController | `messages` | api |  |
+| conversation/ConversationController | `messages` | api |  |
+| discovery/PublicDirectoryController | `discovery` | public |  |
+| emoji/EmojiController | `emoji` | api |  |
+| forum/CommentController | `posts` | api |  |
+| forum/FeedController | `posts` | api |  |
+| forum/ForumReadController | `posts` | api |  |
+| forum/PostController | `posts` | api |  |
+| forum/ReactionController | `posts` | api |  |
+| goals/GoalBadgeController | `goals` | api |  |
+| goals/GoalCalendarController | `goals` | api |  |
+| goals/GoalController | `goals` | api |  |
+| group/AdminCampusGroupController | `clubs` | api | campus groups are platform-wide groups, the same type as club groups (audiences of space rules) |
+| group/CampusGroupController | `clubs` | api | see AdminCampusGroupController |
+| group/ClubGroupController | `clubs` | api |  |
+| history/TimelineController | `history` | api |  |
+| identity/SignInLinkController | `identity` | api |  |
+| identity/AdminAccountMergeController | `admin` | api | runs each area's `merge_accounts` (§1) |
+| identity/AdminAppController | `identity` | api |  |
+| identity/AdminPlatformSettingsController | `identity` | api | 42 sign-in setting, with sign-in |
+| identity/AdminUserController | `identity` | api |  |
+| identity/AuthController | `identity` | api |  |
+| identity/AuthorizedAppController | `identity` | api |  |
+| identity/BlockController | `social` | api | blocks are people-to-people, with the rest of `social` |
+| identity/ClubroomNameController | `identity` | api |  |
+| identity/MeController | `identity` | api |  |
+| identity/OAuthAppController | `identity` | api |  |
+| identity/OAuthConsentController | `identity` | api |  |
+| identity/PasswordResetController | `identity` | api |  |
+| identity/ProfilePictureController | `identity` | api |  |
+| identity/SignInMethodsController | `identity` | api |  |
+| identity/TokenController | `identity` | api |  |
+| identity/TwoFactorController | `identity` | api |  |
+| identity/UserController | `identity` | api |  |
+| media/MediaController | `media` | api |  |
+| membership/AdminOwnershipController | `clubs` | api |  |
+| membership/InviteLinkController | `clubs` | api |  |
+| membership/JoinRequestController | `clubs` | api |  |
+| membership/MemberController | `clubs` | api |  |
+| membership/MembershipController | `clubs` | api |  |
+| membership/OwnershipController | `clubs` | api |  |
+| membership/ProfileController | `social` | api | a member's public profile page; `social` reads `clubs` membership through a join (§4) |
+| membership/RoleController | `clubs` | api |  |
+| notification/NotificationController | `notify` | api |  |
+| notification/PreferenceController | `notify` | api |  |
+| ops/ChangelogController | `ops` | public |  |
+| ops/OpsController | `ops` | api | admin scope |
+| ops/PublicStatusController | `ops` | public |  |
+| report/CommunityRulesController | `moderation` | api |  |
+| report/ReportController | `moderation` | api |  |
+| social/ActivitySharingController | `social` | api |  |
+| social/FollowController | `social` | api |  |
+| social/FollowListController | `social` | api |  |
+| social/FriendController | `social` | api |  |
+| social/LinkIconController | `social` | public | W14 fixed additively |
+| social/MyFeedController | `social` | api |  |
+| social/PresenceController | `social` | api |  |
+| social/ProfileLookController | `social` | api |  |
+| space/ChannelController | `clubs` | api |  |
+| space/SpaceController | `clubs` | api |  |
+| support/CantLogInController | `admin` | api | public, rate-limited by IP |
+| support/SupportController | `admin` | api |  |
 
 ### A.2 Listeners (72)
 
-The §8 column: **same tx** (a direct call in the producer's transaction: producer and consumer share a crate), **outbox** (a consumer of the producer's outbox row, after commit: what Java does today for every listener), or a non-event hook.
+The §8 column: **same tx** (a direct call in the producer's transaction: producer and consumer share a crate), **outbox** (a consumer of the producer's outbox row, after commit: what Java does today for every listener), or a non-event hook. Role: a same-tx call runs in the request's process (api); outbox consumers run in worker.
 
-| Java listener | Event | Rust crate | §8 |
-|---|---|---|---|
-| calendar/ClubArchivedListener.on | ClubArchived (`clubs`) | `calendar` | outbox |
-| calendar/MemberLeftListener.on | MemberLeft (`clubs`) | `calendar` | outbox |
-| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | `messages` | outbox |
-| discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery` | outbox |
-| discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery` | outbox |
-| discovery/ClubCardProjector.on | MemberJoined (`clubs`) | `discovery` | outbox |
-| discovery/ClubCardProjector.on | MemberLeft (`clubs`) | `discovery` | outbox |
-| discovery/ClubCardProjector.on | PostPublished (`posts`) | `discovery` | outbox |
-| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | `posts` | outbox |
-| goals/GoalsMemberLeftListener.on | MemberLeft (`clubs`) | `goals` | outbox |
-| group/CampusGroupSyncListener.on | UserProfileSynced (`identity`) | `clubs` | outbox |
-| group/MembershipEndedListener.on | MemberLeft (`clubs`) | `clubs` | same tx |
-| history/TimelineProjector.on | ClubCreationRequested (`clubs`) | `history` | outbox |
-| history/TimelineProjector.on | ClubApproved (`clubs`) | `history` | outbox |
-| history/TimelineProjector.on | ClubArchived (`clubs`) | `history` | outbox |
-| history/TimelineProjector.on | ClubRevived (`clubs`) | `history` | outbox |
-| history/TimelineProjector.on | OwnerAdded (`clubs`) | `history` | outbox |
-| history/TimelineProjector.on | OwnerSteppedDown (`clubs`) | `history` | outbox |
-| history/TimelineProjector.on | OwnerRemoved (`clubs`) | `history` | outbox |
-| identity/FirstPartyClients.register | — | `identity` | start-up step: registers the first-party OAuth clients when the app starts: a function `server` calls at start-up |
-| membership/ClubLifecycleListener.on | ClubApproved (`clubs`) | `clubs` | same tx |
-| membership/ClubLifecycleListener.on | ClubArchived (`clubs`) | `clubs` | same tx |
-| membership/ClubLifecycleListener.on | ClubRevived (`clubs`) | `clubs` | same tx |
-| membership/ClubLifecycleListener.on | ClubProfileUpdated (`clubs`) | `clubs` | same tx |
-| notification/CalendarNotificationListener.on | EventScheduled (`calendar`) | `notify` | outbox |
-| notification/CalendarNotificationListener.on | EventUpdated (`calendar`) | `notify` | outbox |
-| notification/CalendarNotificationListener.on | EventReminderDue (`calendar`) | `notify` | outbox |
-| notification/CalendarNotificationListener.on | EventCancelled (`calendar`) | `notify` | outbox |
-| notification/ClubNotificationListener.on | ClubCreationRequested (`clubs`) | `notify` | outbox |
-| notification/ClubNotificationListener.on | ClubApproved (`clubs`) | `notify` | outbox |
-| notification/ClubNotificationListener.on | ClubRejected (`clubs`) | `notify` | outbox |
-| notification/ClubNotificationListener.on | ClubArchived (`clubs`) | `notify` | outbox |
-| notification/ClubNotificationListener.on | ClubRevivalRequested (`clubs`) | `notify` | outbox |
-| notification/ClubNotificationListener.on | ClubRevived (`clubs`) | `notify` | outbox |
-| notification/CommunityNotificationListener.on | CommunityContentRemoved (`moderation`) | `notify` | outbox |
-| notification/DirectMessageNotificationListener.on | DirectMessageSent (`messages`) | `notify` | outbox |
-| notification/ForumNotificationListener.on | PostPublished (`posts`) | `notify` | outbox |
-| notification/ForumNotificationListener.on | CommentAdded (`posts`) | `notify` | outbox |
-| notification/FriendNotificationListener.on | FriendRequestSent (`social`) | `notify` | outbox |
-| notification/FriendNotificationListener.on | FriendRequestAccepted (`social`) | `notify` | outbox |
-| notification/GoalNotificationListener.on | GoalItemDueSoon (`goals`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | AccessTokenExpiring (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | TwoFactorReset (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | AccessRestored (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | AccountMerged (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | PasswordResetRequested (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | SignInMethodChanged (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | ClubroomNameNotice (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | ProfilePictureRemovedByAdmin (`identity`) | `notify` | outbox |
-| notification/IdentityNotificationListener.on | TwoFactorLockedOutRepeatedly (`identity`) | `notify` | outbox |
-| notification/MembershipNotificationListener.on | JoinRequested (`clubs`) | `notify` | outbox |
-| notification/MembershipNotificationListener.on | JoinRequestDecided (`clubs`) | `notify` | outbox |
-| notification/MembershipNotificationListener.on | OwnershipInvitationSent (`clubs`) | `notify` | outbox |
-| notification/MembershipNotificationListener.on | OwnerAdded (`clubs`) | `notify` | outbox |
-| notification/MembershipNotificationListener.on | OwnerRemoved (`clubs`) | `notify` | outbox |
-| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | `notify` | outbox |
-| notification/ReportNotificationListener.on | ReportFiled (`moderation`) | `notify` | outbox |
-| notification/ReportNotificationListener.on | ReportHandled (`moderation`) | `notify` | outbox |
-| notification/SupportNotificationListener.on | TicketSubmitted (`admin`) | `notify` | outbox |
-| notification/SupportNotificationListener.on | TicketReplied (`admin`) | `notify` | outbox |
-| notification/SupportNotificationListener.on | TicketStatusChanged (`admin`) | `notify` | outbox |
-| realtime/LiveAccessInterceptor.connected | — | `realtime` | gateway code: WebSocket connect hook, not a domain event: part of the gateway's connection handling |
-| realtime/LiveAccessInterceptor.disconnected | — | `realtime` | gateway code: WebSocket disconnect hook |
-| realtime/LiveConnectionLog.opened | — | `realtime` | gateway code: connection log |
-| realtime/LiveConnectionLog.closed | — | `realtime` | gateway code: connection log |
-| social/ActivityRecorder.on | MemberJoined (`clubs`) | `social` | outbox |
-| social/ActivityRecorder.on | PostPublished (`posts`) | `social` | outbox |
-| social/ActivityRecorder.on | EventScheduled (`calendar`) | `social` | outbox |
-| social/ActivityRecorder.on | ClubApproved (`clubs`) | `social` | outbox |
-| social/BlockListener.on | UserBlocked (`social`) | `social` | same tx |
-| space/DefaultSpaceProvisioner.on | ClubApproved (`clubs`) | `clubs` | same tx |
-| space/GroupDeletedListener.on | GroupDeleted (`clubs`) | `clubs` | same tx |
+| Java listener | Event | Rust crate | §8 | Role |
+|---|---|---|---|---|
+| calendar/ClubArchivedListener.on | ClubArchived (`clubs`) | `calendar` | outbox | worker |
+| calendar/MemberLeftListener.on | MemberLeft (`clubs`) | `calendar` | outbox | worker |
+| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | `messages` | outbox | worker |
+| discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | MemberJoined (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | MemberLeft (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | PostPublished (`posts`) | `discovery` | outbox | worker |
+| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | `posts` | outbox | worker |
+| goals/GoalsMemberLeftListener.on | MemberLeft (`clubs`) | `goals` | outbox | worker |
+| group/CampusGroupSyncListener.on | UserProfileSynced (`identity`) | `clubs` | outbox | worker |
+| group/MembershipEndedListener.on | MemberLeft (`clubs`) | `clubs` | same tx | api |
+| history/TimelineProjector.on | ClubCreationRequested (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | ClubApproved (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | ClubArchived (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | ClubRevived (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | OwnerAdded (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | OwnerSteppedDown (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | OwnerRemoved (`clubs`) | `history` | outbox | worker |
+| identity/FirstPartyClients.register | — | `identity` | start-up step: registers the first-party OAuth clients when the app starts: a function `server` calls at start-up | api |
+| membership/ClubLifecycleListener.on | ClubApproved (`clubs`) | `clubs` | same tx | api |
+| membership/ClubLifecycleListener.on | ClubArchived (`clubs`) | `clubs` | same tx | api |
+| membership/ClubLifecycleListener.on | ClubRevived (`clubs`) | `clubs` | same tx | api |
+| membership/ClubLifecycleListener.on | ClubProfileUpdated (`clubs`) | `clubs` | same tx | api |
+| notification/CalendarNotificationListener.on | EventScheduled (`calendar`) | `notify` | outbox | worker |
+| notification/CalendarNotificationListener.on | EventUpdated (`calendar`) | `notify` | outbox | worker |
+| notification/CalendarNotificationListener.on | EventReminderDue (`calendar`) | `notify` | outbox | worker |
+| notification/CalendarNotificationListener.on | EventCancelled (`calendar`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubCreationRequested (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubApproved (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubRejected (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubArchived (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubRevivalRequested (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubRevived (`clubs`) | `notify` | outbox | worker |
+| notification/CommunityNotificationListener.on | CommunityContentRemoved (`moderation`) | `notify` | outbox | worker |
+| notification/DirectMessageNotificationListener.on | DirectMessageSent (`messages`) | `notify` | outbox | worker |
+| notification/ForumNotificationListener.on | PostPublished (`posts`) | `notify` | outbox | worker |
+| notification/ForumNotificationListener.on | CommentAdded (`posts`) | `notify` | outbox | worker |
+| notification/FriendNotificationListener.on | FriendRequestSent (`social`) | `notify` | outbox | worker |
+| notification/FriendNotificationListener.on | FriendRequestAccepted (`social`) | `notify` | outbox | worker |
+| notification/GoalNotificationListener.on | GoalItemDueSoon (`goals`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | AccessTokenExpiring (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | TwoFactorReset (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | AccessRestored (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | AccountMerged (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | PasswordResetRequested (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | SignInMethodChanged (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | ClubroomNameNotice (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | ProfilePictureRemovedByAdmin (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | TwoFactorLockedOutRepeatedly (`identity`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | JoinRequested (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | JoinRequestDecided (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | OwnershipInvitationSent (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | OwnerAdded (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | OwnerRemoved (`clubs`) | `notify` | outbox | worker |
+| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | `notify` | outbox | worker |
+| notification/ReportNotificationListener.on | ReportFiled (`moderation`) | `notify` | outbox | worker |
+| notification/ReportNotificationListener.on | ReportHandled (`moderation`) | `notify` | outbox | worker |
+| notification/SupportNotificationListener.on | TicketSubmitted (`admin`) | `notify` | outbox | worker |
+| notification/SupportNotificationListener.on | TicketReplied (`admin`) | `notify` | outbox | worker |
+| notification/SupportNotificationListener.on | TicketStatusChanged (`admin`) | `notify` | outbox | worker |
+| realtime/LiveAccessInterceptor.connected | — | `realtime` | gateway code: WebSocket connect hook, not a domain event: part of the gateway's connection handling | gateway |
+| realtime/LiveAccessInterceptor.disconnected | — | `realtime` | gateway code: WebSocket disconnect hook | gateway |
+| realtime/LiveConnectionLog.opened | — | `realtime` | gateway code: connection log | gateway |
+| realtime/LiveConnectionLog.closed | — | `realtime` | gateway code: connection log | gateway |
+| social/ActivityRecorder.on | MemberJoined (`clubs`) | `social` | outbox | worker |
+| social/ActivityRecorder.on | PostPublished (`posts`) | `social` | outbox | worker |
+| social/ActivityRecorder.on | EventScheduled (`calendar`) | `social` | outbox | worker |
+| social/ActivityRecorder.on | ClubApproved (`clubs`) | `social` | outbox | worker |
+| social/BlockListener.on | UserBlocked (`social`) | `social` | same tx | api |
+| space/DefaultSpaceProvisioner.on | ClubApproved (`clubs`) | `clubs` | same tx | api |
+| space/GroupDeletedListener.on | GroupDeleted (`clubs`) | `clubs` | same tx | api |
 
 ### A.3 Scheduled jobs (15)
 
-| Java job | Rust crate | Becomes | Note |
-|---|---|---|---|
-| audit/AuditService.prune | `admin` | periodic task | audit retention |
-| calendar/ReminderScheduler.sendDueReminders | `calendar` | periodic task | writes `EventReminderDue` outbox rows |
-| goals/GoalCalendar.remindDueTomorrow | `goals` | periodic task | writes `GoalItemDueSoon` outbox rows |
-| identity/TokenExpiryReminderJob.remind | `identity` | periodic task | writes `AccessTokenExpiring` outbox rows |
-| media/OrphanMediaCleanupJob.cleanUp | `media` | periodic task | removes uploads never attached |
-| membership/InvitationExpiryJob.expire | `clubs` | periodic task | expires ownership invitations |
-| notification/EmailDispatchJob.sendPendingEmails | `notify` | outbox delivery | the email table is already an outbox: it becomes the `email` outbox kind's handler (§8) |
-| shared/EventPublicationMaintenance.resubmitStuckPublications | `—` | dropped | Spring Modulith's registry: the outbox's own retry replaces it |
-| shared/EventPublicationMaintenance.purgeCompletedPublications | `—` | dropped | same; `public.event_publication` goes in S12 |
-| social/ActivityRecorder.prune | `social` | periodic task | activity retention |
-| social/LinkIcons.fetchDue | `social` | periodic task | fetches profile links' icons |
-| social/LinkIcons.prune | `social` | periodic task | icon retention |
-| support/TrackerSyncJob.sendTickets | `admin` | periodic task | support tickets to the tracker (Forgejo) |
-| support/TrackerSyncJob.sendReplies | `admin` | periodic task | support replies to the tracker |
-| support/TrackerSyncJob.readTrackerChanges | `admin` | periodic task | tracker changes back into tickets |
-
+| Java job | Rust crate | Becomes | Role | Note |
+|---|---|---|---|---|
+| audit/AuditService.prune | `admin` | periodic task | worker | audit retention |
+| calendar/ReminderScheduler.sendDueReminders | `calendar` | periodic task | worker | writes `EventReminderDue` outbox rows |
+| goals/GoalCalendar.remindDueTomorrow | `goals` | periodic task | worker | writes `GoalItemDueSoon` outbox rows |
+| identity/TokenExpiryReminderJob.remind | `identity` | periodic task | worker | writes `AccessTokenExpiring` outbox rows |
+| media/OrphanMediaCleanupJob.cleanUp | `media` | periodic task | media | removes uploads never attached |
+| membership/InvitationExpiryJob.expire | `clubs` | periodic task | worker | expires ownership invitations |
+| notification/EmailDispatchJob.sendPendingEmails | `notify` | outbox delivery | worker | the email table is already an outbox: it becomes the `email` outbox kind's handler (§8) |
+| shared/EventPublicationMaintenance.resubmitStuckPublications | `—` | dropped | — | Spring Modulith's registry: the outbox's own retry replaces it |
+| shared/EventPublicationMaintenance.purgeCompletedPublications | `—` | dropped | — | same; `public.event_publication` goes in S12 |
+| social/ActivityRecorder.prune | `social` | periodic task | worker | activity retention |
+| social/LinkIcons.fetchDue | `social` | periodic task | media | fetches profile links' icons |
+| social/LinkIcons.prune | `social` | periodic task | media | icon retention |
+| support/TrackerSyncJob.sendTickets | `admin` | periodic task | worker | support tickets to the tracker (Forgejo) |
+| support/TrackerSyncJob.sendReplies | `admin` | periodic task | worker | support replies to the tracker |
+| support/TrackerSyncJob.readTrackerChanges | `admin` | periodic task | worker | tracker changes back into tickets |
