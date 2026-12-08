@@ -55,6 +55,7 @@ class ConversationMergeStep implements AccountMergeStep {
             where c.kind = 'GROUP' and p.user_id = ?""", Integer.class, from);
         m.moveDistinct("conversation.participants", "user_id", null, "conversation_id");
         m.move("conversation.conversations", "created_by");
+        jdbc.update("update conversation.messages set client_nonce = null where author_id = ?", from);   // E58: retries are long over
         m.move("conversation.messages", "author_id");
         m.moveDistinct("conversation.reactions", "user_id", null, "message_id", "emoji");
         m.moveDistinct("conversation.settings", "user_id", null);

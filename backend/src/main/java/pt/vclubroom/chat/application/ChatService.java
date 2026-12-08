@@ -13,6 +13,7 @@ import pt.vclubroom.media.api.MediaPurpose;
 import pt.vclubroom.realtime.api.RealtimePublisher;
 import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ForbiddenException;
+import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.space.api.ChannelAccess;
@@ -36,10 +37,15 @@ public class ChatService {
     private final pt.vclubroom.social.api.Presence presence;
     private final pt.vclubroom.identity.api.UserDirectory users;
     private final pt.vclubroom.shared.realtime.TypingThrottle typing;
+    private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     ChatService(ChatMessageRepository messages, SpaceAccessPolicy spaceAccess, MediaCatalog mediaCatalog,
                 ChatMessageAssembler assembler, RealtimePublisher realtime, Clock clock, pt.vclubroom.club.api.ClubCatalog clubs,
-                pt.vclubroom.social.api.Presence presence, pt.vclubroom.identity.api.UserDirectory users) {
+                pt.vclubroom.social.api.Presence presence, pt.vclubroom.identity.api.UserDirectory users,
+                pt.vclubroom.emoji.api.EmojiCatalog customEmoji, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.customEmoji = customEmoji;
+        this.jdbc = jdbc;
         this.clubs = clubs;
         this.presence = presence;
         this.users = users;
@@ -61,16 +67,19 @@ public class ChatService {
         ChannelAccess access = spaceAccess.forChannel(channelId, actor).requireType(ChannelType.CHAT).requireWrite();
         var existing = messages.findByChannelIdAndAuthorIdAndClientNonce(channelId, actor.userId(), cmd.clientNonce());
         if (existing.isPresent()) {
-            return assembler.toView(existing.get());                     // a retry: the same message, not a new one
+            return assembler.toView(existing.get(), actor.userId());      // a retry: the same message, not a new one
+        }
+        if (cmd.replyToId() != null && messages.findById(cmd.replyToId())
+            .filter(m -> m.channelId().equals(channelId) && m.systemKind() == null && !m.isDeleted()).isEmpty()) {
+            throw new InvalidRequestException("REPLY_NOT_FOUND", "The message you're replying to isn't in this channel.");
         }
         List<UUID> mediaIds = cmd.mediaIds() == null ? List.of() : cmd.mediaIds();
-        ChatMessage message = ChatMessage.post(channelId, access.spaceId(), access.clubId(), access.currentEra(),
-            actor.userId(), cmd.body(), mediaIds, cmd.clientNonce(), clock.instant());       // EMPTY_MESSAGE
+        ChatMessage message = ChatMessage.reply(channelId, access.spaceId(), access.clubId(), access.currentEra(),
+            actor.userId(), cmd.body(), mediaIds, cmd.clientNonce(), cmd.replyToId(), clock.instant());   // EMPTY_MESSAGE
         mediaCatalog.attach(mediaIds, actor.userId(), MediaPurpose.CHAT_ATTACHMENT);          // BR-19
         messages.save(message);                                           // IDENTITY: the id is assigned now
-        ChatMessageView view = assembler.toView(message);
-        realtime.toTopic(topic(channelId), "message.created", view);
-        return view;
+        realtime.toTopic(topic(channelId), "message.created", assembler.toView(message));
+        return assembler.toView(message, actor.userId());
     }
 
     /** E40-S01: who's typing in a chat channel, for its followers. The author's own message ends it on their screens. */
@@ -116,7 +125,7 @@ public class ChatService {
             : messages.findPageInEra(channelId, era, cursor, oneMore);
         List<ChatMessage> page = rows.size() > limit ? rows.subList(0, limit) : rows;
         Long nextBefore = rows.size() > limit ? page.getLast().id() : null;
-        return new ChatPage(assembler.toViews(page.reversed()), nextBefore);
+        return new ChatPage(assembler.toViews(page.reversed(), actor.userId()), nextBefore);
     }
 
     /** The author, in the current era of a room they may still write in. */
@@ -126,9 +135,40 @@ public class ChatService {
         ChannelAccess access = spaceAccess.forChannel(message.channelId(), actor).requireWrite();
         requireCurrentEra(access, message);
         message.edit(actor.userId(), body, clock.instant());                                   // CANNOT_EDIT
-        ChatMessageView view = assembler.toView(message);
-        realtime.toTopic(topic(message.channelId()), "message.updated", view);
-        return view;
+        realtime.toTopic(topic(message.channelId()), "message.updated", assembler.toView(message));
+        return assembler.toView(message, actor.userId());
+    }
+
+    /**
+     * E58: my reaction with one emoji (or one of the club's custom emoji) added or taken back, idempotently. As for
+     * writing: only people who may write in the channel, only in the current era, never on a deleted message or a
+     * system row. The channel gets message.updated with the new counts (the shared copy: myReactions is empty there,
+     * so the client keeps its own from this answer).
+     */
+    @Transactional
+    public ChatMessageView react(Actor actor, long messageId, String emoji, boolean add) {
+        boolean custom = pt.vclubroom.emoji.api.EmojiCatalog.isToken(emoji);
+        if (!custom && !pt.vclubroom.shared.text.Emoji.isSingle(emoji)) {
+            throw new InvalidRequestException("REACTION_INVALID", "Pick one emoji.");
+        }
+        ChatMessage message = load(messageId);
+        ChannelAccess access = spaceAccess.forChannel(message.channelId(), actor).requireWrite();   // CHANNEL_WRITE_DENIED
+        requireCurrentEra(access, message);
+        if (message.systemKind() != null || message.isDeleted()) {
+            throw new InvalidRequestException("CANNOT_REACT", "You can't react to this message.");
+        }
+        if (add && custom && !customEmoji.exists(access.clubId(), emoji)) {
+            throw new InvalidRequestException("REACTION_INVALID", "This club has no emoji called " + emoji + ".");   // E39-S02
+        }
+        if (add) {
+            jdbc.update("""
+                insert into chat.reactions (message_id, user_id, emoji, created_at) values (?, ?, ?, ?)
+                on conflict do nothing""", messageId, actor.userId(), emoji, java.sql.Timestamp.from(clock.instant()));
+        } else {
+            jdbc.update("delete from chat.reactions where message_id = ? and user_id = ? and emoji = ?", messageId, actor.userId(), emoji);
+        }
+        realtime.toTopic(topic(message.channelId()), "message.updated", assembler.toView(message));
+        return assembler.toView(message, actor.userId());
     }
 
     /** The author, or a moderator of the space; never in an earlier era. */
@@ -142,9 +182,8 @@ public class ChatService {
         }
         requireCurrentEra(access, message);
         message.softDelete(actor.userId(), clock.instant());
-        ChatMessageView view = assembler.toView(message);
-        realtime.toTopic(topic(message.channelId()), "message.deleted", view);
-        return view;
+        realtime.toTopic(topic(message.channelId()), "message.deleted", assembler.toView(message));
+        return assembler.toView(message, actor.userId());
     }
 
     private ChatMessage load(long messageId) {

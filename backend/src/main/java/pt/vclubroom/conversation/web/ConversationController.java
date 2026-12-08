@@ -34,7 +34,8 @@ class ConversationController {
 
     record DescriptionRequest(String description) { }
 
-    record DirectMessageRequest(String body, Long replyToId, List<UUID> mediaIds) { }
+    /** clientNonce (E58, optional): the app's id for a new message, the same on every retry of it. Edits ignore it. */
+    record DirectMessageRequest(String body, Long replyToId, List<UUID> mediaIds, UUID clientNonce) { }
 
     record ReadUpTo(Long lastSeenMessageId) { }
 
@@ -114,7 +115,8 @@ class ConversationController {
     DirectMessageView sendDirectMessage(@AuthenticationPrincipal AuthenticatedUser me,
                                         @PathVariable("conversationId") UUID conversationId, @RequestBody DirectMessageRequest request) {
         return conversations.send(me.userId(), conversationId, request == null ? null : request.body(),
-            request == null ? null : request.replyToId(), request == null ? null : request.mediaIds());
+            request == null ? null : request.replyToId(), request == null ? null : request.mediaIds(),
+            request == null ? null : request.clientNonce());
     }
 
     @PatchMapping("/api/conversation-messages/{messageId}")
