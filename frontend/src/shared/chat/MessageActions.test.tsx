@@ -38,11 +38,11 @@ describe("message actions (E58-S03)", () => {
     render(<Row actions={{ label: "Message from Carol Silva", onReply, react: { mine: ["❤️"], onToggle } }} />);
     longPress(screen.getByText("the heredoc case passes now"));
 
-    const sheet = screen.getByRole("dialog", { name: "Actions: Message from Carol Silva" });
+    const sheet = screen.getByRole("dialog", { name: /^Actions for message from Carol Silva/ });
     expect(within(sheet).getByRole("button", { name: "React with ❤️" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(within(sheet).getByRole("button", { name: "React with 👍" }));
     expect(onToggle).toHaveBeenCalledWith("👍", true);
-    expect(screen.queryByRole("dialog", { name: "Actions: Message from Carol Silva" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: /^Actions for message from Carol Silva/ })).toBeNull();
 
     longPress(screen.getByText("the heredoc case passes now"));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reply" }));
@@ -76,7 +76,7 @@ describe("message actions (E58-S03)", () => {
     render(<Row actions={{
       label: "Message from you", react: { onToggle: () => {} }, onReply: () => {}, onEdit: () => {}, copyText: "x", onDelete: () => {},
     }} />);
-    const toolbar = screen.getByRole("toolbar", { name: "Actions: Message from you" });
+    const toolbar = screen.getByRole("toolbar", { name: /^Actions for message from you/ });
     expect(within(toolbar).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["React", "Reply", "Edit", "More actions"]);
     fireEvent.click(within(toolbar).getByRole("button", { name: "More actions" }));
     const items = await screen.findAllByRole("menuitem");
@@ -126,4 +126,24 @@ describe("message actions (E58-S03)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("is one tab stop, named with author and time; arrows, Home and End move inside (design review)", () => {
+    render(<Row actions={{ label: "Message from Carol Silva", react: { onToggle: () => {} }, onReply: () => {}, copyText: "x" }} />);
+    const toolbar = screen.getByRole("toolbar", { name: /^Actions for message from Carol Silva, \d\d:\d\d$/ });
+    const buttons = within(toolbar).getAllByRole("button");
+    expect(buttons.map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+    buttons[0]!.focus();
+    fireEvent.keyDown(buttons[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(buttons.map((b) => b.tabIndex)).toEqual([-1, 0, -1]);
+    fireEvent.keyDown(buttons[1]!, { key: "End" });
+    expect(document.activeElement).toBe(buttons[2]);
+    fireEvent.keyDown(buttons[2]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(buttons[0]);                                    // wraps
+    fireEvent.keyDown(buttons[0]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(buttons[2]);
+    fireEvent.keyDown(buttons[2]!, { key: "Home" });
+    expect(document.activeElement).toBe(buttons[0]);
+  });
 });
+

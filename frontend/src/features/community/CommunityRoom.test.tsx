@@ -54,7 +54,7 @@ describe("CommunityRoom (E32-S02)", () => {
     expect(within(log).getByText("This message was deleted.")).toBeTruthy();
 
     expect(within(log).getAllByRole("toolbar")).toHaveLength(2);                             // E58-S03: not the deleted one
-    fireEvent.click(within(within(log).getByRole("toolbar", { name: "Actions: Message from you" })).getByRole("button", { name: "More actions" }));
+    fireEvent.click(within(within(log).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
     expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                   // not on my own
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     lastUndoToast(toast).expire();

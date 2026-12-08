@@ -1,5 +1,5 @@
 import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon } from "lucide-react";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
@@ -48,7 +48,9 @@ async function copy(text: string) {
  * a long-press sheet (quick reactions on top, then large rows). Spread `rowProps` on the row, and render `toolbar` and
  * `sheet` inside it.
  */
-export function useMessageActions(spec: MessageActionSpec | undefined) {
+export function useMessageActions(spec: MessageActionSpec | undefined, time?: string) {
+  // "Actions for message from Carol Silva, 02:41"
+  const name = spec ? `Actions for ${spec.label.charAt(0).toLowerCase()}${spec.label.slice(1)}${time ? `, ${time}` : ""}` : "";
   const [sheet, setSheet] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -143,8 +145,8 @@ export function useMessageActions(spec: MessageActionSpec | undefined) {
     rowProps,
     /** The sheet is open for this row: draw it above the dim. */
     lit: sheet && !long,
-    toolbar: spec ? <MessageToolbar spec={spec} onOpenSheet={() => setSheet(true)} /> : null,
-    sheet: spec ? <MessageSheet spec={spec} open={sheet} onOpenChange={setSheet} quote={long} /> : null,
+    toolbar: spec ? <MessageToolbar spec={spec} name={name} onOpenSheet={() => setSheet(true)} /> : null,
+    sheet: spec ? <MessageSheet spec={spec} name={name} open={sheet} onOpenChange={setSheet} quote={long} /> : null,
   };
 }
 
@@ -154,22 +156,42 @@ const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md t
  * Desktop: at the message's top right on hover or keyboard focus, and while its picker or menu is open. On touch it
  * stays hidden; a screen-reader user still gets one button that opens the sheet.
  */
-function MessageToolbar({ spec, onOpenSheet }: { spec: MessageActionSpec; onOpenSheet: () => void }) {
+function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; name: string; onOpenSheet: () => void }) {
   const [picking, setPicking] = useState<"up" | "down" | false>(false);
   const [menu, setMenu] = useState(false);
   const reactButton = useRef<HTMLButtonElement>(null);
   const open = picking || menu;
+  // One tab stop per message (design review): Tab lands on the current button, arrows and Home/End move inside.
+  const [active, setActive] = useState(0);
+  const bar = useRef<HTMLDivElement>(null);
+  const tools = () => [...(bar.current?.querySelectorAll<HTMLElement>("[data-tool]") ?? [])];
+  let index = 0;
+  const tool = () => {
+    const i = index++;
+    return { "data-tool": "", tabIndex: i === active ? 0 : -1, onFocus: () => setActive(i) };
+  };
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    const all = tools();
+    const at = all.indexOf(event.target as HTMLElement);
+    if (at < 0) return;                                                   // in the picker: its own keys
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const to = (next + all.length) % all.length;
+    setActive(to);
+    all[to]?.focus();
+  };
   const hasMore = !!spec.copyText || !!spec.onDelete || !!spec.onReport || !!spec.more?.length;
   return (
     <>
-      <div role="toolbar" aria-label={`Actions: ${spec.label}`} data-open={open || undefined}
+      <div ref={bar} role="toolbar" aria-label={name} aria-orientation="horizontal" data-open={open || undefined} onKeyDown={onKeyDown}
            // with a mouse it's always there for Tab (after the message), shown on hover or when focus is in the row
            className={cn("absolute -top-3.5 right-2 z-10 hidden rounded-lg border bg-card p-0.5 shadow-md pointer-fine:flex",
                          "pointer-fine:pointer-events-none pointer-fine:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100",
                          open && "pointer-fine:pointer-events-auto pointer-fine:opacity-100")}>
         {spec.react && (
           <span className="relative">
-            <button ref={reactButton} type="button" aria-label="React" aria-expanded={!!picking} className={toolButton}
+            <button ref={reactButton} {...tool()} type="button" aria-label="React" aria-expanded={!!picking} className={toolButton}
                     // in the lower half of the screen it opens upward, so the chat's edge doesn't cut it off
                     onClick={(event) => {
                       const up = event.currentTarget.getBoundingClientRect().top > window.innerHeight / 2;
@@ -184,14 +206,14 @@ function MessageToolbar({ spec, onOpenSheet }: { spec: MessageActionSpec; onOpen
           </span>
         )}
         {spec.onReply && (
-          <button type="button" aria-label="Reply" onClick={spec.onReply} className={toolButton}><CornerUpLeftIcon aria-hidden="true" /></button>
+          <button {...tool()} type="button" aria-label="Reply" onClick={spec.onReply} className={toolButton}><CornerUpLeftIcon aria-hidden="true" /></button>
         )}
         {spec.onEdit && (
-          <button type="button" aria-label="Edit" onClick={spec.onEdit} className={toolButton}><PencilIcon aria-hidden="true" /></button>
+          <button {...tool()} type="button" aria-label="Edit" onClick={spec.onEdit} className={toolButton}><PencilIcon aria-hidden="true" /></button>
         )}
         {hasMore && (
           <DropdownMenu open={menu} onOpenChange={setMenu}>
-            <DropdownMenuTrigger aria-label="More actions" className={toolButton}><EllipsisIcon aria-hidden="true" /></DropdownMenuTrigger>
+            <DropdownMenuTrigger {...tool()} aria-label="More actions" className={toolButton}><EllipsisIcon aria-hidden="true" /></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
               {spec.copyText && <DropdownMenuItem onClick={() => void copy(spec.copyText!)}><CopyIcon aria-hidden="true" /> Copy text</DropdownMenuItem>}
               {spec.onReport && <DropdownMenuItem onClick={spec.onReport}><FlagIcon aria-hidden="true" /> Report</DropdownMenuItem>}
@@ -212,7 +234,7 @@ function MessageToolbar({ spec, onOpenSheet }: { spec: MessageActionSpec; onOpen
       </div>
       <button type="button" onClick={onOpenSheet}
               className="sr-only pointer-fine:hidden focus-visible:not-sr-only focus-visible:absolute focus-visible:top-1 focus-visible:right-2 focus-visible:rounded-md focus-visible:bg-card focus-visible:px-3 focus-visible:py-2 focus-visible:text-sm">
-        Actions: {spec.label}
+        {name}
       </button>
     </>
   );
@@ -221,8 +243,8 @@ function MessageToolbar({ spec, onOpenSheet }: { spec: MessageActionSpec; onOpen
 const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
 
 /** Touch: quick reactions on top (the full picker one tap further), then 48 px rows. Delete is last, in red. */
-function MessageSheet({ spec, open, onOpenChange, quote }: {
-  spec: MessageActionSpec; open: boolean; onOpenChange: (open: boolean) => void;
+function MessageSheet({ spec, name, open, onOpenChange, quote }: {
+  spec: MessageActionSpec; name: string; open: boolean; onOpenChange: (open: boolean) => void;
   /** The message is too tall to show lit above the sheet: quote it in one line. */
   quote: boolean;
 }) {
@@ -235,7 +257,7 @@ function MessageSheet({ spec, open, onOpenChange, quote }: {
                      // dimmed, not blurred: the pressed message stays readable above it (mockup screen 3)
                      overlayClassName="bg-[rgb(5_6_14/0.55)] supports-backdrop-filter:backdrop-blur-none"
                      className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
-        <DialogTitle className="sr-only">Actions: {spec.label}</DialogTitle>
+        <DialogTitle className="sr-only">{name}</DialogTitle>
         <span aria-hidden="true" className="mx-auto mb-2 h-1.5 w-9 rounded-full bg-border" />
         {quote && (
           <p className="truncate border-b px-5 pb-2 text-sm text-muted-foreground">

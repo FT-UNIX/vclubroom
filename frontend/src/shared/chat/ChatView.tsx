@@ -121,7 +121,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   const shown = mine ? "You" : name;
   const full = createdAt ? formatDateTime(createdAt) : undefined;
   const sending = !!status && "sending" in status;
-  const { rowProps, lit, toolbar, sheet } = useMessageActions(status ? undefined : actions);
+  const { rowProps, lit, toolbar, sheet } = useMessageActions(status ? undefined : actions, createdAt ? formatTime(createdAt) : undefined);
   const clock = <ClockIcon role="img" aria-label="Sending" className="inline size-3 text-muted-foreground" />;
   const time = sending ? clock : createdAt && (
     <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">

@@ -177,7 +177,7 @@ describe("ConversationPage (E27-S02)", () => {
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(within(list).getAllByRole("button", { name: "Edit" })).toHaveLength(1);                  // mine only
     const deleteMine = async () => {                                                               // E58-S03: in the toolbar's menu
-      fireEvent.click(within(within(list).getByRole("toolbar", { name: "Actions: Message from you" })).getByRole("button", { name: "More actions" }));
+      fireEvent.click(within(within(list).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
       fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     };
     fireEvent.click(within(list).getByRole("button", { name: "Edit" }));
@@ -199,9 +199,9 @@ describe("ConversationPage (E27-S02)", () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    const theirs = within(list).getAllByRole("toolbar", { name: "Actions: Message from Bob" });
+    const theirs = within(list).getAllByRole("toolbar", { name: /^Actions for message from Bob/ });
     expect(theirs).toHaveLength(2);                                                                // Bob's two
-    fireEvent.click(within(within(list).getByRole("toolbar", { name: "Actions: Message from you" })).getByRole("button", { name: "More actions" }));
+    fireEvent.click(within(within(list).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
     expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                         // not mine
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(within(theirs[0]!).getByRole("button", { name: "More actions" }));
