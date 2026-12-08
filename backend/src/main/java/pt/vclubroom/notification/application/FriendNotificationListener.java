@@ -31,8 +31,8 @@ class FriendNotificationListener {
         users.findById(e.senderId()).ifPresent(sender -> dispatcher.dispatch(new NotificationDraft(
             NotificationType.FRIEND_REQUEST_RECEIVED,
             name(sender) + " sent you a friend request",
-            "Accept or decline it in Settings › Friends.",
-            AppLinks.friendsSettings(),
+            "Accept or decline it in People.",
+            AppLinks.friendRequests(),
             Map.of("requestId", e.requestId().toString(), "userId", sender.id().toString()),
             "FRIEND_REQUEST_RECEIVED:" + e.requestId()), Set.of(e.recipientId()), e.senderId()));
     }

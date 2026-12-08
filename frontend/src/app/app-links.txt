@@ -18,6 +18,7 @@
 /clubs/:slug/about
 /invite/:token
 /u/:handle
+/people/:tab
 /messages/:id
 /support/:number
 /community
@@ -28,7 +29,6 @@
 /admin/reports
 /admin/people/:id
 /settings/profile
-/settings/privacy
 /settings/notifications
 /rules
 /settings/security

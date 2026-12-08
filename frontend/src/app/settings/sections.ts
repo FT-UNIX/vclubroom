@@ -1,5 +1,5 @@
 import {
-  BellIcon, CalendarDaysIcon, CodeXmlIcon, LockIcon, type LucideIcon, PlugIcon, SunMoonIcon, UserIcon, UsersIcon,
+  BellIcon, CalendarDaysIcon, CodeXmlIcon, LockIcon, type LucideIcon, PlugIcon, ShieldIcon, SunMoonIcon, UserIcon,
 } from "lucide-react";
 
 /** The eight Settings pages (E34-S05, U-09), grouped as the index shows them. */
@@ -8,7 +8,7 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
     group: "You",
     items: [
       { path: "profile", title: "Profile", about: "Bio, banner, accent colour, links", icon: UserIcon },
-      { path: "privacy", title: "Privacy and people", about: "Friends, who can message you, blocked people", icon: UsersIcon },
+      { path: "privacy", title: "Privacy", about: "Activity, who can message you, blocked people", icon: ShieldIcon },
     ],
   },
   {
@@ -32,7 +32,7 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
 /** Where the old one-page anchors (/settings#tokens, still in older notifications and emails) live now. */
 export const OLD_ANCHORS: Record<string, string> = {
   profile: "/settings/profile",
-  friends: "/settings/privacy#friends",
+  friends: "/people/requests",                                   // E59-S04: friends live on People now
   messaging: "/settings/privacy#messaging",
   blocked: "/settings/privacy#blocked",
   theme: "/settings/appearance",
