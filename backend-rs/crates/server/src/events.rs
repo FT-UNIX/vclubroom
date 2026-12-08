@@ -5,7 +5,9 @@ use platform::db::PgPool;
 use platform::kv::ConnectionManager;
 use platform::outbox::{Delivery, Failure};
 use platform::realtime::{self, Push};
+use platform::storage::PublicFiles;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::json;
 use time::OffsetDateTime;
 
@@ -23,6 +25,19 @@ pub struct Handlers {
     pub pool: PgPool,
     pub redis: ConnectionManager,
     pub channel: String,
+    /// Where public files are served from: the club cards store their images' paths.
+    pub files: PublicFiles,
+}
+
+/// A row's payload as `T`: a dead letter when it isn't one, as a retry can't fix it.
+fn payload<T: DeserializeOwned>(delivery: &Delivery) -> Result<T, Failure> {
+    serde_json::from_value(delivery.payload.clone()).map_err(|e| Failure::Dead(format!("not a {}: {e}", delivery.kind)))
+}
+
+/// A database error: the row is tried again later.
+#[allow(clippy::needless_pass_by_value)] // for map_err
+fn retry(e: sqlx::Error) -> Failure {
+    Failure::Retry(format!("database: {e}"))
 }
 
 impl Handlers {
@@ -41,20 +56,47 @@ impl Handlers {
             // One row, read by every area that ends someone's part in a club: each handler is idempotent, so a retry
             // after one of them failed runs the others again harmlessly.
             goals::events::MEMBER_LEFT => {
-                let dead = |e: serde_json::Error| Failure::Dead(format!("not a member_left: {e}"));
-                let retry = |e: sqlx::Error| Failure::Retry(format!("database: {e}"));
-                let for_goals = serde_json::from_value(delivery.payload.clone()).map_err(dead)?;
-                let for_calendar = serde_json::from_value(delivery.payload.clone()).map_err(dead)?;
-                goals::events::member_left(&self.pool, for_goals).await.map_err(retry)?;
-                calendar::bridge::member_left(&self.pool, for_calendar, OffsetDateTime::now_utc()).await.map_err(retry)
-            }
-            calendar::bridge::CLUB_ARCHIVED => {
-                let archived = serde_json::from_value(delivery.payload.clone())
-                    .map_err(|e| Failure::Dead(format!("not a club.archived: {e}")))?;
-                calendar::bridge::club_archived(&self.pool, archived, OffsetDateTime::now_utc())
+                let left: discovery::cards::MembersChanged = payload(&delivery)?;
+                goals::events::member_left(&self.pool, payload(&delivery)?).await.map_err(retry)?;
+                calendar::bridge::member_left(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
                     .await
-                    .map(|_| ())
-                    .map_err(|e| Failure::Retry(format!("database: {e}")))
+                    .map_err(retry)?;
+                discovery::cards::recount(&self.pool, left.club_id).await.map_err(retry)
+            }
+            // The calendar's cancellations and the timeline's line, both idempotent.
+            calendar::bridge::CLUB_ARCHIVED => {
+                calendar::bridge::club_archived(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
+                    .await
+                    .map_err(retry)?;
+                history::timeline::archived(&self.pool, payload(&delivery)?).await.map(|_| ()).map_err(retry)
+            }
+            discovery::PROFILE_UPDATED => {
+                discovery::cards::profile_updated(&self.pool, &self.files, payload(&delivery)?).await.map_err(retry)
+            }
+            // The card's founding date and the timeline's first line of the era.
+            discovery::APPROVED => {
+                discovery::cards::approved(&self.pool, payload(&delivery)?).await.map_err(retry)?;
+                history::timeline::approved(&self.pool, payload(&delivery)?).await.map_err(retry)
+            }
+            discovery::MEMBER_JOINED => {
+                let joined: discovery::cards::MembersChanged = payload(&delivery)?;
+                discovery::cards::recount(&self.pool, joined.club_id).await.map_err(retry)
+            }
+            discovery::POST_PUBLISHED => {
+                discovery::cards::post_published(&self.pool, payload(&delivery)?).await.map_err(retry)
+            }
+            history::CREATION_REQUESTED => {
+                history::timeline::creation_requested(&self.pool, payload(&delivery)?).await.map_err(retry)
+            }
+            history::REVIVED => history::timeline::revived(&self.pool, payload(&delivery)?).await.map_err(retry),
+            history::OWNER_ADDED => {
+                history::timeline::owner_added(&self.pool, payload(&delivery)?).await.map_err(retry)
+            }
+            history::OWNER_REMOVED => {
+                history::timeline::owner_removed(&self.pool, payload(&delivery)?).await.map_err(retry)
+            }
+            history::OWNER_STEPPED_DOWN => {
+                history::timeline::owner_stepped_down(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
             other => Err(Failure::Dead(format!("no handler for {other}"))),
         }
@@ -81,6 +123,7 @@ mod tests {
             pool: platform::db::PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap(),
             redis: connect_lazy(&unreachable, Duration::from_millis(100)).unwrap(),
             channel: "c".to_owned(),
+            files: PublicFiles::new("https://club.invalid"),
         }
     }
 

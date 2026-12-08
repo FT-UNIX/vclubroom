@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discovery.club_cards SET member_count = $2 WHERE club_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "822ef9be8e2c698a7cdec1fae16b1db7c0e60d4bb2bd5695f18d2ba6d969f5ff"
+}

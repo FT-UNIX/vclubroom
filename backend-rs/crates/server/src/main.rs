@@ -115,6 +115,7 @@ async fn run(roles: Roles) -> Result<(), String> {
             pool: pool.clone(),
             redis: realtime_redis,
             channel: platform::realtime::channel_from_vars(var),
+            files: state.public_files.clone(),
         };
         tasks.spawn(platform::outbox::consume(
             pool.clone(),

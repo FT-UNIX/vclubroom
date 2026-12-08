@@ -1,6 +1,5 @@
 package pt.vclubroom.calendar.bridge;
 
-import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -17,8 +16,8 @@ import tools.jackson.databind.ObjectMapper;
  * The calendar moved to the Rust backend (E61-S07, backend-rs/crates/areas/calendar). Its events still have listeners
  * here: notifications and the activity feed. Rust raises them in the outbox (calendar.*), and this turns each row back
  * into the Spring event those listeners take: the payload is the record's JSON. The other way, an archived club's
- * future events are cancelled in Rust. (Someone leaving a club reaches Rust through goals' bridge, which raises
- * membership.member_left for every area there.)
+ * future events are cancelled in Rust, and its timeline gets the archival (history reads the same row). (Someone
+ * leaving a club reaches Rust through goals' bridge, which raises membership.member_left for every area there.)
  *
  * <p>Stays, with calendar/events, when the rest of Java's calendar module is deleted, until those listeners move too.
  */
@@ -57,6 +56,6 @@ class CalendarBridge {
 
     @ApplicationModuleListener
     void on(ClubArchived archived) {
-        outbox.forRust(CLUB_ARCHIVED, Map.of("clubId", archived.clubId()));
+        outbox.forRust(CLUB_ARCHIVED, archived);   // the whole record: history reads it too
     }
 }

@@ -1,0 +1,154 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT club_id, slug, name, tagline, category, avatar_url, status, join_policy, member_count,\n                  last_activity_at, founded_at\n           FROM discovery.club_cards\n           WHERE status = ANY($1)\n             AND ($2::text IS NULL OR search @@ plainto_tsquery('simple', $2) OR name ILIKE '%' || $2 || '%')\n             AND ($3::text IS NULL OR category = $3)\n             AND ($4::text IS NULL OR tags @> array[$4::text])\n           ORDER BY CASE WHEN $5 = 'active' THEN last_activity_at END DESC NULLS LAST,\n                    CASE WHEN $5 = 'active' THEN member_count END DESC,\n                    CASE WHEN $5 = 'new' THEN founded_at END DESC NULLS LAST,\n                    CASE WHEN $5 = 'members' THEN member_count END DESC,\n                    CASE WHEN $5 IN ('members', 'name') THEN name END\n           LIMIT $6 OFFSET $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "club_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slug",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "tagline",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "tagline"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "category",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "category"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "avatar_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "avatar_url"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "join_policy",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "join_policy"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "member_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "member_count"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "last_activity_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "last_activity_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "founded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "founded_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "12ee419617e3f8865fedf5284218f9110651b86bdd0bcbe22caad22ef94e8467"
+}

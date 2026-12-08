@@ -301,6 +301,14 @@ Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calenda
 `calendar.event_reminder_due` (notification's, and the activity feed's for a scheduled event); taken:
 `membership.member_left` (the same row goals takes: one consumer runs both) and `club.archived`. An archival cancels
 with one `UPDATE … WHERE status = 'SCHEDULED' RETURNING`, so whichever backend cancels an event announces it once.
+Discovery's and history's (S07) raise nothing; they take the club, membership and forum events their read models
+are built from, each row the whole Java record: `club.profile_updated`, `club.approved` (both read it),
+`membership.member_joined`, `forum.post_published` (Java's `DiscoveryBridge`); `club.creation_requested`,
+`club.revived`, `membership.owner_added`, `membership.owner_stepped_down`, `membership.owner_removed` (Java's
+`HistoryBridge`); and the rows above, `membership.member_left` (discovery recounts) and `club.archived` (now the whole
+record, for the timeline; an older `{clubId}` row is left to Java's projector). Java's projectors write the same
+tables during the overlap: profiles are guarded by `updated_at`, counts recounted, activity only moves forward, and
+timeline rows keep Java's dedup keys, whose instants `platform::instant::format` writes as `Instant.toString` does.
 
 **Periodic jobs Java also runs.** Goals' 18:00 reminder runs in the worker (`goals::calendar::remind_periodically`)
 without a lock, like Java's job ran on every Java replica: notification's dedup key (`GOAL_DUE_SOON:<item>`, unique
