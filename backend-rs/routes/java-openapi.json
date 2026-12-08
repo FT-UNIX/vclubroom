@@ -3763,7 +3763,7 @@
             "type" : "array"
           },
           "status" : {
-            "enum" : [ "OPERATIONAL", "DEGRADED", "DOWN" ],
+            "enum" : [ "OPERATIONAL", "UPDATING", "DEGRADED", "DOWN" ],
             "type" : "string"
           }
         },
@@ -4328,14 +4328,24 @@
       },
       "ServiceStatus" : {
         "properties" : {
+          "checkedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "group" : {
+            "type" : "string"
+          },
           "id" : {
             "type" : "string"
           },
           "name" : {
             "type" : "string"
           },
+          "reason" : {
+            "type" : "string"
+          },
           "status" : {
-            "enum" : [ "OPERATIONAL", "DEGRADED", "DOWN" ],
+            "enum" : [ "OPERATIONAL", "UPDATING", "DEGRADED", "DOWN" ],
             "type" : "string"
           }
         },

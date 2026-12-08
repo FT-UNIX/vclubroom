@@ -486,10 +486,49 @@ tasks). The pieces that make this work without any per-process state:
   `public` itself is passed on. `api` serves the same public routes with the same answers, so the micro-cache entry,
   under the same key, is the same whichever served it;
 - a stopped container's address drops connections rather than refusing them, so the public snippet stops trying
-  after 1 s (`proxy_connect_timeout`). nginx never marks a group's only primary server down, so while `public` is
-  down each public request takes up to 1 s more, and still gets its answer (measured on the harness stack, S13);
+  after 1 s (`proxy_connect_timeout`). After that failure nginx skips `public` for 30 s (`max_fails=1
+  fail_timeout=30s`), with the count shared by every worker process (`zone`; without it each worker keeps its own
+  and pays once). While `public` is down, only the first public request in 30 s takes 1 s more (measured on the
+  harness stack, S14: 1.0 s, then 1–2 ms for the next nine);
 - `/ws` goes to `gateway` from S10; until then it's Java's;
 - everything not ported goes to Java.
+
+**The status page: heartbeats** (S14, the design lead's `specs/status-page.md`):
+- **Heartbeats, in Redis.** Every process of both backends writes `heartbeat:<instance>` (JSON: roles, version,
+  revision, start, last beat, the container's memory from cgroup v2, a few signals) every 5 s, kept 120 s, and the
+  sorted set `heartbeats` (scored by the last beat in ms); a graceful stop deletes both
+  (`platform::heartbeat`). Java beats as role `java` (`ops/infrastructure/JavaHeartbeat.java`) with what only it
+  knows while it serves those parts: `storageReachable`, `openConnections`, `oldestPendingEventSeconds` (its listener
+  backlog; the Rust login can't read `public.event_publication`). Redis, not a table: beats expire by themselves, no
+  schema crosses the two backends, and a database outage doesn't blind the status to the processes.
+- **The rows** (`ops::status::ROWS`, confirmed by the design lead) and what each needs: a process with a role (a live
+  beat in the last 20 s: four missed beats, so a crash shows within 30 s with the caching), the database, Redis
+  (sessions), storage. `java` gives way to a role as areas move. A row is
+  Not working when something it needs is down (with the design lead's sentence), Partly working on a signal:
+  - notifications: the oldest waiting notification, email or Java event over 2 min, an email retried for over
+    10 min, or over 10 % of the last hour's deliveries failing on our side (opted-out people and missing addresses
+    never get an email requested; bounces aren't reported back, so aren't counted);
+  - tickets: Java's rule, the tracker sync behind by 10 min;
+  - public pages: `public` down and `api` answering for it ("Slower than usual.").
+- **Can't check** (Redis unreadable, or a signal unreadable): the row keeps its last known state and its own
+  `checkedAt` for 2 min, then Partly working, "We can't check this right now." A row that needs Redis is Not working
+  when Redis can't be read: sessions are down.
+- **Updating.** deploy/deploy.sh sets `deploy:window` (`{"since","version"}`, expiring after 40 min, past Halite
+  Deploy's 30-min job timeout) as it switches, and an EXIT trap removes it. The window is whole-site (SP-2b): a row
+  that isn't working shows Updating, rows that pass stay Working, and the summary is at least Updating. After 10 min:
+  Partly working, "This update is taking longer than usual."
+- **The summary** is the worst row: Down, then Degraded, then Updating, then Operational.
+- **Served by `public`**, with `api` as its fallback, and a static 503 problem (`STATUS_UNAVAILABLE`) from nginx when
+  neither answers. At most one check per 10 s per process (one checker, the others get the last answer: Java's
+  rule), and nginx's 10 s micro-cache on top.
+- **The answers.** `GET /api/public/status`: `{status, services: [{id, name, group, status, reason, checkedAt}],
+  checkedAt}`, the 7 rows first (group `clubroom` or `outside`), then the entries from before (group null,
+  deprecated: removing them needs the owner). Nothing internal. `GET /api/admin/platform/health` (admins, the `api`
+  role): per row its instances (roles, version, revision, start, last beat, state, memory, `previousVersion` when
+  another instance runs a newer version), `newestVersion` and its numbers (`openConnections`; `backlog`,
+  `oldestSeconds`, `failedLastHour`, `emailsGivenUp`; `storageReachable`, `oldestPendingUploadSeconds`), then the
+  database (`connections`, `maxConnections`, `replicationLagSeconds` null: no replica).
+- `scripts/status-states.sh` puts the harness stack into each state, for screenshots.
 
 **Egress:**
 - `media` has general egress;
@@ -521,26 +560,9 @@ because completion then becomes asynchronous and runs in `media`.
 
 No sixth role is proposed now.
 
-**Heartbeats for the status page (planned with S13, built in S14 #601):**
-- **Table:** `ops.process_heartbeats (instance_id uuid PRIMARY KEY, role text, version text, started_at timestamptz,
-  beat_at timestamptz, stopping boolean, signals jsonb)`, in a new `ops` schema created by a Flyway migration. The
-  DML role covers it through its default privileges.
-- **Beats:** each process upserts its row every 10 s, and once more on SIGTERM with `stopping = true`.
-- **Signals per role:**
-  - `api`: pool connections in use and requests in flight;
-  - `gateway`: open sockets and the Redis subscription;
-  - `worker`: the oldest pending outbox row's age, and each task's last run;
-  - `media`: queued fetches and the last fetch result;
-  - `public`: the checker's last result.
-- **States per role, derived by `public`:**
-  - `UP`: a fresh beat with signals within limits;
-  - `DEGRADED`: a fresh beat with a signal past its limit;
-  - `DOWN`: no beat for 30 s;
-  - `UPDATING`: every instance is `stopping`, or started under 60 s ago, for at most 2 minutes. This needs no
-    change to deploy.sh.
-- **Output:** the entries are added to `/api/public/status` `services` (an additive change), with names chosen by the
-  design lead.
-- **Fallback:** nginx falls back from `public` to `api`, then to a static answer.
+**Heartbeats for the status page:** built in S14 (#601) as described under "The status page: heartbeats" above. The
+plan here before it (a table, a `stopping` flag, Updating guessed from restarts) gave way to Redis beats and deploy.sh's
+window: a beat expires by itself, and a stop by hand must show as Not working, not as an update.
 
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 

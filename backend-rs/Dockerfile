@@ -23,6 +23,9 @@ FROM scratch
 COPY --from=builder /backend-rs /backend-rs
 USER 65532:65532
 EXPOSE 8080
+# The commit it was built from (release.yml passes it), for the admins' health view (E61-S14).
+ARG APP_REVISION=
+ENV APP_REVISION=${APP_REVISION}
 # The binary asks itself for /health/ready (no wget in this image). compose.prod.yaml starts the proxy only once this
 # is healthy, so the first checks come every second: a normal start holds the proxy back for about a second.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --start-interval=1s --retries=3 \

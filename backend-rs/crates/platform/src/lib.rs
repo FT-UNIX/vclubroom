@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod db;
+pub mod heartbeat;
 pub mod http;
 pub mod instant;
 pub mod kv;

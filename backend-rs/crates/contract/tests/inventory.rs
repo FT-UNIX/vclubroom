@@ -159,9 +159,31 @@ impl Locations {
     fn parse(conf: &str) -> Self {
         let mut exact = BTreeMap::new();
         let mut prefix = Vec::new();
-        for line in conf.lines().map(str::trim) {
-            let Some(rest) = line.strip_prefix("location ") else { continue };
-            let Some((head, body)) = rest.split_once('{') else { continue };
+        let mut rest_of_file = conf;
+        while let Some(at) = rest_of_file.find("location ") {
+            let line_start = rest_of_file[..at].rfind('\n').map_or(0, |i| i + 1);
+            let starts_line = rest_of_file[line_start..at].trim().is_empty();
+            let rest = &rest_of_file[at + "location ".len()..];
+            rest_of_file = rest;
+            if !starts_line {
+                continue;
+            }
+            let Some((head, after)) = rest.split_once('{') else { continue };
+            // The block, to its matching brace: a location may span lines.
+            let mut depth = 1;
+            let end = after
+                .char_indices()
+                .find(|(_, c)| {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => depth -= 1,
+                        _ => {}
+                    }
+                    depth == 0
+                })
+                .map_or(after.len(), |(i, _)| i);
+            let body = &after[..end];
+            let line = format!("location {head}{{{}", body.lines().next().unwrap_or(""));
             let target = if body.contains("backend-rs-public.conf") {
                 Target::RustPublic
             } else if body.contains("backend-rs-auth.conf") {

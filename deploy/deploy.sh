@@ -31,6 +31,11 @@ STATE=${DEPLOY_STATE_DIR:-$HOME/vclubroom-deploys}
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-300}
 VERSION_RE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 LOGIN_RE='^[a-z0-9][a-z0-9-]{0,38}$'
+# The status page says "Updating" while a deploy runs (E61-S14): deploy:window in Redis, set as the switch starts and
+# removed however the deploy ends (an EXIT trap). A deploy.sh killed outright (Halite Deploy's job timeout, 30 min by
+# default, ends in SIGKILL) can't remove it, so it expires by itself a little after that timeout. If the timeout is
+# raised, the worst case is "Updating" ending early; the status page shows "taking longer than usual" after 10 min.
+DEPLOY_WINDOW_TTL=2400
 COMPOSE_OUTPUT=()
 [ -t 1 ] || COMPOSE_OUTPUT=(--ansi never --progress plain)   # plain lines for a caller that streams them
 BY=""
@@ -189,6 +194,19 @@ write_changelog() {
   fi
 }
 
+# The deploy window (E61-S14), through the running Redis container only: nothing from the caller's environment (Halite
+# Deploy passes none). Never fails a deploy, and says nothing: a stack without Redis yet has no status page to tell.
+open_window() {
+  local body
+  body=$(printf '{"since":"%s","version":%s}' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(json_str "$1")")
+  compose exec -T redis redis-cli SET deploy:window "$body" EX "$DEPLOY_WINDOW_TTL" >/dev/null 2>&1 || true
+  trap close_window EXIT
+}
+# shellcheck disable=SC2329  # open_window's EXIT trap calls it
+close_window() {
+  compose exec -T redis redis-cli DEL deploy:window >/dev/null 2>&1 || true
+}
+
 # Puts TARGET (a vX.Y.Z tag, or main@<commit> for a build on this server) in place and starts it.
 # It runs as an `if` condition, where set -e doesn't apply: every step returns on failure explicitly.
 switch_to() {
@@ -230,6 +248,7 @@ deploy() {
     fi
   fi
   say "Deploying $target (live: ${from:-none})…"
+  [ -n "$is_revert" ] || open_window "$target"   # a revert runs inside the window of the deploy it undoes
   if switch_to "$target" && wait_healthy; then
     [ "$target" = main ] && target="main@$(git rev-parse --short HEAD)"
     if [ "$from" != "$target" ]; then printf '%s\n' "$from" > "$STATE/previous"; fi
