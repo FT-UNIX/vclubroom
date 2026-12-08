@@ -132,7 +132,7 @@ class SecurityConfig {
                 .requestMatchers("/ical/**").permitAll()                         // token is the credential
                 .requestMatchers(WhoAmIController.PATH).permitAll()               // E61-S02: it says who, it grants nothing
                 .requestMatchers("/error", "/actuator/health/**", "/actuator/info").permitAll()
-                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll() // public docs (E19-S01)
+                .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll() // public docs (E19-S01)
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/**", "/ws", "/ws/**").authenticated()
                 .anyRequest().denyAll())

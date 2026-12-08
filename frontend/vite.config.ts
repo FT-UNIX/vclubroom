@@ -22,7 +22,6 @@ export default defineConfig({
      "/.well-known/openid-configuration": { target: backend },
      "/ical": { target: backend },
      "/v3/api-docs": { target: backend },
-     "/swagger-ui": { target: backend },
      "/ws": { target: backend, ws: true },
      "/media-public": { target: storage },
      "/media-private": { target: storage },

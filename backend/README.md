@@ -22,7 +22,7 @@ docker compose -f ../compose.yaml -f ../compose.dev.yaml up -d
 ./mvnw spring-boot:run
 ```
 
-- API docs: http://localhost:8080/swagger-ui.html
+- API docs: the app's /developers pages (E64-S01); the OpenAPI document itself is http://localhost:8080/v3/api-docs (and .yaml)
 - Health: http://localhost:8080/actuator/health
 - Current user: `GET /api/me` (401 until logged in through `/oauth2/authorization/42`)
 

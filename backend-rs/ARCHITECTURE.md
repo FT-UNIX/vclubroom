@@ -444,7 +444,7 @@ from the Rust document, and a CI diff against the committed file catches an acci
 Every route Java serves is accounted for before Java is switched off.
 - **The inventory:** `backend-rs/routes.toml` has one entry per method and path. The entries come from Java's OpenAPI
   document (`route`), plus the routes it leaves out (`extra`: `/ws`, the sign-in bridge, Spring Security's logout and
-  OAuth endpoints, `/.well-known/…`, the OpenAPI document and Swagger UI), plus routes only Rust has (`rust_only`).
+  OAuth endpoints, `/.well-known/…`, the OpenAPI document as JSON and YAML), plus routes only Rust has (`rust_only`).
   Each entry is `java` (still served by Java), `rust` (ported) or `removed`. A `removed` entry must name the owner's
   approval and its date; so far no entry is removed.
 - **The snapshot:** Java's OpenAPI document is committed as `backend-rs/routes/java-openapi.json`. A Java test fails

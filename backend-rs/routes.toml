@@ -287,6 +287,7 @@ route = [
   { method = "GET", path = "/api/public/clubs/{slug}",                                   served = "rust", crate = "discovery", role = "public", java = "discovery/PublicDirectoryController" },
   { method = "GET", path = "/api/public/community-rules",                                served = "rust", crate = "moderation", role = "public", java = "report/CommunityRulesController" },
   { method = "GET", path = "/api/public/landing",                                        served = "rust", crate = "discovery", role = "public", java = "discovery/PublicDirectoryController" },
+  { method = "GET", path = "/api/public/limits",                                         served = "java", crate = "ops", role = "public", java = "shared/PublicLimitsController" },
   { method = "POST", path = "/api/public/password-reset",                                served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "POST", path = "/api/public/password-reset/confirm",                        served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "GET", path = "/api/public/sign-in-link",                                   served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
@@ -341,7 +342,8 @@ extra = [
   { method = "POST", path = "/connect/logout", served = "java", crate = "identity", role = "api", java = "identity/OAuthServerConfig", note = "OIDC (Spring Authorization Server); nginx proxies it since #602" },
   { method = "GET", path = "/ws", served = "java", crate = "realtime", role = "gateway", java = "realtime/WebSocketConfig", note = "STOMP over WebSocket" },
   { method = "GET", path = "/v3/api-docs", served = "java", crate = "server", role = "api", java = "springdoc", note = "the API's documentation (E19-S01); while both run, Java's with the Rust paths merged in (§12)" },
-  { method = "GET", path = "/swagger-ui/index.html", served = "java", crate = "server", role = "api", java = "springdoc", note = "Swagger UI and its assets under /swagger-ui/" },
+  { method = "GET", path = "/v3/api-docs.yaml", served = "java", crate = "server", role = "api", java = "springdoc", note = "the same document as YAML, for the docs' download (E64-S01)" },
+  { method = "GET", path = "/swagger-ui/index.html", served = "removed", crate = "server", role = "api", approved = "owner (API docs spec, AD-10), 2026-12-08", java = "springdoc", note = "Swagger UI is no longer served: nginx answers /swagger-ui… with a 301 to /developers/api (E64-S01)" },
 ]
 
 # Routes only the Rust backend has.

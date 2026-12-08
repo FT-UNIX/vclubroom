@@ -1,4 +1,4 @@
-# Local development (run-dev.sh): plain-http localhost, verbose logs, Swagger UI on.
+# Local development (run-dev.sh): plain-http localhost, verbose logs.
 server:
   servlet:
     session:
@@ -8,10 +8,6 @@ server:
 logging:
   level:
     pt.vclubroom: DEBUG
-
-springdoc:
-  swagger-ui:
-    enabled: true
 
 # A fixed key so authenticators set up in development keep working across restarts. Development only: production
 # takes APP_TWO_FACTOR_KEY from .env.

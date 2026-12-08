@@ -37,10 +37,22 @@ class PublicApiDocsIntegrationTests {
         assertThat(JsonPath.<Map<String, Object>>read(docs, "$.components.securitySchemes")).containsKeys("session", "csrf", "bearer");
         assertThat(JsonPath.<List<String>>read(docs, "$.paths['/api/me'].get.security[1].bearer")).containsExactly("profile:read");
         assertThat(JsonPath.<String>read(docs, "$.paths['/api/clubs'].post.description")).contains("Token scope: `clubs:write`.");
-        assertThat(JsonPath.<String>read(docs, "$.info.description")).contains("60 requests at once, refilled at 1000 an hour", "RATE_LIMITED",
-            "`/oauth2/authorize`", "PKCE",
-            "Signed-in browser sessions (the app) have their own limits on changes");   // E25-S03
-        assertThat(JsonPath.<String>read(docs, "$.info.description")).doesNotContain("Browser sessions aren't limited");
-        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        // E64-S01: the guides are the app's /developers pages; the description is a summary that points there.
+        assertThat(JsonPath.<String>read(docs, "$.info.description")).contains("[/developers](/developers)", "`GET /api/public/limits`")
+            .doesNotContain("PKCE");
+        assertThat(paths).containsKey("/api/public/limits");
+        mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk());
+        // Swagger UI isn't served any more (nginx answers its old addresses with a 301 to /developers/api).
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/swagger-ui.html")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void theRateLimitsArePublicAndComeFromTheConfiguration() throws Exception {
+        String limits = mvc.perform(get("/api/public/limits")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<Integer>read(limits, "$.token.burst")).isEqualTo(60);
+        assertThat(JsonPath.<Integer>read(limits, "$.token.perHour")).isEqualTo(1000);
+        assertThat(JsonPath.<Map<String, Object>>read(limits, "$")).containsOnlyKeys("token", "tokenWrites", "user", "anonymous",
+            "sessionWrites", "chatMessages", "reports");
     }
 }
