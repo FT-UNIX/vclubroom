@@ -50,6 +50,8 @@ write_env() {
 up() {
   write_env
   deploy/seaweedfs/render-s3-config.sh
+  # The release notes deploy.sh would write (git-cliff's context), for the changelog scenario. Both backends mount it.
+  install -m 644 backend-rs/crates/contract/fixtures/changelog.json deploy/release-notes/changelog.json
   compose up -d --no-build --wait postgres
   BACKUP_PROJECT=$PROJECT scripts/backend-rs-db-role.sh
   compose up -d --no-build --wait "${SERVICES[@]}"
@@ -76,6 +78,6 @@ run_harness() {
 case ${1:-} in
   up) up ;;
   run) run_harness "${2:-}" ;;
-  down) compose down -v --remove-orphans; rm -f .env deploy/seaweedfs/s3.prod.json ;;
+  down) compose down -v --remove-orphans; rm -f .env deploy/seaweedfs/s3.prod.json deploy/release-notes/changelog.json ;;
   *) sed -n '2,13p' "$0" >&2; exit 2 ;;
 esac
