@@ -53,14 +53,17 @@ describe("CommunityRoom (E32-S02)", () => {
     expect(within(log).queryByText("Hi all")).toBeNull();
     expect(within(log).getByText("This message was deleted.")).toBeTruthy();
 
-    fireEvent.click(within(log).getByRole("button", { name: "Delete message" }));            // only mine has it
+    expect(within(log).getAllByRole("toolbar")).toHaveLength(2);                             // E58-S03: not the deleted one
+    fireEvent.click(within(within(log).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Report" })).toBeNull();                   // not on my own
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/messages/{messageId}", { params: { path: { messageId: 2 } } }));
 
     fireEvent.change(screen.getByRole("textbox", { name: "Message Help" }), { target: { value: "Anyone?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/topics/{slug}/messages",
-      { params: { path: { slug: "help" } }, body: { body: "Anyone?" } }));
+      { params: { path: { slug: "help" } }, body: { body: "Anyone?", clientNonce: expect.any(String) } }));
     expect(await within(log).findByText("Anyone?")).toBeTruthy();
   });
 
@@ -79,8 +82,7 @@ describe("CommunityRoom (E32-S02)", () => {
       act(() => {
         live.handler?.({ type: "message.created", payload: { id: 2, author: author("rui", "Rui"), body: "Live one" }, sentAt: "" });
       });
-      expect(within(log).getByText("Live one")).toBeTruthy();
-      expect(scroll).toHaveBeenCalled();
+      expect(within(log).getByText("Live one")).toBeTruthy();       // E58-S02: the room scrolls its own area now
       expect(() => cleanup()).not.toThrow();
     } finally {
       Element.prototype.scrollIntoView = original;

@@ -46,6 +46,23 @@ describe("Chat message actions", () => {
     expect(await screen.findByText("mine, edited")).toBeTruthy();
   });
 
+  it("editing takes the composer's keys: Esc cancels, Shift+Enter is a new line, Enter saves (E58-S04)", async () => {
+    renderRoom({ id: "ch2", canWrite: true, currentEra: 2 });
+    await waitFor(async () => expect(within(await item("mine")).queryByRole("button", { name: "Edit" })).toBeTruthy());
+
+    fireEvent.click(within(await item("mine")).getByRole("button", { name: "Edit" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Edit your message" }), { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Edit your message" })).toBeNull();
+
+    fireEvent.click(within(await item("mine")).getByRole("button", { name: "Edit" }));
+    const box = screen.getByRole("textbox", { name: "Edit your message" });
+    fireEvent.change(box, { target: { value: "mine, edited" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(api.PATCH).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/messages/{messageId}", { params: { path: { messageId: 2 } }, body: { body: "mine, edited" } }));
+  });
+
   it("the edit field suggests the place's emoji after : like the composer (#488)", async () => {
     const set: CustomEmojiSet = { key: "c1", label: "Chess Club", items: [{ id: "k", name: "knight", url: "https://files.example/knight.png" }] };
     renderRoom({ id: "ch2", canWrite: true, currentEra: 2 }, set);
@@ -64,9 +81,10 @@ describe("Chat message actions", () => {
   it("moderators delete anyone's message after confirming", async () => {
     renderRoom({ id: "ch2", canWrite: true, canModerate: true, currentEra: 2 });
 
-    await waitFor(async () => expect(within(await item("theirs")).queryByRole("button", { name: "Delete" })).toBeTruthy());
+    await waitFor(async () => expect(within(await item("theirs")).queryByRole("button", { name: "More actions" })).toBeTruthy());
     expect(within(await item("theirs")).queryByRole("button", { name: "Edit" })).toBeNull();
-    fireEvent.click(within(await item("theirs")).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await item("theirs")).getByRole("button", { name: "More actions" }));         // E58-S03: in the toolbar's menu
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete as moderator" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete message" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/messages/{messageId}", { params: { path: { messageId: 3 } } }));
     expect(await screen.findByText("Message deleted.")).toBeTruthy();

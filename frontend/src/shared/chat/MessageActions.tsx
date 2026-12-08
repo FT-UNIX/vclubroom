@@ -1,0 +1,307 @@
+import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon } from "lucide-react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { cn } from "@/shared/lib/utils";
+import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
+import { QUICK_REACTIONS, ReactionPicker } from "@/shared/ui/ReactionBar";
+
+/**
+ * What can be done with one message (E58-S03, AUDIT P-3). Each place passes only what it allows for this message and
+ * this person; nothing is shown that can't be done.
+ */
+export type MessageActionSpec = {
+  /** For screen readers: "Message from Carol Silva". */
+  label: string;
+  /** "Carol Silva" or "You": the sheet's quote of a long message. */
+  author?: string;
+  react?: { mine?: string[]; onToggle: (emoji: string, add: boolean) => void };
+  onReply?: () => void;
+  onEdit?: () => void;
+  /** The text "Copy text" puts on the clipboard; nothing to copy hides it. */
+  copyText?: string;
+  /** Mine: goes at once with Undo. A moderator's: the place asks first. */
+  onDelete?: () => void;
+  deleteLabel?: string;
+  onReport?: () => void;
+  /** More, place-specific: "Remove as moderator". */
+  more?: { label: string; icon: LucideIcon; onSelect: () => void; destructive?: boolean }[];
+};
+
+/** Held this long without moving, a touch opens the action sheet. */
+const LONG_PRESS_MS = 450;
+const MOVE_TOLERANCE_PX = 10;
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied.");
+  } catch {
+    toast.error("Couldn't copy it. Select the text instead.");
+  }
+}
+
+/**
+ * The actions for one message row: a hover toolbar on desktop (React, Reply, Edit, and "…" for the rest), and on touch
+ * a long-press sheet (quick reactions on top, then large rows). Spread `rowProps` on the row, and render `toolbar` and
+ * `sheet` inside it.
+ */
+export function useMessageActions(spec: MessageActionSpec | undefined, time?: string) {
+  // "Actions for message from Carol Silva, 02:41"
+  const name = spec ? `Actions for ${spec.label.charAt(0).toLowerCase()}${spec.label.slice(1)}${time ? `, ${time}` : ""}` : "";
+  const [sheet, setSheet] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const row = useRef<HTMLLIElement | null>(null);
+  const [long, setLong] = useState(false);
+
+  // The sheet says which message it's for: the row stays lit above the dim, scrolled clear of the sheet. A message
+  // too tall for that gets a one-line quote at the top of the sheet instead.
+  useEffect(() => {
+    const li = row.current;
+    if (!sheet || !li) return;
+    const tall = li.offsetHeight > window.innerHeight * 0.4;
+    setLong(tall);
+    if (tall) return;
+    let scroller: HTMLElement | null = li.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    const content = scroller?.firstElementChild as HTMLElement | null;
+    let pad = 0;
+    let observer: ResizeObserver | undefined;
+    const clear = () => {                                                  // the sheet can still grow after it opens
+      const popup = document.querySelector<HTMLElement>("[data-slot=dialog-content][data-message-sheet]");
+      if (!scroller || !content || !popup) return false;
+      const overlap = li.getBoundingClientRect().bottom - (window.innerHeight - popup.offsetHeight) + 12;
+      if (overlap > 1) {
+        pad += overlap;
+        content.style.paddingBottom = `${pad}px`;                          // room to scroll even the newest message up
+        scroller.scrollTop += overlap;
+      }
+      return true;
+    };
+    const frame = requestAnimationFrame(() => {
+      if (!clear() || typeof ResizeObserver === "undefined") return;
+      observer = new ResizeObserver(() => clear());
+      observer.observe(document.querySelector("[data-slot=dialog-content][data-message-sheet]")!);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      if (pad && content) content.style.paddingBottom = "";
+    };
+  }, [sheet]);
+
+  const stop = () => {
+    window.clearTimeout(timer.current);
+    start.current = null;
+  };
+  // The click that ends a long press lands wherever the finger was, which by then may be a row of the sheet: swallow
+  // that one click, wherever it goes, if it comes within a moment of lifting.
+  const swallowNextClick = () => {
+    const swallow = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); };
+    document.addEventListener("click", swallow, { capture: true, once: true });
+    return () => document.removeEventListener("click", swallow, { capture: true });
+  };
+  const unswallow = useRef<() => void>(() => {});
+  const lift = () => {
+    stop();
+    if (!fired.current) return;
+    fired.current = false;
+    const release = unswallow.current;
+    window.setTimeout(release, 400);
+  };
+
+  const rowProps = spec ? {
+    ref: row,
+    onPointerDown: (event: ReactPointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      // links, buttons, fields and players keep their own long-press
+      if ((event.target as Element).closest("a, button, input, textarea, video, audio, [role=dialog]")) return;
+      fired.current = false;
+      start.current = { x: event.clientX, y: event.clientY };
+      timer.current = window.setTimeout(() => {
+        fired.current = true;
+        unswallow.current = swallowNextClick();
+        start.current = null;
+        navigator.vibrate?.(10);
+        setSheet(true);
+      }, LONG_PRESS_MS);
+    },
+    onPointerMove: (event: ReactPointerEvent) => {
+      const from = start.current;
+      if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > MOVE_TOLERANCE_PX) stop();
+    },
+    onPointerUp: lift,
+    onPointerCancel: lift,
+    // the browser's own long-press menu (and text selection) would cover the sheet
+    onContextMenu: (event: React.MouseEvent) => { if (fired.current || start.current) event.preventDefault(); },
+
+  } : {};
+
+  return {
+    rowProps,
+    /** The sheet is open for this row: draw it above the dim. */
+    lit: sheet && !long,
+    toolbar: spec ? <MessageToolbar spec={spec} name={name} onOpenSheet={() => setSheet(true)} /> : null,
+    sheet: spec ? <MessageSheet spec={spec} name={name} open={sheet} onOpenChange={setSheet} quote={long} /> : null,
+  };
+}
+
+const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4";
+
+/**
+ * Desktop: at the message's top right on hover or keyboard focus, and while its picker or menu is open. On touch it
+ * stays hidden; a screen-reader user still gets one button that opens the sheet.
+ */
+function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; name: string; onOpenSheet: () => void }) {
+  const [picking, setPicking] = useState<"up" | "down" | false>(false);
+  const [menu, setMenu] = useState(false);
+  const reactButton = useRef<HTMLButtonElement>(null);
+  const open = picking || menu;
+  // One tab stop per message (design review): Tab lands on the current button, arrows and Home/End move inside.
+  const [active, setActive] = useState(0);
+  const bar = useRef<HTMLDivElement>(null);
+  const tools = () => [...(bar.current?.querySelectorAll<HTMLElement>("[data-tool]") ?? [])];
+  let index = 0;
+  const tool = () => {
+    const i = index++;
+    return { "data-tool": "", tabIndex: i === active ? 0 : -1, onFocus: () => setActive(i) };
+  };
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    const all = tools();
+    const at = all.indexOf(event.target as HTMLElement);
+    if (at < 0) return;                                                   // in the picker: its own keys
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const to = (next + all.length) % all.length;
+    setActive(to);
+    all[to]?.focus();
+  };
+  const hasMore = !!spec.copyText || !!spec.onDelete || !!spec.onReport || !!spec.more?.length;
+  return (
+    <>
+      <div ref={bar} role="toolbar" aria-label={name} aria-orientation="horizontal" data-open={open || undefined} onKeyDown={onKeyDown}
+           // with a mouse it's always there for Tab (after the message), shown on hover or when focus is in the row
+           className={cn("absolute -top-3.5 right-2 z-10 hidden rounded-lg border bg-card p-0.5 shadow-md pointer-fine:flex",
+                         "pointer-fine:pointer-events-none pointer-fine:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100",
+                         open && "pointer-fine:pointer-events-auto pointer-fine:opacity-100")}>
+        {spec.react && (
+          <span className="relative">
+            <button ref={reactButton} {...tool()} type="button" aria-label="React" aria-expanded={!!picking} className={toolButton}
+                    // in the lower half of the screen it opens upward, so the chat's edge doesn't cut it off
+                    onClick={(event) => {
+                      const up = event.currentTarget.getBoundingClientRect().top > window.innerHeight / 2;
+                      setPicking((p) => (p ? false : up ? "up" : "down"));
+                    }}>
+              <SmilePlusIcon aria-hidden="true" />
+            </button>
+            {picking && (
+              <ReactionPicker autoFocus className={cn("absolute right-0 z-50", picking === "up" ? "bottom-full mb-1" : "top-full mt-1")} onClose={(how) => { setPicking(false); if (how === "escape") reactButton.current?.focus(); }}
+                              onPick={(emoji) => { spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)); setPicking(false); }} />
+            )}
+          </span>
+        )}
+        {spec.onReply && (
+          <button {...tool()} type="button" aria-label="Reply" onClick={spec.onReply} className={toolButton}><CornerUpLeftIcon aria-hidden="true" /></button>
+        )}
+        {spec.onEdit && (
+          <button {...tool()} type="button" aria-label="Edit" onClick={spec.onEdit} className={toolButton}><PencilIcon aria-hidden="true" /></button>
+        )}
+        {hasMore && (
+          <DropdownMenu open={menu} onOpenChange={setMenu}>
+            <DropdownMenuTrigger {...tool()} aria-label="More actions" className={toolButton}><EllipsisIcon aria-hidden="true" /></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-44">
+              {spec.copyText && <DropdownMenuItem onClick={() => void copy(spec.copyText!)}><CopyIcon aria-hidden="true" /> Copy text</DropdownMenuItem>}
+              {spec.onReport && <DropdownMenuItem onClick={spec.onReport}><FlagIcon aria-hidden="true" /> Report</DropdownMenuItem>}
+              {spec.more?.map((item) => (
+                <DropdownMenuItem key={item.label} variant={item.destructive ? "destructive" : "default"} onClick={item.onSelect}>
+                  <item.icon aria-hidden="true" /> {item.label}
+                </DropdownMenuItem>
+              ))}
+              {spec.onDelete && (
+                <>
+                  {(spec.copyText || spec.onReport || !!spec.more?.length) && <DropdownMenuSeparator />}
+                  <DropdownMenuItem variant="destructive" onClick={spec.onDelete}><Trash2Icon aria-hidden="true" /> {spec.deleteLabel ?? "Delete"}</DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+      <button type="button" onClick={onOpenSheet}
+              className="sr-only pointer-fine:hidden focus-visible:not-sr-only focus-visible:absolute focus-visible:top-1 focus-visible:right-2 focus-visible:rounded-md focus-visible:bg-card focus-visible:px-3 focus-visible:py-2 focus-visible:text-sm">
+        {name}
+      </button>
+    </>
+  );
+}
+
+const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
+
+/** Touch: quick reactions on top (the full picker one tap further), then 48 px rows. Delete is last, in red. */
+function MessageSheet({ spec, name, open, onOpenChange, quote }: {
+  spec: MessageActionSpec; name: string; open: boolean; onOpenChange: (open: boolean) => void;
+  /** The message is too tall to show lit above the sheet: quote it in one line. */
+  quote: boolean;
+}) {
+  const [full, setFull] = useState(false);
+  const close = () => { onOpenChange(false); setFull(false); };
+  const then = (action?: () => void) => () => { close(); action?.(); };
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
+      <DialogContent showCloseButton={false} data-message-sheet=""
+                     // dimmed, not blurred: the pressed message stays readable above it (mockup screen 3)
+                     overlayClassName="bg-[rgb(5_6_14/0.55)] supports-backdrop-filter:backdrop-blur-none"
+                     className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
+        <DialogTitle className="sr-only">{name}</DialogTitle>
+        <span aria-hidden="true" className="mx-auto mb-2 h-1.5 w-9 rounded-full bg-border" />
+        {quote && (
+          <p className="truncate border-b px-5 pb-2 text-sm text-muted-foreground">
+            <span className="font-semibold text-foreground">{spec.author ?? spec.label}</span>{spec.copyText && `: ${spec.copyText}`}
+          </p>
+        )}
+        {spec.react && (full ? (
+          <div className="flex justify-center border-b px-2 pb-2">
+            <ReactionPicker className="border-0 shadow-none" onClose={() => setFull(false)}
+                            onPick={(emoji) => { spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)); close(); }} />
+          </div>
+        ) : (
+          <div role="group" aria-label="React" className="flex justify-around border-b px-3 pb-2">
+            {QUICK_REACTIONS.slice(0, 5).map((emoji) => (
+              <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={spec.react!.mine?.includes(emoji)}
+                      onClick={then(() => spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)))}
+                      className="flex size-12 items-center justify-center rounded-full text-2xl outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-duck-soft">
+                {emoji}
+              </button>
+            ))}
+            <button type="button" aria-label="More reactions" onClick={() => setFull(true)}
+                    className="flex size-12 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+              <SmilePlusIcon aria-hidden="true" className="size-6" />
+            </button>
+          </div>
+        ))}
+        <div className="py-1">
+          {spec.onReply && <button type="button" onClick={then(spec.onReply)} className={sheetRow}><CornerUpLeftIcon aria-hidden="true" /> Reply</button>}
+          {spec.copyText && <button type="button" onClick={then(() => void copy(spec.copyText!))} className={sheetRow}><CopyIcon aria-hidden="true" /> Copy text</button>}
+          {spec.onEdit && <button type="button" onClick={then(spec.onEdit)} className={sheetRow}><PencilIcon aria-hidden="true" /> Edit</button>}
+          {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report</button>}
+          {spec.more?.map((item) => (
+            <button key={item.label} type="button" onClick={then(item.onSelect)}
+                    className={cn(sheetRow, item.destructive && "text-destructive-ink [&_svg]:text-destructive-ink")}>
+              <item.icon aria-hidden="true" /> {item.label}
+            </button>
+          ))}
+          {spec.onDelete && (
+            <button type="button" onClick={then(spec.onDelete)} className={cn(sheetRow, "text-destructive-ink [&_svg]:text-destructive-ink")}>
+              <Trash2Icon aria-hidden="true" /> {spec.deleteLabel ?? "Delete"}
+            </button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

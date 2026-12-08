@@ -1,0 +1,114 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, messageKeys } from "./Composer";
+
+// The full picker, cut down to two emoji: what matters here is what the composer does with a pick.
+vi.mock("emoji-picker-react", () => ({
+  default: ({ onEmojiClick }: { onEmojiClick: (data: { emoji: string }, event: MouseEvent) => void }) => (
+    <div>{["👍", "🎉"].map((emoji) => <button key={emoji} type="button" aria-label={emoji} onClick={(e) => onEmojiClick({ emoji }, e.nativeEvent)}>{emoji}</button>)}</div>
+  ),
+}));
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+function Box({ onSend, waiting = false }: { onSend: (text: string) => void; waiting?: boolean }) {
+  const [text, setText] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  const send = () => { if (text.trim()) { onSend(text); setText(""); } };
+  return (
+    <ComposerFrame onSubmit={send} ready={!!text.trim() && !waiting} waiting={waiting} attach={<button type="button">Attach</button>}
+                   onEmoji={(e, o) => insertAtCaret(field.current, text, e, setText, o)}>
+      <textarea ref={field} aria-label="Write a message" className={COMPOSER_FIELD} value={text} onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => messageKeys(e, { onEnter: send })} />
+    </ComposerFrame>
+  );
+}
+
+afterEach(cleanup);
+
+describe("the chat composer (E58-S04)", () => {
+  it("keeps the paperclip at the left and emoji and Send at the right, all inside one field", () => {
+    render(<Box onSend={() => {}} />);
+    const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names).toEqual(["Attach", "Add an emoji", "Send"]);
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send.closest(".rounded-xl")).toBe(screen.getByRole("textbox").closest(".rounded-xl"));
+  });
+
+  it("makes Send primary only when there's something to send; Enter sends, Shift+Enter doesn't", () => {
+    const onSend = vi.fn();
+    render(<Box onSend={onSend} />);
+    const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(send.className).toContain("bg-muted");
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "row 3" } });
+    expect(send.disabled).toBe(false);
+    expect(send.className).toContain("bg-primary");
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });                 // an input method confirming a character
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).toHaveBeenCalledWith("row 3");
+  });
+
+  it("says Send waits for uploads", () => {
+    render(<Box onSend={() => {}} waiting />);
+    expect(screen.getByRole("button", { name: "Send" }).getAttribute("aria-describedby")).toBe("composer-waiting");
+    expect(screen.getByText("Waiting for uploads")).toBeTruthy();
+  });
+
+  it("opens the full picker above the whole composer, and puts a pick at the caret (design review)", async () => {
+    render(<Box onSend={() => {}} />);
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "works ok" } });
+    box.setSelectionRange(5, 5);
+    fireEvent.click(screen.getByRole("button", { name: "Add an emoji" }));
+    const picker = screen.getByRole("dialog", { name: "Pick an emoji" });
+    expect(screen.queryByRole("button", { name: /^React with/ })).toBeNull();          // not the reaction strip
+    expect(picker.parentElement?.closest(".rounded-xl.border")).toBeNull();                              // outside the field: covers no thumbnails or text
+    fireEvent.click(await screen.findByRole("button", { name: "👍" }));
+    expect(box.value).toBe("works👍 ok");
+    expect(screen.queryByRole("dialog", { name: "Pick an emoji" })).toBeNull();
+  });
+
+  it("stays open while Shift is held, each emoji after the last", async () => {
+    render(<Box onSend={() => {}} />);
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole("button", { name: "Add an emoji" }));
+    fireEvent.click(await screen.findByRole("button", { name: "👍" }), { shiftKey: true });
+    await act(frame);
+    fireEvent.click(screen.getByRole("button", { name: "🎉" }), { shiftKey: true });
+    await act(frame);
+    expect(box.value).toBe("👍🎉");
+    expect(screen.getByRole("dialog", { name: "Pick an emoji" })).toBeTruthy();
+  });
+
+  it("opens on Ctrl+E, and Esc goes back to the text", async () => {
+    render(<Box onSend={() => {}} />);
+    const box = screen.getByRole("textbox");
+    box.focus();
+    fireEvent.keyDown(box, { key: "e", ctrlKey: true });
+    expect(screen.getByRole("dialog", { name: "Pick an emoji" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Pick an emoji" })).toBeNull();
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("is a bottom sheet on a phone", async () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query === "(pointer: coarse)", media: query, addEventListener() {}, removeEventListener() {} })) as never;
+    try {
+      render(<Box onSend={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Add an emoji" }));
+      const sheet = await screen.findByRole("dialog", { name: "Pick an emoji" });
+      expect(sheet.hasAttribute("data-emoji-sheet")).toBe(true);
+      fireEvent.click(await screen.findByRole("button", { name: "🎉" }));
+      expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("🎉");
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+});

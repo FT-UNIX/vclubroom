@@ -2,21 +2,26 @@ import { Fragment, type HTMLAttributes, type ReactNode, type Ref, useImperativeH
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
+import { ClockIcon } from "lucide-react";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type ChatLayoutOptions, useChatLayout, useInChatLayout } from "./chatLayout";
 import type { PlacedMessage } from "./grouping";
+import { type MessageActionSpec, useMessageActions } from "./MessageActions";
 
 /**
  * E58-S01 (AUDIT P-3): the one chat frame for DMs, club chat and Community rooms. A fixed header, the messages in their
  * own scroll area (anchored to the bottom while they're fewer than a screen), and the composer pinned below. While it's
  * mounted the app switches to its full-height layout (`useChatLayout`), so nothing else scrolls.
  */
-export function ChatView({ label, header, footer, children, scrollRef, scrollProps, className, ...layout }: ChatLayoutOptions & {
+export function ChatView({ label, header, footer, overlay, children, scrollRef, scrollProps, className, ...layout }: ChatLayoutOptions & {
   /** Names the chat for screen readers: "Conversation with Carol Silva". */
   label: string;
   header?: ReactNode;
   /** The typing line and the composer, or why you can't write. */
   footer?: ReactNode;
+  /** Over the bottom of the messages: the new-messages pill (E58-S02). */
+  overlay?: ReactNode;
   children: ReactNode;
   scrollRef?: Ref<HTMLDivElement>;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children">;
@@ -35,8 +40,11 @@ export function ChatView({ label, header, footer, children, scrollRef, scrollPro
     <section aria-label={label}
              className={cn("-mx-4 flex min-h-0 flex-1 flex-col overflow-hidden bg-card sm:mx-0 sm:rounded-xl sm:border", className)}>
       {header && <div className="shrink-0 border-b px-3 py-2 sm:px-4">{header}</div>}
-      <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 sm:px-3">
-        <div className="flex min-h-full flex-col justify-end pt-2 pb-3">{children}</div>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 sm:px-3">
+          <div className="flex min-h-full flex-col justify-end pt-2 pb-4">{children}</div>
+        </div>
+        {overlay}
       </div>
       {footer && <div className="shrink-0 space-y-1 px-3 pb-3 sm:px-4">{footer}</div>}
     </section>
@@ -79,7 +87,7 @@ export function DaySeparator({ label }: { label: string }) {
 export function NewDivider() {
   return (
     <li role="separator" aria-label="New messages"
-        className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-current before:opacity-55 after:h-px after:flex-1 after:bg-current after:opacity-55">
+        className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-accent-duck/55 after:h-px after:flex-1 after:bg-accent-duck/55">
       <span aria-hidden="true">New</span>
     </li>
   );
@@ -92,13 +100,17 @@ export type MessageAuthor = { id?: string; login?: string; displayName?: string;
  * are compact, with their time in the gutter on hover. Times are "22:19", with the full date on hover. My own messages
  * keep the same left-aligned layout, with a faint duck tint: 5% over the card, 3% in dark, where yellow over navy reads as grey.
  */
-export function MessageRow({ id, author, createdAt, first, mine, above, children, className }: {
+export function MessageRow({ id, author, createdAt, first, mine, above, status, actions, children, className }: {
   /** The element id, for jumping to a replied-to message. */
   id?: string;
   author?: MessageAuthor;
   createdAt?: string;
   first: boolean;
   mine: boolean;
+  /** E58-S02, my message before the server has it: at 60% with a clock while sending; "Not sent" when it failed. */
+  status?: { sending: true } | { error: string; onRetry: () => void; onDiscard: () => void };
+  /** E58-S03: the hover toolbar and the long-press sheet; none while editing or sending. */
+  actions?: MessageActionSpec;
   /** Above the name: a reply's quote. */
   above?: ReactNode;
   /** The body (ending with `EditedMark` when edited), attachments, reactions and actions. */
@@ -108,15 +120,18 @@ export function MessageRow({ id, author, createdAt, first, mine, above, children
   const name = author?.displayName ?? author?.login ?? "Someone";
   const shown = mine ? "You" : name;
   const full = createdAt ? formatDateTime(createdAt) : undefined;
-  const time = createdAt && (
+  const sending = !!status && "sending" in status;
+  const { rowProps, lit, toolbar, sheet } = useMessageActions(status ? undefined : actions, createdAt ? formatTime(createdAt) : undefined);
+  const clock = <ClockIcon role="img" aria-label="Sending" className="inline size-3 text-muted-foreground" />;
+  const time = sending ? clock : createdAt && (
     <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">
       {formatTime(createdAt)}
     </time>
   );
   return (
-    <li id={id} data-first={first || undefined}
-        className={cn("group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
-                      first ? "mt-2.5 pt-1.5" : "", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
+    <li id={id} data-first={first || undefined} {...rowProps}
+        className={cn(actions && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]","group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
+                      first ? "mt-2.5 pt-1.5" : "", sending && "opacity-60", lit && "z-[60] bg-card shadow-lg ring-1 ring-border", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
       {above && <div className="col-start-2 min-w-0">{above}</div>}
       {first ? (
         <>
@@ -127,9 +142,9 @@ export function MessageRow({ id, author, createdAt, first, mine, above, children
           </p>
         </>
       ) : (
-        <span className="pt-0.5 text-right leading-5 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
+        <span className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100")}>
           <span className="sr-only">{shown}, </span>
-          {createdAt && (
+          {sending ? clock : createdAt && (
             <time dateTime={createdAt} title={full} className="font-mono text-[0.625rem] text-muted-foreground tabular-nums">
               {formatTime(createdAt)}
             </time>
@@ -138,7 +153,21 @@ export function MessageRow({ id, author, createdAt, first, mine, above, children
       )}
       <div className={cn("col-start-2 min-w-0 text-sm", !first && "row-start-1")}>
         {children}
+        {status && "error" in status && (
+          <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
+            <span>Not sent.{status.error && <span className="text-muted-foreground"> {status.error}</span>}</span>
+            <span className="inline-flex items-center gap-3">
+              {/* the way forward in link colour; Delete quiet, so the line doesn't read as two warnings */}
+              <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>
+              <span aria-hidden="true" className="text-muted-foreground">·</span>
+              <button type="button" onClick={status.onDiscard} className={cn("text-muted-foreground underline-offset-4 hover:underline", HIT_AREA_44)}>Delete</button>
+            </span>
+          </p>
+        )}
       </div>
+      {/* after the message, so Tab reaches its actions once past its content */}
+      {toolbar}
+      {sheet}
     </li>
   );
 }

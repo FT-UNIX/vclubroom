@@ -1,5 +1,5 @@
 import { SmilePlusIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "./ClubAvatar";
 import { HIT_AREA_44 } from "./hitArea";
@@ -13,49 +13,24 @@ export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "😮", "😢"
 
 /**
  * Reactions with any emoji (E32-S04): those used so far with their counts (mine highlighted; a click toggles mine), and
- * a button that opens quick picks plus the full emoji picker. Read-only targets only show the counts.
+ * a button that opens quick picks plus the full emoji picker. Read-only targets only show the counts. In a chat
+ * (E58-S03) there's no add button: reacting starts from the message's toolbar or its long-press sheet.
  */
-export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_REACTIONS }: {
+export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_REACTIONS, addButton = true }: {
   counts?: Record<string, number>;
   mine?: string[];
   onToggle: (emoji: string, add: boolean) => void;
   readOnly?: boolean;
   quick?: string[];
+  addButton?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [full, setFull] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
   const myEmoji = new Set(mine);
   const used = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
   const set = useCustomEmoji();                                        // E39-S02: the place's own emoji
-  const custom = set && set.items.length > 0 ? set : null;
-  const [tab, setTab] = useState<"custom" | "standard">("custom");
   const itemFor = (emoji: string) => (isEmojiToken(emoji) ? set?.items.find((e) => `:${e.name}:` === emoji) : undefined);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !panel.current?.contains(event.target as Node)) {
-        setOpen(false);
-        setFull(false);
-      }
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-
-  function pick(emoji: string) {
-    if (set) rememberEmoji(set.key, emoji);
-    onToggle(emoji, !myEmoji.has(emoji));
-    setOpen(false);
-    setFull(false);
-  }
-
-  if (readOnly && used.length === 0) return null;
+  if ((readOnly || !addButton) && used.length === 0) return null;
   return (
     <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 pointer-coarse:gap-3 pointer-coarse:py-2">
       {used.map(([emoji, n]) => (
@@ -70,44 +45,15 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
             : <span aria-hidden="true" className={isEmojiToken(emoji) ? "font-mono text-xs" : "text-sm"}>{emoji}</span>}{n}
         </button>
       ))}
-      {!readOnly && (
-        <div ref={panel} className="relative">
+      {!readOnly && addButton && (
+        <div className="relative">
           <button type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}
                   className={cn(HIT_AREA_44, "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>
             <SmilePlusIcon aria-hidden="true" className="size-4" />
           </button>
           {open && (
-            <div role="dialog" aria-label="Pick a reaction" className="absolute bottom-full left-0 z-50 mb-1 rounded-xl border bg-popover p-1 shadow-lg">
-              {custom && (
-                <div role="tablist" aria-label="Emoji sets" className="mb-1 flex gap-1 border-b pb-1">
-                  <button type="button" role="tab" aria-label={custom.label} aria-selected={tab === "custom"} onClick={() => setTab("custom")}
-                          className={cn("flex max-w-40 items-center gap-1.5 rounded-md px-2 py-1 text-xs", tab === "custom" ? "bg-muted font-medium" : "hover:bg-muted")}>
-                    <span className="inline-flex size-5 shrink-0 overflow-hidden rounded [&_[data-slot=avatar]]:size-5"><ClubAvatar name={custom.label} url={custom.iconUrl} size="sm" /></span><span className="truncate">{custom.label}</span>
-                  </button>
-                  <button type="button" role="tab" aria-selected={tab === "standard"} onClick={() => setTab("standard")}
-                          className={cn("rounded-md px-2 py-1 text-xs", tab === "standard" ? "bg-muted font-medium" : "hover:bg-muted")}>Standard</button>
-                </div>
-              )}
-              {custom && tab === "custom" ? (
-                <CustomEmojiPanel set={custom} onPick={pick} />
-              ) : full ? (
-                <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading emoji…</p>}>
-                  <EmojiPicker onEmojiClick={(data) => pick(data.emoji)} lazyLoadEmojis skinTonesDisabled={false}
-                               previewConfig={{ showPreview: false }} width={300} height={360}
-                               // native emoji: nothing is fetched from another site (the CSP wouldn't allow it)
-                               emojiStyle={"native" as never} theme={"auto" as never} />
-                </Suspense>
-              ) : (
-                <div className="flex items-center gap-0.5">
-                  {quick.map((emoji) => (
-                    <button key={emoji} type="button" aria-label={`React with ${emoji}`} onClick={() => pick(emoji)}
-                            className="rounded-md px-1.5 py-1 text-lg hover:bg-muted">{emoji}</button>
-                  ))}
-                  <button type="button" onClick={() => setFull(true)}
-                          className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">More…</button>
-                </div>
-              )}
-            </div>
+            <ReactionPicker quick={quick} className="absolute bottom-full left-0 z-50 mb-1" onClose={() => setOpen(false)}
+                            onPick={(emoji) => { onToggle(emoji, !myEmoji.has(emoji)); setOpen(false); }} />
           )}
         </div>
       )}
@@ -115,8 +61,101 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
   );
 }
 
+/**
+ * The reaction picker on its own (E58-S03: a message's toolbar and sheet open it too): quick picks, "More…" for the
+ * full picker, and the place's own emoji in a tab. Escape or a click outside closes it.
+ * With `write` (a composer, S04 design review) it's for writing, not reacting: the full picker straight away, and
+ * `onPick` says whether Shift was held (the composer then keeps it open).
+ */
+export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, className, autoFocus = false, write = false, anchor, width = 300, inSheet = false }: {
+  onPick: (emoji: string, shift: boolean) => void; quick?: string[]; className?: string;
+  /** Escape (focus goes back to the opener) or a click elsewhere. */
+  onClose: (how: "escape" | "outside") => void;
+  /** Opened from a toolbar button: focus the first quick pick. */
+  autoFocus?: boolean;
+  write?: boolean;
+  /** The button that opens it: a press there isn't "outside" (the button itself toggles). */
+  anchor?: RefObject<Element | null>;
+  /** The full picker's width: a number of px, or "100%" in a sheet. */
+  width?: number | string;
+  /** Inside a sheet that's already the dialog: a plain group. */
+  inSheet?: boolean;
+}) {
+  const [full, setFull] = useState(write);
+  const shift = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const set = useCustomEmoji();                                        // E39-S02: the place's own emoji
+  const custom = set && set.items.length > 0 ? set : null;
+  const [tab, setTab] = useState<"custom" | "standard">("custom");
+  const latestClose = useRef(onClose);
+  useEffect(() => { latestClose.current = onClose; });
+
+  useEffect(() => {
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent) { if (event.key === "Escape") latestClose.current("escape"); }
+      else if (!panel.current?.contains(event.target as Node) && !anchor?.current?.contains(event.target as Node)) latestClose.current("outside");
+    };
+    const track = (event: KeyboardEvent | MouseEvent) => { shift.current = event.shiftKey; };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    document.addEventListener("keydown", track, true);
+    document.addEventListener("keyup", track, true);
+    document.addEventListener("click", track, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+      document.removeEventListener("keydown", track, true);
+      document.removeEventListener("keyup", track, true);
+      document.removeEventListener("click", track, true);
+    };
+  }, [anchor]);
+  useEffect(() => {
+    if (autoFocus) panel.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [autoFocus]);
+
+  function pick(emoji: string) {
+    if (set) rememberEmoji(set.key, emoji);
+    onPick(emoji, shift.current);
+  }
+  const verb = write ? "Insert" : "React with";
+
+  return (
+    <div ref={panel} role={inSheet ? "group" : "dialog"} aria-label={write ? "Pick an emoji" : "Pick a reaction"} className={cn("rounded-xl border bg-popover p-1 shadow-lg", className)}>
+      {custom && (
+        <div role="tablist" aria-label="Emoji sets" className="mb-1 flex gap-1 border-b pb-1">
+          <button type="button" role="tab" aria-label={custom.label} aria-selected={tab === "custom"} onClick={() => setTab("custom")}
+                  className={cn("flex max-w-40 items-center gap-1.5 rounded-md px-2 py-1 text-xs", tab === "custom" ? "bg-muted font-medium" : "hover:bg-muted")}>
+            <span className="inline-flex size-5 shrink-0 overflow-hidden rounded [&_[data-slot=avatar]]:size-5"><ClubAvatar name={custom.label} url={custom.iconUrl} size="sm" /></span><span className="truncate">{custom.label}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "standard"} onClick={() => setTab("standard")}
+                  className={cn("rounded-md px-2 py-1 text-xs", tab === "standard" ? "bg-muted font-medium" : "hover:bg-muted")}>Standard</button>
+        </div>
+      )}
+      {custom && tab === "custom" ? (
+        <CustomEmojiPanel set={custom} onPick={pick} verb={verb} />
+      ) : full ? (
+        <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading emoji…</p>}>
+          <EmojiPicker onEmojiClick={(data) => pick(data.emoji)} lazyLoadEmojis skinTonesDisabled={false}
+                       previewConfig={{ showPreview: false }} width={width} height={360} autoFocusSearch={!inSheet}
+                       // native emoji: nothing is fetched from another site (the CSP wouldn't allow it)
+                       emojiStyle={"native" as never} theme={"auto" as never} />
+        </Suspense>
+      ) : (
+        <div className="flex items-center gap-0.5">
+          {quick.map((emoji) => (
+            <button key={emoji} type="button" aria-label={`${verb} ${emoji}`} onClick={() => pick(emoji)}
+                    className="rounded-md px-1.5 py-1 text-lg hover:bg-muted">{emoji}</button>
+          ))}
+          <button type="button" onClick={() => setFull(true)}
+                  className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">More…</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The place's own emoji (E39-S02): search by :name:, what I used lately on top, then the whole set. */
-function CustomEmojiPanel({ set, onPick }: { set: CustomEmojiSet; onPick: (emoji: string) => void }) {
+function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: (emoji: string) => void; verb: string }) {
   const [query, setQuery] = useState("");
   const q = query.toLowerCase().replace(/:/g, "").trim();
   const recent = recentEmoji(set.key);
@@ -125,7 +164,7 @@ function CustomEmojiPanel({ set, onPick }: { set: CustomEmojiSet; onPick: (emoji
   const itemFor = (emoji: string) => set.items.find((e) => `:${e.name}:` === emoji);
   const cell = "flex size-9 items-center justify-center rounded-md outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
   const glyph = (item: CustomEmojiItem) => (
-    <button key={item.id} type="button" aria-label={`React with :${item.name}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
+    <button key={item.id} type="button" aria-label={`${verb} :${item.name}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
       <EmojiGlyph item={item} className="size-6" />
     </button>
   );
@@ -141,7 +180,7 @@ function CustomEmojiPanel({ set, onPick }: { set: CustomEmojiSet; onPick: (emoji
               const item = itemFor(emoji);
               if (item) return glyph(item);
               if (isEmojiToken(emoji)) return null;                          // removed since
-              return <button key={emoji} type="button" aria-label={`React with ${emoji}`} onClick={() => onPick(emoji)} className={cn(cell, "text-lg")}>{emoji}</button>;
+              return <button key={emoji} type="button" aria-label={`${verb} ${emoji}`} onClick={() => onPick(emoji)} className={cn(cell, "text-lg")}>{emoji}</button>;
             })}
           </div>
         </div>
