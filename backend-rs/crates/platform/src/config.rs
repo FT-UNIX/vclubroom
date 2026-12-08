@@ -11,6 +11,13 @@ pub enum ConfigError {
     NotAFlag { name: &'static str, value: String },
 }
 
+/// Whether this instance runs the background jobs (`BACKGROUND_JOBS`, default true): the outbox consumer and its
+/// cleanup, and the areas' periodic jobs (Busy that ran out). One switch, so the worker role of E61-S13 only flips it;
+/// every job is safe with several instances running it.
+pub fn background_jobs(var: impl Fn(&str) -> Option<String>) -> Result<bool, ConfigError> {
+    flag(var, "BACKGROUND_JOBS", true)
+}
+
 /// `true`/`false` (or `1`/`0`).
 pub(crate) fn flag(
     var: impl Fn(&str) -> Option<String>,
@@ -45,4 +52,16 @@ pub(crate) fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + 
     let map: std::collections::HashMap<String, String> =
         pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
     move |k| map.get(k).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_jobs_run_unless_turned_off() {
+        assert!(background_jobs(vars(&[])).unwrap());
+        assert!(!background_jobs(vars(&[("BACKGROUND_JOBS", "false")])).unwrap());
+        assert!(background_jobs(vars(&[("BACKGROUND_JOBS", "maybe")])).is_err());
+    }
 }

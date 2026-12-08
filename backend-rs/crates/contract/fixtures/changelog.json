@@ -1,0 +1,111 @@
+[
+  {
+    "version": null,
+    "timestamp": null,
+    "commits": [
+      {
+        "message": "an unreleased feature",
+        "group": "Features",
+        "scope": "E9-S9",
+        "breaking": false,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      }
+    ]
+  },
+  {
+    "version": "v9.9.1",
+    "timestamp": 1796030100,
+    "commits": [
+      {
+        "message": "docs: a guide\n\nwith a body",
+        "group": "Documentation",
+        "scope": null,
+        "breaking": false,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      },
+      {
+        "message": "fix the thing\n\nThe body never goes out.",
+        "group": "Fixes",
+        "scope": "E1-S2",
+        "breaking": false,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      },
+      {
+        "message": "chore: tidy up",
+        "group": null,
+        "scope": null,
+        "breaking": false,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      },
+      {
+        "message": "a faster feed",
+        "group": "Performance",
+        "scope": null,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      },
+      {
+        "message": "say hello",
+        "group": "Features",
+        "scope": "E1-S1",
+        "breaking": true,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      },
+      {
+        "message": "say goodbye",
+        "group": "Features",
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      }
+    ]
+  },
+  {
+    "version": "v9.9.0",
+    "timestamp": 1793642400,
+    "commits": [
+      {
+        "message": "chore: nothing users notice",
+        "group": null,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      }
+    ]
+  },
+  {
+    "version": "v9.8.0",
+    "timestamp": 1793642400,
+    "commits": [
+      {
+        "message": "the first",
+        "group": "Features",
+        "scope": null,
+        "breaking": false,
+        "author": {
+          "name": "Someone",
+          "email": "someone@harness.invalid"
+        }
+      }
+    ]
+  }
+]

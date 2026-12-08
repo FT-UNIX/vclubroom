@@ -1,0 +1,25 @@
+[package]
+name = "identity"
+description = "Accounts: who people are, as every area shows them, and who blocked whom"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[features]
+# test_person, for other areas' tests.
+testing = []
+
+[dev-dependencies]
+platform = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true, features = ["v7"] }
+
+[lints]
+workspace = true

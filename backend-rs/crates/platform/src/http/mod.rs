@@ -8,12 +8,14 @@
 pub mod caller;
 pub mod csrf;
 pub mod edge;
+pub mod extract;
 pub mod problem;
 pub mod routes;
 pub mod scope;
 
-pub use caller::Caller;
+pub use caller::{Caller, Me};
 pub use edge::{Edge, ProxySecret, RequestContext};
+pub use extract::{Body, Params, bad_parameter};
 pub use problem::{ApiProblem, EdgeError};
 pub use routes::{Access, ApiRoutes, ExtraLimit, RouteInfo, Rule};
 pub use scope::{Scope, Scopes};

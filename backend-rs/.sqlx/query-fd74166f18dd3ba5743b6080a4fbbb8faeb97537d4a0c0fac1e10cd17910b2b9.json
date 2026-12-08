@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN $2 THEN icon_64 ELSE icon_32 END AS png, checked_at IS NOT NULL AS \"checked!\"\n           FROM social.link_icons WHERE host = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "png",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "checked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "fd74166f18dd3ba5743b6080a4fbbb8faeb97537d4a0c0fac1e10cd17910b2b9"
+}

@@ -5,18 +5,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use domain::problem::Problem;
+use platform::AppState;
 use platform::db::PgPool;
-use platform::http::{Access, ApiProblem, ApiRoutes, Caller, Edge, Scope, edge};
+use platform::http::{Access, ApiProblem, ApiRoutes, Caller, Scope, edge};
 use platform::outbox::{self, Target};
 use serde::Serialize;
-
-#[derive(Clone)]
-pub struct AppState {
-    pub pool: PgPool,
-    /// The release this runs (`APP_VERSION`, set by compose: `v1.2.0`, or `local` for a build from a checkout).
-    pub version: String,
-    pub edge: Edge,
-}
 
 /// Every API route this service serves. nginx sends exactly these here (frontend/nginx/default.conf).
 pub fn api() -> ApiRoutes<AppState> {
@@ -24,6 +17,8 @@ pub fn api() -> ApiRoutes<AppState> {
         .public_get("/api/v2-probe", probe)
         .get("/api/v2-probe/caller", Scope::ProfileRead, probe_caller)
         .post("/api/v2-probe/events", Access::Admin, probe_events)
+        .merge(social::routes())
+        .merge(ops::routes())
 }
 
 pub fn router(state: AppState) -> Router {
@@ -103,14 +98,14 @@ async fn probe_caller(caller: Caller) -> Json<ProbeCaller> {
 /// answers with `probe.pong`, which this service pushes too. An administrator watching the topic sees both.
 async fn probe_events(State(state): State<AppState>, Json(probe): Json<crate::events::Probe>) -> Response {
     if probe.nonce.is_empty() || probe.nonce.chars().count() > 64 {
-        return ApiProblem(Problem::new(400, "PROBE_NONCE_INVALID", "Give a nonce of 1 to 64 characters."))
+        return ApiProblem::from(Problem::new(400, "PROBE_NONCE_INVALID", "Give a nonce of 1 to 64 characters."))
             .into_response();
     }
     match raise_probe(&state.pool, &probe).await {
         Ok(()) => (StatusCode::ACCEPTED, Json(probe)).into_response(),
         Err(error) => {
             tracing::error!(%error, "probe: couldn't write the outbox row");
-            ApiProblem(Problem::new(500, "INTERNAL_ERROR", "Something went wrong on our side.")).into_response()
+            ApiProblem::from(Problem::new(500, "INTERNAL_ERROR", "Something went wrong on our side.")).into_response()
         }
     }
 }
@@ -123,11 +118,11 @@ async fn raise_probe(pool: &PgPool, probe: &crate::events::Probe) -> Result<(), 
 }
 
 async fn not_found(uri: Uri) -> ApiProblem {
-    ApiProblem(Problem::new(404, "NOT_FOUND", "No such resource.").with_instance(uri.path()))
+    ApiProblem::from(Problem::new(404, "NOT_FOUND", "No such resource.").with_instance(uri.path()))
 }
 
 async fn method_not_allowed(uri: Uri) -> ApiProblem {
-    ApiProblem(
+    ApiProblem::from(
         Problem::new(405, "METHOD_NOT_ALLOWED", "This resource doesn't take that method.").with_instance(uri.path()),
     )
 }

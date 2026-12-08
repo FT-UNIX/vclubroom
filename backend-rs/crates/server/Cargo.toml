@@ -16,9 +16,11 @@ axum = { workspace = true, features = ["json", "tokio", "http1"] }
 domain = { workspace = true, features = ["serde"] }
 # musl's own malloc is slow and contended under tokio's thread pool; mimalloc replaces it (server only, never domain).
 mimalloc.workspace = true
+ops.workspace = true
 platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+social.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "env-filter", "ansi"] }

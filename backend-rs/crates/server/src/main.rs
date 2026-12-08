@@ -65,6 +65,7 @@ async fn run() -> Result<(), String> {
     let redis = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
+    let background_jobs = platform::config::background_jobs(var).map_err(|e| e.to_string())?;
     // Pushes wait longer for Redis than a request's rate limit may.
     let realtime_redis =
         platform::kv::connect_lazy(&redis, Duration::from_secs(3)).map_err(|e| format!("bad Redis settings: {e}"))?;
@@ -76,10 +77,12 @@ async fn run() -> Result<(), String> {
         edge: platform::http::Edge {
             secret,
             limiter: platform::rate_limit::RateLimiter::new(
-                redis,
+                redis.clone(),
                 platform::rate_limit::Limits::from_vars(var).map_err(|e| e.to_string())?,
             ),
         },
+        redis,
+        release_notes: var("RELEASE_NOTES_FILE").filter(|f| !f.is_empty()).map(std::path::PathBuf::from),
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
@@ -91,7 +94,9 @@ async fn run() -> Result<(), String> {
         let _ = rx.wait_for(|s| *s).await;
     };
     let mut tasks = tokio::task::JoinSet::new();
-    if outbox.consumer {
+    // The background jobs: one switch (BACKGROUND_JOBS) for the worker role of E61-S13. Each is safe on several
+    // instances at once.
+    if background_jobs {
         let handlers =
             server::events::Handlers { redis: realtime_redis, channel: platform::realtime::channel_from_vars(var) };
         tasks.spawn(platform::outbox::consume(
@@ -104,7 +109,8 @@ async fn run() -> Result<(), String> {
             stopped(stopping.clone()),
         ));
         tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
-        tracing::info!("outbox consumer running");
+        tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
+        tracing::info!("background jobs running: the outbox consumer and its cleanup, Busy's end");
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state).into_make_service_with_connect_info::<std::net::SocketAddr>())

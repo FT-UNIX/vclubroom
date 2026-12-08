@@ -86,6 +86,9 @@ fn statuses_are_checked() {
         let fine = b.put("/api/me/status", json!({"mode": "AUTO", "text": "x".repeat(80)})).await;
         fine.status(200);
         b.put("/api/me/status", json!({})).await.status(200).matches_schema("/api/me/status");
+        // Spring's own 400s have no code (W2); Rust adds INVALID_PARAMETER.
+        b.get("/api/presence").await.status_and_code_if_any(400, "INVALID_PARAMETER");
+        b.get("/api/presence?userIds=7").await.status_and_code_if_any(400, "INVALID_PARAMETER");
     });
 }
 
@@ -109,4 +112,103 @@ fn presence_needs_a_session() {
         nobody.get("/api/presence/active").await.status_and_code_if_any(401, "UNAUTHENTICATED");
         nobody.get("/api/me/typing").await.status_and_code_if_any(401, "UNAUTHENTICATED");
     });
+}
+
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn nothing_shows_across_a_block_either_way() {
+    run(async {
+        let c = cast().await;
+        for p in [&c.ana, &c.eva] {
+            p.browser.put("/api/me/status", json!({"mode": "AUTO", "text": "around"})).await.status(200);
+            p.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
+        }
+        let seen_by = |viewer: &'static contract::Person, other: &'static contract::Person| async move {
+            let seen = viewer.browser.get(&format!("/api/presence?userIds={}", other.id)).await;
+            seen.status(200);
+            (seen.body[0]["state"].as_str().unwrap_or("?").to_owned(), seen.body[0]["text"].clone())
+        };
+        assert_eq!(seen_by(&c.ana, &c.eva).await.0, "ONLINE");
+        c.eva.browser.send(reqwest::Method::PUT, &format!("/api/me/blocks/{}", c.ana.id), None).await.status(204);
+        let blocked = async {
+            assert_eq!(seen_by(&c.ana, &c.eva).await, ("OFFLINE".to_owned(), serde_json::Value::Null), "the blocked");
+            assert_eq!(seen_by(&c.eva, &c.ana).await, ("OFFLINE".to_owned(), serde_json::Value::Null), "the blocker");
+            let active = c.ana.browser.get("/api/presence/active").await;
+            assert!(!active.status(200).body.to_string().contains(&c.eva.id), "{}", active.body);
+        };
+        blocked.await;
+        c.eva.browser.send(reqwest::Method::DELETE, &format!("/api/me/blocks/{}", c.ana.id), None).await.status(204);
+        assert_eq!(seen_by(&c.ana, &c.eva).await.0, "ONLINE");
+        for p in [&c.ana, &c.eva] {
+            p.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);
+        }
+    });
+}
+
+/// A 1×1 PNG: what a cropped profile picture upload looks like to the API.
+const PNG: [u8; 70] = [
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49,
+    0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xd0, 0xca, 0xbf, 0xf2, 0x1f, 0x00, 0x04, 0xa1, 0x02, 0x6d, 0x28, 0x41, 0x58,
+    0xfa, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// "Around now" lists people with their summary, as the People view shows them: an uploaded picture's link must
+/// work wherever the list comes from.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn people_around_now_come_with_their_names_and_pictures() {
+    run(async {
+        let c = cast().await;
+        let rui = &c.rui;
+        let picture = upload_picture(&rui.browser).await;
+        rui.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);
+        rui.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
+
+        let active = c.ana.browser.get("/api/presence/active").await;
+        active.status(200).matches_schema("/api/presence/active");
+        let entry = active
+            .body
+            .as_array()
+            .and_then(|a| a.iter().find(|p| p["person"]["id"] == rui.id.as_str()))
+            .unwrap_or_else(|| panic!("Rui is around: {}", active.body))
+            .clone();
+        assert_eq!(entry["person"]["login"], rui.username.as_str(), "{entry}");
+        assert!(entry["person"]["displayName"].as_str().is_some_and(|n| n.starts_with("Harness rui")), "{entry}");
+        assert_eq!(entry["person"]["avatarUrl"], picture.as_str(), "{entry}");
+        assert_eq!(entry["presence"]["state"], "ONLINE", "{entry}");
+        let ids: Vec<&str> =
+            active.body.as_array().into_iter().flatten().filter_map(|p| p["person"]["id"].as_str()).collect();
+        assert!(!ids.contains(&c.ana.id.as_str()), "I'm not listed to myself");
+
+        let fetched = reqwest::get(&picture).await.expect("the picture's link");
+        assert_eq!(fetched.status(), 200, "{picture}");
+        assert_eq!(fetched.bytes().await.expect("its bytes").as_ref(), PNG.as_slice());
+    });
+}
+
+/// Uploads [`PNG`] as this person's picture, the way the app does, and returns its link.
+async fn upload_picture(browser: &Client) -> String {
+    let slot = browser
+        .post(
+            "/api/media/uploads",
+            json!({"contentType": "image/png", "fileName": "me.png", "purpose": "PROFILE_PICTURE", "sizeBytes": PNG.len()}),
+        )
+        .await;
+    slot.status(201);
+    let url = slot.body["uploadUrl"].as_str().expect("an upload link");
+    let mut put = reqwest::Client::new().put(url).body(PNG.to_vec());
+    for (name, values) in slot.body["headers"].as_object().into_iter().flatten() {
+        for value in values.as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+            put = put.header(name, value);
+        }
+    }
+    let stored = put.send().await.expect("the upload");
+    assert!(stored.status().is_success(), "storage took the upload: {}", stored.status());
+    let media = slot.body["mediaId"].as_str().expect("its id");
+    browser.post(&format!("/api/media/{media}/complete"), json!({})).await.status(200);
+    let mine = browser.post("/api/me/picture/upload", json!({"mediaId": media})).await;
+    mine.status(200);
+    assert_eq!(mine.body["source"], "UPLOAD", "{}", mine.body);
+    mine.body["url"].as_str().expect("the picture's link").to_owned()
 }

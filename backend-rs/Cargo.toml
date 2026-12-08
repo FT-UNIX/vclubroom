@@ -1,7 +1,7 @@
 # The Rust backend (E61): it replaces backend/ one area at a time. See README.md.
 [workspace]
 resolver = "3"
-members = ["crates/contract", "crates/domain", "crates/platform", "crates/server"]
+members = ["crates/areas/*", "crates/contract", "crates/domain", "crates/platform", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,10 @@ publish = false
 domain = { path = "crates/domain", default-features = false }
 platform = { path = "crates/platform" }
 server = { path = "crates/server" }
+# Areas (ARCHITECTURE.md §1)
+identity = { path = "crates/areas/identity" }
+ops = { path = "crates/areas/ops" }
+social = { path = "crates/areas/social" }
 
 axum = { version = "0.8.9", default-features = false }
 base64 = "0.22"
@@ -28,6 +32,8 @@ tokio-tungstenite = { version = "0.28", default-features = false }
 tokio = "1.54.1"
 tower = "0.5.3"
 http-body-util = "0.1.5"
+# Time zones (Busy until 4 a.m. in Lisbon), with the tz database built in: the image has none.
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 jsonschema = { version = "0.65", default-features = false }
 reqwest = { version = "0.13", default-features = false }
 toml = "1.2"
@@ -35,6 +41,8 @@ redis = { version = "1", default-features = false }
 subtle = "2.6.1"
 uuid = { version = "1.29.3", default-features = false }
 tracing = "0.1.44"
+unicode-properties = { version = "0.1.5", default-features = false }
+unicode-segmentation = "1.12"
 tracing-subscriber = { version = "0.3.23", default-features = false }
 
 [workspace.lints.rust]

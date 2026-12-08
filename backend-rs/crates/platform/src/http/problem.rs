@@ -8,14 +8,50 @@ use super::caller::BridgeFault;
 use super::scope::Scope;
 use crate::rate_limit::Decision;
 
-/// A [`Problem`] as a response: its status, `application/problem+json`, and the body.
+/// A [`Problem`] as a response: its status, `application/problem+json`, and the body. Boxed, so a handler's
+/// `Result<_, ApiProblem>` stays small.
 #[derive(Debug)]
-pub struct ApiProblem(pub Problem);
+pub struct ApiProblem(pub Box<Problem>);
+
+impl From<Problem> for ApiProblem {
+    fn from(problem: Problem) -> Self {
+        Self(Box::new(problem))
+    }
+}
+
+impl ApiProblem {
+    /// 400 with this code: a request the API refuses (Java's `InvalidRequestException`).
+    #[must_use]
+    pub fn bad_request(code: &str, detail: &str) -> Self {
+        Problem::new(400, code, detail).into()
+    }
+
+    /// 500 `INTERNAL_ERROR`, after logging what went wrong: the caller learns nothing about it.
+    #[must_use]
+    pub fn internal(what: &str, error: &dyn std::fmt::Display) -> Self {
+        tracing::error!(%error, "{what}");
+        Problem::new(500, "INTERNAL_ERROR", "Something went wrong on our side.").into()
+    }
+}
+
+/// A handler's `?` on a query: a 500, logged.
+impl From<sqlx::Error> for ApiProblem {
+    fn from(error: sqlx::Error) -> Self {
+        Self::internal("a database error", &error)
+    }
+}
+
+/// A handler's `?` on Redis: a 500, logged.
+impl From<redis::RedisError> for ApiProblem {
+    fn from(error: redis::RedisError) -> Self {
+        Self::internal("a Redis error", &error)
+    }
+}
 
 impl IntoResponse for ApiProblem {
     fn into_response(self) -> Response {
         let status = StatusCode::from_u16(self.0.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        let mut response = (status, axum::Json(self.0)).into_response();
+        let mut response = (status, axum::Json(*self.0)).into_response();
         response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/problem+json"));
         response
     }
@@ -109,7 +145,7 @@ impl IntoResponse for EdgeError {
                 (Problem::new(500, "INTERNAL_ERROR", "Something went wrong on our side."), None)
             }
         };
-        let mut response = ApiProblem(problem).into_response();
+        let mut response = ApiProblem::from(problem).into_response();
         if let Some((name, value)) = extra
             && let Ok(value) = HeaderValue::try_from(value)
         {

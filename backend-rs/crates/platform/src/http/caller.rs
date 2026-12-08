@@ -84,6 +84,19 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
     }
 }
 
+/// For handlers of routes whose guard needs a person (a session, or a token with a scope): who it is. Anyone else is a
+/// 401, which the guard has already given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Me(pub UserId);
+
+impl<S: Send + Sync> FromRequestParts<S> for Me {
+    type Rejection = EdgeError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        Caller::from_request_parts(parts, state).await?.user().map(Me).ok_or(EdgeError::Unauthenticated)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

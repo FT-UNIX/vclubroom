@@ -5,4 +5,5 @@ pub mod events;
 pub mod healthcheck;
 mod routes;
 
-pub use routes::{AppState, api, router};
+pub use platform::AppState;
+pub use routes::{api, router};

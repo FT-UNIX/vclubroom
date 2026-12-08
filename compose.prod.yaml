@@ -86,11 +86,15 @@ services:
       # the password and creates the login (scripts/backend-rs-db-role.sh) before starting the services.
       DB_USER: vclubroom_rs
       DB_PASSWORD: ${BACKEND_RS_DB_PASSWORD:?BACKEND_RS_DB_PASSWORD is missing from .env (deploy/deploy.sh generates it)}
-      # The rate-limit buckets it shares with Java (E61-S02); without Redis it lets requests through, as Java does.
+      # What it shares with Java in Redis: the rate-limit buckets (E61-S02; without Redis it lets requests through, as
+      # Java does), presence heartbeats (E61-S05) and the realtime channel Java's STOMP relay reads (E61-S03).
       REDIS_HOST: redis
       # nginx proves itself with this; without it the X-Vc-* headers are ignored (E61-S02). deploy/deploy.sh generates it.
       BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
       RUST_LOG: ${BACKEND_RS_LOG:-info}
+      RELEASE_NOTES_FILE: /release-notes/changelog.json
+    volumes:
+      - ./deploy/release-notes:/release-notes:ro    # changelog.json, written by deploy/deploy.sh (E61-S05: the changelog)
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

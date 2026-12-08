@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE social.statuses SET mode = 'AUTO', busy_until = NULL\n         WHERE mode = 'BUSY' AND busy_until <= $1\n         RETURNING user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.statuses",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "75c138517c8e54e7a0db5b068fbfb261741ec5759d91ff6c5ee9a39f604fce84"
+}

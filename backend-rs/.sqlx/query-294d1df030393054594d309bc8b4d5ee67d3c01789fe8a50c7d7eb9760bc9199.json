@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO social.settings (user_id, show_typing) VALUES ($1, $2)\n         ON CONFLICT (user_id) DO UPDATE SET show_typing = excluded.show_typing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "294d1df030393054594d309bc8b4d5ee67d3c01789fe8a50c7d7eb9760bc9199"
+}

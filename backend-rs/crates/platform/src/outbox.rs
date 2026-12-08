@@ -20,7 +20,7 @@ use sqlx::postgres::PgListener;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::config::{ConfigError, flag, number};
+use crate::config::{ConfigError, number};
 
 /// The backend that delivers a row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,11 +81,9 @@ pub enum Failure {
     Dead(String),
 }
 
-/// The consumer's settings. `OUTBOX_CONSUMER=false` stops this instance from delivering and cleaning up (the worker
-/// role does both once E61-S13 splits the roles).
+/// The consumer's settings. Whether this instance runs it at all is `BACKGROUND_JOBS` ([`crate::config::background_jobs`]).
 #[derive(Debug, Clone)]
 pub struct OutboxConfig {
-    pub consumer: bool,
     /// How often to look for due rows when no notification came (`OUTBOX_POLL_MS`, 5000).
     pub poll: Duration,
     /// Rows leased at once (`OUTBOX_BATCH`, 50).
@@ -103,7 +101,6 @@ pub struct OutboxConfig {
 impl OutboxConfig {
     pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         Ok(Self {
-            consumer: flag(&var, "OUTBOX_CONSUMER", true)?,
             poll: Duration::from_millis(number(&var, "OUTBOX_POLL_MS", 5000)?),
             batch: number(&var, "OUTBOX_BATCH", 50)?,
             lease: Duration::from_secs(number(&var, "OUTBOX_LEASE_SECS", 60)?),
@@ -315,11 +312,9 @@ mod tests {
     #[test]
     fn settings_and_backoff() {
         let c = config();
-        assert!(c.consumer);
         assert_eq!((c.poll, c.batch, c.max_attempts), (Duration::from_secs(5), 50, 10));
         assert_eq!(c.retention, Duration::from_hours(7 * 24));
-        assert!(!OutboxConfig::from_vars(vars(&[("OUTBOX_CONSUMER", "false")])).unwrap().consumer);
-        assert!(OutboxConfig::from_vars(vars(&[("OUTBOX_CONSUMER", "maybe")])).is_err());
+        assert!(OutboxConfig::from_vars(vars(&[("OUTBOX_BATCH", "many")])).is_err());
         assert_eq!(backoff(1), Duration::from_secs(2));
         assert_eq!(backoff(3), Duration::from_secs(8));
         assert_eq!(backoff(50), Duration::from_secs(600));

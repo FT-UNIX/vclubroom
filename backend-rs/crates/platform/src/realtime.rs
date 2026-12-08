@@ -17,7 +17,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::kv::ConnectionManager;
@@ -65,7 +64,7 @@ impl Push {
     /// What the relay reads. `sentAt` as Java writes an `Instant`: UTC, `Z`, as many fractional digits as it has.
     #[must_use]
     pub fn wire(&self, id: Option<Uuid>, sent_at: OffsetDateTime) -> Value {
-        let sent_at = sent_at.format(&Rfc3339).unwrap_or_default();
+        let sent_at = crate::instant::format(sent_at);
         let mut envelope = json!({ "type": self.kind, "payload": self.payload, "sentAt": sent_at });
         if let Some(id) = id {
             envelope["id"] = json!(id);
