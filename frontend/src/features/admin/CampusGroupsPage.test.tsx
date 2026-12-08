@@ -2,7 +2,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { CampusGroupsPage } from "./CampusGroupsPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
@@ -51,7 +53,10 @@ describe("CampusGroupsPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     fireEvent.click(screen.getByRole("button", { name: "Members" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Remove Ana" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Ana from Tutors" }));
+    expect(screen.queryByRole("button", { name: "Remove Ana from Tutors" })).toBeNull();          // gone at once, with Undo
+    expect(api.DELETE).not.toHaveBeenCalled();
+    lastUndoToast(toast.success).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}/members/{userId}",
       { params: { path: { groupId: "t1", userId: "u1" } } }));
 

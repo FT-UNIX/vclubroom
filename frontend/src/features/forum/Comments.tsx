@@ -7,6 +7,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Comment, type Post, useAddComment, useComments, useDeleteComment, useEditComment, usePostLive } from "./api";
@@ -27,7 +28,12 @@ export function Comments({ post }: { post: Post }) {
   // One mutation for the thread: it stays mounted when the reply box closes, so the error toast still runs.
   const add = useAddComment(postId, post.channelId ?? "");
   const [replyTo, setReplyTo] = useState<string | null>(null);
-  const comments = data?.pages.flatMap((page) => page.items ?? []) ?? [];
+  const remove = useDeleteComment(postId);
+  const undo = useUndoable();              // E57-S03: your own comment without replies goes at once, with Undo
+  const comments = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((c) => !undo.isHidden(c.id ?? ""));
+  const deleteOwn = (comment: Comment) => () => undo.run(comment.id ?? "", {
+    message: "Comment deleted.", keepHidden: true, commit: () => remove.mutateAsync(comment.id ?? ""),
+  });
   const topLevel = comments.filter((comment) => !comment.parentId);
   const canWrite = !post.readOnly && !post.deleted;
 
@@ -53,10 +59,10 @@ export function Comments({ post }: { post: Post }) {
             const replies = comments.filter((reply) => reply.parentId === comment.id);
             return (
               <li key={comment.id} className="space-y-2">
-                <CommentItem comment={comment} readOnly={!canWrite} />
+                <CommentItem comment={comment} readOnly={!canWrite} onDeleteOwn={replies.length === 0 ? deleteOwn(comment) : undefined} />
                 {replies.length > 0 && (
                   <ul aria-label={`Replies to ${comment.author?.displayName ?? "this comment"}`} className="ml-4 space-y-2 border-l pl-3">
-                    {replies.map((reply) => <li key={reply.id}><CommentItem comment={reply} readOnly={!canWrite} /></li>)}
+                    {replies.map((reply) => <li key={reply.id}><CommentItem comment={reply} readOnly={!canWrite} onDeleteOwn={deleteOwn(reply)} /></li>)}
                   </ul>
                 )}
                 {canWrite && !comment.deleted && (replyTo === comment.id ? (
@@ -82,14 +88,15 @@ export function Comments({ post }: { post: Post }) {
   );
 }
 
-function CommentItem({ comment, readOnly }: { comment: Comment; readOnly: boolean }) {
+function CommentItem({ comment, readOnly, onDeleteOwn }: { comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
   if (comment.systemKind && !comment.deleted) {                                     // E36-S03: a goal's milestone marker
     return <SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} />;
   }
-  return <UserComment comment={comment} readOnly={readOnly} />;
+  return <UserComment comment={comment} readOnly={readOnly} onDeleteOwn={onDeleteOwn} />;
 }
 
-function UserComment({ comment, readOnly }: { comment: Comment; readOnly: boolean }) {
+/** onDeleteOwn: set for your own comment without replies, which goes with Undo. Otherwise Delete asks first. */
+function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
   const author = comment.author?.displayName ?? "Unknown user";
   const postId = comment.postId ?? "";
   const edit = useEditComment(postId);
@@ -125,14 +132,14 @@ function UserComment({ comment, readOnly }: { comment: Comment; readOnly: boolea
               <Reactions target={{ kind: "comment", id: comment.id ?? "", postId }}
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />
               {comment.canEdit && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setEditing(true)}>Edit</Button>}
-              {comment.canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setDeleting(true)}>Delete</Button>}
+              {comment.canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => (comment.canEdit && onDeleteOwn ? onDeleteOwn() : setDeleting(true))}>Delete</Button>}
               {!comment.canEdit && comment.id && <ReportButton targetType="COMMENT" targetId={comment.id} />}
             </div>
           </>
         )}
       </div>
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete this comment?" confirmLabel="Delete comment"
-                     description="Its replies stay, under a note that it was deleted." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
+      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={comment.canEdit ? "Delete your comment?" : "Delete this comment?"} confirmLabel="Delete comment"
+                     busyLabel="Deleting…" description="Its replies stay, under a note that it was deleted." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
     </div>
     </BlockedContent>
   );

@@ -1,0 +1,76 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useUndoable } from "./useUndoable";
+import { lastUndoToast } from "./undoTesting";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+function List({ commit, keepHidden }: { commit: (id: string) => Promise<unknown>; keepHidden?: boolean }) {
+  const undo = useUndoable();
+  return (
+    <ul>
+      {["a", "b"].filter((id) => !undo.isHidden(id)).map((id) => (
+        <li key={id}>
+          {id} <button onClick={() => undo.run(id, { message: `Removed ${id}.`, keepHidden, commit: () => commit(id) })}>Remove {id}</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("useUndoable (E57-S03)", () => {
+  it("hides at once and calls the server only when the toast runs out", async () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    render(<List commit={commit} keepHidden />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
+
+    expect(screen.queryByText("Remove a")).toBeNull();
+    const shown = lastUndoToast(toast.success);
+    expect(shown.message).toBe("Removed a.");
+    expect(vi.mocked(toast.success).mock.calls[0]?.[1]).toMatchObject({ duration: 5000 });
+    expect(commit).not.toHaveBeenCalled();
+
+    shown.expire();
+    expect(commit).toHaveBeenCalledWith("a");
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Remove a")).toBeNull();                  // kept hidden
+  });
+
+  it("Undo brings it back and never calls the server", () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    render(<List commit={commit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove b" }));
+    const shown = lastUndoToast(toast.success);
+
+    shown.undo();
+    shown.expire();                                                     // sonner doesn't, but it must not count
+    expect(screen.getByRole("button", { name: "Remove b" })).toBeTruthy();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("a failed call brings it back with the error", async () => {
+    const commit = vi.fn().mockRejectedValue(new Error("Couldn't remove it."));
+    render(<List commit={commit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
+    lastUndoToast(toast.success).expire();
+
+    expect(await screen.findByRole("button", { name: "Remove a" })).toBeTruthy();
+    expect(toast.error).toHaveBeenCalledWith("Couldn't remove it.");
+  });
+
+  it("leaving the page does what's waiting at once", () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<List commit={commit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
+    unmount();
+    expect(commit).toHaveBeenCalledWith("a");
+    lastUndoToast(toast.success).expire();
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+});

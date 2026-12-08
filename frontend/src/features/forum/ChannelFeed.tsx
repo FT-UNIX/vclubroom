@@ -63,7 +63,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         <section aria-labelledby="pinned-heading" className="space-y-3">
           <h2 id="pinned-heading" className="text-sm font-semibold text-muted-foreground">Pinned</h2>
           <ul className="space-y-4">
-            {shownPinned.map((post) => <li key={post.id}><PostCard post={post} /></li>)}
+            {shownPinned.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} /></li>)}
           </ul>
         </section>
       )}
@@ -80,7 +80,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         />
       ) : (
         <ul className="space-y-4">
-          {posts.map((post) => <li key={post.id}><PostCard post={post} /></li>)}
+          {posts.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} /></li>)}
         </ul>
       )}
 

@@ -11,6 +11,7 @@ import { Input } from "@/shared/ui/input";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { EmojiText } from "@/shared/ui/customEmoji";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import {
   MAX_MESSAGE_LENGTH, type RoomMessage, type Topic, useCommunityModeration, useDeleteRoomMessage, useRemoveRoomMessage, useRoomHistory,
   useSendRoomMessage,
@@ -30,6 +31,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const [live, setLive] = useState<RoomMessage[]>([]);
   const send = useSendRoomMessage(slug);
   const remove = useDeleteRoomMessage();
+  const undo = useUndoable();                                   // E57-S03: your own message goes at once, with Undo
   const moderate = useRemoveRoomMessage();
   const { data: moderation } = useCommunityModeration();
   const [text, setText] = useState("");
@@ -75,7 +77,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
         )}
         {isPending ? <Skeleton className="h-24" /> : messages.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi to everyone in {topic.name}!</p>
-        ) : messages.map((m) => (
+        ) : messages.filter((m) => !undo.isHidden(String(m.id))).map((m) => (
           <div key={m.id} className="group flex items-start gap-2 text-sm">
             <time dateTime={m.createdAt} className="w-11 shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">
               {m.createdAt ? formatTime(m.createdAt) : ""}
@@ -92,7 +94,9 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
             </div>
             {!m.deleted && m.author?.id === me?.id && (
               <Button variant="ghost" size="icon" aria-label="Delete message" className="size-6 opacity-60 group-hover:opacity-100"
-                      onClick={() => remove.mutate(m.id ?? 0, { onError: (e) => toast.error(e.message) })}>
+                      onClick={() => undo.run(String(m.id), {
+                        message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(m.id ?? 0),
+                      })}>
                 <Trash2Icon aria-hidden="true" className="size-3.5" />
               </Button>
             )}

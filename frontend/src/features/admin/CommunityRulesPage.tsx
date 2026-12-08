@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 import { toast } from "sonner";
 import { useCommunityRules } from "@/features/platform";
 import { ApiError } from "@/shared/api/errors";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { Markdown } from "@/shared/ui/Markdown";
@@ -33,6 +34,7 @@ export function CommunityRulesPage() {
   const [conflict, setConflict] = useState(false);
   const [viewing, setViewing] = useState<RulesVersion | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const leaving = useRef(false);                               // proceeded: the blocker mustn't be reset after that
 
   const dirty = !!editing && !!current && (editing.draft.trim() !== current.body.trim() || note.trim() !== "");
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
@@ -62,16 +64,15 @@ export function CommunityRulesPage() {
     setDiscarding(false);
   }
 
+  /** Other errors show in the confirm dialog; a newer version closes it and says so above the editor. */
   async function confirmPublish() {
     try {
       await publish.mutateAsync({ baseVersion: editing!.base, body: draft, note: note.trim() || undefined, tellEveryone: tell });
       stopEditing();
       toast.success(tell ? "The new rules are published, and everyone was told." : "The new rules are published.");
     } catch (error) {
-      if (error instanceof ApiError && error.problem?.code === "RULES_CHANGED") setConflict(true);
-      else toast.error((error as Error).message);
-    } finally {
-      setConfirming(false);
+      if (!(error instanceof ApiError && error.problem?.code === "RULES_CHANGED")) throw error;
+      setConflict(true);
     }
   }
 
@@ -173,18 +174,9 @@ export function CommunityRulesPage() {
         </ol>
       </section>
 
-      <Dialog open={confirming} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Publish the new rules?</DialogTitle>
-            <DialogDescription>Everyone sees them at once.{tell ? " Everyone also gets a notice with what changed." : ""}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirming(false)}>Keep editing</Button>
-            <Button disabled={publish.isPending} onClick={() => void confirmPublish()}>Publish</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
+                     description={`Everyone sees them at once.${tell ? " Everyone also gets a notice with what changed." : ""}`}
+                     confirmLabel="Publish" busyLabel="Publishing…" cancelLabel="Keep editing" onConfirm={confirmPublish} />
 
       <Dialog open={!!viewing} onOpenChange={(open) => { if (!open) setViewing(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
@@ -204,18 +196,10 @@ export function CommunityRulesPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={blocker.state === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Leave without publishing?</DialogTitle>
-            <DialogDescription>Your changes to the rules will be lost.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => blocker.reset?.()}>Stay</Button>
-            <Button variant="outline" onClick={() => blocker.proceed?.()}>Leave</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={blocker.state === "blocked"} title="Leave without publishing?" description="Your changes to the rules will be lost."
+                     confirmLabel="Leave" cancelLabel="Stay"
+                     onConfirm={async () => { leaving.current = true; blocker.proceed?.(); }}
+                     onClose={() => { if (!leaving.current) blocker.reset?.(); leaving.current = false; }} />
     </>
   );
 }

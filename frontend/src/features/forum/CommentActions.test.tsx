@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { lastUndoToast } from "@/shared/ui/undoTesting";
 import type { Comment, Post } from "./api";
 import { Comments } from "./Comments";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>() }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
   useTopic: (destination: string | null, handler: (envelope: { type: string; payload: unknown }) => void) => {
@@ -52,14 +54,29 @@ describe("Comment actions", () => {
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Edit your comment" })).toBeNull());
   });
 
-  it("deletes after confirming, and a push about an edit reloads the thread", async () => {
+  it("the author's delete goes at once, with Undo, and the server call waits for the toast (E57-S03)", async () => {
     renderThread();
     fireEvent.click(within(await item("I bring tea")).getByRole("button", { name: "Delete" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete comment" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("I bring tea")).toBeNull();
+    const shown = lastUndoToast(toast.success);
+    expect(shown.message).toBe("Comment deleted.");
+    expect(api.DELETE).not.toHaveBeenCalled();
+    shown.expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/comments/{commentId}", { params: { path: { commentId: "c1" } } }));
+  });
 
-    thread = [{ ...thread[0]!, body: undefined, deleted: true, canEdit: false, canDelete: false }, thread[1]!];
-    act(() => live.handlers.get("/topic/posts/p1")?.({ type: "comment.deleted", payload: { postId: "p1", commentId: "c1" } }));
+  it("a moderator deletes after confirming, and a push about it reloads the thread", async () => {
+    const saved = thread;
+    thread = [thread[0]!, { ...thread[1]!, canDelete: true }];
+    renderThread();
+    fireEvent.click(within(await item("I bring cake")).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete comment" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/comments/{commentId}", { params: { path: { commentId: "c2" } } }));
+
+    thread = [thread[0]!, { ...thread[1]!, body: undefined, deleted: true, canDelete: false }];
+    act(() => live.handlers.get("/topic/posts/p1")?.({ type: "comment.deleted", payload: { postId: "p1", commentId: "c2" } }));
     expect(await screen.findByText("Deleted.")).toBeTruthy();
+    thread = saved;
   });
 });

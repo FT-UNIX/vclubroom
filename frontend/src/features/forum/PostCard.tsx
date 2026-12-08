@@ -10,7 +10,8 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Markdown } from "@/shared/ui/Markdown";
-import type { Post } from "./api";
+import { useUndoable } from "@/shared/ui/useUndoable";
+import { type Post, useDeletePost } from "./api";
 import { Comments } from "./Comments";
 import { PostActions } from "./PostActions";
 import { Reactions } from "./Reactions";
@@ -23,6 +24,9 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
   const author = post.author?.displayName ?? "Unknown user";
   const [showComments, setShowComments] = useState(false);       // closed by default: no request per post on a page
   const count = post.commentCount ?? 0;
+  const remove = useDeletePost(post.channelId ?? "");
+  const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
+  if (undo.isHidden(post.id ?? "")) return null;
   return (
     <BlockedContent authorId={post.author?.id} kind="post">
     <Card>
@@ -39,7 +43,9 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {post.pinned && <Badge variant="secondary"><PinIcon aria-hidden="true" /> Pinned</Badge>}
-          <PostActions post={post} />
+          <PostActions post={post} onDeleteOwn={() => undo.run(post.id ?? "", {
+            message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
+          })} />
           {!post.canEdit && !post.deleted && post.id && <ReportButton targetType="POST" targetId={post.id} variant="icon" />}
         </div>
       </CardHeader>

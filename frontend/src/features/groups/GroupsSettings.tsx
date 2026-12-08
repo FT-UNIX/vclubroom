@@ -6,12 +6,11 @@ import { can, useMyMembership, UserPicker } from "@/features/membership";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/shared/ui/dialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
 
 /**
@@ -96,64 +95,50 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
   const groupId = group.id ?? "";
   const { data: members } = useGroupMembers(clubId, groupId);
   const membership = useGroupMembership(clubId, groupId);
+  const undo = useUndoable();                                   // E57-S03: removing someone offers Undo
 
-  function change(userId: string, add: boolean, name?: string) {
-    membership.mutate({ userId, add }, {
-      onSuccess: () => toast.success(add ? `${name} added to ${group.name}.` : `${name} removed from ${group.name}.`),
+  function add(userId: string, name?: string) {
+    membership.mutate({ userId, add: true }, {
+      onSuccess: () => toast.success(`${name} added to ${group.name}.`),
       onError: (error) => toast.error(error.message),
     });
   }
 
+  function remove(userId: string, name?: string) {
+    undo.run(userId, {
+      message: `${name} removed from ${group.name}.`,
+      commit: () => membership.mutateAsync({ userId, add: false }),
+    });
+  }
+  const shown = (members ?? []).filter(({ user }) => !undo.isHidden(user?.id ?? ""));
+
   return (
     <div className="space-y-3">
-      {members && members.length > 0 && (
+      {shown.length > 0 && (
         <ul aria-label={`Members of ${group.name}`} className="divide-y rounded-lg border">
-          {members.map(({ user }) => (
+          {shown.map(({ user }) => (
             <li key={user?.id} className="flex items-center gap-3 p-2 text-sm">
               <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
               <span className="min-w-0 flex-1 truncate">{user?.displayName} <span className="text-muted-foreground">@{user?.login}</span></span>
-              <Button variant="ghost" size="sm" aria-label={`Remove ${user?.displayName}`} disabled={membership.isPending}
-                      onClick={() => change(user?.id ?? "", false, user?.displayName)}>Remove</Button>
+              <Button variant="ghost" size="sm" aria-label={`Remove ${user?.displayName} from the group`}
+                      onClick={() => remove(user?.id ?? "", user?.displayName)}>Remove from group</Button>
             </li>
           ))}
         </ul>
       )}
       <UserPicker clubId={clubId} includeOwners label={`Add a member to ${group.name}`} value={null}
-                  onChange={(picked) => { if (picked?.id) change(picked.id, true, picked.displayName); }} />
+                  onChange={(picked) => { if (picked?.id) add(picked.id, picked.displayName); }} />
     </div>
   );
 }
 
 function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: ClubGroup | null; onClose: () => void }) {
   const remove = useDeleteGroup(clubId);
-  // The dialog fades out after group becomes null: keep showing the last one meanwhile.
-  const [shown, setShown] = useState(group);
-  if (group && group !== shown) setShown(group);
-
-  function onConfirm() {
-    remove.mutate(group!.id!, {
-      onSuccess: () => {
-        toast.success(`${group!.name} deleted.`);
-        onClose();
-      },
-      onError: (error) => toast.error(error.message),
-    });
-  }
-
+  const shown = useLastNonNull(group);                         // keeps its name while the dialog fades out
   return (
-    <Dialog open={group !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete {shown?.name}?</DialogTitle>
-          <DialogDescription>
-            Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={remove.isPending} onClick={onConfirm}>Delete group</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={group !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
+                   description="Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces."
+                   confirmLabel="Delete group" busyLabel="Deleting…"
+                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
   );
 }

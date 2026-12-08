@@ -11,13 +11,12 @@ import { Card, CardContent } from "@/shared/ui/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Field, FieldLabel } from "@/shared/ui/field";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
-import { Textarea } from "@/shared/ui/textarea";
 import {
   type AdminClub, type ClubStatusFilter, useAdminClubs, useArchiveClub, useAssignOwner, useOwnerlessClubs,
 } from "./api";
@@ -91,45 +90,14 @@ export function AdminClubsPage() {
 
 function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () => void }) {
   const archive = useArchiveClub();
-  const [reason, setReason] = useState("");
-
-  function close() {
-    setReason("");
-    onClose();
-  }
-
-  function onConfirm() {
-    archive.mutate({ clubId: club!.id!, reason: reason.trim() }, {
-      onSuccess: () => {
-        toast.success(`${club!.name} was archived.`);
-        close();
-      },
-      onError: (error) => toast.error(error.message),
-    });
-  }
-
+  const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <Dialog open={club !== null} onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Archive {club?.name}?</DialogTitle>
-          <DialogDescription>
-            Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. Pending
-            join requests and ownership invitations are closed. The reason is shown on the club page.
-          </DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor="archive-reason">Reason</FieldLabel>
-          <Textarea id="archive-reason" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
-        </Field>
-        <DialogFooter>
-          <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button variant="destructive" disabled={!reason.trim() || archive.isPending} onClick={onConfirm}>
-            Archive club
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
+                   description="Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. Pending join requests and ownership invitations are closed."
+                   reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
+                   confirmLabel="Archive club" busyLabel="Archiving…"
+                   onConfirm={(reason) => archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
+                     .then(() => { toast.success(`${shown?.name} was archived.`); })} />
   );
 }
 

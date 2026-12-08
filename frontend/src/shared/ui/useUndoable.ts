@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
+/** How long Undo stays on offer (AUDIT P-4, DA-1). */
+export const UNDO_MS = 5000;
+
+/**
+ * Reversible destructive actions (E57-S03, AUDIT P-4): the thing hides at once, a toast offers Undo for 5 seconds, and
+ * the server call only happens when the toast goes, or at once when the page is left. Undo just shows it again; a
+ * failed call shows it again with the error. Nothing is asked first.
+ *
+ * `run(key, { message, commit })` hides `key` (check it with `isHidden`). `commit` should resolve once the data no
+ * longer has the thing (a mutation that waits for its refetch), so it doesn't flash back.
+ */
+export function useUndoable() {
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const pending = useRef(new Map<string, () => void>());
+
+  useEffect(() => {
+    const waiting = pending.current;
+    return () => {                                             // leaving the page commits what's waiting
+      for (const commit of [...waiting.values()]) commit();
+    };
+  }, []);
+
+  const show = useCallback((key: string) => setHidden((h) => {
+    if (!h.has(key)) return h;
+    const next = new Set(h);
+    next.delete(key);
+    return next;
+  }), []);
+
+  const run = useCallback((key: string, { message, commit, onCommitted, keepHidden = false }: {
+    /** "Message deleted." */
+    message: string;
+    commit: () => Promise<unknown>;
+    /**
+     * Stay hidden after the call, for things the server keeps as a placeholder ("Message deleted.") that the author
+     * shouldn't see come back (DA-1: deleted things are gone).
+     */
+    keepHidden?: boolean;
+    /** After the server call succeeded. */
+    onCommitted?: () => void;
+  }) => {
+    pending.current.get(key)?.();                              // the same thing again: settle the earlier one first
+    setHidden((h) => new Set(h).add(key));
+    let settled = false;
+    const settle = () => {
+      if (settled) return false;
+      settled = true;
+      pending.current.delete(key);
+      return true;
+    };
+    const doCommit = () => {
+      if (!settle()) return;
+      commit().then(
+        () => { if (!keepHidden) show(key); onCommitted?.(); },
+        (error: Error) => { show(key); toast.error(error.message); },
+      );
+    };
+    pending.current.set(key, doCommit);
+    toast.success(message, {
+      duration: UNDO_MS,
+      action: { label: "Undo", onClick: () => { if (settle()) show(key); } },
+      onAutoClose: doCommit,
+      onDismiss: doCommit,
+    });
+  }, [show]);
+
+  const isHidden = useCallback((key: string) => hidden.has(key), [hidden]);
+  return { run, isHidden };
+}

@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { ACCENTS, type AccentName, DEFAULT_ACCENT } from "./accents";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
 
@@ -14,6 +15,10 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   const [banner, setBanner] = useState<string | undefined>();
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);
+  const undo = useUndoable();                                   // E57-S03: removing the banner offers Undo
+  const removing = undo.isHidden("banner");
+  const saved = useRef(look);                                   // what the delayed removal saves alongside
+  useEffect(() => { saved.current = look; }, [look]);
 
   const filled = useRef(false);
   useEffect(() => {                                            // once: later saves mustn't undo what's being edited
@@ -24,7 +29,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   }, [look]);
 
   function submit(next: Partial<ProfileLook> = {}) {
-    save.mutate({ accent, links: look?.links ?? [], bannerMediaId: banner, ...next }, {             // links as saved
+    save.mutate({ accent, links: look?.links ?? [], bannerMediaId: removing ? undefined : banner, ...next }, {   // links as saved
       onSuccess: () => { toast.success("Profile updated"); setPickerKey((k) => k + 1); },
       onError: (e) => toast.error(e.message),
     });
@@ -44,10 +49,15 @@ export function ProfileLookForm({ userId }: { userId: string }) {
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Banner</legend>
-        {look?.bannerUrl && banner === look.bannerMediaId && (
+        {look?.bannerUrl && banner === look.bannerMediaId && !removing && (
           <div className="flex items-center gap-2">
             <img src={look.bannerUrl} alt="Your current banner" className="h-16 w-40 rounded-md object-cover" />
-            <Button type="button" variant="outline" size="sm" onClick={() => { setBanner(undefined); submit({ bannerMediaId: undefined }); }}>
+            <Button type="button" variant="outline" size="sm" onClick={() => undo.run("banner", {
+                      message: "Banner removed.",
+                      // the saved accent and links, not this form's unsaved ones
+                      commit: () => save.mutateAsync({ accent: saved.current?.accent, links: saved.current?.links ?? [], bannerMediaId: undefined }),
+                      onCommitted: () => setBanner(undefined),
+                    })}>
               Remove
             </Button>
           </div>
