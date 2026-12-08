@@ -1,0 +1,219 @@
+//! Accounts (ARCHITECTURE.md §1): for now, what every area needs from them. Each person as lists show them, and who
+//! blocked whom. Sign-in, sessions and the rest move here later (S11).
+
+use std::collections::{HashMap, HashSet};
+
+use serde::Serialize;
+use sqlx::PgExecutor;
+use uuid::Uuid;
+
+/// A person as lists show them (Java's `UserSummary`). `login` is their Clubroom name (the handle), not the login
+/// they sign in with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserSummary {
+    pub id: Uuid,
+    pub login: String,
+    pub display_name: String,
+    pub avatar_url: Option<String>,
+    pub label: Option<Label>,
+    pub forty_two_login: Option<String>,
+}
+
+/// The badge next to a name (U-16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Label {
+    Staff,
+    Alumni,
+    Guest,
+    Partner,
+}
+
+impl Label {
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "STAFF" => Some(Self::Staff),
+            "ALUMNI" => Some(Self::Alumni),
+            "GUEST" => Some(Self::Guest),
+            "PARTNER" => Some(Self::Partner),
+            _ => None,
+        }
+    }
+}
+
+/// What decides the label: an admin's override (`NONE`: no label), else STAFF or ALUMNI from 42 for linked accounts
+/// (students: none), else the label picked when an admin created the local account.
+struct LabelFacts<'a> {
+    label_override: Option<&'a str>,
+    linked_to_42: bool,
+    ft_staff: bool,
+    ft_alumni: bool,
+    local_label: &'a str,
+}
+
+fn label(f: &LabelFacts<'_>) -> Option<Label> {
+    if let Some(chosen) = f.label_override {
+        return Label::parse(chosen);
+    }
+    if f.linked_to_42 {
+        return if f.ft_staff {
+            Some(Label::Staff)
+        } else if f.ft_alumni {
+            Some(Label::Alumni)
+        } else {
+            None
+        };
+    }
+    Label::parse(f.local_label)
+}
+
+/// Whether someone's 42 login shows (U-15): an admin's SHOWN or HIDDEN, else the platform setting, else their own.
+fn forty_two_login_shows(override_: Option<&str>, platform_shows: bool, own_choice: bool) -> bool {
+    match override_ {
+        Some(o) => o == "SHOWN",
+        None => platform_shows || own_choice,
+    }
+}
+
+/// These people, by id; unknown ids are left out.
+pub async fn summaries(db: impl PgExecutor<'_>, ids: &[Uuid]) -> Result<HashMap<Uuid, UserSummary>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query!(
+        r#"SELECT u.id, u.handle, u.display_name, u.avatar_url, u.ft_id IS NOT NULL AS "linked_to_42!",
+                  u.ft_staff, u.ft_alumni, u.local_label, u.label_override,
+                  u.ft_login, u.ft_login_override, u.show_ft_login,
+                  COALESCE((SELECT s.value FROM identity.platform_settings s WHERE s.key = 'ft_logins_on_profiles'),
+                           'SHOWN') = 'SHOWN' AS "platform_shows!"
+           FROM identity.users u
+           WHERE u.id = ANY($1)"#,
+        ids
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let label = label(&LabelFacts {
+                label_override: r.label_override.as_deref(),
+                linked_to_42: r.linked_to_42,
+                ft_staff: r.ft_staff,
+                ft_alumni: r.ft_alumni,
+                local_label: &r.local_label,
+            });
+            let shows = forty_two_login_shows(r.ft_login_override.as_deref(), r.platform_shows, r.show_ft_login);
+            let summary = UserSummary {
+                id: r.id,
+                login: r.handle,
+                display_name: r.display_name,
+                avatar_url: r.avatar_url,
+                label,
+                forty_two_login: r.ft_login.filter(|_| shows),
+            };
+            (r.id, summary)
+        })
+        .collect())
+}
+
+/// Everyone across a block from `me`, either way: those I blocked and those who blocked me. Nothing about them shows.
+pub async fn blocked_either_way(db: impl PgExecutor<'_>, me: Uuid) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let rows = sqlx::query_scalar!(
+        r#"SELECT blocked_id AS "id!" FROM identity.blocks WHERE blocker_id = $1
+           UNION
+           SELECT blocker_id FROM identity.blocks WHERE blocked_id = $1"#,
+        me
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// A local account for tests: its id. `handle`, with a unique suffix, is also its login.
+///
+/// # Panics
+/// When the insert fails: a test can't go on without its people.
+#[cfg(any(test, feature = "testing"))]
+pub async fn test_person(db: impl PgExecutor<'_>, handle: &str, avatar_url: Option<&str>) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO identity.users (id, login, handle, display_name, email, auth_provider, password_hash,
+                                     avatar_url, local_label, created_at, updated_at)
+         VALUES ($1, $2, $2, 'Name ' || $2, $2 || '@x.invalid', 'LOCAL', '{noop}x', $3, 'PARTNER', now(), now())",
+    )
+    .bind(id)
+    .bind(format!("{handle}-{}", &id.simple().to_string()[24..]))
+    .bind(avatar_url)
+    .execute(db)
+    .await
+    .expect("a test person");
+    id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn facts(label_override: Option<&str>, linked: bool, staff: bool, alumni: bool, local: &str) -> Option<Label> {
+        label(&LabelFacts {
+            label_override,
+            linked_to_42: linked,
+            ft_staff: staff,
+            ft_alumni: alumni,
+            local_label: local,
+        })
+    }
+
+    #[test]
+    fn labels_as_java_derives_them() {
+        assert_eq!(facts(None, true, true, true, "GUEST"), Some(Label::Staff));
+        assert_eq!(facts(None, true, false, true, "GUEST"), Some(Label::Alumni));
+        assert_eq!(facts(None, true, false, false, "GUEST"), None, "students have none");
+        assert_eq!(facts(None, false, false, false, "PARTNER"), Some(Label::Partner));
+        assert_eq!(facts(Some("NONE"), false, false, false, "GUEST"), None);
+        assert_eq!(facts(Some("ALUMNI"), true, true, false, "GUEST"), Some(Label::Alumni));
+    }
+
+    #[test]
+    fn forty_two_logins_show_by_the_admin_then_the_platform_then_the_person() {
+        assert!(forty_two_login_shows(Some("SHOWN"), false, false));
+        assert!(!forty_two_login_shows(Some("HIDDEN"), true, true));
+        assert!(forty_two_login_shows(None, true, false));
+        assert!(forty_two_login_shows(None, false, true));
+        assert!(!forty_two_login_shows(None, false, false));
+    }
+
+    #[tokio::test]
+    async fn summaries_and_blocks_from_the_database() {
+        let Some(pool) = platform::testing::database().await else { return };
+        let ana = test_person(&pool, "ana", None).await;
+        let rui = test_person(&pool, "rui", Some("https://img.invalid/rui.png")).await;
+        let eva = test_person(&pool, "eva", None).await;
+        let found = summaries(&pool, &[ana, rui, Uuid::now_v7()]).await.unwrap();
+        assert_eq!(found.len(), 2, "unknown ids are left out");
+        assert_eq!(
+            found[&rui],
+            UserSummary {
+                id: rui,
+                login: found[&rui].login.clone(), // rui-…: checked below
+                display_name: format!("Name {}", found[&rui].login),
+                avatar_url: Some("https://img.invalid/rui.png".into()),
+                label: Some(Label::Partner),
+                forty_two_login: None,
+            }
+        );
+        assert!(found[&rui].login.starts_with("rui-"));
+        sqlx::query(
+            "INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now()), ($3, $1, now())",
+        )
+        .bind(ana)
+        .bind(rui)
+        .bind(eva)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(blocked_either_way(&pool, ana).await.unwrap(), HashSet::from([rui, eva]));
+        assert_eq!(blocked_either_way(&pool, rui).await.unwrap(), HashSet::from([ana]));
+    }
+}

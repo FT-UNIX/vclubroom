@@ -6,7 +6,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use platform::http::{Edge, ProxySecret};
+use platform::http::{Access, Edge, ProxySecret};
 use platform::rate_limit::RateLimiter;
 use server::{AppState, router};
 use tower::ServiceExt;
@@ -24,11 +24,19 @@ fn app() -> axum::Router {
         _ => None,
     })
     .unwrap();
-    router(AppState {
-        pool: platform::db::connect_lazy(&config),
+    router(state(platform::db::connect_lazy(&config)))
+}
+
+/// The state with this pool, no rate limits, and a Redis that isn't there.
+fn state(pool: platform::db::PgPool) -> AppState {
+    let nowhere = platform::kv::RedisConfig { host: "127.0.0.1".into(), port: 1 };
+    AppState {
+        pool,
         version: "v9.9.9".into(),
         edge: Edge { secret: ProxySecret::new(SECRET).unwrap(), limiter: RateLimiter::off() },
-    })
+        redis: platform::kv::connect_lazy(&nowhere, Duration::from_millis(200)).unwrap(),
+        release_notes: None,
+    }
 }
 
 struct Answer {
@@ -248,8 +256,27 @@ async fn unknown_paths_and_methods_are_problems() {
 #[tokio::test]
 async fn every_api_route_declares_its_access() {
     let routes = server::api();
-    let listed: Vec<_> = routes.routes().iter().map(|r| (r.method.as_str(), r.path)).collect();
-    assert_eq!(listed, [("GET", "/api/v2-probe"), ("GET", "/api/v2-probe/caller"), ("POST", "/api/v2-probe/events")]);
+    let listed: Vec<_> = routes.routes().iter().map(|r| (r.method.as_str(), r.path, r.rule.access)).collect();
+    let session = Access::SessionOnly;
+    assert_eq!(
+        listed,
+        [
+            ("GET", "/api/v2-probe", Access::Public),
+            ("GET", "/api/v2-probe/caller", Access::Scope(platform::http::Scope::ProfileRead)),
+            ("POST", "/api/v2-probe/events", Access::Admin),
+            // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
+            ("PUT", "/api/me/presence", session),
+            ("GET", "/api/me/status", session),
+            ("PUT", "/api/me/status", session),
+            ("GET", "/api/me/typing", session),
+            ("PUT", "/api/me/typing", session),
+            ("GET", "/api/presence", session),
+            ("GET", "/api/presence/active", session),
+            ("GET", "/api/link-icons/{host}", session),
+            // ops (E61-S05)
+            ("GET", "/api/public/changelog", Access::Public),
+        ]
+    );
 }
 
 fn probe_event(admin: bool, body: &str) -> Request<Body> {
@@ -276,11 +303,7 @@ async fn the_outbox_probe_is_for_administrators_and_checks_its_nonce() {
 #[tokio::test]
 async fn the_outbox_probe_writes_a_ping_for_java() {
     let Some(pool) = platform::testing::database().await else { return };
-    let app = router(AppState {
-        pool: pool.clone(),
-        version: "v9.9.9".into(),
-        edge: Edge { secret: ProxySecret::new(SECRET).unwrap(), limiter: RateLimiter::off() },
-    });
+    let app = router(state(pool.clone()));
     let response = app.oneshot(probe_event(true, r#"{"nonce":"n-42"}"#)).await.unwrap();
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let mut rows =

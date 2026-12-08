@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT show_typing FROM social.settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "show_typing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "social.settings",
+            "name": "show_typing"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "37c26662ea078a02edccea4342de21b4242d27685f9b5d84e99e6d128fde741f"
+}

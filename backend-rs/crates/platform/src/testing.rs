@@ -123,6 +123,16 @@ fn with_database(server: &str, name: &str) -> String {
     }
 }
 
+/// A connection to the Redis `TEST_REDIS_URL` names (CI's service container), or None: the test skips itself.
+///
+/// # Panics
+/// When `TEST_REDIS_URL` is set to something that isn't a Redis that answers.
+pub async fn redis() -> Option<crate::kv::ConnectionManager> {
+    let url = std::env::var("TEST_REDIS_URL").ok().filter(|u| !u.is_empty())?;
+    let client = redis::Client::open(url.as_str()).expect("TEST_REDIS_URL is a Redis URL");
+    Some(crate::kv::ConnectionManager::new(client).await.expect("the test Redis answers"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

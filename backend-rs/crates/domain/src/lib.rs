@@ -7,5 +7,6 @@
 //! - `serde` is an optional (default) feature.
 //!
 //! Areas move in here as they are ported from the Java backend (E61-S05 onwards).
+pub mod emoji;
 pub mod ids;
 pub mod problem;
