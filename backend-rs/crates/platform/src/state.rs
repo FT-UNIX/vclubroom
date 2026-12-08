@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use crate::db::PgPool;
 use crate::http::Edge;
 use crate::kv::ConnectionManager;
+use crate::objects::ObjectStore;
 use crate::storage::PublicFiles;
 
 #[derive(Clone)]
@@ -19,6 +20,8 @@ pub struct AppState {
     pub release_notes: Option<PathBuf>,
     /// Where browsers fetch public files: emoji images.
     pub public_files: PublicFiles,
+    /// Object storage itself: upload URLs and checking what was uploaded.
+    pub objects: ObjectStore,
     /// The app's address, without a trailing slash (`APP_PUBLIC_URL`, as Java's `app.public-url`): for links made
     /// here, such as a calendar feed's.
     pub public_url: String,

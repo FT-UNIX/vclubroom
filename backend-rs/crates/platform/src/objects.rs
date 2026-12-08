@@ -1,0 +1,236 @@
+//! Object storage (`SeaweedFS` over the S3 API, ARCHITECTURE.md §1 media), as Java's `S3ObjectStorage`: rusty-s3 signs
+//! each request, reqwest sends it. Two addresses, as Java's: `S3_ENDPOINT` is how this service reaches storage (on
+//! the compose network), `S3_PUBLIC_ENDPOINT` (else `APP_PUBLIC_URL`) is what browsers reach, which upload URLs are
+//! signed for. Path-style URLs, as Java's `forcePathStyle`.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
+use time::OffsetDateTime;
+use url::Url;
+
+use crate::config::ConfigError;
+
+/// How long a request to storage may take: it's on the same network.
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Clone)]
+pub struct ObjectStore {
+    internal: Url,
+    public: Url,
+    region: String,
+    credentials: Credentials,
+    http: reqwest::Client,
+}
+
+/// A presigned upload (Java's `PresignedUpload`): the PUT must send `headers` exactly (they're signed); browsers set
+/// `host` themselves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PresignedUpload {
+    pub url: String,
+    pub headers: BTreeMap<String, Vec<String>>,
+    pub expires_at: OffsetDateTime,
+}
+
+/// What storage holds under a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub size_bytes: i64,
+    pub content_type: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StorageError {
+    #[error("storage: {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("storage answered {0}")]
+    Status(u16),
+    #[error("storage address: {0}")]
+    Address(String),
+}
+
+impl ObjectStore {
+    /// Java's names and defaults (`app.storage` in application.yml).
+    ///
+    /// # Errors
+    /// An address that isn't an http(s) URL.
+    pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let get = |name: &str, default: &str| var(name).filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_owned());
+        let public = var("S3_PUBLIC_ENDPOINT")
+            .filter(|e| !e.is_empty())
+            .or_else(|| var("APP_PUBLIC_URL").filter(|e| !e.is_empty()))
+            .unwrap_or_else(|| "http://localhost:5173".to_owned());
+        Self::new(
+            &get("S3_ENDPOINT", "http://localhost:8333"),
+            &public,
+            "us-east-1",
+            &get("S3_ACCESS_KEY", "vclubroom"),
+            &get("S3_SECRET_KEY", "vclubroom-secret"),
+        )
+        .map_err(|e| ConfigError::Invalid("S3_ENDPOINT or S3_PUBLIC_ENDPOINT", e))
+    }
+
+    /// # Errors
+    /// An address that isn't an http(s) URL.
+    pub fn new(internal: &str, public: &str, region: &str, key: &str, secret: &str) -> Result<Self, String> {
+        let parse = |u: &str| Url::parse(u.trim_end_matches('/')).map_err(|e| format!("{u}: {e}"));
+        let http = reqwest::Client::builder()
+            .use_preconfigured_tls(crate::tls::config()?)
+            .timeout(TIMEOUT)
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            internal: parse(internal)?,
+            public: parse(public)?,
+            region: region.to_owned(),
+            credentials: Credentials::new(key, secret),
+            http,
+        })
+    }
+
+    fn bucket(&self, base: &Url, name: &str) -> Result<Bucket, StorageError> {
+        Bucket::new(base.clone(), UrlStyle::Path, name.to_owned(), self.region.clone())
+            .map_err(|e| StorageError::Address(e.to_string()))
+    }
+
+    /// A PUT URL browsers can upload to for `ttl`, with the content type signed in (Java's presigner signs it and
+    /// `host`). `now` is when it's signed.
+    ///
+    /// # Errors
+    /// A bucket name that can't be in a URL.
+    pub fn presign_upload(
+        &self,
+        bucket: &str,
+        key: &str,
+        content_type: &str,
+        ttl: Duration,
+        now: OffsetDateTime,
+    ) -> Result<PresignedUpload, StorageError> {
+        let bucket = self.bucket(&self.public, bucket)?;
+        let mut put = bucket.put_object(Some(&self.credentials), key);
+        put.headers_mut().insert("content-type", content_type.to_owned());
+        let at =
+            jiff::Timestamp::from_second(now.unix_timestamp()).map_err(|e| StorageError::Address(e.to_string()))?;
+        let url = put.sign_with_time(ttl, &at);
+        let host = match self.public.port() {
+            Some(port) => format!("{}:{port}", self.public.host_str().unwrap_or_default()),
+            None => self.public.host_str().unwrap_or_default().to_owned(),
+        };
+        let headers = BTreeMap::from([
+            ("content-type".to_owned(), vec![content_type.to_owned()]),
+            ("host".to_owned(), vec![host]),
+        ]);
+        let ttl = time::Duration::try_from(ttl).unwrap_or(time::Duration::ZERO);
+        Ok(PresignedUpload {
+            url: url.to_string(),
+            headers,
+            expires_at: now.replace_millisecond(0).unwrap_or(now) + ttl,
+        })
+    }
+
+    /// What's under `key`, or None.
+    ///
+    /// # Errors
+    /// Storage can't be reached, or answers anything but found or not found.
+    pub async fn head(&self, bucket: &str, key: &str) -> Result<Option<Stored>, StorageError> {
+        let bucket = self.bucket(&self.internal, bucket)?;
+        let url = bucket.head_object(Some(&self.credentials), key).sign(Duration::from_secs(60));
+        let answer = self.http.head(url).send().await?;
+        match answer.status().as_u16() {
+            404 => Ok(None),
+            s if (200..300).contains(&s) => {
+                let header = |name| answer.headers().get(name).and_then(|v| v.to_str().ok());
+                Ok(Some(Stored {
+                    size_bytes: header("content-length").and_then(|l| l.parse().ok()).unwrap_or(0),
+                    content_type: header("content-type").map(str::to_owned),
+                }))
+            }
+            s => Err(StorageError::Status(s)),
+        }
+    }
+
+    /// Removes `key` (gone already is fine).
+    ///
+    /// # Errors
+    /// Storage can't be reached or refuses.
+    pub async fn delete(&self, bucket: &str, key: &str) -> Result<(), StorageError> {
+        let bucket = self.bucket(&self.internal, bucket)?;
+        let url = bucket.delete_object(Some(&self.credentials), key).sign(Duration::from_secs(60));
+        let answer = self.http.delete(url).send().await?;
+        match answer.status().as_u16() {
+            404 => Ok(()),
+            s if (200..300).contains(&s) => Ok(()),
+            s => Err(StorageError::Status(s)),
+        }
+    }
+
+    /// Makes the bucket if it isn't there (Java's `BucketInitializer`; safe on several instances).
+    ///
+    /// # Errors
+    /// Storage can't be reached or refuses.
+    pub async fn ensure_bucket(&self, name: &str) -> Result<(), StorageError> {
+        if self.bucket_exists(name).await? {
+            return Ok(());
+        }
+        let bucket = self.bucket(&self.internal, name)?;
+        let url = bucket.create_bucket(&self.credentials).sign(Duration::from_secs(60));
+        let answer = self.http.put(url).header("content-length", "0").send().await?;
+        match answer.status().as_u16() {
+            // Another instance made it meanwhile.
+            409 => Ok(()),
+            s if (200..300).contains(&s) => Ok(()),
+            s => Err(StorageError::Status(s)),
+        }
+    }
+
+    /// Whether the bucket is there: also the status page's "storage answers".
+    ///
+    /// # Errors
+    /// Storage can't be reached, or answers anything but found or not found.
+    pub async fn bucket_exists(&self, name: &str) -> Result<bool, StorageError> {
+        let bucket = self.bucket(&self.internal, name)?;
+        let url = bucket.head_bucket(Some(&self.credentials)).sign(Duration::from_secs(60));
+        let answer = self.http.head(url).send().await?;
+        match answer.status().as_u16() {
+            404 => Ok(false),
+            s if (200..300).contains(&s) => Ok(true),
+            s => Err(StorageError::Status(s)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::datetime;
+
+    use super::*;
+
+    fn store() -> ObjectStore {
+        ObjectStore::new("http://seaweedfs:8333", "https://club.example/", "us-east-1", "AKID", "secret").unwrap()
+    }
+
+    #[test]
+    fn an_upload_is_signed_for_the_public_address_with_its_type() {
+        let at = datetime!(2026-12-08 10:00:00.5 UTC);
+        let up = store()
+            .presign_upload("media-public", "emoji/2026/12/x", "image/png", Duration::from_secs(600), at)
+            .unwrap();
+        let url = Url::parse(&up.url).unwrap();
+        assert_eq!((url.host_str(), url.path()), (Some("club.example"), "/media-public/emoji/2026/12/x"));
+        let query: BTreeMap<_, _> = url.query_pairs().collect();
+        assert_eq!(query["X-Amz-SignedHeaders"], "content-type;host");
+        assert_eq!(query["X-Amz-Expires"], "600");
+        assert_eq!(query["X-Amz-Date"], "20261208T100000Z");
+        assert_eq!(up.headers["content-type"], ["image/png"]);
+        assert_eq!(up.headers["host"], ["club.example"]);
+        assert_eq!(up.expires_at, datetime!(2026-12-08 10:10:00 UTC));
+    }
+
+    #[test]
+    fn a_port_is_part_of_the_signed_host() {
+        let store = ObjectStore::new("http://s:8333", "http://127.0.0.1:18080", "us-east-1", "k", "s").unwrap();
+        let up = store.presign_upload("b", "k", "video/mp4", Duration::from_secs(60), OffsetDateTime::UNIX_EPOCH);
+        assert_eq!(up.unwrap().headers["host"], ["127.0.0.1:18080"]);
+    }
+}

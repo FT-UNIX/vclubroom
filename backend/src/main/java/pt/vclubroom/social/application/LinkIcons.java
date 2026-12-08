@@ -52,19 +52,28 @@ public class LinkIcons {
     private final Clock clock;
 
     private final boolean fetchOnSave;
+    /**
+     * False once backend-rs's media role fetches icons (E61-S07): it is the only container with a way out to other
+     * sites, so this one stops seeding, fetching and pruning, and only queues hosts when links are saved.
+     */
+    private final boolean fetch;
 
     LinkIcons(NamedParameterJdbcTemplate jdbc, Fetcher fetcher, Clock clock,
-              @Value("${app.social.link-icons-fetch-on-save:true}") boolean fetchOnSave) {
+              @Value("${app.social.link-icons-fetch-on-save:true}") boolean fetchOnSave,
+              @Value("${app.social.link-icons-fetch:true}") boolean fetch) {
         this.jdbc = jdbc;
         this.fetcher = fetcher;
         this.clock = clock;
-        this.fetchOnSave = fetchOnSave;
+        this.fetchOnSave = fetchOnSave && fetch;
+        this.fetch = fetch;
     }
 
     /** Common sites, due at once if they're new; their icons are kept (see prune). */
     @EventListener(ApplicationReadyEvent.class)
     public void seedCommon() {
-        insert(CommonLinkHosts.HOSTS);
+        if (fetch) {
+            insert(CommonLinkHosts.HOSTS);
+        }
     }
 
     /** The host of an https link, lower case, or null. */
@@ -137,6 +146,9 @@ public class LinkIcons {
     /** Every 30 s: fetch a few due hosts. The fetches run outside any transaction; each claim is a short lease. */
     @Scheduled(fixedDelayString = "${app.social.link-icons-delay:PT30S}", initialDelayString = "${app.social.link-icons-initial-delay:PT1M}")
     public void fetchDue() {
+        if (!fetch) {
+            return;
+        }
         claimDue().forEach(this::fetchAndStore);
     }
 
@@ -177,6 +189,9 @@ public class LinkIcons {
     @Scheduled(cron = "${app.social.link-icons-prune-cron:0 41 4 * * *}")
     @Transactional
     public void prune() {
+        if (!fetch) {
+            return;
+        }
         jdbc.update("""
             delete from social.link_icons i where i.host not in (:common) and not exists (
                 select 1 from social.profile_looks l, jsonb_array_elements(l.links) e

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO social.link_icons (host, next_check_at) SELECT h, $2 FROM unnest($1::text[]) h\n         ON CONFLICT (host) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5a0cb9da2b48973b0831d49c2ec5c40121770923dc5042fceefcd0464f87bf4c"
+}

@@ -160,6 +160,24 @@ pub struct Me {
     pub version: String,
     pub revision: Option<String>,
     pub started_at: OffsetDateTime,
+    /// What this process's roles say about themselves (the media role: `storageReachable`), sent with every beat.
+    pub signals: Signals,
+}
+
+/// Signals a role keeps up to date for the beats, shared with the heartbeat task.
+#[derive(Debug, Clone, Default)]
+pub struct Signals(std::sync::Arc<std::sync::Mutex<serde_json::Map<String, serde_json::Value>>>);
+
+impl Signals {
+    pub fn set(&self, name: &str, value: impl Into<serde_json::Value>) {
+        if let Ok(mut signals) = self.0.lock() {
+            signals.insert(name.to_owned(), value.into());
+        }
+    }
+
+    fn snapshot(&self) -> serde_json::Map<String, serde_json::Value> {
+        self.0.lock().map(|s| s.clone()).unwrap_or_default()
+    }
 }
 
 impl Me {
@@ -174,6 +192,7 @@ impl Me {
             version: var("APP_VERSION").unwrap_or_else(|| "local".to_owned()),
             revision: var("APP_REVISION").filter(|r| !r.is_empty()),
             started_at: OffsetDateTime::now_utc(),
+            signals: Signals::default(),
         }
     }
 
@@ -187,7 +206,7 @@ impl Me {
             started_at: self.started_at,
             beat_at: now,
             memory: memory(),
-            signals: serde_json::Map::new(),
+            signals: self.signals.snapshot(),
         }
     }
 }
@@ -255,6 +274,7 @@ mod tests {
             version: "v0".into(),
             revision: None,
             started_at: OffsetDateTime::now_utc(),
+            signals: Signals::default(),
         };
         let now = OffsetDateTime::now_utc();
         write(&mut redis, &me.beat(now)).await.unwrap();

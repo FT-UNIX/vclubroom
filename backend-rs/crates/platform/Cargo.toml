@@ -11,6 +11,17 @@ publish.workspace = true
 axum = { workspace = true, features = ["json", "query", "tokio"] }
 domain = { workspace = true, features = ["serde"] }
 redis = { workspace = true, features = ["tokio-comp", "connection-manager", "script"] }
+# Object storage (E61-S07): plain HTTP to SeaweedFS on the compose network, requests signed by rusty-s3.
+# Plain HTTP to SeaweedFS, and the media role's guarded way out (platform::egress): rustls with ring, no provider of
+# reqwest's own (aws-lc would bring a C toolchain), Mozilla's roots built in (the image has no CA store).
+reqwest = { workspace = true, features = ["rustls-no-provider"] }
+webpki-roots.workspace = true
+rusty-s3.workspace = true
+# See platform::tls: reqwest is built with rustls but no provider of its own.
+rustls.workspace = true
+# rusty-s3 signs at a jiff 1 timestamp (the workspace's jiff is 0.2, for the calendar).
+jiff = { version = "1", default-features = false, features = ["std"] }
+url.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # No "migrate" feature on purpose: Flyway (backend/src/main/resources/db/migration) owns the schema while Java runs.
@@ -19,7 +30,7 @@ sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "u
 subtle.workspace = true
 thiserror.workspace = true
 time = { workspace = true, features = ["formatting", "parsing"] }
-tokio = { workspace = true, features = ["sync", "time", "macros"] }
+tokio = { workspace = true, features = ["sync", "time", "macros", "net"] }
 tracing.workspace = true
 uuid = { workspace = true, features = ["std", "v7", "serde"] }
 

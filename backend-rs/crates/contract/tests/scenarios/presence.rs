@@ -198,7 +198,7 @@ pub(crate) async fn upload(browser: &Client, purpose: &str) -> String {
         .await;
     slot.status(201);
     let url = slot.body["uploadUrl"].as_str().expect("an upload link");
-    let mut put = reqwest::Client::new().put(url).body(PNG.to_vec());
+    let mut put = contract::plain_client().put(url).body(PNG.to_vec());
     for (name, values) in slot.body["headers"].as_object().into_iter().flatten() {
         for value in values.as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
             put = put.header(name, value);

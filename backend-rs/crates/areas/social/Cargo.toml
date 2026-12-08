@@ -9,6 +9,10 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["json", "query"] }
+base64.workspace = true
+# Link icons (E61-S07): fetched through platform::egress by the media role only, decoded under limits.
+image.workspace = true
+url.workspace = true
 domain.workspace = true
 identity.workspace = true
 jiff.workspace = true
@@ -18,7 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time.workspace = true
-tokio = { workspace = true, features = ["time", "macros", "sync"] }
+tokio = { workspace = true, features = ["time", "macros", "sync", "rt"] }
 tracing.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 

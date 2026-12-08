@@ -1,10 +1,17 @@
-//! Uploaded files (ARCHITECTURE.md §1): what areas moving from Java need from Java's media module while it stays
-//! there, over its table: attaching an upload to what it was made for (Java's `MediaCatalog.attach`) and the address of
-//! a public file (`resolve`, for public purposes). Uploads, private files' signed addresses and the orphan cleanup
-//! stay in Java until media moves (E61-S07).
+//! Uploaded files (ARCHITECTURE.md §1): upload slots and their completion ([`uploads`], the API role), the orphan
+//! cleanup (the media role), and what other areas need: attaching an upload to what it was made for and the address
+//! of a public file. Private files' signed download addresses stay in Java with their callers.
+
+pub mod uploads;
 
 use std::collections::HashMap;
 
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use platform::http::extract::{Body, PathParam};
+use platform::http::{ApiProblem, ApiRoutes, Me, Scope};
+use platform::state::AppState;
 use platform::storage::PublicFiles;
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -41,6 +48,43 @@ impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(e)
     }
+}
+
+impl From<uploads::Error> for ApiProblem {
+    fn from(e: uploads::Error) -> Self {
+        match e {
+            uploads::Error::Db(e) => e.into(),
+            uploads::Error::Storage(e) => Self::internal("object storage", &e),
+            uploads::Error::Refused(p) => ApiProblem(p),
+        }
+    }
+}
+
+/// Upload slots and their completion: the media area for tokens.
+pub fn routes() -> ApiRoutes<AppState> {
+    ApiRoutes::new().post("/api/media/uploads", Scope::MediaWrite, create_upload).post(
+        "/api/media/{mediaId}/complete",
+        Scope::MediaWrite,
+        complete_upload,
+    )
+}
+
+async fn create_upload(
+    State(state): State<AppState>,
+    Me(me): Me,
+    Body(new): Body<Option<uploads::NewUpload>>,
+) -> Result<(StatusCode, Json<uploads::Slot>), ApiProblem> {
+    let new = new.unwrap_or_default().validate().map_err(ApiProblem)?;
+    let slot = uploads::create_slot(&state.pool, &state.objects, me.0, new, OffsetDateTime::now_utc()).await?;
+    Ok((StatusCode::CREATED, Json(slot)))
+}
+
+async fn complete_upload(
+    State(state): State<AppState>,
+    Me(me): Me,
+    PathParam(id): PathParam<Uuid>,
+) -> Result<Json<uploads::Completed>, ApiProblem> {
+    Ok(Json(uploads::complete(&state.pool, &state.objects, me.0, id).await?))
 }
 
 /// Attaches uploads, in the caller's transaction: each must be its owner's, made for this purpose, and uploaded

@@ -306,7 +306,16 @@ impl Client {
     }
 }
 
+/// A client for plain HTTP outside the API (a presigned upload's link).
+#[must_use]
+pub fn plain_client() -> reqwest::Client {
+    build(None)
+}
+
 fn build(jar: Option<Arc<Jar>>) -> reqwest::Client {
+    // Ring, as the server's; already installed is fine.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let mut builder =
         reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none());
     if let Some(jar) = jar {

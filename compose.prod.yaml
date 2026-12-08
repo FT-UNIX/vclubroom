@@ -7,7 +7,12 @@
 # writes rows. One image in several processes, one service per role (backend-rs/ARCHITECTURE.md §15), each with its
 # own memory limit and restart; they talk only through PostgreSQL and Redis. Health: the binary's own check of
 # /health/ready (its Dockerfile), which every role answers. deploy/deploy.sh waits for and reports every backend-rs-*
-# service. The gateway and media roles get their services when they have work (E61-S10, E61-S07).
+# service. The gateway role gets its service when it has work (E61-S10).
+#
+# Egress (E61-S07, ARCHITECTURE.md §15): the backend-rs services sit on `internal`, a network with no way out, and only
+# backend-rs-media, which fetches link icons from other sites, is on the default network too. PostgreSQL, Redis, the
+# Java backend and the proxy are on both, so everyone still reaches them; SeaweedFS is on internal only (see there).
+# Java keeps its way out: it signs people in with 42 and sends email.
 x-backend-rs: &backend-rs
   image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-backend-rs:${APP_VERSION:-local}
   build: ./backend-rs                        # the same image for every role: after the first, the builds are cached
@@ -24,21 +29,37 @@ x-backend-rs: &backend-rs
     REDIS_HOST: redis
     # nginx proves itself with this; without it the X-Vc-* headers are ignored (E61-S02). deploy/deploy.sh generates it.
     BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
-    # Where browsers fetch public files (emoji images, E61-S06), as Java's S3_PUBLIC_ENDPOINT.
+    # Where browsers fetch public files (emoji images, E61-S06), as Java's S3_PUBLIC_ENDPOINT, and upload them to.
     S3_PUBLIC_ENDPOINT: ${APP_PUBLIC_URL}
+    # Storage itself (E61-S07: upload slots, completing them, the orphan cleanup), as Java's.
+    S3_ENDPOINT: http://seaweedfs:8333
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+    S3_SECRET_KEY: ${S3_SECRET_KEY}
     # The app's address, for links made here: calendar feeds (E61-S07), as Java's APP_PUBLIC_URL.
     APP_PUBLIC_URL: ${APP_PUBLIC_URL}
     RUST_LOG: ${BACKEND_RS_LOG:-info}
     RELEASE_NOTES_FILE: /release-notes/changelog.json
   volumes:
     - ./deploy/release-notes:/release-notes:ro    # changelog.json, written by deploy/deploy.sh (E61-S05: the changelog)
+  networks: [internal]                       # no way out (see the top)
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
   restart: unless-stopped
 
+networks:
+  internal:
+    internal: true
+
 services:
+  postgres:
+    networks: [default, internal]
+  redis:
+    networks: [default, internal]
   seaweedfs:
+    # Internal only: weed binds S3 to the one address it picks, so on two networks it refuses connections on the other
+    # (whoever resolves seaweedfs there gets "connection refused"). Everyone who talks to it is on internal.
+    networks: [internal]
     volumes:
       # Rendered from .env by deploy/seaweedfs/render-s3-config.sh (deploy.sh runs it); never committed.
       # Replaces the committed dev s3.json, whose default secret is public.
@@ -49,6 +70,7 @@ services:
     # `--build` builds this checkout and tags it :local.
     image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-backend:${APP_VERSION:-local}
     build: ./backend
+    networks: [default, internal]
     environment:
       SPRING_PROFILES_ACTIVE: prod
       APP_VERSION: ${APP_VERSION:-local}       # its heartbeat says which release it runs (E61-S14)
@@ -94,6 +116,9 @@ services:
       TICKETS_FORGEJO_TOKEN: ${TICKETS_FORGEJO_TOKEN:-}
       TICKETS_PUBLIC_URL: ${TICKETS_PUBLIC_URL:-}
       RELEASE_NOTES_FILE: /release-notes/changelog.json
+      # E61-S07: backend-rs-media fetches link icons, from the only container allowed out for it; this one only queues
+      # the hosts of saved links.
+      APP_SOCIAL_LINK_ICONS_FETCH: "false"
     volumes:
       - ./deploy/release-notes:/release-notes:ro    # changelog.json, written by deploy/deploy.sh (E19-S03)
       - ./deploy/secrets:/secrets:ro                # E28-S01: the OpenID Connect signing key (not in git)
@@ -132,9 +157,20 @@ services:
         limits:
           memory: ${BACKEND_RS_WORKER_MEMORY:-96m}
 
+  backend-rs-media:                          # link icons from other sites, orphaned uploads, the buckets
+    <<: *backend-rs
+    command: ["serve", "--role", "media"]
+    networks: [default, internal]            # the only backend-rs service with a way out: link icons (E61-S07)
+    deploy:
+      resources:
+        limits:
+          # Icons are decoded under a 6 MiB allocation limit, a few at a time.
+          memory: ${BACKEND_RS_MEDIA_MEMORY:-64m}
+
   proxy:
     image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-proxy:${APP_VERSION:-local}
     build: ./frontend
+    networks: [default, internal]            # the published port needs default; the backends are on internal
     environment:
       # Filled into the nginx config at start-up (frontend/nginx/templates): the secret the Rust backend trusts.
       BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
@@ -147,7 +183,7 @@ services:
       backend: { condition: service_healthy }
       # nginx resolves upstreams at start-up; and a Rust service that doesn't come up healthy fails `up`, so
       # deploy/deploy.sh puts the previous version back as it does for the Java backend. The worker serves no route,
-      # so the proxy doesn't wait for it; deploy.sh does.
+      # so the proxy doesn't wait for it, nor for media; deploy.sh does.
       backend-rs-api: { condition: service_healthy }
       backend-rs-public: { condition: service_healthy }
     restart: unless-stopped
