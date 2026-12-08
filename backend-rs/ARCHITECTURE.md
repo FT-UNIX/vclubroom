@@ -200,6 +200,11 @@ never breaks them. Because they never learn who is calling, they differ from Jav
     and credentials, `proxy_cache_lock` sends one request to refresh an entry, and Set-Cookie is never passed on. A
     burst never reaches the limiter or the database. This is only safe because public answers don't vary by caller
     (rule (c)). A public route that must not be cached says `Cache-Control: no-store`.
+  - **Link icons are not micro-cached, on purpose.** `/api/link-icons/{host}` needs a session (Java: signed in, never a
+    token), so nginx asks the bridge and the public snippet's cache never sees it. Its answers say `private`: the
+    browser keeps an icon for a day and a "none yet" for an hour (or not at all before the host was tried), which
+    already does the micro-cache's work, per person. They'd be identical for everyone, so a shared cache could be
+    added if icons ever show up in the load (S05, 2026-12-08).
 
 The order of checks is Java's. CSRF and token CORS come first, before a method is picked, in the edge layer. Then each
 route's guard checks for a bad token, takes from the rate-limit buckets (the same Redis keys and script as Java, so
@@ -260,8 +265,10 @@ rows.
 - **Unordered.** Delivery is at least once and in no particular order across rows: instances claim concurrently, and a
   retry overtakes nothing. A handler that needs order uses a per-aggregate sequence or checks the current state,
   never the order of arrival.
-- **Where it runs:** the consumer and the cleanup run where `OUTBOX_CONSUMER` is on (default). S13 turns it on only
-  for the worker role.
+- **Where it runs:** the consumer and the cleanup run where `BACKGROUND_JOBS` is on (default), with every other
+  background job (Busy that ran out, S05). S13 turns it on only for the worker role. Each job is safe on several
+  instances at once: rows are claimed with `SKIP LOCKED` or ended by one `UPDATE … RETURNING`, and the cleanup takes
+  an advisory lock.
 
 **Realtime** (`platform::realtime`). Pushes go to the Redis channel Java's STOMP relay reads (`vclubroom:rt`), in its
 wire format, so Java delivers them to browsers until the gateway moves (S10):
@@ -300,7 +307,7 @@ every port re-checks the ones it touches against the harness (S04).
 | W8 | Four pagination shapes: `{items,page,size,totalElements}` with `page`/`size`; `{items,nextCursor}` with `cursor`/`limit`; `{items,nextBefore}` with `before`, where `nextBefore` is a number (chat, rooms) or a timestamp (feed, community, audit); and follow lists `{items,nextBefore:string,total}`. Defaults and maxima vary per route. | `platform::http::page` (one wire type per shape) | one envelope, opaque cursors |
 | W9 | Chat, DM and room message ids are JSON **numbers** (`bigint`); every other id is a UUID string. | `domain::ids::MessageId(i64)` | string ids |
 | W10 | `null` or a missing number/boolean in a request body reads as `0`/`false` (Jackson 3's `fail-on-null-for-primitives: false`). | `#[serde(default)]` on those wire fields, never on the domain types | strict: a missing required field is a 400 |
-| W11 | Nulls are written out, not left out. `Instant`s are ISO-8601 UTC with `Z` and **as many fractional digits as the value has**. Enums are UPPER_CASE. | serde attributes on wire types, and a `time` format helper | fixed precision |
+| W11 | Nulls are written out, not left out. `Instant`s are ISO-8601 UTC with `Z` and the fraction **in groups of three digits, as many as the value needs** (`:00Z`, `.120Z`, `.123400Z`; corrected in S05). Enums are UPPER_CASE. | serde attributes on wire types, and `platform::instant` (also realtime's `sentAt`) | fixed precision |
 | W12 | Query parameter casing is mixed (`status=ACTIVE` but `sort=active`), and an unknown `sort` silently falls back to the default. | discovery's `http.rs` | one casing, 400 on an unknown value |
 | W13 | Joining a club answers 201 when joined and 202 when requested, with the same body. A JSON consent answers 200 `{"redirectUri"}` instead of a 302. Some bodies are ad-hoc maps (`{"ticket"}`, `{"redirect"}`). | the owning areas' `http.rs` | — (keep, document) |
 | W15 | A trailing slash is a 404, not a redirect. | axum's default (nothing to do) | — |
@@ -398,6 +405,27 @@ Every route Java serves is accounted for before Java is switched off.
   `backend-rs-*` snippet).
 - **Landed with the harness (S04).** S12's done-when becomes: zero routes still on Java, and zero removed without
   approval.
+
+**An area's life as it moves** (agreed 2026-12-08, from S05 on):
+1. **The port's PR** routes the area to Rust and **keeps its Java code**: the routes, services, jobs and listeners
+   stay, unrouted. Rollback is a revert of the nginx locations, and the harness's Java-only run still compares the
+   two backends on the same scenarios.
+2. **The owner deploys** and confirms the Rust routes on production.
+3. **The next port's PR deletes the Java code** (one release later) and marks each entry
+   `java_removed = "vX.Y.Z"`, the release that last had it. The Java-only harness run skips the scenarios of
+   routes marked so, and the inventory checks that only `rust` entries carry it (both added with the first
+   deletion, S06).
+
+Java's background jobs for a moved area run on both backends during that release, so each must be safe twice over,
+as the Rust ones are: Busy's end, for example, is one `UPDATE … RETURNING`, so whichever backend ends a row pushes it.
+
+**The checklist every port PR carries** ("move these routes"):
+- [ ] Scenarios first, green against Java alone (`scripts/contract-harness.sh run java`).
+- [ ] The routes in Rust, and both runs green (`run java`, `run routed`).
+- [ ] nginx `location`s for exactly these routes (`frontend/nginx/default.conf`).
+- [ ] `routes.toml`: `served = "rust"`; the previous port's entries get `java_removed`, with their Java code deleted.
+- [ ] Java's code for these routes kept, unrouted, for one release.
+- [ ] Java's quirks and bugs met on the way listed in §9 and in the PR description.
 
 ## 14. Compile-time hygiene
 
@@ -586,7 +614,7 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | membership/RoleController | `clubs` | api |  |
 | notification/NotificationController | `notify` | api |  |
 | notification/PreferenceController | `notify` | api |  |
-| ops/ChangelogController | `ops` | public |  |
+| ops/ChangelogController | `ops` | public | Rust since S05 |
 | ops/OpsController | `ops` | api | admin scope |
 | ops/PublicStatusController | `ops` | public |  |
 | report/CommunityRulesController | `moderation` | api |  |
@@ -595,9 +623,9 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | social/FollowController | `social` | api |  |
 | social/FollowListController | `social` | api |  |
 | social/FriendController | `social` | api |  |
-| social/LinkIconController | `social` | public | W14 fixed additively |
+| social/LinkIconController | `social` | public | W14 fixed additively; needs a session. Rust since S05 |
 | social/MyFeedController | `social` | api |  |
-| social/PresenceController | `social` | api |  |
+| social/PresenceController | `social` | api | Rust since S05 |
 | social/ProfileLookController | `social` | api |  |
 | space/ChannelController | `clubs` | api |  |
 | space/SpaceController | `clubs` | api |  |
@@ -683,7 +711,7 @@ The §8 column: **same tx** (a direct call in the producer's transaction: produc
 | space/DefaultSpaceProvisioner.on | ClubApproved (`clubs`) | `clubs` | same tx | api |
 | space/GroupDeletedListener.on | GroupDeleted (`clubs`) | `clubs` | same tx | api |
 
-### A.3 Scheduled jobs (15)
+### A.3 Scheduled jobs (16)
 
 | Java job | Rust crate | Becomes | Role | Note |
 |---|---|---|---|---|
@@ -698,6 +726,7 @@ The §8 column: **same tx** (a direct call in the producer's transaction: produc
 | shared/EventPublicationMaintenance.purgeCompletedPublications | `—` | dropped | — | same; `public.event_publication` goes in S12 |
 | social/ActivityRecorder.prune | `social` | periodic task | worker | activity retention |
 | social/LinkIcons.fetchDue | `social` | periodic task | media | fetches profile links' icons |
+| social/PresenceService.endExpiredBusy | `social` | periodic task | worker | Busy that ran out; its `status.changed` push goes through the outbox. Rust since S05 (`social::status`) |
 | social/LinkIcons.prune | `social` | periodic task | media | icon retention |
 | support/TrackerSyncJob.sendTickets | `admin` | periodic task | worker | support tickets to the tracker (Forgejo) |
 | support/TrackerSyncJob.sendReplies | `admin` | periodic task | worker | support replies to the tracker |

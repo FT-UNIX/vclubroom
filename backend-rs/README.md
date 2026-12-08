@@ -8,8 +8,11 @@ in production on the same PostgreSQL; nginx sends each area's paths to this serv
 
 | Crate | What it holds | May depend on |
 |---|---|---|
-| `crates/domain` | Types, validation, the Markdown, mention and emoji token rules, the API's problem body | `serde` (optional) only |
+| `crates/domain` | Types, validation, the Markdown, mention and emoji token rules (`domain::emoji`), the API's problem body | `serde` (optional), the Unicode tables |
 | `crates/platform` | What every area shares: settings, PostgreSQL (sqlx), Redis, rate limits, the outbox, realtime pushes, and the HTTP edge (who is calling, CSRF, scopes, errors) | `domain`, sqlx, redis, axum |
+| `crates/areas/identity` | Accounts, as far as other areas need them: people's summaries, blocks | `domain`, sqlx |
+| `crates/areas/social` | Presence and status, the typing indicator setting, link icons | `platform`, `identity` |
+| `crates/areas/ops` | The changelog | `platform` |
 | `crates/server` | The HTTP service (axum, tokio), the `backend-rs` binary | everything |
 | `crates/contract` | Tests only, never in the image: the contract harness both backends pass, and the route inventory's checks | `server` (its tests), reqwest, jsonschema |
 
@@ -29,7 +32,8 @@ curl localhost:8081/api/v2-probe
 Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclubroom), `DB_USER` (vclubroom),
 `DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `DB_ACQUIRE_TIMEOUT_MS` (3000), `REDIS_HOST` (localhost),
 `REDIS_PORT` (6379), `RATE_LIMIT_PUBLIC_BURST` (600), `RATE_LIMIT_PUBLIC_PER_HOUR` (36000), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local),
-`RUST_LOG` (info). The outbox (ARCHITECTURE.md §8): `OUTBOX_CONSUMER` (true), `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
+`RUST_LOG` (info), `RELEASE_NOTES_FILE` (none: no changelog), `BACKGROUND_JOBS` (true: the outbox consumer and
+the areas' periodic jobs run here). The outbox (ARCHITECTURE.md §8): `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
 (50), `OUTBOX_LEASE_SECS` (60), `OUTBOX_MAX_ATTEMPTS` (10), `OUTBOX_RETENTION_HOURS` (168),
 `OUTBOX_CLEANUP_INTERVAL_SECS` (3600); realtime: `APP_REALTIME_REDIS_CHANNEL` (vclubroom:rt).
 
@@ -48,7 +52,9 @@ once those sources are gone. The rate limiter's Redis test runs when `TEST_REDIS
 Routes: `/health` (the process answers), `/health/ready` (the database answers; Docker's health check, through
 `backend-rs healthcheck`), `/api/v2-probe` (the smoke route), `/api/v2-probe/caller` (who the service thinks you
 are: a session, or a token with `profile:read`), `POST /api/v2-probe/events` (administrators: the outbox's
-round trip through Java, watched on `/topic/probe`, ARCHITECTURE.md §8). Errors are RFC 9457 problem details with a `code`, the same
+round trip through Java, watched on `/topic/probe`, ARCHITECTURE.md §8). Ported from Java (`routes.toml` lists them
+all): presence and status, the typing indicator setting and link icons (`social`, S05), the changelog (`ops`, S05).
+Errors are RFC 9457 problem details with a `code`, the same
 shape as the Java backend's, from `domain::problem::Problem`.
 
 ## Checks
@@ -111,7 +117,7 @@ the schema fails the build, not production. The macros need a database at compil
   docker run -d --rm --name rs-pg -e POSTGRES_PASSWORD=pw -p 127.0.0.1:55432:5432 postgres:17-alpine
   docker exec rs-pg createdb -U postgres queries
   ../scripts/flyway-sql.sh | docker exec -i rs-pg psql -U postgres -d queries -v ON_ERROR_STOP=1 -q
-  rm -rf .sqlx && mkdir .sqlx && cargo clean -p platform -p server -p contract
+  rm -rf .sqlx && mkdir .sqlx && cargo clean -p platform -p server -p contract -p identity -p social -p ops
   DATABASE_URL=postgres://postgres:pw@127.0.0.1:55432/queries SQLX_OFFLINE=false SQLX_OFFLINE_DIR=$PWD/.sqlx \
     cargo check --workspace --all-targets
   ```
