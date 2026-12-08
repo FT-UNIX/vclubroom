@@ -22,6 +22,17 @@ pub struct Problem {
     /// Further members, such as `scope` on `INSUFFICIENT_SCOPE`: written at the top level, next to `code`.
     #[cfg_attr(feature = "serde", serde(flatten, default))]
     pub extensions: BTreeMap<String, String>,
+    /// `VALIDATION_FAILED`'s fields and what's wrong with each (Java's bean validation); left out when empty.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    pub errors: Vec<FieldError>,
+}
+
+/// One field a request got wrong, in Java's words (`must not be null`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FieldError {
+    pub field: String,
+    pub message: String,
 }
 
 impl Problem {
@@ -37,7 +48,14 @@ impl Problem {
             instance: None,
             code: code.into(),
             extensions: BTreeMap::new(),
+            errors: Vec::new(),
         }
+    }
+
+    /// 400 `VALIDATION_FAILED`: a body Java's bean validation would refuse, with each field and why.
+    #[must_use]
+    pub fn validation_failed(errors: Vec<FieldError>) -> Self {
+        Self { errors, ..Self::new(400, "VALIDATION_FAILED", "Invalid request content.") }
     }
 
     /// Adds a member next to `code`.
@@ -109,5 +127,17 @@ mod tests {
         assert_eq!(v.get("detail"), None);
         assert_eq!(v.get("instance"), None);
         assert_eq!(v["title"], "Service Unavailable");
+    }
+
+    #[test]
+    fn validation_lists_each_field_like_spring() {
+        let wrong = FieldError { field: "baseVersion".into(), message: "must not be null".into() };
+        let p = Problem::validation_failed(vec![wrong]);
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!((v["status"].as_u64(), v["code"].as_str()), (Some(400), Some("VALIDATION_FAILED")));
+        assert_eq!(v["detail"], "Invalid request content.");
+        assert_eq!(v["errors"], serde_json::json!([{ "field": "baseVersion", "message": "must not be null" }]));
+        assert_eq!(serde_json::from_value::<Problem>(v).unwrap(), p);
+        assert_eq!(serde_json::to_value(Problem::new(400, "X", "")).unwrap().get("errors"), None);
     }
 }
