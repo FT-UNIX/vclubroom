@@ -35,7 +35,7 @@ function handled(source: string, call: { name: string; text: string; at: number 
   const lines = source.slice(0, lineEnd === -1 ? undefined : lineEnd).split("\n").slice(-3).join("\n");
   if (/\/\/ errors:|\/\* errors:/.test(lines)) return true;
   if (/^\s*\.(catch|then\([^)]*\)\s*\.catch)\(/.test(after) || /\.catch\(/.test(after)) return true;
-  if (/onConfirm=\{[^}]*$|run: \(?[^)]*\)? ?=> ?$/.test(before.replace(/\n/g, " "))) return true;
+  if (/onConfirm=\{[^}]*$|(run|commit): \(?[^)]*\)? ?=> ?$/.test(before.replace(/\n/g, " "))) return true;
   const wider = source.slice(Math.max(0, call.at - 600), call.at);
   if (/try \{/.test(wider) && /\} catch\b/.test(source.slice(call.at, call.at + 600))) return true;
   // the mutation is made in this file with its own onError

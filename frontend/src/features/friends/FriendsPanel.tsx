@@ -2,6 +2,7 @@ import { CustomStatus, type Presence, PresenceDot, usePresence } from "@/feature
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { useFriendAction, useFriendRequests, useFriends } from "./api";
 
 type Person = { id?: string; login?: string; displayName?: string };
@@ -24,7 +25,8 @@ export function FriendsPanel() {
   const { data: friends = [] } = useFriends();
   const { data: requests } = useFriendRequests();
   const act = useFriendAction();
-  const received = Array.isArray(requests?.received) ? requests.received : [];
+  const undo = useUndoable();                                   // E57-S03: declining offers Undo
+  const received = (Array.isArray(requests?.received) ? requests.received : []).filter((r) => !undo.isHidden(r.id ?? ""));
   const sent = Array.isArray(requests?.sent) ? requests.sent : [];
   const list = Array.isArray(friends) ? friends : [];
   const { data: presence } = usePresence(list.map((f) => f.person?.id));                // E32-S06
@@ -42,7 +44,9 @@ export function FriendsPanel() {
                 <Button size="sm" disabled={act.isPending}
                         onClick={() => run({ kind: "accept", requestId: r.id ?? "" }, `You and ${r.person?.displayName ?? "they"} are friends.`)}>Accept</Button>
                 <Button variant="outline" size="sm" disabled={act.isPending}
-                        onClick={() => run({ kind: "decline", requestId: r.id ?? "" }, "Friend request declined.")}>Decline</Button>
+                        onClick={() => undo.run(r.id ?? "", {
+                          message: "Friend request declined.", commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
+                        })}>Decline</Button>
               </PersonRow>
             ))}
           </ul>

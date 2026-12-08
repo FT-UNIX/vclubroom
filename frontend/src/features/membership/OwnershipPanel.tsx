@@ -8,9 +8,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/shared/ui/dialog";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import {
@@ -147,17 +145,11 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
-  function confirm() {
-    stepDown.mutate(undefined, {
-      onSuccess: () => {
-        toast.success(`You are no longer an owner of ${club.name}.`);
-        void navigate(`/c/${club.slug}`);
-      },
-      onError: (error) => {
-        toast.error(error.message);                        // LAST_OWNER if the other owner stepped down first
-        setOpen(false);
-      },
-    });
+  async function confirm() {
+    // errors: the ConfirmDialog shows them, e.g. LAST_OWNER if the other owner stepped down first
+    await stepDown.mutateAsync(undefined);
+    toast.success(`You are no longer an owner of ${club.name}.`);
+    void navigate(`/c/${club.slug}`);
   }
 
   return (
@@ -175,18 +167,9 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
           <CrownIcon /> Step down as owner
         </Button>
       </CardContent>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Step down as owner of {club.name}?</DialogTitle>
-            <DialogDescription>To become an owner again, another owner has to invite you.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={stepDown.isPending} onClick={confirm}>Step down</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${club.name}?`}
+                     description="To become an owner again, another owner has to invite you."
+                     confirmLabel="Step down" busyLabel="Stepping down…" onConfirm={confirm} />
     </Card>
   );
 }

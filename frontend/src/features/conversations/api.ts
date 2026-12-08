@@ -162,7 +162,8 @@ export function useChangeDirectMessage(id: string) {
       if (body === undefined) await api.DELETE("/api/conversation-messages/{messageId}", { params: { path: { messageId } } });
       else await api.PATCH("/api/conversation-messages/{messageId}", { params: { path: { messageId } }, body: { body } });
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) }),
+    // returned, so a delete with Undo resolves once the refetch dropped the message
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) }),
   });
 }
 

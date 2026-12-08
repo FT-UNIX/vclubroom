@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { OwnershipInvitations } from "./OwnershipInvitations";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -49,11 +50,16 @@ describe("OwnershipInvitations", () => {
     expect(toast.success).toHaveBeenCalledWith("You are now an owner of Rowing Club.");
   });
 
-  it("declines", async () => {
+  it("declines with Undo: the invitation goes at once, the decline when the toast runs out", async () => {
     backend([transfer], []);
     renderInbox();
 
     fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    const shown = lastUndoToast(toast.success);
+    expect(shown.message).toBe("Invitation declined.");
+    expect(api.POST).not.toHaveBeenCalled();
+    shown.expire();
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/ownership-invitations/{invitationId}/decline",
       { params: { path: { invitationId: "i1" } } }));
   });

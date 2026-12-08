@@ -2,12 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { lastUndoToast } from "@/shared/ui/undoTesting";
 import type { RealtimeEnvelope } from "@/shared/realtime/RealtimeProvider";
 import { CommunityRoom } from "./CommunityRoom";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
 vi.mock("@/features/profiles", () => ({ useBlocks: () => ({ data: [{ person: { id: "pest" } }] }) }));
 const live: { destination: string | null; handler: ((e: RealtimeEnvelope<unknown>) => void) | null } = { destination: null, handler: null };
@@ -52,6 +54,7 @@ describe("CommunityRoom (E32-S02)", () => {
     expect(within(log).getByText("This message was deleted.")).toBeTruthy();
 
     fireEvent.click(within(log).getByRole("button", { name: "Delete message" }));            // only mine has it
+    lastUndoToast(toast.success).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/messages/{messageId}", { params: { path: { messageId: 2 } } }));
 
     fireEvent.change(screen.getByRole("textbox", { name: "Message Help" }), { target: { value: "Anyone?" } });

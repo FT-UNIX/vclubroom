@@ -4,9 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/shared/ui/dialog";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
 
@@ -106,32 +104,11 @@ function joinFeedback(clubName: string) {
 
 function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
   const leave = useLeaveClub(club.id);
-  function onConfirm() {
-    leave.mutate(undefined, {
-      onSuccess: () => {
-        toast.success(`You left ${club.name}.`);
-        onClose();
-      },
-      onError: (error) => {
-        toast.error(error.message);                    // e.g. LAST_OWNER: "Invite a co-owner first."
-        onClose();
-      },
-    });
-  }
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Leave {club.name}?</DialogTitle>
-          <DialogDescription>
-            {club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={leave.isPending} onClick={onConfirm}>Leave club</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
+                   description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
+                   confirmLabel="Leave club" busyLabel="Leaving…"
+                   // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
+                   onConfirm={() => leave.mutateAsync(undefined).then(() => { toast.success(`You left ${club.name}.`); })} />
   );
 }

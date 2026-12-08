@@ -9,6 +9,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -104,35 +105,12 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   onClose: () => void;
 }) {
   const remove = useRemoveMember(clubId);
-  // The dialog fades out after member becomes null: keep showing the last one meanwhile.
-  const [shown, setShown] = useState(member);
-  if (member && member !== shown) setShown(member);
-
-  function onConfirm() {
-    remove.mutate(member!.userId!, {
-      onSuccess: () => {
-        toast.success(`${member!.displayName} was removed.`);
-        onClose();
-      },
-      onError: (error) => toast.error(error.message),
-    });
-  }
-
+  const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
   return (
-    <Dialog open={member !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Remove {shown?.displayName} from {clubName ?? "the club"}?</DialogTitle>
-          <DialogDescription>
-            What they posted stays. They can join again later, unless the club approves who joins.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={remove.isPending} onClick={onConfirm}>Remove</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
+                   description="What they posted stays. They can join again (with approval, if the club asks for it)."
+                   confirmLabel="Remove" busyLabel="Removing…"
+                   onConfirm={() => remove.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${shown?.displayName} was removed.`); })} />
   );
 }
 

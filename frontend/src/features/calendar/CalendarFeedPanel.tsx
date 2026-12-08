@@ -64,7 +64,7 @@ export function CalendarFeedPanel() {
         {active && <Button variant="outline" onClick={() => setReplacing(true)}>Get a new link</Button>}
         {active && <Button variant="ghost" onClick={() => setStopping(true)}>Turn off</Button>}
       </div>
-      <ConfirmDialog open={replacing} onClose={() => setReplacing(false)} title="Get a new link?" confirmLabel="Get a new link"
+      <ConfirmDialog open={replacing} tone="default" onClose={() => setReplacing(false)} title="Get a new link?" confirmLabel="Get a new link"
                      description="Calendars subscribed to your current link stop updating. Subscribe again with the new one."
                      onConfirm={makeLink} />
       <ConfirmDialog open={stopping} onClose={() => setStopping(false)} title="Turn off your calendar link?" confirmLabel="Turn off"

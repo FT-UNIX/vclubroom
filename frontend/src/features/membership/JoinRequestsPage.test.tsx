@@ -4,6 +4,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { JoinRequestsPage } from "./JoinRequestsPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -55,13 +56,21 @@ describe("JoinRequestsPage", () => {
     expect(toast.success).toHaveBeenCalledWith("Sam Student is now a member.");
   });
 
-  it("declines a request", async () => {
+  it("declines a request with Undo (E57-S03)", async () => {
     backend(approver, [sam], []);
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+    expect(await screen.findByText("No pending requests")).toBeTruthy();                // gone at once
+    const shown = lastUndoToast(toast.success);
+    expect(shown.message).toBe("Request from Sam Student declined.");
+    shown.undo();
+    expect(await screen.findByText("Sam Student")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    lastUndoToast(toast.success).expire();
     await waitFor(() => expect(vi.mocked(api.POST).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join-requests/{requestId}/reject"));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Request from Sam Student declined."));
   });
 
   it("tells members without the permission, without asking the server for the queue", async () => {

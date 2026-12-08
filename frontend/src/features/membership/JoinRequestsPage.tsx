@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembership } from "./api";
 import { can } from "./can";
 
@@ -23,17 +24,25 @@ export function JoinRequestsPage() {
   const { data: requests } = useJoinRequests(clubId, allowed);
   // One mutation for the whole page: it stays mounted while the decided card disappears, so the toasts still run.
   const decide = useDecideJoinRequest(clubId);
+  const undo = useUndoable();                                   // E57-S03: declining offers Undo
 
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
     return <EmptyState icon={LockIcon} title="Only approvers see join requests" description="Ask an owner for a role with the Approve members permission." />;
   }
   if (!requests) return <FullPageSpinner />;
+  const waiting = requests.filter((request) => !undo.isHidden(request.id ?? ""));
 
   function onDecide(request: JoinRequest, approve: boolean) {
     const name = request.requester?.displayName ?? "This student";
+    if (!approve) {
+      undo.run(request.id ?? "", {
+        message: `Request from ${name} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
+      });
+      return;
+    }
     decide.mutate({ requestId: request.id ?? "", approve }, {
-      onSuccess: () => toast.success(approve ? `${name} is now a member.` : `Request from ${name} declined.`),
+      onSuccess: () => toast.success(`${name} is now a member.`),
       onError: (error) => toast.error(error.message),
     });
   }
@@ -44,11 +53,11 @@ export function JoinRequestsPage() {
         <h2 className="text-lg font-semibold">Join requests</h2>
         <p className="text-sm text-muted-foreground">Approving makes someone a member at once; declining closes their request.</p>
       </div>
-      {requests.length === 0
+      {waiting.length === 0
         ? <EmptyState icon={InboxIcon} title="No pending requests" description="New requests show up here, oldest first." />
         : (
           <ul className="space-y-3">
-            {requests.map((request) => (
+            {waiting.map((request) => (
               <li key={request.id}>
                 <RequestCard request={request} busy={decide.isPending} onDecide={(approve) => onDecide(request, approve)} />
               </li>
