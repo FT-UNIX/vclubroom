@@ -185,7 +185,7 @@ route = [
   { method = "DELETE", path = "/api/goals/{goalId}/leaderboard/hidden",                  served = "java", crate = "goals", role = "api", java = "goals/GoalController" },
   { method = "GET", path = "/api/invite-links/{token}",                                  served = "java", crate = "clubs", role = "api", java = "membership/InviteLinkController" },
   { method = "POST", path = "/api/invite-links/{token}/join",                            served = "java", crate = "clubs", role = "api", java = "membership/InviteLinkController" },
-  { method = "GET", path = "/api/link-icons/{host}",                                     served = "rust", crate = "social", role = "public", java = "social/LinkIconController" },
+  { method = "GET", path = "/api/link-icons/{host}",                                     served = "rust", crate = "social", role = "api", java = "social/LinkIconController" },
   { method = "GET", path = "/api/me",                                                    served = "java", crate = "identity", role = "api", java = "identity/MeController" },
   { method = "GET", path = "/api/me/activity-sharing",                                   served = "java", crate = "social", role = "api", java = "social/ActivitySharingController" },
   { method = "PUT", path = "/api/me/activity-sharing",                                   served = "java", crate = "social", role = "api", java = "social/ActivitySharingController" },
@@ -346,7 +346,7 @@ extra = [
 
 # Routes only the Rust backend has.
 rust_only = [
-  { method = "GET", path = "/api/v2-probe", served = "rust", crate = "server", role = "api", note = "smoke route (E61-S01)" },
+  { method = "GET", path = "/api/v2-probe", served = "rust", crate = "server", role = "public", note = "smoke route (E61-S01)" },
   { method = "GET", path = "/api/v2-probe/caller", served = "rust", crate = "server", role = "api", note = "the sign-in bridge's smoke route (E61-S02)" },
   { method = "POST", path = "/api/v2-probe/events", served = "rust", crate = "server", role = "api", note = "the outbox's smoke route (E61-S03): probe.ping for Java; goes with S12" },
 ]

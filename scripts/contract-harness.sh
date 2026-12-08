@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PROJECT=${CONTRACT_PROJECT:-vclubroom-contract}
 MARK="# Written by scripts/contract-harness.sh: throwaway values for a test stack."
-SERVICES=(postgres redis seaweedfs backend backend-rs proxy)
+SERVICES=(postgres redis seaweedfs backend backend-rs-api backend-rs-public backend-rs-worker proxy)
 
 compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
 secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }

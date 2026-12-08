@@ -2,6 +2,37 @@
 # sets APP_VERSION and pulls that release's images (E22-S02). By hand:
 #   docker compose -f compose.yaml -f compose.prod.yaml up -d --build                    (builds from this checkout)
 #   docker compose -f compose.yaml -f compose.prod.yaml --profile demo up -d --build     (local prod-like run with Mailpit)
+# The Rust backend (E61), next to Java on the same database while areas move over: nginx sends it only the paths
+# already ported (frontend/nginx/default.conf). Flyway, in the Java backend, keeps owning the schema; it only reads and
+# writes rows. One image in several processes, one service per role (backend-rs/ARCHITECTURE.md §15), each with its
+# own memory limit and restart; they talk only through PostgreSQL and Redis. Health: the binary's own check of
+# /health/ready (its Dockerfile), which every role answers. deploy/deploy.sh waits for and reports every backend-rs-*
+# service. The gateway and media roles get their services when they have work (E61-S10, E61-S07).
+x-backend-rs: &backend-rs
+  image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-backend-rs:${APP_VERSION:-local}
+  build: ./backend-rs                        # the same image for every role: after the first, the builds are cached
+  environment:
+    APP_VERSION: ${APP_VERSION:-local}
+    DB_HOST: postgres
+    DB_NAME: ${DB_NAME:-vclubroom}
+    # Its own login, which can read and write rows but never change the schema (E61-S02). deploy/deploy.sh generates
+    # the password and creates the login (scripts/backend-rs-db-role.sh) before starting the services.
+    DB_USER: vclubroom_rs
+    DB_PASSWORD: ${BACKEND_RS_DB_PASSWORD:?BACKEND_RS_DB_PASSWORD is missing from .env (deploy/deploy.sh generates it)}
+    # What it shares with Java in Redis: the rate-limit buckets (E61-S02; without Redis it lets requests through, as
+    # Java does), presence heartbeats (E61-S05) and the realtime channel Java's STOMP relay reads (E61-S03).
+    REDIS_HOST: redis
+    # nginx proves itself with this; without it the X-Vc-* headers are ignored (E61-S02). deploy/deploy.sh generates it.
+    BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
+    RUST_LOG: ${BACKEND_RS_LOG:-info}
+    RELEASE_NOTES_FILE: /release-notes/changelog.json
+  volumes:
+    - ./deploy/release-notes:/release-notes:ro    # changelog.json, written by deploy/deploy.sh (E61-S05: the changelog)
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  restart: unless-stopped
+
 services:
   seaweedfs:
     volumes:
@@ -72,37 +103,29 @@ services:
           memory: ${BACKEND_MEMORY:-1g}      # per instance; the JVM heap is 75% of it (backend/Dockerfile)
     restart: unless-stopped
 
-  backend-rs:
-    # The Rust backend (E61), next to Java on the same database while areas move over: nginx sends it only the paths
-    # already ported (frontend/nginx/default.conf, upstream backend_rs). Flyway, in the Java backend, keeps owning the
-    # schema; this service only reads and writes rows. Health: the binary's own check of /health/ready (its Dockerfile).
-    image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-backend-rs:${APP_VERSION:-local}
-    build: ./backend-rs
-    environment:
-      APP_VERSION: ${APP_VERSION:-local}
-      DB_HOST: postgres
-      DB_NAME: ${DB_NAME:-vclubroom}
-      # Its own login, which can read and write rows but never change the schema (E61-S02). deploy/deploy.sh generates
-      # the password and creates the login (scripts/backend-rs-db-role.sh) before starting the services.
-      DB_USER: vclubroom_rs
-      DB_PASSWORD: ${BACKEND_RS_DB_PASSWORD:?BACKEND_RS_DB_PASSWORD is missing from .env (deploy/deploy.sh generates it)}
-      # What it shares with Java in Redis: the rate-limit buckets (E61-S02; without Redis it lets requests through, as
-      # Java does), presence heartbeats (E61-S05) and the realtime channel Java's STOMP relay reads (E61-S03).
-      REDIS_HOST: redis
-      # nginx proves itself with this; without it the X-Vc-* headers are ignored (E61-S02). deploy/deploy.sh generates it.
-      BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
-      RUST_LOG: ${BACKEND_RS_LOG:-info}
-      RELEASE_NOTES_FILE: /release-notes/changelog.json
-    volumes:
-      - ./deploy/release-notes:/release-notes:ro    # changelog.json, written by deploy/deploy.sh (E61-S05: the changelog)
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
+  backend-rs-api:                            # every ported request/response route (and public's fallback)
+    <<: *backend-rs
+    command: ["serve", "--role", "api"]
     deploy:
       resources:
         limits:
-          memory: ${BACKEND_RS_MEMORY:-128m}   # about 6 MB idle with the S01 routes
-    restart: unless-stopped
+          memory: ${BACKEND_RS_API_MEMORY:-128m}
+
+  backend-rs-public:                         # reads with no session, the same for everyone: the changelog…
+    <<: *backend-rs
+    command: ["serve", "--role", "public"]
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_RS_PUBLIC_MEMORY:-64m}
+
+  backend-rs-worker:                         # the outbox consumer and the periodic jobs
+    <<: *backend-rs
+    command: ["serve", "--role", "worker"]
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_RS_WORKER_MEMORY:-96m}
 
   proxy:
     image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-proxy:${APP_VERSION:-local}
@@ -118,8 +141,10 @@ services:
     depends_on:
       backend: { condition: service_healthy }
       # nginx resolves upstreams at start-up; and a Rust service that doesn't come up healthy fails `up`, so
-      # deploy/deploy.sh puts the previous version back as it does for the Java backend.
-      backend-rs: { condition: service_healthy }
+      # deploy/deploy.sh puts the previous version back as it does for the Java backend. The worker serves no route,
+      # so the proxy doesn't wait for it; deploy.sh does.
+      backend-rs-api: { condition: service_healthy }
+      backend-rs-public: { condition: service_healthy }
     restart: unless-stopped
 
   forgejo:                                   # the ticket tracker (E17): the team on TICKETS_PUBLIC_URL, the backend on this network

@@ -23,7 +23,6 @@ struct Entry {
     #[serde(rename = "crate")]
     #[allow(dead_code, reason = "documentation for people; parsing checks it's there")]
     crate_name: String,
-    #[allow(dead_code, reason = "parsing checks it's one of the five roles")]
     role: Role,
     java: Option<String>,
     #[allow(dead_code, reason = "documentation for people")]
@@ -41,7 +40,6 @@ enum Served {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[allow(dead_code, reason = "parsed, to check the value")]
 enum Role {
     Api,
     Gateway,
@@ -140,10 +138,21 @@ fn rust_entries_are_exactly_the_routes_rust_registers() {
     );
 }
 
-/// nginx's locations in default.conf: exact (`=`) and prefix ones, and whether each goes to the Rust backend.
+/// Where an nginx location sends a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// Java, or anything that isn't the Rust backend.
+    Elsewhere,
+    /// The Rust backend's `public` role, without asking who is calling (`backend-rs-public.conf`).
+    RustPublic,
+    /// The Rust backend's `api` role, after the sign-in bridge (`backend-rs-auth.conf`).
+    RustApi,
+}
+
+/// nginx's locations in default.conf: exact (`=`) and prefix ones, and where each goes.
 struct Locations {
-    exact: BTreeMap<String, bool>,
-    prefix: Vec<(String, bool)>,
+    exact: BTreeMap<String, Target>,
+    prefix: Vec<(String, Target)>,
 }
 
 impl Locations {
@@ -153,17 +162,26 @@ impl Locations {
         for line in conf.lines().map(str::trim) {
             let Some(rest) = line.strip_prefix("location ") else { continue };
             let Some((head, body)) = rest.split_once('{') else { continue };
-            let to_rust = body.contains("backend-rs-public.conf")
-                || body.contains("backend-rs-auth.conf")
-                || body.contains("http://backend_rs");
+            let target = if body.contains("backend-rs-public.conf") {
+                Target::RustPublic
+            } else if body.contains("backend-rs-auth.conf") {
+                Target::RustApi
+            } else {
+                assert!(!body.contains("backend_rs"), "a location reaches the Rust backend without a snippet: {line}");
+                Target::Elsewhere
+            };
             let words: Vec<&str> = head.split_whitespace().collect();
             match words.as_slice() {
                 ["=", path] => {
-                    exact.insert((*path).to_owned(), to_rust);
+                    exact.insert((*path).to_owned(), target);
                 }
-                ["^~", path] | [path] if path.starts_with('/') => prefix.push(((*path).to_owned(), to_rust)),
+                ["^~", path] | [path] if path.starts_with('/') => prefix.push(((*path).to_owned(), target)),
                 [modifier, ..] if modifier.starts_with('~') => {
-                    assert!(!to_rust, "regex locations to the Rust backend aren't supported by this check yet: {line}");
+                    assert_eq!(
+                        target,
+                        Target::Elsewhere,
+                        "regex locations to the Rust backend aren't supported by this check yet: {line}"
+                    );
                 }
                 _ => {}
             }
@@ -171,16 +189,20 @@ impl Locations {
         Self { exact, prefix }
     }
 
-    /// Whether a request for this path reaches the Rust backend: an exact location wins, else the longest prefix.
-    fn to_rust(&self, path: &str) -> bool {
-        if let Some(rust) = self.exact.get(path) {
-            return *rust;
+    /// Where a request for this path goes: an exact location wins, else the longest prefix.
+    fn target(&self, path: &str) -> Target {
+        if let Some(target) = self.exact.get(path) {
+            return *target;
         }
         self.prefix
             .iter()
             .filter(|(p, _)| path.starts_with(p.as_str()))
             .max_by_key(|(p, _)| p.len())
-            .is_some_and(|(_, r)| *r)
+            .map_or(Target::Elsewhere, |(_, t)| *t)
+    }
+
+    fn to_rust(&self, path: &str) -> bool {
+        self.target(path) != Target::Elsewhere
     }
 }
 
@@ -220,6 +242,34 @@ fn nginx_sends_rust_routes_to_rust_and_no_others() {
         }
     }
     assert!(wrong.is_empty(), "frontend/nginx/default.conf and routes.toml disagree:\n{}", wrong.join("\n"));
+}
+
+/// Each ported route lands in its process (ARCHITECTURE.md §15): routes.toml's role, the router of that role, and
+/// nginx's snippet agree. `public` routes are registered in `server::public()` and reach it without the sign-in
+/// bridge; `api` routes only in `server::api()`, after the bridge.
+#[test]
+fn ported_routes_land_in_their_role() {
+    let inv = inventory();
+    let nginx = Locations::parse(&repo("frontend/nginx/default.conf"));
+    let public: BTreeSet<Op> =
+        server::public().routes().iter().map(|r| (r.method.to_string(), r.path.to_owned())).collect();
+    let mut wrong = Vec::new();
+    for e in inv.route.iter().chain(&inv.extra).chain(&inv.rust_only).filter(|e| e.served == Served::Rust) {
+        let in_public = public.contains(&(e.method.clone(), e.path.clone()));
+        let target = nginx.target(&sample(&e.path));
+        let fine = match e.role {
+            Role::Public => in_public && target == Target::RustPublic,
+            Role::Api => !in_public && target == Target::RustApi,
+            Role::Gateway | Role::Worker | Role::Media => false,
+        };
+        if !fine {
+            wrong.push(format!(
+                "{} {}: role {:?}, in server::public(): {in_public}, nginx: {target:?}",
+                e.method, e.path, e.role
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "routes.toml's role, the routers and nginx disagree:\n{}", wrong.join("\n"));
 }
 
 #[test]
