@@ -34,6 +34,7 @@ LOGIN_RE='^[a-z0-9][a-z0-9-]{0,38}$'
 COMPOSE_OUTPUT=()
 [ -t 1 ] || COMPOSE_OUTPUT=(--ansi never --progress plain)   # plain lines for a caller that streams them
 BY=""
+REASON=""                                    # why wait_healthy failed, for the final error line
 
 say() { printf '%s\n' "$*"; }
 fail() { local code=$1; shift; printf '✖ %s\n' "$*" >&2; exit "$code"; }
@@ -114,22 +115,23 @@ status() {
 
 # The backends report healthy (readiness), and the proxy answers through its published port.
 wait_healthy() {
-  local deadline=$((SECONDS + HEALTH_TIMEOUT)) services service ids id state ok addr
+  local deadline=$((SECONDS + HEALTH_TIMEOUT)) services service ids id state waiting addr
   services=$(backends)
   say "Waiting for the backends ($services) to report healthy (up to ${HEALTH_TIMEOUT}s)…"
   while :; do
-    ok=1
+    waiting=""                                   # why the first backend that isn't ready yet isn't
     for service in $services; do                 # each service needs containers of its own, all of them healthy
       ids=$(compose ps -q -a "$service")       # -a: a replica that crashed and exited must count too
-      [ -n "$ids" ] || ok=0
+      [ -n "$ids" ] || waiting=${waiting:-"$service has no container."}
       for id in $ids; do
         state=$(container_state "$id")
-        [ "$state" = unhealthy ] && { say "A backend ($service) is unhealthy."; return 1; }
-        [ "$state" = healthy ] || ok=0
+        [ "$state" = unhealthy ] && { REASON="$service is unhealthy."; say "$REASON"; return 1; }
+        [ "$state" = healthy ] || waiting=${waiting:-"$service didn't become healthy within ${HEALTH_TIMEOUT} s (it is $state)."}
       done
     done
-    [ "$ok" = 1 ] && break
-    [ "$SECONDS" -lt "$deadline" ] || { say "Timed out."; return 1; }
+    [ -z "$waiting" ] && break
+    # The last line is what a caller (Halite Deploy) shows as the reason: name the service and what's wrong.
+    [ "$SECONDS" -lt "$deadline" ] || { REASON=$waiting; say "$REASON"; return 1; }
     sleep 5
   done
   addr=$(compose port proxy 80 2>/dev/null || true)
@@ -204,14 +206,16 @@ deploy() {
     return 0
   fi
   log "$from" "$target" "failed"
+  # The final line is what a caller shows as the reason: carry wait_healthy's, taken before a revert can replace it.
+  local why=${REASON:+ (${REASON%.})}
   [ -z "$is_revert" ] || return 1
   if [ -n "$from" ]; then
     say "✖ $target didn't come up healthy: putting $from back."
-    deploy "$from" revert && fail 1 "$target failed; $from is live again."
-    fail 4 "$target failed, and so did putting $from back: check \`docker compose -p $PROJECT logs backend\` now."
+    deploy "$from" revert && fail 1 "$target failed$why; $from is live again."
+    fail 4 "$target failed$why, and so did putting $from back: check \`docker compose -p $PROJECT logs backend\` now."
   fi
   git switch -q --detach "$head" 2>/dev/null || true
-  fail 4 "$target didn't come up healthy, and there's no earlier version to put back: check the backend's logs now."
+  fail 4 "$target didn't come up healthy$why, and there's no earlier version to put back: check the backend's logs now."
 }
 
 main() {
