@@ -1,8 +1,6 @@
 //! The error body every API route returns: an RFC 9457 problem details object with a stable machine-readable `code`,
 //! the same shape the Java backend produces (`GlobalExceptionHandler`), so clients don't change when a route moves.
 
-use alloc::string::String;
-
 /// An RFC 9457 problem details body, plus the API's `code` extension.
 ///
 /// Serialized as `{"type":"about:blank","title":"Not Found","status":404,"detail":"…","instance":"/api/…","code":"…"}`;
