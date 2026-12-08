@@ -2068,6 +2068,24 @@ export interface paths {
         patch: operations["edit"];
         trace?: never;
     };
+    "/api/messages/{messageId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `chat:write`. */
+        put: operations["reactToChatMessage"];
+        post?: never;
+        /** @description Token scope: `chat:write`. */
+        delete: operations["unreactToChatMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messages/{messageId}": {
         parameters: {
             query?: never;
@@ -4907,6 +4925,8 @@ export interface components {
             mediaIds?: string[];
             /** Format: uuid */
             clientNonce: string;
+            /** Format: int64 */
+            replyToId?: number;
         };
         ChatMessageView: {
             /** @description E36-S03: a row the platform writes (GOAL_MILESTONE, GOAL_FINISHED) */
@@ -4927,6 +4947,11 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             editedAt?: string;
+            replyTo?: components["schemas"]["ReplyPreview"];
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
         };
         SecondFactorRequest: {
             code?: string;
@@ -10266,6 +10291,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PostResponse"];
+                };
+            };
+        };
+    };
+    reactToChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
+                };
+            };
+        };
+    };
+    unreactToChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
                 };
             };
         };

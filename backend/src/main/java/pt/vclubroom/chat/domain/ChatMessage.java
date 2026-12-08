@@ -68,6 +68,9 @@ public class ChatMessage {
     @Column(name = "system_kind")
     private String systemKind;
 
+    @Column(name = "reply_to_id")
+    private Long replyToId;
+
     protected ChatMessage() {
         // JPA
     }
@@ -88,6 +91,14 @@ public class ChatMessage {
         m.mediaIds = new ArrayList<>(mediaIds == null ? List.of() : mediaIds);
         m.clientNonce = clientNonce;
         m.createdAt = now.truncatedTo(ChronoUnit.MICROS);
+        return m;
+    }
+
+    /** E58: a message that replies to another of the same channel (checked by the caller). */
+    public static ChatMessage reply(UUID channelId, UUID spaceId, UUID clubId, int era, UUID authorId, String body,
+                                    List<UUID> mediaIds, UUID clientNonce, Long replyToId, Instant now) {
+        ChatMessage m = post(channelId, spaceId, clubId, era, authorId, body, mediaIds, clientNonce, now);
+        m.replyToId = replyToId;
         return m;
     }
 
@@ -135,4 +146,5 @@ public class ChatMessage {
     public UUID clientNonce() { return clientNonce; }
     public Instant createdAt() { return createdAt; }
     public Instant editedAt() { return editedAt; }
+    public Long replyToId() { return replyToId; }
 }
