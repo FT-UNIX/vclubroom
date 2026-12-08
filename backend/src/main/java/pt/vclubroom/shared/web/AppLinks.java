@@ -67,7 +67,8 @@ public final class AppLinks {
 
     public static String profileSettings() { return "/settings/profile"; }
 
-    public static String friendsSettings() { return "/settings/privacy#friends"; }
+    /** E59-S04: friend requests live on People now, not in Settings. */
+    public static String friendRequests() { return "/people/requests"; }
 
     public static String notificationSettings() { return "/settings/notifications"; }
 

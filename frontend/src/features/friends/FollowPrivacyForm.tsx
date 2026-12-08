@@ -7,7 +7,7 @@ const OPTIONS: { value: FollowVisibility; label: string }[] = [
   { value: "EVERYONE", label: "Everyone" }, { value: "FOLLOWED", label: "People I follow" }, { value: "ONLY_ME", label: "Only me" },
 ];
 
-/** Settings › Privacy and people › Followers (E42-S08): one setting for both lists, and links to mine. */
+/** Settings › Privacy › Followers (E42-S08): one setting for both lists, and links to mine. */
 export function FollowPrivacyForm({ login }: { login: string }) {
   const { data: visibility } = useFollowPrivacy();
   const choose = useChooseFollowPrivacy();
@@ -24,7 +24,7 @@ export function FollowPrivacyForm({ login }: { login: string }) {
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">Your counts are hidden too when people can't see the lists.</p>
+        <p className="text-sm text-muted-foreground">Your counts are hidden too when people can't see the lists.</p>
       </fieldset>
       <p className="flex gap-4 text-sm">
         <Link to={`/u/${login}/followers`} className="underline underline-offset-4">See your followers</Link>

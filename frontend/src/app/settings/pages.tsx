@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { Link, Navigate, useLocation } from "react-router";
 import { api } from "@/shared/api/client";
 import { PasswordForm, SignInMethodsCard, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
 import { MessagingSettingsForm, TypingSettingForm } from "@/features/conversations";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { ActivitySharingForm } from "@/features/feed";
-import { FollowPrivacyForm, FriendsPanel } from "@/features/friends";
+import { FollowPrivacyForm } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
 import { BusyBanner } from "@/features/presence";
 import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLinksEditor, ProfileLookForm, ProfilePictureForm } from "@/features/profiles";
@@ -45,13 +46,21 @@ export function ProfileSettings() {
   );
 }
 
+/** E59-S04: only switches, and the people you blocked. Friends and requests moved to People (/people). */
 export function PrivacySettings() {
   const { data: me } = useMe();
+  const { hash } = useLocation();
+  // Friend-request notifications and emails sent before E59-S04 link here
+  if (hash === "#friends") return <Navigate to="/people/requests" replace />;
   return (
     <>
-      <PageHeader title="Privacy and people" description="Who you're connected to, and who can reach you." />
+      <PageHeader title="Privacy" description="Who can reach you, and what you share." />
+      {/* A transition note for 1.5.x, removed in 1.6.0 (#681). The #friends redirect above stays. */}
+      <p className="mb-8 text-sm text-muted-foreground">
+        Your friends and requests are now in <Link to="/people" className="font-medium text-foreground underline underline-offset-4">People</Link>.
+      </p>
       <div className="space-y-10">
-        <Part id="friends" title="Friends"><FriendsPanel /><ActivitySharingForm /></Part>
+        <Part id="activity" title="Activity"><ActivitySharingForm /></Part>
         <Part id="messaging" title="Messages"><MessagingSettingsForm /><TypingSettingForm /></Part>
         {me?.login && <Part id="followers" title="Followers"><FollowPrivacyForm login={me.login} /></Part>}
         <Part id="blocked" title="Blocked people"><BlockedPeople /></Part>
