@@ -57,11 +57,18 @@ jobs:
       SCCACHE_GHA_ENABLED: "true"
       SQLX_OFFLINE: "true"                      # checked queries compile against the committed .sqlx cache
       TEST_REDIS_URL: redis://localhost:6379/   # the rate limiter's tests against a real Redis (E61-S02)
+      # Database tests: each gets a copy of a database migrated by Flyway's files (platform::testing, E61-S03).
+      TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres
     services:
       redis:
         image: redis:8.8-alpine                 # compose.yaml's
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
+      postgres:
+        image: postgres:17-alpine               # compose.yaml's
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain from rust-toolchain.toml
@@ -86,6 +93,50 @@ jobs:
       - name: sccache hit rate
         if: always()
         run: sccache --show-stats
+
+  # The checked queries against the schema Flyway builds, and the committed .sqlx cache against what they need now
+  # (backend-rs/README.md, "Queries and the .sqlx cache"). Without sccache: it can't know a macro's output depends on
+  # the database.
+  backend-rs-queries:
+    name: Backend, Rust (queries against Flyway's schema)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend-rs
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend-rs
+          shared-key: queries
+      - name: A database migrated by Flyway's files
+        run: |
+          psql -q postgres://postgres:ci@localhost:5432/postgres -c 'CREATE DATABASE queries'
+          ../scripts/flyway-sql.sh | psql -v ON_ERROR_STOP=1 -q postgres://postgres:ci@localhost:5432/queries
+      - name: Every query compiles against it, and .sqlx is what they need
+        run: |
+          s=$SECONDS
+          mkdir -p "$RUNNER_TEMP/sqlx"
+          cargo clean -p domain -p platform -p server -p contract   # every crate that may hold a query
+          DATABASE_URL=postgres://postgres:ci@localhost:5432/queries SQLX_OFFLINE=false SQLX_OFFLINE_DIR="$RUNNER_TEMP/sqlx" \
+            cargo check --workspace --all-targets --locked
+          if ! diff -r .sqlx "$RUNNER_TEMP/sqlx"; then
+            echo "::error::backend-rs/.sqlx is out of date: regenerate it (backend-rs/README.md, \"Queries and the .sqlx cache\")"
+            exit 1
+          fi
+          echo "| Queries against Flyway's schema | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
 
   frontend:
     name: Frontend (lint, test, build)

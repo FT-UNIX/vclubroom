@@ -13,6 +13,9 @@ jsonschema.workspace = true
 reqwest = { workspace = true, features = ["json", "cookies", "form"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+# Plain ws:// to the proxy on localhost, for the STOMP client (realtime scenarios).
+tokio-tungstenite = { workspace = true, features = ["connect", "handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 
 [dev-dependencies]
 base64.workspace = true

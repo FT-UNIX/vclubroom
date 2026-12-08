@@ -64,6 +64,10 @@ async fn run() -> Result<(), String> {
     let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
     let redis = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
+    let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
+    // Pushes wait longer for Redis than a request's rate limit may.
+    let realtime_redis =
+        platform::kv::connect_lazy(&redis, Duration::from_secs(3)).map_err(|e| format!("bad Redis settings: {e}"))?;
     let redis = platform::kv::connect_lazy(&redis, Duration::from_millis(500))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
     let state = AppState {
@@ -82,11 +86,35 @@ async fn run() -> Result<(), String> {
         .map_err(|e| format!("couldn't listen on port {port}: {e}"))?;
     tracing::info!(port, version = %state.version, "backend-rs listening");
     let pool = state.pool.clone();
+    let (stop, stopping) = tokio::sync::watch::channel(false);
+    let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
+        let _ = rx.wait_for(|s| *s).await;
+    };
+    let mut tasks = tokio::task::JoinSet::new();
+    if outbox.consumer {
+        let handlers =
+            server::events::Handlers { redis: realtime_redis, channel: platform::realtime::channel_from_vars(var) };
+        tasks.spawn(platform::outbox::consume(
+            pool.clone(),
+            outbox.clone(),
+            move |delivery| {
+                let handlers = handlers.clone();
+                async move { handlers.dispatch(delivery).await }
+            },
+            stopped(stopping.clone()),
+        ));
+        tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
+        tracing::info!("outbox consumer running");
+    }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state).into_make_service_with_connect_info::<std::net::SocketAddr>())
-        .with_graceful_shutdown(shutdown())
+        .with_graceful_shutdown(async move {
+            shutdown().await;
+            let _ = stop.send(true);
+        })
         .await
         .map_err(|e| format!("server error: {e}"))?;
+    let _ = tokio::time::timeout(Duration::from_secs(10), tasks.join_all()).await;
     pool.close().await;
     tracing::info!("stopped");
     Ok(())

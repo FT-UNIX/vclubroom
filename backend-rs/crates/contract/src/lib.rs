@@ -34,6 +34,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::OnceCell;
 
 pub mod schema;
+pub mod stomp;
 
 /// One runtime for the whole run: reqwest's connection pools belong to the runtime that made them, and the
 /// scenarios share signed-in people across tests.
@@ -62,6 +63,8 @@ pub struct Settings {
     pub mode: Mode,
     pub admin_username: String,
     pub admin_password: String,
+    /// The app's public URL, sent as the WebSocket's `Origin` (`HARNESS_ORIGIN`, default the base URL).
+    pub origin: String,
 }
 
 impl Settings {
@@ -77,6 +80,7 @@ impl Settings {
             },
             admin_username: var("HARNESS_ADMIN_USERNAME").unwrap_or_else(|| "admin".to_owned()),
             admin_password: var("HARNESS_ADMIN_PASSWORD").expect("HARNESS_ADMIN_PASSWORD (the bootstrap admin's)"),
+            origin: var("HARNESS_ORIGIN").unwrap_or_else(|| base.trim_end_matches('/').to_owned()),
         }
     }
 }
@@ -260,6 +264,12 @@ impl Client {
 
     pub async fn post(&self, path: &str, body: Value) -> Answer {
         self.send(Method::POST, path, Some(body)).await
+    }
+
+    /// The `Cookie` header this browser sends to the stack.
+    #[must_use]
+    pub fn cookie_header(&self) -> Option<String> {
+        self.jar.cookies(&SETTINGS.base).and_then(|h| h.to_str().ok().map(str::to_owned))
     }
 
     /// A cookie this browser holds for the stack.

@@ -348,4 +348,5 @@ extra = [
 rust_only = [
   { method = "GET", path = "/api/v2-probe", served = "rust", crate = "server", role = "api", note = "smoke route (E61-S01)" },
   { method = "GET", path = "/api/v2-probe/caller", served = "rust", crate = "server", role = "api", note = "the sign-in bridge's smoke route (E61-S02)" },
+  { method = "POST", path = "/api/v2-probe/events", served = "rust", crate = "server", role = "api", note = "the outbox's smoke route (E61-S03): probe.ping for Java; goes with S12" },
 ]
