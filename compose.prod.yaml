@@ -101,8 +101,8 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       SMTP_SSL: ${SMTP_SSL:-false}
       MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
-      MAIL_FROM: ${MAIL_FROM:-Virtual Clubroom <no-reply@localhost>}
-      MAIL_SUPPORT_FROM: ${MAIL_SUPPORT_FROM:-Virtual Clubroom Support <support@localhost>}
+      MAIL_FROM: ${MAIL_FROM:-Clubroom <no-reply@localhost>}
+      MAIL_SUPPORT_FROM: ${MAIL_SUPPORT_FROM:-Clubroom Support <support@localhost>}
       APP_ADMIN_BOOTSTRAP_LOGINS: ${APP_ADMIN_BOOTSTRAP_LOGINS:-}
       APP_BOOTSTRAP_ADMIN_USERNAME: ${APP_BOOTSTRAP_ADMIN_USERNAME:-}
       APP_BOOTSTRAP_ADMIN_PASSWORD: ${APP_BOOTSTRAP_ADMIN_PASSWORD:-}

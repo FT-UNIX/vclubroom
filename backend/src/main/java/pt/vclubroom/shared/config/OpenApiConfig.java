@@ -22,7 +22,7 @@ import pt.vclubroom.shared.security.RateLimitProperties.Limit;
 class OpenApiConfig {
 
     private static final String DESCRIPTION = """
-        The REST API of Virtual Clubroom, the 42 clubs platform. Endpoints under `/api/public` need no login.
+        The REST API of Clubroom, the 42 clubs platform. Endpoints under `/api/public` need no login.
         The others use the session of someone logged in to the app: the `SESSION` cookie, and for any change the
         `X-XSRF-TOKEN` header echoing the `XSRF-TOKEN` cookie (first `GET /api/auth/csrf`). Logged in to the app in this
         browser, **Try it out** works as you. Errors are RFC 9457 problem details with a stable `code`.
@@ -40,7 +40,7 @@ class OpenApiConfig {
     @Bean
     OpenAPI clubroomOpenApi(RateLimitProperties limits) {
         return new OpenAPI()
-            .info(new Info().title("Virtual Clubroom API").description(DESCRIPTION + "\n\n" + rateLimits(limits)).version("v1"))
+            .info(new Info().title("Clubroom App API").description(DESCRIPTION + "\n\n" + rateLimits(limits)).version("v1"))
             .components(new Components()
                 .addSecuritySchemes("session", new SecurityScheme().type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE)
                     .name("SESSION").description("Set by logging in to the app"))

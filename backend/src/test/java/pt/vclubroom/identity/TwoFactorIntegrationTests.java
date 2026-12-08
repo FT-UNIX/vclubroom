@@ -77,10 +77,10 @@ class TwoFactorIntegrationTests {
     /** Starts the setup, returns the secret as the app would read it from the QR code. */
     private byte[] start() throws Exception {
         String body = send(post("/api/me/two-factor"), "{\"password\":\"x\"}").andExpect(status().isOk())
-            .andExpect(jsonPath("$.otpauthUri").value(startsWith("otpauth://totp/Virtual%20Clubroom:" + me.login() + "?secret=")))
+            .andExpect(jsonPath("$.otpauthUri").value(startsWith("otpauth://totp/Clubroom:" + me.login() + "?secret=")))
             .andReturn().getResponse().getContentAsString();
         String secret = JsonPath.read(body, "$.secret");
-        assertThat(JsonPath.<String>read(body, "$.otpauthUri")).contains("secret=" + secret, "issuer=Virtual%20Clubroom",
+        assertThat(JsonPath.<String>read(body, "$.otpauthUri")).contains("secret=" + secret, "issuer=Clubroom",
             "digits=6", "period=30");
         return base32Decode(secret);
     }

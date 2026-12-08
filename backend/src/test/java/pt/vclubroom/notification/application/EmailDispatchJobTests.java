@@ -36,7 +36,7 @@ import pt.vclubroom.space.api.SpaceAudience;
 @ApplicationModuleTest
 @Import(TestcontainersConfiguration.class)
 @TestPropertySource(properties = {"app.mail.poll-interval=PT1H", "app.public-url=https://clubroom.test/",   // the test runs the job itself
-    "app.mail.support-from=Virtual Clubroom Support <support@clubroom.test>"})
+    "app.mail.support-from=Clubroom Support <support@clubroom.test>"})
 class EmailDispatchJobTests {
 
     @MockitoBean
@@ -114,7 +114,7 @@ class EmailDispatchJobTests {
         job.sendPendingEmails();
         job.sendPendingEmails();
 
-        verify(emailSender, times(1)).send(new OutgoingEmail("ada@example.test", "[Virtual Clubroom] Chess is approved", """
+        verify(emailSender, times(1)).send(new OutgoingEmail("ada@example.test", "[Clubroom] Chess is approved", """
             Welcome aboard
 
             Open: https://clubroom.test/c/chess
@@ -133,9 +133,9 @@ class EmailDispatchJobTests {
 
         job.sendPendingEmails();
 
-        verify(emailSender).send(new OutgoingEmail("ada@example.test", "[Virtual Clubroom Support] T-17: the team answered “Login”", """
-            Virtual Clubroom Support
-            ========================
+        verify(emailSender).send(new OutgoingEmail("ada@example.test", "[Clubroom Support] T-17: the team answered “Login”", """
+            Clubroom Support
+            ================
 
             Which browser?
 
@@ -145,7 +145,7 @@ class EmailDispatchJobTests {
             You get this email because you sent this ticket. Please answer on the ticket's page:
             replies to this email don't reach the team.
             Choose which emails you get: https://clubroom.test/settings/notifications
-            """, "Virtual Clubroom Support <support@clubroom.test>"));
+            """, "Clubroom Support <support@clubroom.test>"));
     }
 
     @Test
