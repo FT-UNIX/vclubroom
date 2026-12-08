@@ -56,6 +56,12 @@ impl Roles {
         Self(Role::ALL.into_iter().collect())
     }
 
+    /// The roles' names, for the heartbeat.
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        self.0.iter().map(|r| r.as_str().to_owned()).collect()
+    }
+
     #[must_use]
     pub fn has(&self, role: Role) -> bool {
         self.0.contains(&role)

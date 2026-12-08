@@ -22,6 +22,10 @@ COPY --from=build /workspace/extracted/application/ ./
 USER app
 EXPOSE 8080
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+# The commit it was built from (release.yml passes it), for the admins' health view (E61-S14). Last, so it never
+# invalidates a cached layer.
+ARG APP_REVISION=
+ENV APP_REVISION=${APP_REVISION}
 # compose.prod.yaml starts the proxy only when the backend is healthy (depends_on: service_healthy).
 # 127.0.0.1, not localhost: in Alpine "localhost" resolves to IPv6 ::1 first.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=5 \

@@ -47,6 +47,7 @@ services:
     build: ./backend
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      APP_VERSION: ${APP_VERSION:-local}       # its heartbeat says which release it runs (E61-S14)
       DB_HOST: postgres
       DB_NAME: ${DB_NAME:-vclubroom}
       DB_USER: ${DB_USER:-vclubroom}

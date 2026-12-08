@@ -71,13 +71,13 @@ async fn run(roles: Roles) -> Result<(), String> {
     let port = port()?;
     let var = |k: &str| std::env::var(k).ok();
     let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
-    let redis = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
+    let redis_config = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
     // Pushes wait longer for Redis than a request's rate limit may.
-    let realtime_redis =
-        platform::kv::connect_lazy(&redis, Duration::from_secs(3)).map_err(|e| format!("bad Redis settings: {e}"))?;
-    let redis = platform::kv::connect_lazy(&redis, Duration::from_millis(500))
+    let realtime_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(3))
+        .map_err(|e| format!("bad Redis settings: {e}"))?;
+    let redis = platform::kv::connect_lazy(&redis_config, Duration::from_millis(500))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
     let state = AppState {
         pool: platform::db::connect_lazy(&db),
@@ -102,6 +102,11 @@ async fn run(roles: Roles) -> Result<(), String> {
         let _ = rx.wait_for(|s| *s).await;
     };
     let mut tasks = tokio::task::JoinSet::new();
+    // Every role beats (ARCHITECTURE.md §15): the status page's view of the processes.
+    let heartbeat_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(2))
+        .map_err(|e| format!("bad Redis settings: {e}"))?;
+    let me = platform::heartbeat::Me::from_vars(var, roles.names());
+    tasks.spawn(platform::heartbeat::beat_periodically(heartbeat_redis, me, stopped(stopping.clone())));
     // The worker role's tasks. Each is safe on several instances at once.
     if roles.has(Role::Worker) {
         let handlers =
