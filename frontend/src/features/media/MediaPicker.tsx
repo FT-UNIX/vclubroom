@@ -7,7 +7,7 @@ import { type MediaPurpose, uploadMedia } from "./uploadMedia";
 const MAX_BYTES = { image: 10 * 1024 * 1024, audio: 50 * 1024 * 1024, video: 90 * 1024 * 1024 };
 const IMAGE_ONLY: MediaPurpose[] = ["CLUB_AVATAR", "CLUB_BANNER", "EVENT_COVER", "PROFILE_BANNER", "GROUP_PICTURE", "EMOJI"];
 
-interface Item {
+export interface Item {
   key: string;
   file: File;
   progress: number;
@@ -17,7 +17,7 @@ interface Item {
   previewUrl?: string;
 }
 
-function kindOf(file: File): keyof typeof MAX_BYTES | null {
+export function kindOf(file: File): keyof typeof MAX_BYTES | null {
   const prefix = file.type.split("/")[0];
   return prefix === "image" || prefix === "audio" || prefix === "video" ? prefix : null;
 }
@@ -33,18 +33,13 @@ function problemWith(file: File, purpose: MediaPurpose): string | null {
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 1)} MB`;
 
 /**
- * Picks files and uploads each one straight to storage with its own progress bar (08-frontend §11.2).
- * onChange receives the IDs of the files that are ready, and whether uploads are still running
- * (a form should wait for them before submitting).
+ * The uploads behind a picker (E58-S04: the chat composer's paperclip uses it too): each file goes straight to storage
+ * with its own progress. onChange gets the IDs of the files that are ready, and whether uploads are still running.
  */
-export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,video/*,audio/*" }: {
-  purpose: MediaPurpose;
-  onChange: (mediaIds: string[], uploading: boolean) => void;
-  max?: number;
-  accept?: string;
+export function useMediaUploads({ purpose, onChange, max }: {
+  purpose: MediaPurpose; onChange: (mediaIds: string[], uploading: boolean) => void; max: number;
 }) {
   const [items, setItems] = useState<Item[]>([]);
-  const input = useRef<HTMLInputElement>(null);
   const nextKey = useRef(0);          // not crypto.randomUUID(): it only exists on https or localhost
   const onChangeRef = useRef(onChange);
   useEffect(() => {
@@ -85,6 +80,23 @@ export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,vide
   function remove(key: string) {
     setItems((current) => current.filter((item) => item.key !== key));
   }
+
+  return { items, addFiles, remove, clear: () => setItems([]), full: items.length >= max };
+}
+
+/**
+ * Picks files and uploads each one straight to storage with its own progress bar (08-frontend §11.2).
+ * onChange receives the IDs of the files that are ready, and whether uploads are still running
+ * (a form should wait for them before submitting).
+ */
+export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,video/*,audio/*" }: {
+  purpose: MediaPurpose;
+  onChange: (mediaIds: string[], uploading: boolean) => void;
+  max?: number;
+  accept?: string;
+}) {
+  const { items, addFiles, remove } = useMediaUploads({ purpose, onChange, max });
+  const input = useRef<HTMLInputElement>(null);
 
   return (
     <div className="space-y-2">
@@ -139,7 +151,7 @@ export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,vide
   );
 }
 
-function Thumbnail({ item }: { item: Item }) {
+export function Thumbnail({ item }: { item: Item }) {
   const kind = kindOf(item.file);
   if (item.previewUrl) return <img src={item.previewUrl} alt="" className="size-10 rounded object-cover" />;
   const Icon = kind === "audio" ? FileAudioIcon : FileVideoIcon;

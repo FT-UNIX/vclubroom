@@ -20,7 +20,7 @@ import { MessageComposer } from "./MessageComposer";
 import { sendChatTyping } from "./typing";
 import { TypingLine, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
-import { ChatMessages, ChatView, EditedMark, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
+import { ChatMessages, ChatView, EditedMark, messageKeys, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -209,7 +209,9 @@ function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canR
         ) : draft !== null ? (
           <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save(); }}>
             <div className="space-y-1">
-              <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
+              <Textarea {...emoji.fieldProps}
+                        // E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels
+                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: () => { if (draft?.trim() && !edit.isPending) save(); }, onEscape: () => setDraft(null) }); }}
                         aria-label="Edit your message" rows={2} autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
               {emoji.list}
             </div>
