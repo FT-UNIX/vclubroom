@@ -344,7 +344,7 @@ fn tkhd(f: &File, b: &Mp4Box) -> Parsed<Option<Size>> {
     }
     let m = f.at(matrix, 36)?;
     let s = f.at(sides, 8)?;
-    let fixed = |v: u32| (v + 0x8000) >> 16; // 16.16 fixed point, rounded
+    let fixed = |v: u32| v.saturating_add(0x8000) >> 16; // 16.16 fixed point, rounded; a crafted one can't overflow
     let size = Size { width: fixed(be32(&s[..4])), height: fixed(be32(&s[4..])) };
     if size.width == 0 || size.height == 0 {
         return Ok(None);
@@ -576,13 +576,18 @@ mod tests {
 
     /// A version 0 track header with this matrix's a, b, c, d and these sides.
     fn tkhd_of(abcd: [i32; 4], width: u32, height: u32) -> Vec<u8> {
+        tkhd_fixed(abcd, width << 16, height << 16)
+    }
+
+    /// The same with the sides as stored, 16.16 fixed point.
+    fn tkhd_fixed(abcd: [i32; 4], width: u32, height: u32) -> Vec<u8> {
         let mut body = vec![0; 40]; // version, flags, times, track ID, duration, layer, volume
         let [a, b, c, d] = abcd.map(i32::to_be_bytes);
         for part in [a, b, [0; 4], c, d, [0; 4], [0; 4], [0; 4], 0x4000_0000_i32.to_be_bytes()] {
             body.extend(part);
         }
-        body.extend((width << 16).to_be_bytes());
-        body.extend((height << 16).to_be_bytes());
+        body.extend(width.to_be_bytes());
+        body.extend(height.to_be_bytes());
         bx(*b"tkhd", &body)
     }
 
@@ -615,6 +620,24 @@ mod tests {
         assert_eq!(reads.len(), 2);
         assert_eq!(reads[1].start, 16 + 3_000_016);
         assert!(reads.iter().map(|r| r.end - r.start).sum::<u64>() <= MAX_BYTES);
+    }
+
+    #[tokio::test]
+    async fn crafted_sizes_at_the_integer_limits_are_unknown_not_a_panic() {
+        let ftyp = bx(*b"ftyp", b"isom\0\0\0\0");
+        // Sides of u32::MAX in 16.16: rounding them must not overflow.
+        let huge = moov(&[tkhd_fixed([ONE, 0, 0, ONE], u32::MAX, u32::MAX)]);
+        assert_eq!(size("video/mp4", &[ftyp.clone(), huge].concat()).await, None);
+        // A box claiming u64::MAX bytes (64-bit size), and one claiming u32::MAX (32-bit).
+        let largest = [&1_u32.to_be_bytes(), b"mdat".as_slice(), &u64::MAX.to_be_bytes()].concat();
+        assert_eq!(size("video/mp4", &[ftyp.clone(), largest].concat()).await, None);
+        let large = [&u32::MAX.to_be_bytes(), b"moov".as_slice(), &[0; 8]].concat();
+        assert_eq!(size("video/mp4", &[ftyp, large].concat()).await, None);
+        // An EBML element claiming the largest size there is (7 bytes of ones but one, so not "unknown").
+        let header = [&[0x1a, 0x45, 0xdf, 0xa3, 0x01], [0xff; 6].as_slice(), &[0xfe]].concat();
+        assert_eq!(size("video/webm", &header).await, None);
+        // A JPEG segment of the largest length, then the end of the file.
+        assert_eq!(size("image/jpeg", &[0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 0, 0]).await, None);
     }
 
     #[tokio::test]
