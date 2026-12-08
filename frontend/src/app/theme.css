@@ -307,11 +307,14 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
 }
 
 /*
- * E57-S04: on phones toasts sit above the bottom tab bar (64 px plus the safe area), not over it. Only while the tab
+ * E57-S04: on phones toasts sit above the bottom tab bar (--bottom-tabs-height plus the safe area), not over it. Only while the tab
  * bar shows (signed in, under sm), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
  */
+:root {
+  --bottom-tabs-height: 4rem;                            /* the tab bar's row; it adds the safe area below it */
+}
 @media (max-width: 639.98px) {
   body:has([data-bottom-tabs]) [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(4rem + env(safe-area-inset-bottom) + 0.75rem);
+    bottom: calc(var(--bottom-tabs-height) + env(safe-area-inset-bottom) + 0.75rem);
   }
 }

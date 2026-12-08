@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CustomStatusDialog, StatusMenuItems } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -39,9 +40,11 @@ export function UserMenu({ me }: { me: Me }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Account menu"
-        className="inline-flex items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:size-11"
+        // the avatar is the visible target; on touch its hit area is 44 px (E57-S04), centred on it
+        className={`rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${HIT_AREA_44}`}
       >
-        <ClubAvatar name={name} url={me.avatarUrl} />
+        {/* badges (presence, E44-S01) belong to the avatar: they're placed inside this span, not on the 44 px box */}
+        <span className="relative inline-flex"><ClubAvatar name={name} url={me.avatarUrl} /></span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>

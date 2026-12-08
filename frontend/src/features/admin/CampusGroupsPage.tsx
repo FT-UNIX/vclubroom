@@ -110,7 +110,7 @@ export function CampusGroupsPage() {
             {shown.length === 0
                 ? <p className="text-sm text-muted-foreground">Nobody yet.</p>
       : (
-          <ul aria-label={`Members of ${group.name}`} className="flex flex-wrap gap-2">
+          <ul aria-label={`Members of ${group.name}`} className="flex flex-wrap gap-2 pointer-coarse:gap-x-3 pointer-coarse:gap-y-4">
           {shown.map(({ user }) => (
               <li key={user?.id} className="flex items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-0.5 text-sm">
         <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
