@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, club_id, name, media_id, poster_id, animated, created_by, created_at FROM emoji.emoji\n         WHERE club_id IS NOT DISTINCT FROM $1 ORDER BY name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "club_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "media_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "poster_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "poster_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "animated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "animated"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "emoji.emoji",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5674746555aa6914f5819e1c5ce80e11496720f1fcd1b0265320b6af165d61cb"
+}

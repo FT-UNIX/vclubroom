@@ -91,6 +91,7 @@ async fn run(roles: Roles) -> Result<(), String> {
         },
         redis,
         release_notes: var("RELEASE_NOTES_FILE").filter(|f| !f.is_empty()).map(std::path::PathBuf::from),
+        public_files: platform::storage::PublicFiles::from_vars(var).map_err(|e| e.to_string())?,
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await

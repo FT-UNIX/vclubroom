@@ -15,9 +15,12 @@ domain = { path = "crates/domain", default-features = false }
 platform = { path = "crates/platform" }
 server = { path = "crates/server" }
 # Areas (ARCHITECTURE.md §1)
+admin = { path = "crates/areas/admin" }
 clubs = { path = "crates/areas/clubs" }
+emoji = { path = "crates/areas/emoji" }
 goals = { path = "crates/areas/goals" }
 identity = { path = "crates/areas/identity" }
+media = { path = "crates/areas/media" }
 ops = { path = "crates/areas/ops" }
 social = { path = "crates/areas/social" }
 

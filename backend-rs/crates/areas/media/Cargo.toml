@@ -1,0 +1,26 @@
+[package]
+name = "media"
+description = "Uploaded files: what moved areas need from Java's media module (attaching, public addresses)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+platform.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
+time.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+
+[features]
+# Test fixtures for other areas' tests (media::testing): an upload, ready to attach, written into Java's table.
+testing = []
+
+[dev-dependencies]
+platform = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true, features = ["v7"] }
+
+[lints]
+workspace = true

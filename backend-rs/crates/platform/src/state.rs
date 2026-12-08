@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use crate::db::PgPool;
 use crate::http::Edge;
 use crate::kv::ConnectionManager;
+use crate::storage::PublicFiles;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -16,4 +17,6 @@ pub struct AppState {
     pub redis: ConnectionManager,
     /// The release notes deploy.sh writes (`RELEASE_NOTES_FILE`): the changelog. None: no changelog.
     pub release_notes: Option<PathBuf>,
+    /// Where browsers fetch public files: emoji images.
+    pub public_files: PublicFiles,
 }

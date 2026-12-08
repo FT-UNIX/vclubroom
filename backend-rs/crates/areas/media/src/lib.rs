@@ -1,0 +1,143 @@
+//! Uploaded files (ARCHITECTURE.md §1): what areas moving from Java need from Java's media module while it stays
+//! there, over its table: attaching an upload to what it was made for (Java's `MediaCatalog.attach`) and the address of
+//! a public file (`resolve`, for public purposes). Uploads, private files' signed addresses and the orphan cleanup
+//! stay in Java until media moves (E61-S07).
+
+use std::collections::HashMap;
+
+use platform::storage::PublicFiles;
+use sqlx::{PgConnection, PgExecutor};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+/// What an upload was made for: Java's `MediaPurpose`, the ones moved areas attach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Emoji,
+}
+
+impl Purpose {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Emoji => "EMOJI",
+        }
+    }
+}
+
+/// Java's public purposes: their files are at a plain address, nothing signed.
+const PUBLIC: [&str; 6] = ["CLUB_AVATAR", "CLUB_BANNER", "EVENT_COVER", "PROFILE_BANNER", "PROFILE_PICTURE", "EMOJI"];
+
+#[derive(Debug)]
+pub enum Error {
+    Db(sqlx::Error),
+    /// 422 `MEDIA_NOT_ATTACHABLE`, with Java's words.
+    NotAttachable(String),
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(e: sqlx::Error) -> Self {
+        Self::Db(e)
+    }
+}
+
+/// Attaches uploads, in the caller's transaction: each must be its owner's, made for this purpose, and uploaded
+/// (READY) or already attached. The rows are locked, as Java's `findAllForUpdate`; the version moves for Java's
+/// optimistic lock.
+///
+/// # Errors
+/// [`Error::NotAttachable`] at the first file that isn't, or when some don't exist.
+pub async fn attach(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+    owner: Uuid,
+    purpose: Purpose,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let rows = sqlx::query!(
+        "SELECT id, owner_id, purpose, status FROM media.media_objects WHERE id = ANY($1) FOR UPDATE",
+        ids
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let found: HashMap<Uuid, _> = rows.into_iter().map(|r| (r.id, r)).collect();
+    let mut distinct = ids.to_vec();
+    distinct.sort_unstable();
+    distinct.dedup();
+    if found.len() != distinct.len() {
+        return Err(Error::NotAttachable("Some media do not exist.".into()));
+    }
+    for id in ids {
+        let file = &found[id];
+        let ours = file.owner_id == owner && file.purpose == purpose.as_str();
+        if !ours || !(file.status == "READY" || file.status == "ATTACHED") {
+            return Err(Error::NotAttachable(format!("Media {id} cannot be attached here.")));
+        }
+        if file.status == "READY" {
+            sqlx::query!(
+                "UPDATE media.media_objects SET status = 'ATTACHED', attached_at = $2, version = version + 1
+                 WHERE id = $1 AND status = 'READY'",
+                id,
+                now
+            )
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The addresses of public files that aren't deleted, by id; a private or deleted one is left out.
+///
+/// # Errors
+/// The database's.
+pub async fn public_urls(
+    db: impl PgExecutor<'_>,
+    files: &PublicFiles,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, String>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query!(
+        "SELECT id, bucket, storage_key, purpose FROM media.media_objects WHERE id = ANY($1) AND status <> 'DELETED'",
+        ids
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|r| PUBLIC.contains(&r.purpose.as_str()))
+        .map(|r| (r.id, files.url(&r.bucket, &r.storage_key)))
+        .collect())
+}
+
+#[cfg(feature = "testing")]
+pub mod testing {
+    use platform::db::PgPool;
+    use uuid::Uuid;
+
+    /// An uploaded image (READY) of that owner and purpose, as Java's upload completion leaves it.
+    ///
+    /// # Panics
+    /// The insert fails.
+    pub async fn upload(pool: &PgPool, owner: Uuid, purpose: &str) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO media.media_objects (id, owner_id, purpose, kind, content_type, size_bytes, bucket, storage_key,
+                                              status, created_at)
+             VALUES ($1, $2, $3, 'IMAGE', 'image/png', 70, 'media-public', $4, 'READY', now())",
+        )
+        .bind(id)
+        .bind(owner)
+        .bind(purpose)
+        .bind(format!("test/{id}.png"))
+        .execute(pool)
+        .await
+        .expect("an upload");
+        id
+    }
+}
