@@ -1,7 +1,7 @@
 # The Rust backend (E61): it replaces backend/ one area at a time. See README.md.
 [workspace]
 resolver = "3"
-members = ["crates/domain", "crates/db", "crates/server"]
+members = ["crates/domain", "crates/platform", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,17 +12,20 @@ publish = false
 
 [workspace.dependencies]
 domain = { path = "crates/domain", default-features = false }
-db = { path = "crates/db" }
+platform = { path = "crates/platform" }
 
 axum = { version = "0.8.9", default-features = false }
 mimalloc = "0.1.52"
-serde = { version = "1.0.229", default-features = false, features = ["derive", "alloc"] }
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 sqlx = { version = "0.9.1", default-features = false }
 thiserror = "2.0.21"
 tokio = "1.54.1"
 tower = "0.5.3"
 http-body-util = "0.1.5"
+redis = { version = "1", default-features = false }
+subtle = "2.6.1"
+uuid = { version = "1.29.3", default-features = false }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false }
 

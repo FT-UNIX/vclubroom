@@ -56,6 +56,12 @@ jobs:
       RUSTC_WRAPPER: sccache
       SCCACHE_GHA_ENABLED: "true"
       SQLX_OFFLINE: "true"                      # checked queries compile against the committed .sqlx cache
+      TEST_REDIS_URL: redis://localhost:6379/   # the rate limiter's tests against a real Redis (E61-S02)
+    services:
+      redis:
+        image: redis:8.8-alpine                 # compose.yaml's
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain from rust-toolchain.toml
@@ -126,9 +132,17 @@ jobs:
           docker images vclubroom-backend-rs:ci --format 'Rust backend image: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
           status=0; docker run --rm vclubroom-backend-rs:ci unknown-command || status=$?
           [ "$status" -eq 2 ] || { echo "::error::expected the usage exit code 2, got $status"; exit 1; }
+      - name: The proxy's nginx config is valid, with the Rust backend's secret filled in (E61-S02)
+        env:
+          PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
+        run: |
+          docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e PROXY_SECRET \
+            --add-host backend:127.0.0.1 --add-host backend-rs:127.0.0.1 --add-host seaweedfs:127.0.0.1 \
+            vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -qF "$PROXY_SECRET" /etc/nginx/conf.d/backend-rs.conf'
       - name: Validate the compose files with the example environment
         run: |
           cp .env.example .env
+          printf 'BACKEND_RS_DB_PASSWORD=ci\nBACKEND_RS_PROXY_SECRET=ci\n' >> .env   # deploy.sh generates these on a server
           docker compose -f compose.yaml config -q
           docker compose -f compose.yaml -f compose.prod.yaml config -q
 

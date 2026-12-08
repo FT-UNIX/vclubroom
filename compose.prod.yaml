@@ -82,11 +82,18 @@ services:
       APP_VERSION: ${APP_VERSION:-local}
       DB_HOST: postgres
       DB_NAME: ${DB_NAME:-vclubroom}
-      DB_USER: ${DB_USER:-vclubroom}
-      DB_PASSWORD: ${DB_PASSWORD}
+      # Its own login, which can read and write rows but never change the schema (E61-S02). deploy/deploy.sh generates
+      # the password and creates the login (scripts/backend-rs-db-role.sh) before starting the services.
+      DB_USER: vclubroom_rs
+      DB_PASSWORD: ${BACKEND_RS_DB_PASSWORD:?BACKEND_RS_DB_PASSWORD is missing from .env (deploy/deploy.sh generates it)}
+      # The rate-limit buckets it shares with Java (E61-S02); without Redis it lets requests through, as Java does.
+      REDIS_HOST: redis
+      # nginx proves itself with this; without it the X-Vc-* headers are ignored (E61-S02). deploy/deploy.sh generates it.
+      BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
       RUST_LOG: ${BACKEND_RS_LOG:-info}
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
     deploy:
       resources:
         limits:
@@ -96,6 +103,9 @@ services:
   proxy:
     image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-proxy:${APP_VERSION:-local}
     build: ./frontend
+    environment:
+      # Filled into the nginx config at start-up (frontend/nginx/templates): the secret the Rust backend trusts.
+      BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
     ports:
       # Private interface only (R-26): 127.0.0.1 if cloudflared runs on this host, the LAN IP if it runs on another machine.
       - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"

@@ -1,0 +1,140 @@
+//! Who a request is from. Until the Rust service has its own sessions (S11), nginx asks Java's `/internal/whoami`
+//! and passes the answer in `X-Vc-*` headers, which [`super::edge::layer`] trusts only with the proxy's secret.
+
+use axum::extract::FromRequestParts;
+use axum::http::HeaderMap;
+use axum::http::request::Parts;
+use domain::ids::{TokenId, UserId};
+
+use super::edge::RequestContext;
+use super::problem::EdgeError;
+use super::scope::Scopes;
+
+/// The caller, as Java's `/internal/whoami` decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Caller {
+    /// No session and no token.
+    Anonymous,
+    /// A session whose password step is done, waiting for the second factor: it can do nothing here.
+    SecondFactorPending { user: UserId },
+    /// A signed-in browser. `admin` is false for an administrator held back until their second factor is set up,
+    /// and `admin_held_back` says so.
+    Session { user: UserId, admin: bool, admin_held_back: bool },
+    /// A personal access token or an app's token. Never an administrator.
+    Token { user: UserId, token: TokenId, scopes: Scopes },
+    /// An `Authorization: Bearer` header that isn't a valid token now.
+    InvalidToken,
+}
+
+impl Caller {
+    /// The person, for a signed-in session or a token.
+    #[must_use]
+    pub fn user(&self) -> Option<UserId> {
+        match self {
+            Self::Session { user, .. } | Self::Token { user, .. } => Some(*user),
+            _ => None,
+        }
+    }
+
+    /// From nginx's `X-Vc-*` headers. No `X-Vc-Auth` at all is an anonymous caller: nginx clears the headers on
+    /// locations that don't ask Java. Anything else malformed is a broken bridge, never a guess.
+    pub fn from_trusted_headers(headers: &HeaderMap) -> Result<Self, BridgeFault> {
+        let get = |name: &'static str| headers.get(name).and_then(|v| v.to_str().ok());
+        let user = || get("x-vc-user-id").and_then(|v| v.parse().ok()).ok_or(BridgeFault("X-Vc-User-Id"));
+        let flag = |name: &'static str| match get(name) {
+            Some("true") => Ok(true),
+            Some("false") => Ok(false),
+            _ => Err(BridgeFault(name)),
+        };
+        match get("x-vc-auth") {
+            None if !headers.contains_key("x-vc-auth") => Ok(Self::Anonymous),
+            Some("anonymous") => Ok(Self::Anonymous),
+            Some("invalid-token") => Ok(Self::InvalidToken),
+            Some("second-factor-pending") => Ok(Self::SecondFactorPending { user: user()? }),
+            Some("session") => Ok(Self::Session {
+                user: user()?,
+                admin: flag("x-vc-admin")?,
+                admin_held_back: flag("x-vc-admin-held-back")?,
+            }),
+            Some("token") => Ok(Self::Token {
+                user: user()?,
+                token: get("x-vc-token-id").and_then(|v| v.parse().ok()).ok_or(BridgeFault("X-Vc-Token-Id"))?,
+                scopes: Scopes::parse_list(get("x-vc-scopes").unwrap_or("")),
+            }),
+            _ => Err(BridgeFault("X-Vc-Auth")),
+        }
+    }
+}
+
+/// nginx's headers didn't make sense: the header that was wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the sign-in bridge sent a missing or malformed {0}")]
+pub struct BridgeFault(pub &'static str);
+
+/// For handlers: the caller the route's guard let through. On a route not built with `ApiRoutes`, a 500.
+impl<S: Send + Sync> FromRequestParts<S> for Caller {
+    type Rejection = EdgeError;
+
+    fn from_request_parts(parts: &mut Parts, _: &S) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        std::future::ready(match parts.extensions.get::<RequestContext>().map(|c| &c.caller) {
+            Some(Ok(caller)) => Ok(caller.clone()),
+            Some(Err(fault)) => Err(EdgeError::BridgeBroken(*fault)),
+            None => Err(EdgeError::BridgeBroken(BridgeFault("context"))),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::Scope;
+
+    const USER: &str = "8a7f8f62-0d3c-4bb2-9a3c-2f9c3ad1e0aa";
+    const TOKEN: &str = "0b5b8c1e-3f2a-4d7e-9c1b-6a2d4e8f0c11";
+
+    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        pairs.iter().map(|(k, v)| ((*k).parse().unwrap(), v.parse().unwrap())).collect()
+    }
+
+    #[test]
+    fn every_verdict() {
+        let user: UserId = USER.parse().unwrap();
+        assert_eq!(Caller::from_trusted_headers(&headers(&[])), Ok(Caller::Anonymous));
+        assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "anonymous")])), Ok(Caller::Anonymous));
+        assert_eq!(Caller::from_trusted_headers(&headers(&[("x-vc-auth", "invalid-token")])), Ok(Caller::InvalidToken));
+        assert_eq!(
+            Caller::from_trusted_headers(&headers(&[("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)])),
+            Ok(Caller::SecondFactorPending { user })
+        );
+        assert_eq!(
+            Caller::from_trusted_headers(&headers(&[
+                ("x-vc-auth", "session"),
+                ("x-vc-user-id", USER),
+                ("x-vc-admin", "false"),
+                ("x-vc-admin-held-back", "true"),
+            ])),
+            Ok(Caller::Session { user, admin: false, admin_held_back: true })
+        );
+        let token = Caller::from_trusted_headers(&headers(&[
+            ("x-vc-auth", "token"),
+            ("x-vc-user-id", USER),
+            ("x-vc-admin", "false"),
+            ("x-vc-token-id", TOKEN),
+            ("x-vc-scopes", "clubs:write profile:read"),
+        ]))
+        .unwrap();
+        let Caller::Token { scopes, token, .. } = token else { panic!("{token:?}") };
+        assert_eq!(token.to_string(), TOKEN);
+        assert!(scopes.contains(Scope::ClubsWrite) && scopes.contains(Scope::ProfileRead));
+    }
+
+    #[test]
+    fn nonsense_is_a_broken_bridge_not_a_guess() {
+        let fault = |pairs: &[(&'static str, &str)]| Caller::from_trusted_headers(&headers(pairs)).unwrap_err().0;
+        assert_eq!(fault(&[("x-vc-auth", "root")]), "X-Vc-Auth");
+        assert_eq!(fault(&[("x-vc-auth", "")]), "X-Vc-Auth");
+        assert_eq!(fault(&[("x-vc-auth", "session"), ("x-vc-user-id", "7")]), "X-Vc-User-Id");
+        assert_eq!(fault(&[("x-vc-auth", "session"), ("x-vc-user-id", USER), ("x-vc-admin", "yes")]), "x-vc-admin");
+        assert_eq!(fault(&[("x-vc-auth", "token"), ("x-vc-user-id", USER)]), "X-Vc-Token-Id");
+    }
+}
