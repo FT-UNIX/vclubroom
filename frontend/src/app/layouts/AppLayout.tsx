@@ -4,7 +4,7 @@ import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell } from "@/features/notifications";
-import { PresenceHeartbeat } from "@/features/presence";
+import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
@@ -25,7 +25,7 @@ export function AppLayout() {
     <RealtimeProvider enabled={!!me}>
       <div className={cn("flex min-h-svh flex-col bg-background", me && "pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0")}>
         <PostLoginRedirect />
-        {me && <PresenceHeartbeat />}
+        {me && <><PresenceHeartbeat /><MyStatusLive /></>}
         <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-4 sm:gap-2">
             <Link to="/" aria-label="Virtual Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">

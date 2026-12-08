@@ -11,6 +11,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { useFeed, type FeedItem } from "./api";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 const ICONS = {
   POSTED: MessageSquareTextIcon,
@@ -83,11 +84,13 @@ export function FeedPage() {
 
 /** The For you list (E30-S02): my clubs, new clubs and my friends' shared activity. Also the end of the member Home. */
 export function ForYou() {
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useFeed();
+  const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useFeed();
   const items = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
     <>
-      {isPending ? <Skeleton className="h-40 max-w-2xl" /> : items.length === 0 ? (
+      {isPending ? <Skeleton className="h-40 max-w-2xl" /> : isError && !data ? (
+        <ErrorState what="your feed" onRetry={refetch} retrying={isRefetching} />
+      ) : items.length === 0 ? (
         <EmptyState icon={NewspaperIcon} title="Nothing here yet"
                     description={<>Join some clubs or add friends, and what they do shows up here. <Link to="/clubs" className="underline">Browse clubs</Link></>} />
       ) : (

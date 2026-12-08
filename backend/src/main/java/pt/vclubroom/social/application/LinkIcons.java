@@ -9,6 +9,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -22,6 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
  * backend instance may run it: hosts are claimed with skip locked and a lease), keeps 32 and 64 px PNGs, refreshes
  * them monthly, and retries failures weekly. A failed refresh keeps the old icon. Until there's one, the app shows its
  * generic link icon; failures stay silent. Hosts nobody links to any more are dropped daily.
+ * <p>
+ * So an icon shows within seconds rather than at the next run: new hosts are fetched right after the save commits,
+ * and common sites (CommonLinkHosts) are fetched ahead when the app starts, and kept.
  */
 @Service
 public class LinkIcons {
@@ -43,10 +51,20 @@ public class LinkIcons {
     private final Fetcher fetcher;
     private final Clock clock;
 
-    LinkIcons(NamedParameterJdbcTemplate jdbc, Fetcher fetcher, Clock clock) {
+    private final boolean fetchOnSave;
+
+    LinkIcons(NamedParameterJdbcTemplate jdbc, Fetcher fetcher, Clock clock,
+              @Value("${app.social.link-icons-fetch-on-save:true}") boolean fetchOnSave) {
         this.jdbc = jdbc;
         this.fetcher = fetcher;
         this.clock = clock;
+        this.fetchOnSave = fetchOnSave;
+    }
+
+    /** Common sites, due at once if they're new; their icons are kept (see prune). */
+    @EventListener(ApplicationReadyEvent.class)
+    public void seedCommon() {
+        insert(CommonLinkHosts.HOSTS);
     }
 
     /** The host of an https link, lower case, or null. */
@@ -59,13 +77,53 @@ public class LinkIcons {
         }
     }
 
-    /** New hosts are due at once; known ones keep their schedule. */
+    /** New hosts are due at once, and fetched as soon as the save commits; known ones keep their schedule. */
     @Transactional
     public void queue(Collection<String> hosts) {
+        List<String> wanted = insert(hosts);
+        if (!fetchOnSave || wanted.isEmpty()) {
+            return;
+        }
+        Runnable fetch = () -> Thread.ofVirtual().name("link-icons").start(() -> fetchNow(wanted));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    fetch.run();
+                }
+            });
+        } else {
+            fetch.run();
+        }
+    }
+
+    private List<String> insert(Collection<String> hosts) {
         Timestamp now = Timestamp.from(clock.instant());
-        hosts.stream().filter(h -> h != null && h.length() <= 253).distinct().forEach(host -> jdbc.update(
+        List<String> wanted = hosts.stream().filter(h -> h != null && h.length() <= 253).map(h -> h.toLowerCase(Locale.ROOT)).distinct().toList();
+        wanted.forEach(host -> jdbc.update(
             "insert into social.link_icons (host, next_check_at) values (:host, :now) on conflict (host) do nothing",
             new MapSqlParameterSource("host", host).addValue("now", now)));
+        return wanted;
+    }
+
+    /** These hosts, if they've never been checked and nobody else is on them: claimed with the same lease as the job. */
+    void fetchNow(Collection<String> hosts) {
+        Instant now = clock.instant();
+        List<String> claimed = jdbc.queryForList("""
+            update social.link_icons set next_check_at = :lease
+            where host in (select host from social.link_icons where host in (:hosts) and checked_at is null and next_check_at <= :now
+                           for update skip locked)
+            returning host""",
+            new MapSqlParameterSource("hosts", hosts).addValue("now", Timestamp.from(now)).addValue("lease", Timestamp.from(now.plus(LEASE))),
+            String.class);
+        claimed.forEach(this::fetchAndStore);
+    }
+
+    /** Whether this host has been tried at least once: until then, "no icon" only means "not yet". */
+    @Transactional(readOnly = true)
+    public boolean checked(String host) {
+        return Boolean.TRUE.equals(jdbc.query("select checked_at is not null from social.link_icons where host = :host",
+            new MapSqlParameterSource("host", host == null ? "" : host.toLowerCase(Locale.ROOT)), (rs, n) -> rs.getBoolean(1)).stream().findFirst().orElse(false));
     }
 
     /** The icon at 32 or 64 px, when there is one. */
@@ -79,16 +137,18 @@ public class LinkIcons {
     /** Every 30 s: fetch a few due hosts. The fetches run outside any transaction; each claim is a short lease. */
     @Scheduled(fixedDelayString = "${app.social.link-icons-delay:PT30S}", initialDelayString = "${app.social.link-icons-initial-delay:PT1M}")
     public void fetchDue() {
-        for (String host : claimDue()) {
-            Optional<Icon> icon;
-            try {
-                icon = fetcher.fetch(host);
-            } catch (RuntimeException e) {
-                log.debug("Icon fetch for {} failed: {}", host, e.getMessage());
-                icon = Optional.empty();
-            }
-            store(host, icon);
+        claimDue().forEach(this::fetchAndStore);
+    }
+
+    private void fetchAndStore(String host) {
+        Optional<Icon> icon;
+        try {
+            icon = fetcher.fetch(host);
+        } catch (RuntimeException e) {
+            log.debug("Icon fetch for {} failed: {}", host, e.getMessage());
+            icon = Optional.empty();
         }
+        store(host, icon);
     }
 
     List<String> claimDue() {
@@ -113,13 +173,13 @@ public class LinkIcons {
         }
     }
 
-    /** Daily: hosts no profile links to any more. */
+    /** Daily: hosts no profile links to any more, except the common ones. */
     @Scheduled(cron = "${app.social.link-icons-prune-cron:0 41 4 * * *}")
     @Transactional
     public void prune() {
         jdbc.update("""
-            delete from social.link_icons i where not exists (
+            delete from social.link_icons i where i.host not in (:common) and not exists (
                 select 1 from social.profile_looks l, jsonb_array_elements(l.links) e
-                where lower(substring(e->>'url' from '^https://([^/:?#]+)')) = i.host)""", new MapSqlParameterSource());
+                where lower(substring(e->>'url' from '^https://([^/:?#]+)')) = i.host)""", new MapSqlParameterSource("common", CommonLinkHosts.HOSTS));
     }
 }

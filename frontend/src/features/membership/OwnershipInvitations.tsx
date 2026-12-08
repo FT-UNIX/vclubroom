@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { type OwnershipInvitation, useAnswerInvitation, useMyInvitations } from "./api";
 
 /**
@@ -13,18 +14,26 @@ export function OwnershipInvitations() {
   const { data: invitations = [] } = useMyInvitations();
   // One mutation for the list: it stays mounted while the answered invitation disappears, so the toast still runs.
   const answer = useAnswerInvitation();
-  if (invitations.length === 0) return null;
+  const undo = useUndoable();                                   // E57-S03: declining offers Undo
+  const shown = invitations.filter((invitation) => !undo.isHidden(invitation.id ?? ""));
+  if (shown.length === 0) return null;
 
   function respond(invitation: OwnershipInvitation, accept: boolean) {
+    if (!accept) {
+      undo.run(invitation.id ?? "", {
+        message: "Invitation declined.", commit: () => answer.mutateAsync({ invitation, accept: false }),
+      });
+      return;
+    }
     answer.mutate({ invitation, accept }, {
-      onSuccess: () => toast.success(accept ? `You are now an owner of ${invitation.clubName}.` : "Invitation declined."),
+      onSuccess: () => toast.success(`You are now an owner of ${invitation.clubName}.`),
       onError: (error) => toast.error(error.message),          // e.g. INVITATION_EXPIRED
     });
   }
 
   return (
     <ul aria-label="Ownership invitations" className="mb-6 space-y-2">
-      {invitations.map((invitation) => (
+      {shown.map((invitation) => (
         <li key={invitation.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">
           <CrownIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <p className="min-w-0 flex-1">

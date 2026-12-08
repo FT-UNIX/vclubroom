@@ -24,6 +24,8 @@ class LinkIconController {
     ResponseEntity<byte[]> icon(@PathVariable("host") String host, @RequestParam(name = "size", defaultValue = "32") int size) {
         return icons.icon(host, size)
             .map(png -> ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate()).body(png))
-            .orElseGet(() -> ResponseEntity.notFound().cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate()).build());
+            // E42-S04: "none yet" must not be cached, or a link saved a second ago keeps the generic icon for an hour
+            .orElseGet(() -> ResponseEntity.notFound().cacheControl(icons.checked(host)
+                ? CacheControl.maxAge(Duration.ofHours(1)).cachePrivate() : CacheControl.noStore()).build());
     }
 }

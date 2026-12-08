@@ -16,6 +16,7 @@ import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { Textarea } from "@/shared/ui/textarea";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import {
   type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useMarkChatRead, useSendMessage,
 } from "./api";
@@ -64,6 +65,8 @@ export function ChatRoom({ channel, readFrom }: {
   const [stopped, setStopped] = useState<{ channelId?: string; at: number | null } | undefined>(undefined);
   const stoppedAt = stopped && stopped.channelId === channelId ? stopped.at : undefined;
   const { mutate: markRead } = useMarkChatRead();
+  const remove = useDeleteMessage(channelId);
+  const undo = useUndoable();                                   // E57-S03: deleting your own message offers Undo
   useEffect(() => {
     if (stoppedAt !== undefined || readFrom === undefined) return;
     setStopped({ channelId, at: readFrom });
@@ -179,6 +182,7 @@ export function ChatRoom({ channel, readFrom }: {
               const current = !message.deleted && message.era === channel.currentEra;
               const mine = !!me?.id && message.author?.id === me.id && !!channel.canWrite;
               const firstNew = message.id === firstUnreadId;
+              if (undo.isHidden(String(message.id))) return null;
               return (
                 <li key={message.id}>
                   {firstNew && (
@@ -190,6 +194,7 @@ export function ChatRoom({ channel, readFrom }: {
                     <SystemRow kind={message.systemKind} person={message.author} body={message.body} at={message.createdAt} />
                   ) : (
                   <MessageItem message={message} channelId={channelId} canEdit={current && mine} canDelete={current && (mine || !!channel.canModerate)}
+                               onDeleteOwn={() => undo.run(String(message.id), { message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(message.id ?? 0) })}
                                canReport={!message.deleted && !!me?.id && message.author?.id !== me.id} />
                   )}
                 </li>
@@ -221,8 +226,10 @@ export function ChatRoom({ channel, readFrom }: {
   );
 }
 
-function MessageItem({ message, channelId, canEdit, canDelete, canReport }: {
+function MessageItem({ message, channelId, canEdit, canDelete, canReport, onDeleteOwn }: {
   message: ChatMessage; channelId: string; canEdit: boolean; canDelete: boolean; canReport: boolean;
+  /** Your own message: it goes at once, with Undo. A moderator deleting someone else's is asked first. */
+  onDeleteOwn: () => void;
 }) {
   const author = message.author?.displayName ?? "Unknown user";
   const edit = useEditMessage(channelId);
@@ -278,13 +285,13 @@ function MessageItem({ message, channelId, canEdit, canDelete, canReport }: {
         {draft === null && (canEdit || canDelete || canReport) && (
           <p className="flex gap-2">
             {canEdit && <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setDraft(message.body ?? "")}>Edit</Button>}
-            {canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setDeleting(true)}>Delete</Button>}
+            {canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => (canEdit ? onDeleteOwn() : setDeleting(true))}>Delete</Button>}
             {canReport && <ReportButton targetType="MESSAGE" targetId={String(message.id)} />}
           </p>
         )}
       </div>
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete this message?" confirmLabel="Delete message"
-                     description="It is replaced by “Message deleted.” for everyone." onConfirm={() => remove.mutateAsync(message.id ?? 0)} />
+      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${author}'s message?`} confirmLabel="Delete message"
+                     busyLabel="Deleting…" description="It is replaced by “Message deleted.” for everyone." onConfirm={() => remove.mutateAsync(message.id ?? 0)} />
     </div>
     </BlockedContent>
   );

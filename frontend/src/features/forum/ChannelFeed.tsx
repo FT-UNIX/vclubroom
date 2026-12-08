@@ -7,6 +7,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts } from "./api";
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** What the forum needs from the channel the space module found (ChannelView). */
 export interface FeedChannel {
@@ -23,7 +24,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
   const [params] = useSearchParams();
   const era = params.get("era") ? Number(params.get("era")) : null;
   const viewingHistory = era !== null && era !== channel.currentEra;
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useChannelPosts(channel.id ?? "", era);
+  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useChannelPosts(channel.id ?? "", era);
   useChannelLive(channel.id ?? "");                         // new posts, counts and reactions as they happen
   // E24-S02: opening the channel reads it, and so does leaving it (what arrived meanwhile was on screen).
   const { mutate: markRead } = useMarkForumRead();
@@ -62,13 +63,15 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         <section aria-labelledby="pinned-heading" className="space-y-3">
           <h2 id="pinned-heading" className="text-sm font-semibold text-muted-foreground">Pinned</h2>
           <ul className="space-y-4">
-            {shownPinned.map((post) => <li key={post.id}><PostCard post={post} /></li>)}
+            {shownPinned.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} /></li>)}
           </ul>
         </section>
       )}
 
       {isPending ? (
         <div className="space-y-4" aria-hidden="true">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+      ) : isError && !data ? (
+        <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 && shownPinned.length === 0 ? (
         <EmptyState
           icon={NewspaperIcon}
@@ -77,7 +80,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         />
       ) : (
         <ul className="space-y-4">
-          {posts.map((post) => <li key={post.id}><PostCard post={post} /></li>)}
+          {posts.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} /></li>)}
         </ul>
       )}
 

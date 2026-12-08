@@ -2,14 +2,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { ConversationPage } from "./ConversationPage";
 import { MessageButton } from "./MessageButton";
 import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({ useTopic: vi.fn() }));
 Element.prototype.scrollIntoView = vi.fn();
 
@@ -173,13 +175,19 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(within(list).getAllByRole("button", { name: "Delete message" })).toHaveLength(1);         // mine only
-    fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversation-messages/{messageId}", { params: { path: { messageId: 10 } } }));
     fireEvent.click(within(list).getByRole("button", { name: "Edit message" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Edit your message" }), { target: { value: "hello Bob" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/conversation-messages/{messageId}",
       { params: { path: { messageId: 10 } }, body: { body: "hello Bob" } }));
+    fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
+    expect(within(list).queryByText("hi Bob")).toBeNull();                                         // gone at once, with Undo
+    lastUndoToast(toast).undo();
+    expect(within(list).getByText("hi Bob")).toBeTruthy();
+    fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
+    expect(api.DELETE).not.toHaveBeenCalled();
+    lastUndoToast(toast).expire();
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversation-messages/{messageId}", { params: { path: { messageId: 10 } } }));
   });
 
   it("offers Report on other people's messages only, going to the platform's admins (E27-S04)", async () => {

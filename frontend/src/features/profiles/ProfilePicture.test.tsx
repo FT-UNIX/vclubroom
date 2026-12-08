@@ -7,7 +7,7 @@ import { api } from "@/shared/api/client";
 import { ProfilePictureForm } from "./ProfilePictureForm";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me", login: "ana", displayName: "Ana Lopes" } }) }));
 vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
 
@@ -39,7 +39,7 @@ describe("profile picture (E42-S01)", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/picture", { body: { source: "INITIALS" } }));
     expect(await screen.findByText("Initials")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove picture" })).toBeNull();
-    const [text, options] = vi.mocked(toast.success).mock.calls[0]! as unknown as [string, { action: { label: string; onClick: () => void } }];
+    const [text, options] = vi.mocked(toast).mock.calls[0]! as unknown as [string, { action: { label: string; onClick: () => void } }];
     expect(text).toBe("Picture removed.");
     options.action.onClick();                                                                   // Undo: back to the upload
     await waitFor(() => expect(api.PUT).toHaveBeenLastCalledWith("/api/me/picture", { body: { source: "UPLOAD" } }));

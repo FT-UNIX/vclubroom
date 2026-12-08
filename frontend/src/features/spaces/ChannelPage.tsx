@@ -9,6 +9,7 @@ import { useArchivedNotice, useChannel, useClubSpaces, useManagedSpaces } from "
 import { formatDate } from "@/shared/lib/dates";
 import { Link } from "react-router";
 import { ChannelIcon } from "./ChannelIcon";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -18,7 +19,7 @@ import { ChannelIcon } from "./ChannelIcon";
 export function ChannelPage() {
   const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
   const { spaceSlug, channelSlug } = useParams();
-  const { data: spaces } = useClubSpaces(club.id ?? "");
+  const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(club.id ?? "");
   const find = (list?: typeof spaces) => list?.flatMap((space) => (space.channels ?? []).map((channel) => ({ ...channel, archived: channel.archived || space.archived })))
     .find((channel) => channel.spaceSlug === spaceSlug && channel.slug === channelSlug);
   // E47-S03: not in the sidebar may mean archived. Owners, space managers and admins read it, read-only; others who
@@ -30,6 +31,7 @@ export function ChannelPage() {
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
   const { data: chatUnread } = useChatUnread(club.id ?? "");
 
+  if (isError && !spaces) return <ErrorState what="this channel" onRetry={refetch} retrying={isRefetching} />;
   if (!spaces || (!inSidebar && !withArchived) || (!listed && notice.isPending)) return <FullPageSpinner />;
   if (!listed && notice.data) {
     return (

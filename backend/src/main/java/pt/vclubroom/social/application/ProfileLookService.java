@@ -84,9 +84,9 @@ public class ProfileLookService {
         return of(me, me);
     }
 
-    /** https:// only, up to 300 characters, with a label of up to 30. */
-    private static ProfileLook.Link validLink(ProfileLook.Link link) {
-        String url = link == null || link.url() == null ? "" : link.url().strip();
+    /** https:// only, up to 300 characters, with a label of up to 30. An address without a scheme gets https://. */
+    static ProfileLook.Link validLink(ProfileLook.Link link) {
+        String url = withScheme(link == null || link.url() == null ? "" : link.url().strip());
         String label = link == null || link.label() == null || link.label().isBlank() ? null : link.label().strip();
         try {
             URI uri = URI.create(url);
@@ -100,6 +100,14 @@ public class ProfileLookService {
             throw new InvalidRequestException("PROFILE_LINK_LABEL_TOO_LONG", "A link's label has up to 30 characters.");
         }
         return new ProfileLook.Link(label, url);
+    }
+
+    /**
+     * "github.com/ana" → "https://github.com/ana"; anything that already names a scheme stays as typed. "host:443/x" is a
+     * host and port, not a scheme (a scheme is never followed by a digit).
+     */
+    static String withScheme(String url) {
+        return url.isEmpty() || url.matches("(?is)^[a-z][a-z0-9+.-]*:(?!\\d).*") ? url : "https://" + url.replaceFirst("^/+", "");
     }
 
     private List<ProfileLook.Link> links(String value) {

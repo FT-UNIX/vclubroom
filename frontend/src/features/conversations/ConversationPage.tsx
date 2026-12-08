@@ -13,6 +13,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
 import { TypingLine } from "@/shared/realtime/typing";
@@ -36,6 +37,8 @@ export function ConversationPage() {
   const { data: me } = useMe();
   const send = useSendDirectMessage(id);
   const typing = useConversationTyping(id, me?.id);
+  const change = useChangeDirectMessage(id);
+  const undo = useUndoable();                                   // E57-S03: deleting your message offers Undo
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);   // E38-S01
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
@@ -92,7 +95,7 @@ export function ConversationPage() {
         <p className="text-sm text-muted-foreground">No messages yet. Say hello.</p>
       ) : (
         <ol aria-label="Messages" className="space-y-3">
-          {list.map((message) => (
+          {list.filter((message) => !undo.isHidden(String(message.id))).map((message) => (
             <li key={message.id}>
               {message.id === firstNewId && (
                 <div role="separator" aria-label="New messages" className="my-2 flex items-center gap-2 text-xs font-medium text-destructive">
@@ -101,7 +104,10 @@ export function ConversationPage() {
               )}
               <MessageRow message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id}
                           canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
-                          quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id} />
+                          quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id}
+                          onDelete={() => undo.run(String(message.id), {
+                            message: "Message deleted.", keepHidden: true, commit: () => change.mutateAsync({ messageId: message.id ?? 0 }),
+                          })} />
             </li>
           ))}
         </ol>
@@ -163,9 +169,11 @@ function ReplyQuote({ reply, loaded }: { reply: NonNullable<DirectMessage["reply
   );
 }
 
-function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoaded, myId }: {
+function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoaded, myId, onDelete }: {
   message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean; onReply?: () => void; quoteLoaded: boolean;
   myId?: string;
+  /** Your own message: it goes at once, with Undo. */
+  onDelete: () => void;
 }) {
   const change = useChangeDirectMessage(conversationId);
   const react = useReactToDirectMessage(conversationId);
@@ -228,8 +236,7 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
                     <PencilIcon />
                   </Button>
                 )}
-                <Button variant="ghost" size="icon" className="size-7" aria-label="Delete message" disabled={change.isPending}
-                        onClick={() => change.mutate({ messageId: message.id ?? 0 }, { onError: (err) => toast.error(err.message) })}>
+                <Button variant="ghost" size="icon" className="size-7" aria-label="Delete message" onClick={onDelete}>
                   <Trash2Icon />
                 </Button>
               </span>

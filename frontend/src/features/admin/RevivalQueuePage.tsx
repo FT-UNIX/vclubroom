@@ -5,29 +5,26 @@ import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/shared/ui/dialog";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Field, FieldLabel } from "@/shared/ui/field";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { Textarea } from "@/shared/ui/textarea";
 import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * /admin/revivals (E14-S02-T3): students asking to bring an archived club back, oldest first. Approving one starts
  * the club's next era with that student as owner, and turns the club's other requests down (BR-20).
  */
 export function RevivalQueuePage() {
-  const { data, isPending, isError } = useRevivalRequests();
+  const { data, isPending, isError, refetch, isRefetching } = useRevivalRequests();
   const [rejecting, setRejecting] = useState<RevivalRequest | null>(null);
 
   return (
     <>
       <PageHeader title="Revival requests" description="Requests are listed oldest first." />
       {isPending && <Skeleton className="h-32" />}
-      {isError && <p className="text-sm text-destructive">Could not load the requests.</p>}
+      {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
         <EmptyState icon={HistoryIcon} title="Nothing to review" description="Requests to revive archived clubs appear here." />
       )}
@@ -75,41 +72,13 @@ function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject:
 
 function RejectRevivalDialog({ request, onClose }: { request: RevivalRequest | null; onClose: () => void }) {
   const reject = useRejectRevival();
-  const [reason, setReason] = useState("");
-
-  function close() {
-    setReason("");
-    onClose();
-  }
-
-  function onConfirm() {
-    reject.mutate({ requestId: request!.id!, reason: reason.trim() }, {
-      onSuccess: () => {
-        toast.success("The request was turned down.");
-        close();
-      },
-      onError: (error) => toast.error(error.message),
-    });
-  }
-
+  const shown = useLastNonNull(request);                       // keeps the name while the dialog fades out
   return (
-    <Dialog open={request !== null} onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Turn down the revival of {request?.clubName}?</DialogTitle>
-          <DialogDescription>The reason stays with the request, and {request?.requesterName ?? "the student"} may ask again later.</DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor="revival-reject-reason">Reason</FieldLabel>
-          <Textarea id="revival-reject-reason" rows={4} value={reason} onChange={(event) => setReason(event.target.value)} />
-        </Field>
-        <DialogFooter>
-          <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button variant="destructive" disabled={!reason.trim() || reject.isPending} onClick={onConfirm}>
-            Turn down
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={request !== null} onClose={onClose} title={`Turn down the revival of ${shown?.clubName}?`}
+                   description={`${shown?.requesterName ?? "The student"} may ask again later.`}
+                   reason={{ label: "Reason", hint: "It stays with the request.", required: true }}
+                   confirmLabel="Turn down" busyLabel="Turning down…"
+                   onConfirm={(reason) => reject.mutateAsync({ requestId: request?.id ?? "", reason: reason ?? "" })
+                     .then(() => { toast.success("The request was turned down."); })} />
   );
 }

@@ -3,7 +3,7 @@ import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserI
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { CustomStatusDialog, StatusMenuItems } from "@/features/presence";
+import { CustomStatusDialog, MyPresenceBadge, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import {
@@ -21,6 +21,7 @@ export function UserMenu({ me }: { me: Me }) {
   const name = me.displayName || me.login || "Me";
   const [editingStatus, setEditingStatus] = useState(false);
   const canInstall = useCanInstall();                  // E42-S05: only when the browser offers it
+  const presence = useMyPresence();                     // E44-S01: my status on my avatar
 
   async function onLogout() {
     try {
@@ -38,10 +39,11 @@ export function UserMenu({ me }: { me: Me }) {
     <>
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Account menu"
-        className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        aria-label={`Account menu, ${presence.label}`}
+        className="relative rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ClubAvatar name={name} url={me.avatarUrl} />
+        <MyPresenceBadge className="absolute -right-0.5 -bottom-0.5 size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>

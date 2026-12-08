@@ -8,18 +8,21 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
+import { toast } from "sonner";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** /notifications: the whole inbox, newest first; All or Unread; a click opens the target and marks it read. */
 export function NotificationsPage() {
   const navigate = useNavigate();
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useNotifications(unreadOnly);
+  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useNotifications(unreadOnly);
   const { data: unread = 0 } = useUnreadCount();
   const markRead = useMarkRead();
   const markAllRead = useMarkAllRead();
   const notifications = data?.pages.flatMap((page) => page.items ?? []) ?? [];
 
   function open(notification: Notification) {
+    // errors: opening still works; if marking fails it just stays unread
     if (!notification.read && notification.id) markRead.mutate(notification.id);
     if (notification.link) void navigate(notification.link);
   }
@@ -35,12 +38,14 @@ export function NotificationsPage() {
             <TabsTrigger value="unread">Unread{unread > 0 && ` (${unread})`}</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button variant="outline" size="sm" disabled={unread === 0 || markAllRead.isPending} onClick={() => markAllRead.mutate()}>
+        <Button variant="outline" size="sm" disabled={unread === 0 || markAllRead.isPending} onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
           Mark all as read
         </Button>
       </div>
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
+      ) : isError && !data ? (
+        <ErrorState what="your notifications" onRetry={refetch} retrying={isRefetching} />
       ) : notifications.length === 0 ? (
         <EmptyState pose="nap" title={unreadOnly ? "All caught up" : "No notifications yet"}
           description="Club decisions, new posts and comments, and events show up here." />

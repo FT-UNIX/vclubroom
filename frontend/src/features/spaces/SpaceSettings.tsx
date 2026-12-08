@@ -7,6 +7,7 @@ import { can, useMyMembership } from "@/features/membership";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -64,7 +65,7 @@ export function SpaceSettings() {
         ))}
       </ul>
       {editing !== null && <SpaceDialog clubId={clubId} space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
-      <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
+      <ConfirmStep confirm={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 }
@@ -245,36 +246,10 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
   );
 }
 
-function ConfirmDialog({ confirm, onClose }: { confirm: Confirm; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  // The dialog fades out after confirm becomes null: keep showing the last one meanwhile.
-  const [shown, setShown] = useState(confirm);
-  if (confirm && confirm !== shown) setShown(confirm);
-
-  async function onConfirm() {
-    setBusy(true);
-    try {
-      await confirm!.run();
-      onClose();
-    } catch (error) {
-      toast.error((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function ConfirmStep({ confirm, onClose }: { confirm: Confirm; onClose: () => void }) {
+  const shown = useLastNonNull(confirm);                       // keeps its words while the dialog fades out
   return (
-    <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{shown?.title}</DialogTitle>
-          <DialogDescription>{shown?.description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={busy} onClick={() => void onConfirm()}>{shown?.label}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={confirm !== null} onClose={onClose} title={shown?.title ?? ""} description={shown?.description ?? ""}
+                   confirmLabel={shown?.label ?? ""} busyLabel="Archiving…" onConfirm={() => confirm?.run() ?? Promise.resolve()} />
   );
 }

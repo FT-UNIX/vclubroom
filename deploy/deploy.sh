@@ -34,9 +34,16 @@ LOGIN_RE='^[a-z0-9][a-z0-9-]{0,38}$'
 COMPOSE_OUTPUT=()
 [ -t 1 ] || COMPOSE_OUTPUT=(--ansi never --progress plain)   # plain lines for a caller that streams them
 BY=""
+REASON=""                                    # why wait_healthy failed, for the final error line
 
 say() { printf '%s\n' "$*"; }
-fail() { local code=$1; shift; printf '✖ %s\n' "$*" >&2; exit "$code"; }
+# The final line, on stderr. A caller that isn't a terminal (Halite Deploy) shows it next to its own Failed badge, so
+# it gets the text without the glyph.
+fail() {
+  local code=$1; shift
+  if [ -t 2 ]; then printf '✖ %s\n' "$*" >&2; else printf '%s\n' "$*" >&2; fi
+  exit "$code"
+}
 reject() { fail 2 "$@"; }
 compose() { docker compose "${COMPOSE_OUTPUT[@]}" -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
 step() { compose "$@" 2>&1; }                 # compose reports progress on stderr: a step's progress belongs on stdout
@@ -72,6 +79,12 @@ service_state() {
   printf '%s' "$worst"
 }
 
+# The backend services the checked-out compose files define: the Java backend, and the Rust one (E61) from the release
+# that added it on. An older release, put back by a rollback, has no backend-rs, and isn't waited for or reported on it.
+backends() {
+  if compose config --services 2>/dev/null | grep -qx backend-rs; then printf 'backend backend-rs'; else printf 'backend'; fi
+}
+
 json_str() {                                   # a JSON string, or null for an empty value
   if [ -z "$1" ]; then printf 'null'; return; fi
   local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/ }
@@ -80,40 +93,51 @@ json_str() {                                   # a JSON string, or null for an e
 
 status() {
   if [ "${1:-}" = --json ]; then
-    local backend proxy healthy=false last="" time user from to result
-    backend=$(service_state backend); proxy=$(service_state proxy)
-    [ "$backend" = healthy ] && [ "$proxy" = running ] && healthy=true
+    local proxy healthy=true last="" time user from to result services="" name state
+    for name in $(backends); do                  # every backend must be healthy for the site to be
+      state=$(service_state "$name")
+      [ "$state" = healthy ] || healthy=false
+      services+="$(json_str "$name"):$(json_str "$state"),"
+    done
+    proxy=$(service_state proxy)
+    [ "$proxy" = running ] || healthy=false
     if [ -s "$STATE/history.log" ]; then
       read -r time user from _ to result < <(tail -n 1 "$STATE/history.log")
       [ "$from" = none ] && from=""
       last=$(printf '{"time":%s,"user":%s,"from":%s,"to":%s,"result":%s}' "$(json_str "$time")" "$(json_str "$user")" \
         "$(json_str "$from")" "$(json_str "$to")" "$(json_str "$result")")
     fi
-    printf '{"live":%s,"previous":%s,"healthy":%s,"services":{"backend":%s,"proxy":%s},"last":%s}\n' \
-      "$(json_str "$(live)")" "$(json_str "$(previous)")" "$healthy" "$(json_str "$backend")" "$(json_str "$proxy")" "${last:-null}"
+    printf '{"live":%s,"previous":%s,"healthy":%s,"services":{%s"proxy":%s},"last":%s}\n' \
+      "$(json_str "$(live)")" "$(json_str "$(previous)")" "$healthy" "$services" "$(json_str "$proxy")" "${last:-null}"
     return
   fi
   say "Live:     $(live)"
   say "Previous: $(previous)"
   say "Running images:"
-  compose ps --format '  {{.Service}}  {{.Image}}  {{.Status}}' backend proxy 2>/dev/null || say "  (stack not running)"
+  local -a services; read -ra services <<< "$(backends)"
+  compose ps --format '  {{.Service}}  {{.Image}}  {{.Status}}' "${services[@]}" proxy 2>/dev/null || say "  (stack not running)"
   if [ -s "$STATE/history.log" ]; then say "Last deploys:"; tail -n 10 "$STATE/history.log" | sed 's/^/  /'; fi
 }
 
 # The backends report healthy (readiness), and the proxy answers through its published port.
 wait_healthy() {
-  local deadline=$((SECONDS + HEALTH_TIMEOUT)) ids id state ok addr
-  say "Waiting for the backends to report healthy (up to ${HEALTH_TIMEOUT}s)…"
+  local deadline=$((SECONDS + HEALTH_TIMEOUT)) services service ids id state waiting addr
+  services=$(backends)
+  say "Waiting for the backends ($services) to report healthy (up to ${HEALTH_TIMEOUT}s)…"
   while :; do
-    ids=$(compose ps -q -a backend); ok=1      # -a: a replica that crashed and exited must count too
-    [ -n "$ids" ] || ok=0
-    for id in $ids; do
-      state=$(container_state "$id")
-      [ "$state" = unhealthy ] && { say "A backend is unhealthy."; return 1; }
-      [ "$state" = healthy ] || ok=0
+    waiting=""                                   # why the first backend that isn't ready yet isn't
+    for service in $services; do                 # each service needs containers of its own, all of them healthy
+      ids=$(compose ps -q -a "$service")       # -a: a replica that crashed and exited must count too
+      [ -n "$ids" ] || waiting=${waiting:-"$service has no container."}
+      for id in $ids; do
+        state=$(container_state "$id")
+        [ "$state" = unhealthy ] && { REASON="$service is unhealthy."; say "$REASON"; return 1; }
+        [ "$state" = healthy ] || waiting=${waiting:-"$service didn't become healthy within ${HEALTH_TIMEOUT} s, it is $state."}
+      done
     done
-    [ "$ok" = 1 ] && break
-    [ "$SECONDS" -lt "$deadline" ] || { say "Timed out."; return 1; }
+    [ -z "$waiting" ] && break
+    # The last line is what a caller (Halite Deploy) shows as the reason: name the service and what's wrong.
+    [ "$SECONDS" -lt "$deadline" ] || { REASON=$waiting; say "$REASON"; return 1; }
     sleep 5
   done
   addr=$(compose port proxy 80 2>/dev/null || true)
@@ -156,7 +180,8 @@ switch_to() {
     grep -q 'APP_VERSION' compose.prod.yaml || { say "$target predates release images (E22-S02): it can't be deployed this way."; return 1; }
     export APP_VERSION=$target
     say "Pulling the $target images…"
-    step pull -q backend proxy || { say "Couldn't pull the $target images: did the release workflow finish? (If the packages are private: docker login ghcr.io)"; return 1; }
+    local -a services; read -ra services <<< "$(backends)"
+    step pull -q "${services[@]}" proxy || { say "Couldn't pull the $target images: did the release workflow finish? (If the packages are private: docker login ghcr.io)"; return 1; }
     step up -d --no-build --remove-orphans || return 1
   else
     unset APP_VERSION                          # → the :local tag, built from this checkout
@@ -181,19 +206,22 @@ deploy() {
     if [ "$from" != "$target" ]; then printf '%s\n' "$from" > "$STATE/previous"; fi
     printf '%s\n' "$target" > "$STATE/live"
     log "$from" "$target" "${is_revert:+reverted }ok"
-    step ps backend proxy
+    local -a services; read -ra services <<< "$(backends)"
+    step ps "${services[@]}" proxy
     say "✓ $target is live."
     return 0
   fi
   log "$from" "$target" "failed"
+  # The final line is what a caller shows as the reason: carry wait_healthy's, taken before a revert can replace it.
+  local why=${REASON:+ (${REASON%.})}
   [ -z "$is_revert" ] || return 1
   if [ -n "$from" ]; then
     say "✖ $target didn't come up healthy: putting $from back."
-    deploy "$from" revert && fail 1 "$target failed; $from is live again."
-    fail 4 "$target failed, and so did putting $from back: check \`docker compose -p $PROJECT logs backend\` now."
+    deploy "$from" revert && fail 1 "$target failed$why; $from is live again."
+    fail 4 "$target failed$why, and so did putting $from back: check \`docker compose -p $PROJECT logs backend\` now."
   fi
   git switch -q --detach "$head" 2>/dev/null || true
-  fail 4 "$target didn't come up healthy, and there's no earlier version to put back: check the backend's logs now."
+  fail 4 "$target didn't come up healthy$why, and there's no earlier version to put back: check the backend's logs now."
 }
 
 main() {

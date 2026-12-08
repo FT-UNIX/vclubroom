@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -171,34 +172,11 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
 
 function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: ClubRole | null; onClose: () => void }) {
   const remove = useDeleteRole(clubId);
-  // The dialog fades out after role becomes null: keep showing the last one meanwhile.
-  const [shown, setShown] = useState(role);
-  if (role && role !== shown) setShown(role);
-
-  function onConfirm() {
-    remove.mutate(role!.id!, {
-      onSuccess: () => {
-        toast.success(`${role!.name} deleted.`);
-        onClose();
-      },
-      onError: (error) => toast.error(error.message),
-    });
-  }
-
+  const shown = useLastNonNull(role);                          // keeps the name while the dialog fades out
   return (
-    <Dialog open={role !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete {shown?.name}?</DialogTitle>
-          <DialogDescription>
-            {shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={remove.isPending} onClick={onConfirm}>Delete role</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
+                   description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
+                   confirmLabel="Delete role" busyLabel="Deleting…"
+                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
   );
 }

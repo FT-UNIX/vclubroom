@@ -46,8 +46,9 @@ describe("AdminClubsPage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const confirm = screen.getByRole("button", { name: "Archive club" }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);                                          // a reason is required
-    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: " Inactive for a year " } });
+    fireEvent.click(confirm);                                                     // a reason is required
+    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: " Inactive for a year " } });
     fireEvent.click(confirm);
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/archive",

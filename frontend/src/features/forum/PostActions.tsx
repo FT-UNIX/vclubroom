@@ -19,7 +19,11 @@ import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
  * What the viewer may do with a post (E09-S04): the server says which actions apply (canEdit, canPin, canDelete),
  * so the menu shows those only, and nothing at all when there are none.
  */
-export function PostActions({ post }: { post: Post }) {
+export function PostActions({ post, onDeleteOwn }: {
+  post: Post;
+  /** E57-S03 (DA-1): your own post without comments goes at once, with Undo; with comments, you're asked first. */
+  onDeleteOwn: () => void;
+}) {
   const channelId = post.channelId ?? "";
   const postId = post.id ?? "";
   const pin = usePinPost(channelId);
@@ -28,6 +32,7 @@ export function PostActions({ post }: { post: Post }) {
   const [deleting, setDeleting] = useState(false);
   if (!post.canEdit && !post.canPin && !post.canDelete) return null;
   const mine = post.canEdit;
+  const comments = post.commentCount ?? 0;
 
   return (
     <>
@@ -43,14 +48,16 @@ export function PostActions({ post }: { post: Post }) {
             </DropdownMenuItem>
           )}
           {post.canDelete && (
-            <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}><Trash2Icon /> Delete</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => (mine && comments === 0 ? onDeleteOwn() : setDeleting(true))}>
+              <Trash2Icon /> Delete
+            </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
       {editing && <EditPostDialog post={post} onClose={() => setEditing(false)} />}
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post"
-                     title="Delete this post?"
-                     description={mine ? "It is replaced by “This post was deleted.” Its comments stay."
+      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
+                     title={mine ? "Delete your post?" : "Delete this post?"}
+                     description={mine ? `${comments === 1 ? "Its comment stays" : `Its ${comments} comments stay`}, under a “Post deleted” line.`
                        : "It is replaced by “This post was removed by a moderator.” Its comments stay."}
                      onConfirm={() => remove.mutateAsync(postId)} />
     </>

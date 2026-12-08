@@ -13,6 +13,7 @@ import { Switch } from "@/shared/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { type DirectoryFilters, PAGE_SIZE, useCategories, useDirectory } from "./api";
 import { ClubCard } from "./ClubCard";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 const SORTS = [
   { value: "active", label: "Most active" },
@@ -39,7 +40,7 @@ export function ClubDirectoryPage() {
   const [search, setSearch] = useState(filters.q ?? "");
   const debouncedSearch = useDebounce(search.trim());
   const { data: categories } = useCategories();
-  const { data: result, isPending } = useDirectory(filters);
+  const { data: result, isPending, isError, refetch, isRefetching } = useDirectory(filters);
 
   /** Changes some query parameters; undefined removes one. Any filter change goes back to the first page. */
   function update(changes: Record<string, string | undefined>) {
@@ -133,6 +134,8 @@ export function ClubDirectoryPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
           {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36" />)}
         </div>
+      ) : isError && !result ? (
+        <ErrorState what="the clubs" onRetry={refetch} retrying={isRefetching} />
       ) : total === 0 ? (
         <EmptyState
           icon={SearchXIcon}

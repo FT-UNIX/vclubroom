@@ -39,6 +39,48 @@ jobs:
           path: backend/target/surefire-reports/
           retention-days: 7
 
+  # E61: the Rust backend. Advisory until it has been green on main for a while (not yet a required check).
+  # sccache caches compiled crates across runs (GitHub's cache backend); rust-cache keeps only the registry and git
+  # checkouts, since sccache already covers what target/ would. The summary records build and test times (E61 measures
+  # CI time against ./mvnw verify).
+  backend-rs:
+    name: Backend, Rust (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend-rs
+    env:
+      CARGO_INCREMENTAL: "0"                     # sccache can't cache incremental builds
+      CARGO_TERM_COLOR: always
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+      SQLX_OFFLINE: "true"                      # checked queries compile against the committed .sqlx cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install   # reads backend-rs/rust-toolchain.toml
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.20.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend-rs
+          cache-targets: "false"
+      - run: cargo fmt --all --check
+      - name: Build, lint and test (timed)
+        run: |
+          t() { local s=$SECONDS; "$@"; echo "| \`$*\` | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"; }
+          printf '### Rust backend times\n\n| Step | Time |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          t cargo clippy --workspace --all-targets --locked -- -D warnings
+          t cargo test --workspace --locked --no-run
+          t cargo test --workspace --locked
+      - name: The domain crate builds without std features, for wasm32 (the apps' core, E49/E50)
+        run: cargo check -p domain --no-default-features --target wasm32-unknown-unknown --locked
+      - name: sccache hit rate
+        if: always()
+        run: sccache --show-stats
+
   frontend:
     name: Frontend (lint, test, build)
     runs-on: ubuntu-latest
@@ -57,6 +99,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Size budget of the first visit (E21-S01-T4)
+        run: npm run size
 
   images:
     name: Docker images and compose files
@@ -68,6 +112,20 @@ jobs:
         run: |
           docker build -t vclubroom-backend:ci backend
           docker build -t vclubroom-proxy:ci frontend
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the Rust backend image (not pushed; cargo-chef's dependency layer cached across runs)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend-rs
+          tags: vclubroom-backend-rs:ci
+          load: true
+          cache-from: type=gha,scope=backend-rs
+          cache-to: type=gha,scope=backend-rs,mode=max
+      - name: The Rust backend's binary runs in its empty image (statically linked)
+        run: |
+          docker images vclubroom-backend-rs:ci --format 'Rust backend image: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0; docker run --rm vclubroom-backend-rs:ci unknown-command || status=$?
+          [ "$status" -eq 2 ] || { echo "::error::expected the usage exit code 2, got $status"; exit 1; }
       - name: Validate the compose files with the example environment
         run: |
           cp .env.example .env

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { sendHeartbeat } from "./api";
+import { setIdle } from "./idle";
 
 /** Idle after this long without input: shown as Away (E32-S06). */
 export const IDLE_AFTER_MS = 10 * 60_000;
@@ -17,6 +18,7 @@ export function PresenceHeartbeat() {
     const beat = () => {
       const active = Date.now() - lastInput.current < IDLE_AFTER_MS;
       wasActive.current = active;
+      setIdle(!active);                                            // my own badge shows Away too (E44-S01)
       void sendHeartbeat(active).catch(() => {});
     };
     const onInput = () => {

@@ -25,7 +25,7 @@ function fields(source: string): string[] {
   return found;
 }
 
-const ADDRESS = /(id|aria-label|name)=["{`][^"}`]*(url|e-?mail|homepage|website|redirect|address)|placeholder="(https?:\/\/|[^"]*@)|register\("[^"]*(url|Url|email|Email)/;
+const ADDRESS = /(id|aria-label|name)=["{`][^"}`]*(url|e-?mail|homepage|website|redirect|address)|placeholder="(https?:\/\/|[^"]*@)|register\("[^"]*(url|Url|email|Email)/i;   // "Address" too
 
 describe("address fields (E42-S06)", () => {
   it("URL and email inputs switch off autocorrect, capitals and spellcheck, and can override them", () => {
