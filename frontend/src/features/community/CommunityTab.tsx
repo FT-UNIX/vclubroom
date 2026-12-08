@@ -22,7 +22,7 @@ export function CommunityTab() {
   const [section, setSection] = useState<"posts" | "people">("posts");
   const chat = useInChatLayout();                                 // E58-S01: a topic's room fills the height left
   return (
-    <div className={cn("max-w-2xl space-y-4", chat && cn(FILL, "w-full"))}>
+    <div className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
       <div role="group" aria-label="Community" className={cn("inline-flex rounded-lg border p-0.5", chat && "max-sm:hidden")}>
         {(["posts", "people"] as const).map((s) => (
           <button key={s} type="button" aria-pressed={section === s} onClick={() => setSection(s)}
@@ -48,7 +48,8 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   const inRoom = !!current && view === "chat";
   return (
-    <div className={cn("space-y-4", inRoom && FILL)}>
+    // a room on a phone: the thread starts right under the row's border (design review)
+    <div className={cn(inRoom ? cn(FILL, "max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
       {moderation?.moderator && (
         <p className={cn("text-right text-sm", inRoom && "max-sm:hidden")}><Link to="/community/reports" className="underline">Community reports</Link></p>
       )}
