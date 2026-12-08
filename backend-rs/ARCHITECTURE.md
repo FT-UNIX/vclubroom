@@ -238,6 +238,43 @@ promise left to each port:
 
 A test helper delivers each new kind twice and checks the result is the same as delivering it once.
 
+**How it works** (S03). One table, `outbox.messages` (Flyway, `db/migration/shared`), with a `target` column: `rust`
+rows are this service's, `java` rows the Java backend's while it runs. After S12 the table stays, with only `rust`
+rows.
+- **Writing:** `platform::outbox::append(&mut tx, target, kind, &payload)` in the producer's transaction; Java's
+  `OutboxWriter.forRust(kind, payload)` likewise (it refuses to run outside a transaction). An insert trigger sends
+  `NOTIFY outbox_<target>`, delivered at commit.
+- **Delivering (Rust):** `outbox::consume` leases a batch with `FOR UPDATE SKIP LOCKED` by moving `available_at` past a
+  lease, runs the handler outside any transaction, then marks each row delivered, due again after a backoff (2 s, 4 s
+  … 10 min), or dead. A crashed instance's rows come back when their lease ends. `server::events` holds the one
+  `match` on kinds. It's woken by `LISTEN`, and polls (`OUTBOX_POLL_MS`) in case a notification was missed.
+- **Delivering (Java):** `OutboxPoller` publishes each `java` row as a `BridgeEvent` for `@ApplicationModuleListener`s
+  and marks it delivered in the same transaction. Modulith records the publication in that transaction, so a row
+  counts as delivered once Modulith has it, and Modulith's resubmission covers a failing listener: at least once too.
+- **Failures:** a handler answers `Failure::Retry` (try later) or `Failure::Dead` (never: an unknown kind, a payload
+  that doesn't parse). After `OUTBOX_MAX_ATTEMPTS` a retried row is dead too. Dead letters keep their `last_error`
+  and stay until someone handles them; `outbox::dead_letters` counts them from a small partial index (the worker's
+  signals, S14).
+- **Retention:** delivered rows are deleted after `OUTBOX_RETENTION_HOURS` (7 days), every
+  `OUTBOX_CLEANUP_INTERVAL_SECS`, under an advisory lock so one instance does it.
+- **Unordered.** Delivery is at least once and in no particular order across rows: instances claim concurrently, and a
+  retry overtakes nothing. A handler that needs order uses a per-aggregate sequence or checks the current state,
+  never the order of arrival.
+- **Where it runs:** the consumer and the cleanup run where `OUTBOX_CONSUMER` is on (default). S13 turns it on only
+  for the worker role.
+
+**Realtime** (`platform::realtime`). Pushes go to the Redis channel Java's STOMP relay reads (`vclubroom:rt`), in its
+wire format, so Java delivers them to browsers until the gateway moves (S10):
+- a push about a state change is queued with `realtime::queue(&mut tx, &push)`: an outbox row that leaves only if the
+  change commits, sent by the consumer with the row's id in the envelope (`id`, an addition), so clients drop repeats;
+- a handler that pushes as part of its work uses `realtime::publish(…, delivery.id)`;
+- typing indicators and presence pings use `realtime::publish_ephemeral`: straight to Redis, may be lost, never rolled
+  back. Never for a state change.
+
+**The probe** (until S12): `POST /api/v2-probe/events` (administrators) raises `probe.ping` for Java; Java's
+`BridgeProbe` pushes it to `/topic/probe` and answers `probe.pong`; Rust pushes that. The harness watches the topic
+over STOMP, which proves both directions and both realtime paths.
+
 ## 9. The HTTP contract and Java's warts
 
 The contract is Java's: paths, JSON field names and shapes, status codes, problem `code`s, cookie and header names.
@@ -309,18 +346,19 @@ use a `Secret<String>` type whose `Debug` prints `<redacted>`.
 | Kind | Where | What |
 |---|---|---|
 | Unit | `#[cfg(test)]` next to the code | rules, parsing, state transitions, error mapping. Most tests are these. |
-| Database | `#[sqlx::test]` in the area crate | a fresh database per test, migrated from the Flyway SQL files (below). Queries and transactions. |
+| Database | `platform::testing::database()` in the area crate | a fresh database per test, a copy of one migrated from the Flyway SQL files (below). Queries and transactions. |
 | Handler | `tower::ServiceExt::oneshot` on the area's routes | extractors, status codes and JSON, with fakes for the seams |
 | Contract | `crates/contract` (S04) | the same HTTP scenarios against Java and Rust, the safety net for every port (below) |
 
 - There are no full-application boots per test class (Java has 94 `@SpringBootTest` classes). Building a router is a
   function call, and a test builds only the routes it needs.
-- **The Flyway schema in tests:** the 91 files under `backend/src/main/resources/db/migration/**/V<version>__<name>.sql`
+- **The Flyway schema in tests:** the files under `backend/src/main/resources/db/migration/**/V<version>__<name>.sql`
   are plain SQL, with no placeholders and no Java migrations, and their versions are timestamps that are unique across
-  modules. `platform::testing` turns them into an sqlx `Migrator` in version order, and `#[sqlx::test]` applies it to
-  each fresh database. If sqlx's attribute can't take a migrator built at run time, a build script copies the files
-  into sqlx's `<version>_<name>.sql` naming instead. sqlx creates the databases in parallel on one PostgreSQL server
-  (Docker in CI).
+  modules. `platform::testing` (the `testing` feature, for tests only) runs them as one script into a template
+  database once per test binary, and each test gets a copy (`CREATE DATABASE … TEMPLATE`), on the server
+  `TEST_DATABASE_URL` names (CI's service container). Without it the database tests skip themselves, as the Redis
+  ones do without `TEST_REDIS_URL`. `#[sqlx::test]` isn't used: it reads `DATABASE_URL`, which also switches the query
+  macros to online mode, and its migrator is several times slower for ~100 files.
 - Test time is tracked in CI (the job summary). A test that needs more than a second explains why.
 - **The contract harness** (`crates/contract`, `scripts/contract-harness.sh`) runs HTTP scenarios through nginx against
   the production compose stack, so each route meets whichever backend serves it. CI runs it twice: once with

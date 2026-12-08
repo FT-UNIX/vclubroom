@@ -9,7 +9,7 @@ in production on the same PostgreSQL; nginx sends each area's paths to this serv
 | Crate | What it holds | May depend on |
 |---|---|---|
 | `crates/domain` | Types, validation, the Markdown, mention and emoji token rules, the API's problem body | `serde` (optional) only |
-| `crates/platform` | What every area shares: settings, PostgreSQL (sqlx), Redis, rate limits, and the HTTP edge (who is calling, CSRF, scopes, errors) | `domain`, sqlx, redis, axum |
+| `crates/platform` | What every area shares: settings, PostgreSQL (sqlx), Redis, rate limits, the outbox, realtime pushes, and the HTTP edge (who is calling, CSRF, scopes, errors) | `domain`, sqlx, redis, axum |
 | `crates/server` | The HTTP service (axum, tokio), the `backend-rs` binary | everything |
 | `crates/contract` | Tests only, never in the image: the contract harness both backends pass, and the route inventory's checks | `server` (its tests), reqwest, jsonschema |
 
@@ -29,7 +29,13 @@ curl localhost:8081/api/v2-probe
 Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclubroom), `DB_USER` (vclubroom),
 `DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `DB_ACQUIRE_TIMEOUT_MS` (3000), `REDIS_HOST` (localhost),
 `REDIS_PORT` (6379), `RATE_LIMIT_PUBLIC_BURST` (600), `RATE_LIMIT_PUBLIC_PER_HOUR` (36000), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local),
-`RUST_LOG` (info).
+`RUST_LOG` (info). The outbox (ARCHITECTURE.md §8): `OUTBOX_CONSUMER` (true), `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
+(50), `OUTBOX_LEASE_SECS` (60), `OUTBOX_MAX_ATTEMPTS` (10), `OUTBOX_RETENTION_HOURS` (168),
+`OUTBOX_CLEANUP_INTERVAL_SECS` (3600); realtime: `APP_REALTIME_REDIS_CHANNEL` (vclubroom:rt).
+
+**Database tests** run against a throwaway PostgreSQL named by `TEST_DATABASE_URL` (CI sets it); without it they skip
+themselves. Locally: `docker run -d --rm -e POSTGRES_PASSWORD=pw -p 127.0.0.1:55432:5432 postgres:17-alpine`, then
+`TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:55432/postgres cargo test`.
 
 **Who is calling (E61-S02).** Until this service has its own sessions, nginx asks Java's `/internal/whoami` before an
 authenticated route, and passes the answer in `X-Vc-*` headers with `X-Vc-Proxy-Secret`. Without the right secret those
@@ -41,7 +47,8 @@ once those sources are gone. The rate limiter's Redis test runs when `TEST_REDIS
 
 Routes: `/health` (the process answers), `/health/ready` (the database answers; Docker's health check, through
 `backend-rs healthcheck`), `/api/v2-probe` (the smoke route), `/api/v2-probe/caller` (who the service thinks you
-are: a session, or a token with `profile:read`). Errors are RFC 9457 problem details with a `code`, the same
+are: a session, or a token with `profile:read`), `POST /api/v2-probe/events` (administrators: the outbox's
+round trip through Java, watched on `/topic/probe`, ARCHITECTURE.md §8). Errors are RFC 9457 problem details with a `code`, the same
 shape as the Java backend's, from `domain::problem::Problem`.
 
 ## Checks
@@ -96,11 +103,20 @@ the schema fails the build, not production. The macros need a database at compil
 
 - `backend-rs/.sqlx/` is committed, and CI and the Docker build compile with `SQLX_OFFLINE=true` against it. Neither
   ever needs a database to build.
-- After adding or changing a query, regenerate it against a database migrated by the current Flyway migrations (start
-  the Java backend once on the dev database, or run its tests' container), then commit the result with the change:
-  `DATABASE_URL=postgres://vclubroom:…@localhost/vclubroom cargo sqlx prepare --workspace`
-- A pull request that changes a query without its `.sqlx` file fails CI (`cargo sqlx prepare --check` once the first
-  query lands, E61-S05).
+- After adding or changing a query, regenerate it against a database migrated by the current Flyway migrations, then
+  commit the result with the change. The macros write the cache themselves when `SQLX_OFFLINE_DIR` is set, so
+  sqlx-cli isn't needed:
+
+  ```sh
+  docker run -d --rm --name rs-pg -e POSTGRES_PASSWORD=pw -p 127.0.0.1:55432:5432 postgres:17-alpine
+  docker exec rs-pg createdb -U postgres queries
+  ../scripts/flyway-sql.sh | docker exec -i rs-pg psql -U postgres -d queries -v ON_ERROR_STOP=1 -q
+  rm -rf .sqlx && mkdir .sqlx && cargo clean -p platform -p server -p contract
+  DATABASE_URL=postgres://postgres:pw@127.0.0.1:55432/queries SQLX_OFFLINE=false SQLX_OFFLINE_DIR=$PWD/.sqlx \
+    cargo check --workspace --all-targets
+  ```
+- CI's `backend-rs-queries` job does the same into a scratch directory and fails when it differs from `.sqlx`, or
+  when a query doesn't match Flyway's schema.
 - The plain `sqlx::query(...)` (unchecked) is for queries the macros can't express (dynamic filters), each with a test
   against a real database.
 - Schema-qualified names, always (`identity.users`, not `users`): every module has its own PostgreSQL schema.
