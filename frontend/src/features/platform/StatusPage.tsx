@@ -16,6 +16,9 @@ const SUMMARY: Record<ServiceState, string> = {
   DEGRADED: "Some things are slow or not working. Everything else works.",
   DOWN: "Clubroom isn't working right now. The team is on it.",
 };
+/** A row down while signing in and the core still work: it mustn't claim the whole site is down (SP-2, review). */
+const SOME_DOWN = "Some things aren't working. Everything else works.";
+const CORE = ["signing-in", "clubs"];
 
 /** SP-1: the groups, and the line under each row saying what you'd notice if it broke. */
 const GROUPS = [{ id: "clubroom", title: "In Clubroom" }, { id: "outside", title: "Outside Clubroom" }];
@@ -49,6 +52,8 @@ export function StatusPage() {
   // only the rows the status knows the place of (older backends also send ungrouped ones)
   const rows = (data?.services ?? []).filter((s) => s.group);
   const pageChecked = data?.checkedAt ? Date.parse(data.checkedAt) : NaN;
+  const coreDown = rows.some((r) => CORE.includes(r.id ?? "") && r.status === "DOWN");
+  const summary = data?.status === "DOWN" && !coreDown && rows.length > 0 ? SOME_DOWN : data?.status ? SUMMARY[data.status] : "";
   return (
     <>
       <PageHeader title="Status" description="Whether each part of Clubroom works." />
@@ -62,12 +67,12 @@ export function StatusPage() {
         {data?.status && (
           <>
             {/* role=status: screen readers say it when its text changes, not on every refresh */}
-            <p role="status" className={cn("flex items-center gap-3 rounded-lg border bg-card p-4 font-medium",
+            <p role="status" className={cn("flex flex-col gap-1.5 rounded-lg border bg-card p-4 font-medium sm:flex-row sm:items-center sm:gap-3",
                                           data.status === "DOWN" && "border-destructive/50",
                                           data.status === "DEGRADED" && "border-amber-500/50",
                                           data.status === "UPDATING" && "border-link/40")}>
-              <ServiceStateLabel state={data.status} className="[&>svg]:size-5" />
-              <span className={cn(data.status === "UPDATING" && STATE_TONE.UPDATING)}>{SUMMARY[data.status]}</span>
+              <ServiceStateLabel state={data.status} className="self-start sm:self-auto [&>svg]:size-5" />
+              <span className={cn(data.status === "UPDATING" && STATE_TONE.UPDATING)}>{summary}</span>
             </p>
             {GROUPS.map((group) => {
               const inGroup = rows.filter((r) => r.group === group.id);
@@ -105,7 +110,7 @@ export function StatusPage() {
             )}
             {me?.admin && (
               <p className="text-sm">
-                <Link to="/admin/health" className="text-link underline-offset-4 hover:underline">Instance details in Admin &gt; Platform &gt; Health</Link>
+                <Link to="/admin/health" className="text-link underline-offset-4 hover:underline">Instance details</Link>
               </p>
             )}
           </>

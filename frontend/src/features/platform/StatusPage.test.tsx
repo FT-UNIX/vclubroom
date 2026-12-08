@@ -32,7 +32,8 @@ describe("StatusPage (E61-S14)", () => {
       row("public-pages", "Calendar feeds and public pages", "outside", "DEGRADED"),
       { id: "app", name: "App", status: "OPERATIONAL" },                         // an old ungrouped row: not shown
     ] });
-    expect((await screen.findByRole("status")).textContent).toContain("Clubroom isn't working right now. The team is on it.");
+    // only notifications is down: the core works, so it doesn't say the whole site is down (SP-2)
+    expect((await screen.findByRole("status")).textContent).toContain("Some things aren't working. Everything else works.");
     expect(api.GET).toHaveBeenCalledWith("/api/public/status");
     const inside = screen.getByRole("region", { name: "In Clubroom" });
     expect(within(inside).getAllByRole("listitem").map((li) => li.querySelector(".sr-only")?.textContent))
@@ -52,7 +53,14 @@ describe("StatusPage (E61-S14)", () => {
     ] });
     expect((await screen.findByRole("status")).textContent).toContain("We're updating Clubroom.");
     expect(screen.getAllByText(/^Last checked/).map((p) => p.textContent)).toEqual(["Last checked 22:15"]);
-    expect(screen.getByRole("link", { name: /Instance details/ }).getAttribute("href")).toBe("/admin/health");
+    expect(screen.getByRole("link", { name: "Instance details" }).getAttribute("href")).toBe("/admin/health");
+  });
+
+  it("says the whole site is down only when signing in or the core is", async () => {
+    renderPage({ status: "DOWN", checkedAt: at, services: [
+      row("signing-in", "Signing in", "clubroom", "DOWN"), row("clubs", "Clubs, posts and messages", "clubroom", "DOWN"),
+    ] });
+    expect((await screen.findByRole("status")).textContent).toContain("Clubroom isn't working right now. The team is on it.");
   });
 
   it("says so when nothing answers", async () => {
