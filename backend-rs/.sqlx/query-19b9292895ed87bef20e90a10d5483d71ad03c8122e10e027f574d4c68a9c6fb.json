@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE outbox.messages SET delivered_at = now() - interval '8 days', created_at = now() - interval '8 days' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19b9292895ed87bef20e90a10d5483d71ad03c8122e10e027f574d4c68a9c6fb"
+}

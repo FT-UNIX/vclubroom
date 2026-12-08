@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
-pub use sqlx::PgPool;
+pub use sqlx::{Error as DbError, PgPool};
 
 use crate::config::{ConfigError, number, text};
 
