@@ -4,7 +4,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -20,7 +22,10 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 class RoomController {
 
     /** clientNonce (E58, optional): the app's id for a new message, the same on every retry of it. */
-    record NewRoomMessage(String body, java.util.UUID clientNonce) { }
+    /** clientNonce (E58, optional): the app's id for a new message, the same on every retry of it. replyToId: a message of the room. */
+    record NewRoomMessage(String body, java.util.UUID clientNonce, Long replyToId) { }
+
+    record EditRoomMessage(String body) { }
 
     private final RoomService rooms;
 
@@ -38,7 +43,27 @@ class RoomController {
     @ResponseStatus(HttpStatus.CREATED)
     RoomMessageView sendRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("slug") String slug,
                                     @RequestBody NewRoomMessage request) {
-        return rooms.send(me.userId(), slug, request.body(), request.clientNonce());
+        return rooms.send(me.userId(), slug, request.body(), request.clientNonce(), request.replyToId());
+    }
+
+    /** E58: authors edit their own messages. */
+    @PatchMapping("/api/community/messages/{messageId}")
+    RoomMessageView editRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                                    @RequestBody EditRoomMessage request) {
+        return rooms.edit(me.userId(), messageId, request == null ? null : request.body());
+    }
+
+    /** E58: my reaction with one emoji (or the Community's :name:), added or taken back; the message with my reactions. */
+    @PutMapping("/api/community/messages/{messageId}/reactions/{emoji}")
+    RoomMessageView reactToRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                                       @PathVariable("emoji") String emoji) {
+        return rooms.react(me.userId(), messageId, emoji, true);
+    }
+
+    @DeleteMapping("/api/community/messages/{messageId}/reactions/{emoji}")
+    RoomMessageView unreactToRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                                         @PathVariable("emoji") String emoji) {
+        return rooms.react(me.userId(), messageId, emoji, false);
     }
 
     @DeleteMapping("/api/community/messages/{messageId}")

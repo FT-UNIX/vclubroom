@@ -421,15 +421,29 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                messageId: number;
-            };
+            path?: never;
             cookie?: never;
         };
         get?: never;
         put?: never;
         post?: never;
         delete: operations["deleteRoomMessage"];
+        options?: never;
+        head?: never;
+        patch: operations["editRoomMessage"];
+        trace?: never;
+    };
+    "/api/community/messages/{messageId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reactToRoomMessage"];
+        post?: never;
+        delete: operations["unreactToRoomMessage"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4060,6 +4074,13 @@ export interface components {
             hidden?: boolean;
             /** Format: uuid */
             clientNonce?: string;
+            /** Format: date-time */
+            editedAt?: string;
+            replyTo?: components["schemas"]["ReplyPreview"];
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
         };
         RoomPage: {
             items?: components["schemas"]["RoomMessageView"][];
@@ -4070,6 +4091,11 @@ export interface components {
             body?: string;
             /** Format: uuid */
             clientNonce?: string;
+            /** Format: int64 */
+            replyToId?: number;
+        };
+        EditRoomMessage: {
+            body?: string;
         };
         ModeratorView: {
             person?: components["schemas"]["UserSummary"];
@@ -6720,6 +6746,78 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    editRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditRoomMessage"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
+    reactToRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
+    unreactToRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
             };
         };
     };

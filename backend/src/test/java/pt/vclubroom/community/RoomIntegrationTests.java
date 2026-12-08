@@ -140,4 +140,96 @@ class RoomIntegrationTests {
             org.mockito.ArgumentMatchers.argThat(m -> m instanceof pt.vclubroom.community.application.RoomMessageView v
                 && v.id() == id.longValue()));
     }
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    private long say(User who, String slug, String json) throws Exception {
+        String sent = as(who, post("/api/community/topics/{slug}/messages", slug), json).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(sent, "$.id")).longValue();
+    }
+
+    /** E58: authors edit their own messages, live; nobody else, and never a removed one. */
+    @Test
+    void authorsEditTheirOwnMessagesLive() throws Exception {
+        User ana = person("Ana Edit");
+        User rui = person("Rui Edit");
+        long id = say(ana, "general", "{\"body\":\"helo\"}");
+        as(ana, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/community/messages/{id}", id), "{\"body\":\"hello\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.body").value("hello"))
+            .andExpect(jsonPath("$.editedAt").value(org.hamcrest.Matchers.notNullValue()));
+        verify(realtime).toTopic(any(), eq("message.updated"),
+            org.mockito.ArgumentMatchers.argThat(m -> m instanceof pt.vclubroom.community.application.RoomMessageView v
+                && v.id() == id && "hello".equals(v.body())));
+        as(rui, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/community/messages/{id}", id), "{\"body\":\"mine now\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROOM_MESSAGE_NOT_YOURS"));
+        as(ana, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/community/messages/{id}", id), "{\"body\":\" \"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ROOM_MESSAGE_EMPTY"));
+        jdbc.update("update community.room_messages set hidden_at = now() where id = ?", id);     // a moderator removed it
+        as(ana, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/community/messages/{id}", id), "{\"body\":\"again\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_EDIT"));
+    }
+
+    /** E58: a reply quotes a visible message of the same room; anything else is REPLY_NOT_FOUND. */
+    @Test
+    void repliesQuoteAVisibleMessageOfTheSameRoom() throws Exception {
+        User ana = person("Ana Reply");
+        User rui = person("Rui Reply");
+        long question = say(ana, "projects", "{\"body\":\"who wants to pair?\"}");
+        as(rui, post("/api/community/topics/{slug}/messages", "projects"), "{\"body\":\"me!\",\"replyToId\":" + question + "}")
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.replyTo.id").value(question))
+            .andExpect(jsonPath("$.replyTo.body").value("who wants to pair?"))
+            .andExpect(jsonPath("$.replyTo.author.displayName").value("Ana Reply"))
+            .andExpect(jsonPath("$.replyTo.deleted").value(false));
+        as(rui, post("/api/community/topics/{slug}/messages", "general"), "{\"body\":\"x\",\"replyToId\":" + question + "}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));      // another room
+        jdbc.update("update community.room_messages set hidden_at = now() where id = ?", question);
+        as(rui, post("/api/community/topics/{slug}/messages", "projects"), "{\"body\":\"x\",\"replyToId\":" + question + "}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));      // removed
+        mvc.perform(get("/api/community/topics/{slug}/messages", "projects").with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.body == 'me!')].replyTo.deleted").value(hasItem(true)));
+    }
+
+    /**
+     * E58: reactions with one emoji, live; counts are everyone's (the view is broadcast), myReactions the caller's own;
+     * never on a removed message, nor in an archived topic's room.
+     */
+    @Test
+    void reactionsCountEveryoneAndListMine() throws Exception {
+        User ana = person("Ana React");
+        User rui = person("Rui React");
+        User cy = person("Cy React");
+        long id = say(ana, "general", "{\"body\":\"shipped it\"}");
+        as(rui, put("/api/community/messages/{id}/reactions/{e}", id, "🚀"), "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.reactionCounts['🚀']").value(1)).andExpect(jsonPath("$.myReactions[0]").value("🚀"));
+        as(cy, put("/api/community/messages/{id}/reactions/{e}", id, "🚀"), "")
+            .andExpect(jsonPath("$.reactionCounts['🚀']").value(2));
+        verify(realtime, org.mockito.Mockito.atLeastOnce()).toTopic(any(), eq("message.updated"),
+            org.mockito.ArgumentMatchers.argThat(m -> m instanceof pt.vclubroom.community.application.RoomMessageView v
+                && v.id() == id && Long.valueOf(2).equals(v.reactionCounts().get("🚀")) && v.myReactions().isEmpty()));
+        mvc.perform(get("/api/community/topics/{slug}/messages", "general").with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.id == " + id + ")].myReactions[0]").value(hasItem("🚀")));
+        mvc.perform(get("/api/community/topics/{slug}/messages", "general").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.id == " + id + ")].reactionCounts['🚀']").value(hasItem(2)));
+        as(rui, delete("/api/community/messages/{id}/reactions/{e}", id, "🚀"), "")
+            .andExpect(jsonPath("$.reactionCounts['🚀']").value(1)).andExpect(jsonPath("$.myReactions").isEmpty());
+        as(rui, put("/api/community/messages/{id}/reactions/{e}", id, "nope"), "")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REACTION_INVALID"));
+        as(rui, put("/api/community/messages/{id}/reactions/{e}", id, ":no_such_emoji:"), "")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REACTION_INVALID"));
+
+        jdbc.update("update community.room_messages set hidden_at = now() where id = ?", id);     // a moderator removed it
+        as(rui, put("/api/community/messages/{id}/reactions/{e}", id, "🚀"), "")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CANNOT_REACT"));
+
+        String slug = "closed-" + TestRequests.suffix().toLowerCase();
+        jdbc.update("insert into community.topics (id, slug, name, position, created_at) values (gen_random_uuid(), ?, 'Closed', 99, now())", slug);
+        long old = say(ana, slug, "{\"body\":\"last words\"}");
+        jdbc.update("update community.topics set archived_at = now() where slug = ?", slug);    // nobody writes here any more
+        as(rui, put("/api/community/messages/{id}/reactions/{e}", old, "🚀"), "").andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("COMMUNITY_TOPIC_NOT_FOUND"));
+        as(ana, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/community/messages/{id}", old), "{\"body\":\"x\"}")
+            .andExpect(status().isNotFound());
+    }
 }

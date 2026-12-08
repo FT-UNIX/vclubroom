@@ -39,9 +39,11 @@ public class ModerationService implements CommunityContent {
     private final ApplicationEventPublisher events;
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
+    private final RoomService rooms;
 
     ModerationService(NamedParameterJdbcTemplate jdbc, UserDirectory users, RealtimePublisher realtime, ApplicationEventPublisher events,
-                      pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
+                      pt.vclubroom.audit.api.AuditTrail audit, Clock clock, RoomService rooms) {
+        this.rooms = rooms;
         this.audit = audit;
         this.jdbc = jdbc;
         this.users = users;
@@ -109,7 +111,7 @@ public class ModerationService implements CommunityContent {
     public void removeRoomMessage(Actor actor, long messageId) {
         requireModerator(actor);
         var row = jdbc.queryForList("""
-                select m.author_id, m.body, m.topic_id, m.created_at, m.hidden_at, m.client_nonce, t.name as topic from community.room_messages m
+                select m.author_id, m.body, m.topic_id, m.created_at, m.hidden_at, t.name as topic from community.room_messages m
                 join community.topics t on t.id = m.topic_id where m.id = :id""", new MapSqlParameterSource("id", messageId))
             .stream().findFirst().orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "Message not found"));
         if (row.get("hidden_at") != null) {
@@ -120,9 +122,7 @@ public class ModerationService implements CommunityContent {
         UUID authorId = (UUID) row.get("author_id");
         jdbc.update("update community.room_messages set hidden_at = :at, hidden_by = :by where id = :id",
             new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", messageId));
-        realtime.toTopic(RoomService.topic(topicId), "message.deleted", new RoomMessageView(messageId, topicId,
-            users.findById(authorId).orElse(null), null, ((Timestamp) row.get("created_at")).toInstant(), true, true,
-            (UUID) row.get("client_nonce")));
+        realtime.toTopic(RoomService.topic(topicId), "message.deleted", rooms.broadcastView(messageId));
         events.publishEvent(new CommunityContentRemoved(authorId, "MESSAGE", Long.toString(messageId), (String) row.get("topic"),
             excerpt((String) row.get("body")), actor.userId(), now));
         audit.record(actor.userId(), "ROOM_MESSAGE_REMOVED", "ROOM_MESSAGE", Long.toString(messageId), excerpt((String) row.get("body")),

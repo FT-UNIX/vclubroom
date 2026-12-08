@@ -28,6 +28,7 @@ class CommunityMergeStep implements AccountMergeStep {
         int room = m.move("community.room_messages", "author_id");
         m.move("community.room_messages", "hidden_by");
         m.moveDistinct("community.reactions", "user_id", null, "post_id", "emoji");
+        m.moveDistinct("community.room_reactions", "user_id", null, "message_id", "emoji");
         m.moveDistinct("community.pinned_posts", "user_id", null);
         m.moveDistinct("community.moderators", "user_id", null);
         m.move("community.moderators", "appointed_by");
