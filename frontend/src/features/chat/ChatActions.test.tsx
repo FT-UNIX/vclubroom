@@ -46,6 +46,23 @@ describe("Chat message actions", () => {
     expect(await screen.findByText("mine, edited")).toBeTruthy();
   });
 
+  it("editing takes the composer's keys: Esc cancels, Shift+Enter is a new line, Enter saves (E58-S04)", async () => {
+    renderRoom({ id: "ch2", canWrite: true, currentEra: 2 });
+    await waitFor(async () => expect(within(await item("mine")).queryByRole("button", { name: "Edit" })).toBeTruthy());
+
+    fireEvent.click(within(await item("mine")).getByRole("button", { name: "Edit" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Edit your message" }), { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Edit your message" })).toBeNull();
+
+    fireEvent.click(within(await item("mine")).getByRole("button", { name: "Edit" }));
+    const box = screen.getByRole("textbox", { name: "Edit your message" });
+    fireEvent.change(box, { target: { value: "mine, edited" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(api.PATCH).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/messages/{messageId}", { params: { path: { messageId: 2 } }, body: { body: "mine, edited" } }));
+  });
+
   it("the edit field suggests the place's emoji after : like the composer (#488)", async () => {
     const set: CustomEmojiSet = { key: "c1", label: "Chess Club", items: [{ id: "k", name: "knight", url: "https://files.example/knight.png" }] };
     renderRoom({ id: "ch2", canWrite: true, currentEra: 2 }, set);

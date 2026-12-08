@@ -1,5 +1,5 @@
-import { ArrowLeftIcon, CornerUpLeftIcon, Loader2Icon, MessageSquareOffIcon, SendHorizontalIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeftIcon, CornerUpLeftIcon, MessageSquareOffIcon, XIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
@@ -17,12 +17,12 @@ import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMess
   useSendDirectMessage } from "./api";
 import { TypingLine } from "@/shared/realtime/typing";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { MediaPicker, MediaView } from "@/features/media";
+import { MediaView, useChatAttachments } from "@/features/media";
 import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPicker, withTokens } from "./mentions";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
-import { ChatMessages, ChatView, EditedMark, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
+import { ChatMessages, ChatView, COMPOSER_FIELD, ComposerFrame, EditedMark, insertAtCaret, messageKeys, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
 
 type Outgoing = { body: string; replyToId?: number; mediaIds: string[]; reply?: DirectMessage };
 
@@ -212,6 +212,10 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
   const react = useReactToDirectMessage(conversationId);
   const [draft, setDraft] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
+  const save = () => {
+    if (!draft?.trim()) return;
+    change.mutate({ messageId: message.id ?? 0, body: withTokens(draft.trim(), message.mentions ?? []) }, { onSuccess: () => setDraft(null), onError: (err) => toast.error(err.message) });
+  };
   const toggle = (emoji: string, add: boolean) =>
     react.mutate({ messageId: message.id ?? 0, emoji, add }, { onError: (e) => toast.error(e.message) });
   return (
@@ -231,12 +235,10 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
         {message.deleted ? (
           <p className="text-sm text-muted-foreground italic">Message removed</p>
         ) : draft !== null ? (
-          <form className="flex gap-2" onSubmit={(e) => {
-            e.preventDefault();
-            if (!draft.trim()) return;
-            change.mutate({ messageId: message.id ?? 0, body: withTokens(draft.trim(), message.mentions ?? []) }, { onSuccess: () => setDraft(null), onError: (err) => toast.error(err.message) });
-          }}>
-            <Textarea aria-label="Edit your message" value={draft} rows={2} onChange={(e) => setDraft(e.target.value)} />
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
+            {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
+            <Textarea aria-label="Edit your message" value={draft} rows={2} autoFocus onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => messageKeys(e, { onEnter: save, onEscape: () => setDraft(null) })} />
             <div className="flex flex-col gap-1">
               <Button type="submit" size="sm" disabled={change.isPending}>Save</Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
@@ -272,10 +274,14 @@ const MAX_ATTACHMENTS = 4;
 
 /**
  * Enter sends, Shift+Enter starts a new line (not while an input method is composing). E38-S02: attachments with the
- * club chat's upload; a message needs text or an attachment, and waits for its uploads.
+ * club chat's upload; a message needs text or an attachment, and waits for its uploads. E58-S04: the paperclip inside
+ * the field at the left, the emoji button and Send at the right.
  */
-function Composer({ onSend, onTyping, disabled, people = [] }: {
+function Composer({ onSend, onTyping, disabled, people = [], placeholder = "Write a message…", above }: {
   onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; disabled: boolean; people?: Mentionable[];
+  placeholder?: string;
+  /** "Replying to…", over the field. */
+  above?: ReactNode;
 }) {
   const [body, setBody] = useState("");
   const mentions = useMentionPicker(people);              // E38-S03: groups only
@@ -286,43 +292,35 @@ function Composer({ onSend, onTyping, disabled, people = [] }: {
   };
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after sending
+  const files = useChatAttachments({ max: MAX_ATTACHMENTS, onChange: (ids, busy) => { setMediaIds(ids); setUploading(busy); } });
   const ready = (!!body.trim() || mediaIds.length > 0) && !uploading && !disabled;
   const send = () => {
     if (!ready) return;
     onSend(mentions.toTokens(body.trim()), mediaIds);
     mentions.reset();
     setBody("");
-    setMediaIds([]);
-    setPickerKey((key) => key + 1);
+    files.clear();
   };
   return (
-    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-      <div className="flex items-end gap-2">
-        <Textarea ref={field} aria-label="Write a message" placeholder="Write a message…" rows={1} maxLength={4000} className="min-h-10 resize-none"
-                  role={people.length ? "combobox" : undefined} aria-autocomplete={people.length ? "list" : undefined}
-                  aria-expanded={people.length ? mentions.open : undefined} aria-controls={mentions.open ? "mention-options" : undefined}
-                  aria-activedescendant={mentions.open ? `mention-${mentions.options[mentions.active]?.id}` : undefined}
-                  value={body} onChange={(e) => {
-                    setBody(e.target.value);
-                    mentions.changed(e.target.value, e.target.selectionStart ?? e.target.value.length);
-                    if (e.target.value.trim()) onTyping?.();
-                  }}
-                  onKeyDown={(e) => {
-                    if (mentions.keyDown(e, body, apply)) return;
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                      e.preventDefault();
-                      send();
-                    }
-                  }} />
-        <Button type="submit" size="icon" aria-label="Send" aria-describedby={uploading ? "dm-upload-hint" : undefined} disabled={!ready}>
-          {uploading ? <Loader2Icon className="animate-spin motion-reduce:animate-none" /> : <SendHorizontalIcon />}
-        </Button>
-      </div>
-      {mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}
-      {uploading && <p id="dm-upload-hint" className="text-xs text-muted-foreground">Waiting for uploads</p>}
-      <MediaPicker key={pickerKey} purpose="CHAT_ATTACHMENT" max={MAX_ATTACHMENTS}
-                   onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
-    </form>
+    <ComposerFrame onSubmit={send} ready={ready} waiting={uploading} attach={files.button} tray={files.tray}
+                   onEmoji={(e, o) => insertAtCaret(field.current, body, e, setBody, o)}
+                   above={<>
+                     {above}
+                     {mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}
+                   </>}>
+      <Textarea ref={field} aria-label="Write a message" placeholder={placeholder} rows={1} maxLength={4000} className={COMPOSER_FIELD}
+                role={people.length ? "combobox" : undefined} aria-autocomplete={people.length ? "list" : undefined}
+                aria-expanded={people.length ? mentions.open : undefined} aria-controls={mentions.open ? "mention-options" : undefined}
+                aria-activedescendant={mentions.open ? `mention-${mentions.options[mentions.active]?.id}` : undefined}
+                value={body} onChange={(e) => {
+                  setBody(e.target.value);
+                  mentions.changed(e.target.value, e.target.selectionStart ?? e.target.value.length);
+                  if (e.target.value.trim()) onTyping?.();
+                }}
+                onKeyDown={(e) => {
+                  if (mentions.keyDown(e, body, apply)) return;
+                  messageKeys(e, { onEnter: send });
+                }} />
+    </ComposerFrame>
   );
 }

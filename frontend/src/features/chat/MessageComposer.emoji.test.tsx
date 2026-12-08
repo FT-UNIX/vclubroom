@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CustomEmojiContext, type CustomEmojiSet } from "@/shared/ui/customEmoji";
 import { MessageComposer } from "./MessageComposer";
 
-vi.mock("@/features/media", () => ({ MediaPicker: () => null }));
+vi.mock("@/features/media", () => ({ MediaPicker: () => null, useChatAttachments: () => ({ button: null, tray: null, clear: () => {} }) }));
 
 const item = (name: string) => ({ id: name, name, url: `https://files.example/${name}.png` });
 const set: CustomEmojiSet = { key: "c1", label: "Chess Club", items: ["knight", "king_crown", "parrot", "night_owl"].map(item) };

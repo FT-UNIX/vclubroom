@@ -5,8 +5,7 @@ import { useMe } from "@/features/auth";
 import { useBlocks } from "@/features/profiles";
 import { ReportDialog } from "@/features/reports";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
-import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
+import { Textarea } from "@/shared/ui/textarea";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useUndoable } from "@/shared/ui/useUndoable";
@@ -15,7 +14,7 @@ import {
   useSendRoomMessage,
 } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
-import { ChatMessages, ChatView, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
+import { ChatMessages, ChatView, COMPOSER_FIELD, ComposerFrame, insertAtCaret, messageKeys, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
 
 /**
  * A topic's live room (E32-S02): its history, then new messages as they arrive, and a line to write in. Messages by
@@ -36,7 +35,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const { data: moderation } = useCommunityModeration();
   const [text, setText] = useState("");
   const [reporting, setReporting] = useState<number | null>(null);
-  const emoji = useEmojiAutocomplete<HTMLInputElement>(text, setText);        // E39-S03
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(text, setText);        // E39-S03
 
   useEffect(() => { setLive([]); }, [slug]);               // a new room starts from its own history
 
@@ -120,12 +119,13 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
               </>}
               footer={(
                 <>
-                  {emoji.list}
-                  <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-                    <Input {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }} aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`} value={text} maxLength={MAX_MESSAGE_LENGTH}
-                           onChange={(e) => setText(e.target.value)} />
-                    <Button type="submit" disabled={!text.trim()}>Send</Button>
-                  </form>
+                  {/* E58-S04: the chat composer; files come to rooms with S05 */}
+                  <ComposerFrame onSubmit={submit} ready={!!text.trim()} above={emoji.list}
+                                 onEmoji={(e, o) => insertAtCaret(emoji.fieldProps.ref.current, text, e, setText, o)}>
+                    <Textarea {...emoji.fieldProps} rows={1} className={COMPOSER_FIELD} aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`}
+                              value={text} maxLength={MAX_MESSAGE_LENGTH} onChange={(e) => setText(e.target.value)}
+                              onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: submit }); }} />
+                  </ComposerFrame>
                 </>
               )}>
       <OlderMessages topRef={scroll.topRef} hasOlder={!!hasNextPage} loading={isFetchingNextPage} onLoad={() => void fetchNextPage()} />
