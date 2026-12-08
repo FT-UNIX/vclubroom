@@ -12,8 +12,8 @@ in production on the same PostgreSQL; nginx sends each area's paths to this serv
 | `crates/db` | The connection pool and the queries (sqlx, PostgreSQL) | `domain`, sqlx |
 | `crates/server` | The HTTP service (axum, tokio), the `backend-rs` binary | everything |
 
-`domain` is `no_std` + `alloc`, with no I/O, no async runtime and no database, so that the native apps' Rust core
-(E49, E50) can use it. CI checks that it builds with `--no-default-features --target wasm32-unknown-unknown`. The
+`domain` does no I/O (no async runtime, no database, no HTTP), so that the native apps' Rust core (E49, E50) can use
+it. ARCHITECTURE.md describes how the crates are cut and how code is written here. CI checks that it builds with `--no-default-features --target wasm32-unknown-unknown`. The
 global allocator (mimalloc: musl's own is slow under tokio) is set in `server` only.
 
 ## Running it
