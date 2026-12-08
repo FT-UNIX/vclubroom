@@ -219,7 +219,7 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
       <MessageRow id={`dm-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine}
                   above={message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}
                   actions={draft === null && !message.deleted ? {
-                    label: `Message from ${mine ? "you" : message.author?.displayName ?? "someone"}`,
+                    label: `Message from ${mine ? "you" : message.author?.displayName ?? "someone"}`, author: mine ? "You" : message.author?.displayName,
                     react: { mine: message.myReactions, onToggle: toggle },
                     onReply,
                     onEdit: mine && canEdit ? () => setDraft(plainText(message.body, message.mentions)) : undefined,

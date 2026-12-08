@@ -89,7 +89,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
     return (
       <MessageRow author={m.author} createdAt={m.createdAt} first={first} mine={mine}
                   actions={m.deleted ? undefined : {
-                    label: `Message from ${mine ? "you" : m.author?.displayName ?? "someone"}`,
+                    label: `Message from ${mine ? "you" : m.author?.displayName ?? "someone"}`, author: mine ? "You" : m.author?.displayName,
                     copyText: m.body || undefined,
                     onDelete: mine ? () => undo.run(String(m.id), {
                       message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(m.id ?? 0),

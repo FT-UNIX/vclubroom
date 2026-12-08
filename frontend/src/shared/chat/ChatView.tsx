@@ -121,7 +121,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   const shown = mine ? "You" : name;
   const full = createdAt ? formatDateTime(createdAt) : undefined;
   const sending = !!status && "sending" in status;
-  const { rowProps, toolbar, sheet } = useMessageActions(status ? undefined : actions);
+  const { rowProps, lit, toolbar, sheet } = useMessageActions(status ? undefined : actions);
   const clock = <ClockIcon role="img" aria-label="Sending" className="inline size-3 text-muted-foreground" />;
   const time = sending ? clock : createdAt && (
     <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">
@@ -131,9 +131,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   return (
     <li id={id} data-first={first || undefined} {...rowProps}
         className={cn(actions && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]","group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
-                      first ? "mt-2.5 pt-1.5" : "", sending && "opacity-60", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
-      {toolbar}
-      {sheet}
+                      first ? "mt-2.5 pt-1.5" : "", sending && "opacity-60", lit && "z-[60] bg-card shadow-lg ring-1 ring-border", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
       {above && <div className="col-start-2 min-w-0">{above}</div>}
       {first ? (
         <>
@@ -167,6 +165,9 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
           </p>
         )}
       </div>
+      {/* after the message, so Tab reaches its actions once past its content */}
+      {toolbar}
+      {sheet}
     </li>
   );
 }

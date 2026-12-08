@@ -66,7 +66,9 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
  * full picker, and the place's own emoji in a tab. Escape or a click outside closes it.
  */
 export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, className, autoFocus = false }: {
-  onPick: (emoji: string) => void; onClose: () => void; quick?: string[]; className?: string;
+  onPick: (emoji: string) => void; quick?: string[]; className?: string;
+  /** Escape (focus goes back to the opener) or a click elsewhere. */
+  onClose: (how: "escape" | "outside") => void;
   /** Opened from a toolbar button: focus the first quick pick. */
   autoFocus?: boolean;
 }) {
@@ -80,7 +82,8 @@ export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, class
 
   useEffect(() => {
     const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !panel.current?.contains(event.target as Node)) latestClose.current();
+      if (event instanceof KeyboardEvent) { if (event.key === "Escape") latestClose.current("escape"); }
+      else if (!panel.current?.contains(event.target as Node)) latestClose.current("outside");
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);

@@ -23,6 +23,7 @@ function longPress(target: Element, { move = 0 } = {}) {
     if (move) fireEvent.pointerMove(target, { pointerType: "touch", clientX: 10, clientY: 10 + move });
     act(() => { vi.advanceTimersByTime(500); });
     fireEvent.pointerUp(target, { pointerType: "touch" });
+    act(() => { vi.advanceTimersByTime(450); });                      // past the moment the lifting click is swallowed
   } finally {
     vi.useRealTimers();
   }
@@ -80,5 +81,49 @@ describe("message actions (E58-S03)", () => {
     fireEvent.click(within(toolbar).getByRole("button", { name: "More actions" }));
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((i) => i.textContent?.trim())).toEqual(["Copy text", "Delete"]);
+  });
+
+  it("comes after the message for Tab, and Esc in the picker gives focus back to React (design review)", () => {
+    render(<Row actions={{ label: "Message from Carol Silva", react: { onToggle: () => {} }, onReply: () => {} }} />);
+    const row = screen.getByRole("listitem");
+    const text = screen.getByText("the heredoc case passes now");
+    const toolbar = screen.getByRole("toolbar");
+    expect(text.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.lastElementChild === toolbar || toolbar.compareDocumentPosition(row.lastElementChild!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const react = within(toolbar).getByRole("button", { name: "React" });
+    fireEvent.click(react);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "React with 👍" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Pick a reaction" })).toBeNull();
+    expect(document.activeElement).toBe(react);
+  });
+
+  it("quotes a message too tall to show above the sheet", () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(2000);
+    try {
+      render(<Row actions={{ label: "Message from Carol Silva", author: "Carol Silva", copyText: "the heredoc case passes now" }} />);
+      longPress(screen.getByText("the heredoc case passes now"));
+      expect(within(screen.getByRole("dialog")).getByText(/: the heredoc case passes now/).textContent).toBe("Carol Silva: the heredoc case passes now");
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it("swallows the click that ends a long press, even when the sheet is under the finger", () => {
+    const onReply = vi.fn();
+    render(<Row actions={{ label: "Message from Carol Silva", onReply }} />);
+    vi.useFakeTimers();
+    try {
+      const text = screen.getByText("the heredoc case passes now");
+      fireEvent.pointerDown(text, { pointerType: "touch", clientX: 10, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(500); });
+      fireEvent.pointerUp(text, { pointerType: "touch" });
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reply" }));   // the lifting click
+      expect(onReply).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

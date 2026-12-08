@@ -196,7 +196,7 @@ function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canR
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
     <MessageRow author={message.author} createdAt={message.createdAt} first={first} mine={mine}
                 actions={draft === null && !message.deleted ? {
-                  label: `Message from ${author}`,
+                  label: `Message from ${author}`, author,
                   copyText: message.body || undefined,
                   onEdit: canEdit ? () => setDraft(message.body ?? "") : undefined,
                   onDelete: canDelete ? () => (canEdit ? onDeleteOwn() : setDeleting(true)) : undefined,
