@@ -53,7 +53,8 @@ export function StatusPage() {
   const rows = (data?.services ?? []).filter((s) => s.group);
   const pageChecked = data?.checkedAt ? Date.parse(data.checkedAt) : NaN;
   const coreDown = rows.some((r) => CORE.includes(r.id ?? "") && r.status === "DOWN");
-  const summary = data?.status === "DOWN" && !coreDown && rows.length > 0 ? SOME_DOWN : data?.status ? SUMMARY[data.status] : "";
+  const someDown = data?.status === "DOWN" && !coreDown && rows.length > 0;
+  const summary = someDown ? SOME_DOWN : data?.status ? SUMMARY[data.status] : "";
   return (
     <>
       <PageHeader title="Status" description="Whether each part of Clubroom works." />
@@ -71,7 +72,7 @@ export function StatusPage() {
                                           data.status === "DOWN" && "border-destructive/50",
                                           data.status === "DEGRADED" && "border-amber-500/50",
                                           data.status === "UPDATING" && "border-link/40")}>
-              <ServiceStateLabel state={data.status} className="self-start sm:self-auto [&>svg]:size-5" />
+              <ServiceStateLabel state={data.status} word={someDown ? "Partly down" : undefined} className="self-start sm:self-auto [&>svg]:size-5" />
               <span className={cn(data.status === "UPDATING" && STATE_TONE.UPDATING)}>{summary}</span>
             </p>
             {GROUPS.map((group) => {

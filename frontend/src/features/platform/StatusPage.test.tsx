@@ -34,6 +34,7 @@ describe("StatusPage (E61-S14)", () => {
     ] });
     // only notifications is down: the core works, so it doesn't say the whole site is down (SP-2)
     expect((await screen.findByRole("status")).textContent).toContain("Some things aren't working. Everything else works.");
+    expect(screen.getByRole("status").textContent).toContain("Partly down");                // not "Not working" above "everything else works"
     expect(api.GET).toHaveBeenCalledWith("/api/public/status");
     const inside = screen.getByRole("region", { name: "In Clubroom" });
     expect(within(inside).getAllByRole("listitem").map((li) => li.querySelector(".sr-only")?.textContent))
