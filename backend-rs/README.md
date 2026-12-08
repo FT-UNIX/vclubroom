@@ -49,7 +49,10 @@ line tables as debug info, to save build memory and disk.
 ## The schema belongs to Flyway
 
 Until Java is switched off (E61-S12), the Java backend's Flyway migrations (`backend/src/main/resources/db/migration`)
-own the schema. This service never runs DDL: `db` has no sqlx `migrate` feature and no migrations directory. A port that
+own the schema. This service never runs DDL: `db` has no sqlx `migrate` feature and no migrations directory. The
+database enforces it too: in production backend-rs signs in as `vclubroom_rs`, a member of `vclubroom_dml`, which may
+only select, insert, update and delete rows in the module schemas (the migration
+`shared/V202612081300__rust_backend_dml_role.sql`, and `scripts/backend-rs-db-role.sh` for the login). A port that
 needs a schema change adds a Flyway migration on the Java side, with the usual expand-then-contract rule, so that the
 previous release still runs after a rollback.
 
