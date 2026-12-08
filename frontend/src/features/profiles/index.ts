@@ -9,3 +9,4 @@ export { useBlock, useBlocks, useProfile } from "./api";
 export { ProfilePictureForm } from "./ProfilePictureForm";
 export { ProfileLinksEditor } from "./ProfileLinksEditor";
 
+export { FollowList } from "./FollowListPage";

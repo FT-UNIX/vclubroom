@@ -3,15 +3,17 @@ import { EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
+import { useMe } from "@/features/auth";
+import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
-import { type Friend, type FriendRequests, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
+import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { CustomStatus, type Presence, PresenceDot, presenceLabel, usePresence } from "@/features/presence";
-import { useBlock, useProfile } from "@/features/profiles";
+import { FollowList, useBlock, useProfile } from "@/features/profiles";
 import { formatRelative } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { CountBadge } from "@/shared/ui/CountBadge";
@@ -28,26 +30,38 @@ type Request = NonNullable<FriendRequests["received"]>[number];
 /** Search shows from this many friends up (E59-S01). */
 const SEARCH_FROM = 10;
 
+/** The tabs, in order, with their titles (the path is the tab's id, Friends at /people). */
+const TITLES = { friends: "Friends", requests: "Friend requests", following: "Following", followers: "Followers", discover: "Discover" } as const;
+type Tab = keyof typeof TITLES;
+
 /**
  * /people (E59-S01, U-30): friends and friend requests in one place, out of Settings. Friends online first, each with
  * presence, custom status, Message and "…" (Remove friend, Block). Requests: those for me with the clubs we share,
- * and those I sent.
+ * and those I sent. E59-S02: my own Following and Followers, and Discover (who's around now, and search), which is
+ * what Community's People view was.
  */
 export function PeoplePage() {
-  const { tab = "friends" } = useParams();
+  const { tab: param = "friends" } = useParams();
+  const tab: Tab = param in TITLES ? (param as Tab) : "friends";
+  const { data: me } = useMe();
+  const { data: stats } = useFollowStats(me?.id);
   const requests = useFriendRequests();
   const friends = useFriends();
   const undo = useUndoable();                                    // declining offers Undo (E57-S03)
   const received = (Array.isArray(requests.data?.received) ? requests.data.received : []).filter((r) => !undo.isHidden(r.id ?? ""));
   const friendCount = Array.isArray(friends.data) ? friends.data.length : 0;
-  usePageTitle(tab === "requests" ? "Friend requests" : "Friends", "People");
+  usePageTitle(TITLES[tab], "People");
+  const count = (n: number | null | undefined) => (n ? <small className="text-xs font-normal text-muted-foreground tabular-nums">{n}</small> : null);
   const tabs = [
-    { path: "", id: "friends", label: "Friends", extra: friendCount > 0 ? <small className="text-xs font-normal text-muted-foreground tabular-nums">{friendCount}</small> : null },
+    { path: "", id: "friends", label: "Friends", extra: count(friendCount) },
     { path: "requests", id: "requests", label: "Requests", extra: <CountBadge count={received.length} /> },
+    { path: "following", id: "following", label: "Following", extra: count(stats?.following) },
+    { path: "followers", id: "followers", label: "Followers", extra: count(stats?.followers) },
+    { path: "discover", id: "discover", label: "Discover", extra: null },
   ];
   return (
     <>
-      <PageHeader title="People" description="Your friends and friend requests. Only you see these lists." />
+      <PageHeader title="People" description="Your friends, requests and the people you follow." />
       <nav aria-label="People" className="-mx-4 mb-4 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
         <ul className="flex gap-1">
           {tabs.map((t) => (
@@ -62,8 +76,13 @@ export function PeoplePage() {
           ))}
         </ul>
       </nav>
-      {tab === "requests"
-        ? <RequestsTab requests={requests} received={received} undo={undo} />
+      {tab === "requests" ? <RequestsTab requests={requests} received={received} undo={undo} />
+        : tab === "following" || tab === "followers" ? (
+          <div className="max-w-2xl">
+            {me?.id ? <FollowList person={me} kind={tab} isMine me={me.id} /> : <Skeleton className="h-40" />}
+          </div>
+        )
+        : tab === "discover" ? <div className="max-w-2xl"><PeopleView /></div>
         : (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
             <FriendsTab friends={friends} />
@@ -89,7 +108,10 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   if (friends.isPending) return <Skeleton className="h-64" />;
   if (friends.isError && !friends.data) return <ErrorState what="your friends" onRetry={friends.refetch} retrying={friends.isRefetching} />;
   if (list.length === 0) {
-    return <EmptyState icon={UsersIcon} title="No friends yet" description="Send a friend request from someone's profile. When they accept, they show here." />;
+    return (
+      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs in Discover, or send a request from someone's profile."
+                  action={<Link to="/people/discover" className={cn(buttonVariants({ variant: "outline" }))}>Find people</Link>} />
+    );
   }
   const q = query.trim().toLowerCase();
   const shown = q ? list.filter((p) => `${p.displayName ?? ""} ${p.login ?? ""}`.toLowerCase().includes(q)) : list;
@@ -223,7 +245,12 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
   if (requests.isPending) return <Skeleton className="h-48" />;
   if (requests.isError && !requests.data) return <ErrorState what="your friend requests" onRetry={requests.refetch} retrying={requests.isRefetching} />;
   if (received.length === 0 && sent.length === 0) {
-    return <EmptyState icon={UsersIcon} title="No friend requests" description="Requests people send you show here, and so do the ones you send." />;
+    // as wide as the filled tab, so the page doesn't jump when the first request comes (design review)
+    return (
+      <div className="max-w-2xl">
+        <EmptyState icon={UsersIcon} title="No friend requests" description="Requests people send you show here, and so do the ones you send." />
+      </div>
+    );
   }
   return (
     <div className="max-w-2xl space-y-6">

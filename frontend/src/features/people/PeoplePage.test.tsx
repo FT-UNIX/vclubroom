@@ -91,3 +91,47 @@ describe("People (E59-S01)", () => {
     expect(within(screen.getByRole("region", { name: "Offline · 1" })).getByText("Person 7")).toBeTruthy();
   });
 });
+
+describe("People: following, followers and Discover (E59-S02)", () => {
+  const me = person("bob", "Bob Ferreira");
+  const base = { "/api/me": me, "/api/me/friends": [], "/api/presence": [], "/api/me/friend-requests": { received: [], sent: [] } };
+
+  it("shows my own following and followers, counted in the tabs, with Follow back and Remove follower", async () => {
+    backend({
+      ...base,
+      "/api/users/{userId}/follow": { following: 2, followers: 1 },
+      "/api/users/{userId}/following": { items: [{ person: carol, followedByMe: true }, { person: dave, followedByMe: true, followsMe: true }], total: 2 },
+      "/api/users/{userId}/followers": { items: [{ person: alice, followedByMe: false, followsMe: true }], total: 1 },
+    });
+    renderAt("/people/following");
+    const following = await screen.findByRole("list", { name: "Following" });
+    expect(within(following).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(following).getByText("Follows you")).toBeTruthy();
+    const tabs = screen.getByRole("navigation", { name: "People" });
+    expect(within(tabs).getByRole("link", { name: /^Following/ }).textContent).toBe("Following2");
+    expect(within(tabs).getByRole("link", { name: /^Following/ }).getAttribute("aria-current")).toBe("page");
+    expect(within(tabs).getByRole("link", { name: /^Followers/ }).textContent).toBe("Followers1");
+    fireEvent.click(within(tabs).getByRole("link", { name: /^Followers/ }));
+    const followers = await screen.findByRole("list", { name: "Followers" });
+    expect(within(followers).getByRole("button", { name: "Follow Alice Martins" })).toBeTruthy();
+    expect(within(followers).getByRole("button", { name: "More for Alice Martins" })).toBeTruthy();   // Remove follower: mine
+    expect(api.GET).toHaveBeenCalledWith("/api/users/{userId}/followers", expect.objectContaining({ params: expect.objectContaining({ path: { userId: "u-bob" } }) }));
+  });
+
+  it("finds people in Discover: who's around now, and a search", async () => {
+    backend({ ...base, "/api/presence/active": [{ person: carol, presence: { userId: "u-carol", state: "ONLINE" } }] });
+    renderAt("/people/discover");
+    const active = await screen.findByRole("list", { name: "Active now" });
+    expect(within(active).getByText("Carol Silva")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Find people" })).toBeTruthy();
+    expect(document.title).toContain("Discover");
+  });
+
+  it("points an empty friends list at Discover, and an unknown tab falls back to Friends", async () => {
+    backend(base);
+    renderAt("/people/nonsense");
+    expect(await screen.findByText("No friends yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Find people" }).getAttribute("href")).toBe("/people/discover");
+    expect(screen.getByText("Your friends, requests and the people you follow.")).toBeTruthy();
+  });
+});
