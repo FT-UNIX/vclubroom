@@ -1,7 +1,7 @@
 import { CornerUpLeftIcon, XIcon } from "lucide-react";
 import { type HTMLAttributes, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
-import { type MediaItem, MediaView } from "@/features/media";
+import { MediaGallery, type MediaItem } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
@@ -295,11 +295,8 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
                 {message.editedAt && <EditedMark at={message.editedAt} />}
               </p>
             )}
-            {!!message.media?.length && (
-              <div className="grid max-w-md gap-2">
-                {message.media.map((media, i) => <MediaView key={media.url ?? i} media={media} />)}
-              </div>
-            )}
+            {/* E62-S01: the compact gallery (20rem high, 400 px wide at most) */}
+            {!!message.media?.length && <MediaGallery media={message.media} compact />}
           </div>
         )}
         {toggle && draft === null && <ReactionBar counts={message.reactionCounts} mine={message.myReactions} onToggle={toggle} addButton={false} />}

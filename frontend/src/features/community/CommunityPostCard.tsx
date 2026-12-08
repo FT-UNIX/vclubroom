@@ -2,7 +2,7 @@ import { MessageCircleIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { MediaView } from "@/features/media";
+import { MediaGallery } from "@/features/media";
 import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
@@ -68,11 +68,8 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
       </div>
       {post.body && <p className="text-sm break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></p>}
-      {!!post.media?.length && (
-        <div className="grid max-w-md grid-cols-2 gap-2">
-          {post.media.map((m) => <MediaView key={m.id} media={m} />)}
-        </div>
-      )}
+      {/* E62-S01: the gallery, each picture opening the viewer */}
+      {!!post.media?.length && <MediaGallery media={post.media} />}
       {post.quoteOf && <QuotedPost post={post.quoteOf} />}
       <div className="flex flex-wrap items-center gap-1">
         <ReactionBar counts={post.reactionCounts} mine={post.myReactions}

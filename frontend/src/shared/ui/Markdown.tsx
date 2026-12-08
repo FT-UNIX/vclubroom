@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
@@ -43,18 +44,29 @@ const components: Components & { "emoji-text"?: (props: { children?: React.React
       {children}
     </a>
   ),
-  img: ({ src, alt }) => {
-    if (typeof src !== "string" || !src) return null;
-    if (isSameSite(src)) {
-      return <img src={src} alt={alt ?? ""} loading="lazy" className="inline-block h-auto max-h-[28rem] max-w-full rounded-lg" />;
-    }
-    return (
-      <a href={src} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
-        {alt || src}
-      </a>
-    );
-  },
+  img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
 };
+
+/** A picture in user content: this site's sized to fit, others a link named by the alt text. */
+function PostImage({ src, alt }: { src?: unknown; alt?: string }) {
+  if (typeof src !== "string" || !src) return null;
+  if (isSameSite(src)) {
+    return <img src={src} alt={alt ?? ""} loading="lazy" className="inline-block h-auto max-h-[28rem] max-w-full rounded-lg" />;
+  }
+  return (
+    <a href={src} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
+      {alt || src}
+    </a>
+  );
+}
+
+/** The pictures of this site in a Markdown body, in order (MV-4: they join the post's viewer after its attachments). */
+export function markdownImages(body: string | undefined): { src: string; alt: string }[] {
+  if (!body) return [];
+  return [...body.matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)]
+    .map((m) => ({ alt: m[1] ?? "", src: m[2] ?? "" }))
+    .filter((image) => image.src && isSameSite(image.src));
+}
 
 /** A Markdown excerpt as its words only (no ** or _), with the place's custom emoji drawn (E39-S02: feed excerpts). */
 export function MarkdownWords({ children }: { children: string }) {
@@ -70,7 +82,23 @@ export function MarkdownWords({ children }: { children: string }) {
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can
  * express (e.g. javascript: links).
  */
-export function Markdown({ children, className }: { children: string; className?: string }) {
+export function Markdown({ children, className, onImage }: {
+  children: string; className?: string;
+  /** E62-S01 (MV-4): this site's pictures become buttons that open the post's viewer at the src. */
+  onImage?: (src: string) => void;
+}) {
+  const parts = useMemo(() => (onImage ? {
+    ...components,
+    img: ({ src, alt }: { src?: unknown; alt?: string }) => {
+      if (typeof src !== "string" || !src || !isSameSite(src)) return <PostImage src={src} alt={alt} />;
+      return (
+        <button type="button" onClick={() => onImage(src)} aria-label={`Open picture: ${alt || "picture in the post"}`}
+                className="inline-block cursor-zoom-in rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring">
+          <img src={src} alt={alt ?? ""} loading="lazy" className="inline-block h-auto max-h-[28rem] max-w-full rounded-lg" />
+        </button>
+      );
+    },
+  } : components), [onImage]);
   return (
     <div
       className={cn(
@@ -84,7 +112,7 @@ export function Markdown({ children, className }: { children: string; className?
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeEmojiText]} components={components as Components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeEmojiText]} components={parts as Components}>
         {children}
       </ReactMarkdown>
     </div>

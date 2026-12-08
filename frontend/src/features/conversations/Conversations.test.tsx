@@ -147,7 +147,8 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(list.querySelector("img")?.getAttribute("src")).toBe("https://files.example/p.png");
-    expect(list.querySelector("img")?.getAttribute("alt")).toBe("Beach day");                     // the file name
+    // the file name names it (E62-S01: on the tile that opens the viewer; the picture inside is decorative)
+    expect(within(list).getByRole("button", { name: "Open picture 1 of 1: Beach day" })).toBeTruthy();
     cleanup();
     backend({ "/api/conversations": [{ ...conversation, lastMessage: { ...conversation.lastMessage, body: "", media: [photo] } }], "/api/me/friends": [] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
