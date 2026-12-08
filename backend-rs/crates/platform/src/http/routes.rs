@@ -286,7 +286,7 @@ mod tests {
     fn token(scopes: &str) -> Caller {
         Caller::Token {
             user: "8a7f8f62-0d3c-4bb2-9a3c-2f9c3ad1e0aa".parse().unwrap(),
-            token: "0b5b8c1e-3f2a-4d7e-9c1b-6a2d4e8f0c11".parse().unwrap(),
+            token: "0b5b8c1e-3f2a-4d7e-9c1b-6a2d4e8f0c11".parse().unwrap(), // gitleaks:allow (a test token id)
             scopes: Scopes::parse_list(scopes),
         }
     }
