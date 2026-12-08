@@ -5245,16 +5245,20 @@ export interface components {
         };
         PublicStatus: {
             /** @enum {string} */
-            status?: "OPERATIONAL" | "DEGRADED" | "DOWN";
+            status?: "OPERATIONAL" | "UPDATING" | "DEGRADED" | "DOWN";
             services?: components["schemas"]["ServiceStatus"][];
             /** Format: date-time */
             checkedAt?: string;
         };
         ServiceStatus: {
+            /** Format: date-time */
+            checkedAt?: string;
+            group?: string;
             id?: string;
             name?: string;
+            reason?: string;
             /** @enum {string} */
-            status?: "OPERATIONAL" | "DEGRADED" | "DOWN";
+            status?: "OPERATIONAL" | "UPDATING" | "DEGRADED" | "DOWN";
         };
         CategoryCount: {
             name?: string;
