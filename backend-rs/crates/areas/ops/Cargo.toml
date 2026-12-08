@@ -1,6 +1,6 @@
 [package]
 name = "ops"
-description = "Running the platform in the open: the changelog (the public status page and the operators' report later)"
+description = "Running the platform in the open: the changelog, the status page and the admins' health view"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,10 +12,13 @@ axum = { workspace = true, features = ["json"] }
 platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "macros", "postgres", "time"] }
 time.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true
 
 [dev-dependencies]
+time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

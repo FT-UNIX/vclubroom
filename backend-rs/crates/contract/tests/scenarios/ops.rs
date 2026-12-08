@@ -1,6 +1,6 @@
 //! The changelog, the public status page and link icons (ops and social), moving in E61-S05.
 
-use contract::{Client, cast, run};
+use contract::{Client, Mode, SETTINGS, cast, run};
 use serde_json::json;
 
 /// The harness stack serves `fixtures/changelog.json` as the release notes deploy.sh writes (git-cliff's context):
@@ -37,11 +37,75 @@ fn the_changelog_is_public_and_built_from_the_release_notes() {
     });
 }
 
+/// Both backends: the entries from before E61-S14, with Java's ids. With the real routing (Rust, E61-S14): the status
+/// page's rows first, in display order and groups, each with when it was checked; the running stack's own rows
+/// working; nothing internal (versions, process names) in the public answer.
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn the_status_page_is_public() {
     run(async {
-        Client::anonymous().get("/api/public/status").await.status(200).matches_schema("/api/public/status");
+        let status = Client::anonymous().get("/api/public/status").await;
+        status.status(200).matches_schema("/api/public/status");
+        let services = status.body["services"].as_array().expect("services");
+        let ids: Vec<&str> = services.iter().filter_map(|s| s["id"].as_str()).collect();
+        for old in ["app", "database", "sessions", "storage", "email", "tickets"] {
+            assert!(ids.contains(&old), "{old} stays for whoever reads it: {ids:?}");
+        }
+        if SETTINGS.mode == Mode::Java {
+            return;
+        }
+        let rows: Vec<(&str, &str)> =
+            services.iter().filter_map(|s| Some((s["id"].as_str()?, s["group"].as_str()?))).collect();
+        assert_eq!(
+            rows,
+            [
+                ("signing-in", "clubroom"),
+                ("clubs", "clubroom"),
+                ("live-updates", "clubroom"),
+                ("pictures", "clubroom"),
+                ("notifications", "outside"),
+                ("public-pages", "outside"),
+                ("tickets", "outside"),
+            ]
+        );
+        for row in &services[..4] {
+            assert_eq!(row["status"], "OPERATIONAL", "the stack is running: {row}");
+            assert!(row["checkedAt"].is_string(), "{row}");
+        }
+        let text = String::from_utf8_lossy(&status.bytes);
+        for internal in ["\"java\"", "worker", "instance", "version"] {
+            assert!(!text.contains(internal), "the public answer says {internal}: {text}");
+        }
+    });
+}
+
+/// Rust only (E61-S14): administrators see every process behind each row, with its version and memory; nobody else.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_health_view_shows_each_process_to_administrators_only() {
+    if SETTINGS.mode == Mode::Java {
+        return;
+    }
+    run(async {
+        let c = cast().await;
+        c.ana.browser.get("/api/admin/platform/health").await.status_and_code_if_any(403, "FORBIDDEN");
+        Client::anonymous().get("/api/admin/platform/health").await.status_and_code_if_any(401, "UNAUTHENTICATED");
+        let health = c.admin.get("/api/admin/platform/health").await;
+        health.status(200);
+        let services = health.body["services"].as_array().expect("services");
+        let clubs = services.iter().find(|s| s["id"] == "clubs").expect("the clubs row");
+        let roles: Vec<&str> = clubs["instances"]
+            .as_array()
+            .expect("instances")
+            .iter()
+            .flat_map(|i| i["roles"].as_array().into_iter().flatten().filter_map(|r| r.as_str()))
+            .collect();
+        assert!(roles.contains(&"java") && roles.contains(&"api"), "Java and the api role serve it: {roles:?}");
+        let api = clubs["instances"].as_array().unwrap().iter().find(|i| i["roles"][0] == "api").unwrap();
+        assert_eq!(api["status"], "OPERATIONAL");
+        assert!(api["memory"]["used"].as_u64().is_some_and(|m| m > 0), "the container's memory: {api}");
+        assert_eq!(services.last().unwrap()["id"], "database");
+        assert!(services.last().unwrap()["signals"]["connections"].as_i64().is_some_and(|c| c > 0));
     });
 }
 

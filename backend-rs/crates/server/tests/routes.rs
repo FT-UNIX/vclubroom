@@ -265,6 +265,7 @@ async fn every_api_route_declares_its_access() {
             // the public role's, first: server::api() starts from server::public() (E61-S13)
             ("GET", "/api/v2-probe", Access::Public),
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
+            ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
             ("GET", "/api/v2-probe/caller", Access::Scope(platform::http::Scope::ProfileRead)),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -276,6 +277,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/presence", session),
             ("GET", "/api/presence/active", session),
             ("GET", "/api/link-icons/{host}", session),
+            ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
         ]
     );
 }

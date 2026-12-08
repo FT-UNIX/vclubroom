@@ -290,7 +290,7 @@ route = [
   { method = "POST", path = "/api/public/password-reset",                                served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "POST", path = "/api/public/password-reset/confirm",                        served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "GET", path = "/api/public/sign-in-link",                                   served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
-  { method = "GET", path = "/api/public/status",                                         served = "java", crate = "ops", role = "public", java = "ops/PublicStatusController" },
+  { method = "GET", path = "/api/public/status",                                         served = "rust", crate = "ops", role = "public", java = "ops/PublicStatusController", note = "Rust since S14: per-row health; the entries app, database, sessions, storage and email are deprecated (group null), and removing them needs the owner" },
   { method = "POST", path = "/api/public/support/cant-log-in",                           served = "java", crate = "admin", role = "api", java = "support/CantLogInController" },
   { method = "GET", path = "/api/reactions",                                             served = "java", crate = "posts", role = "api", java = "forum/ReactionController" },
   { method = "POST", path = "/api/reports",                                              served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
@@ -349,4 +349,5 @@ rust_only = [
   { method = "GET", path = "/api/v2-probe", served = "rust", crate = "server", role = "public", note = "smoke route (E61-S01)" },
   { method = "GET", path = "/api/v2-probe/caller", served = "rust", crate = "server", role = "api", note = "the sign-in bridge's smoke route (E61-S02)" },
   { method = "POST", path = "/api/v2-probe/events", served = "rust", crate = "server", role = "api", note = "the outbox's smoke route (E61-S03): probe.ping for Java; goes with S12" },
+  { method = "GET", path = "/api/admin/platform/health", served = "rust", crate = "ops", role = "api", note = "Admin > Platform > Health (E61-S14): every instance, its version, uptime and memory" },
 ]
