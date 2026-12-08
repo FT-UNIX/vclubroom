@@ -27,25 +27,23 @@ export function BottomTabs() {
     <nav aria-label="Main" data-bottom-tabs className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] sm:hidden">
       <ul className="grid h-(--bottom-tabs-height) grid-cols-5">
         {TABS.map(({ to, label, icon: Icon, end }) => {
-          const count = to === "/messages" ? unread : 0;
           const isCommunity = to === "/community";
-          const dot = isCommunity && waiting > 0;
+          // Community counts friend requests only: they're what waits for an action there (1.5.0 design audit, F-36)
+          const count = to === "/messages" ? unread : isCommunity ? waiting : 0;
           // Community is current on /people too: People lives inside it on a phone (E59-S03)
           const isActive = isCommunity ? community.active : end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
           return (
             <li key={to}>
               <Link to={isCommunity ? community.to : to} aria-current={isActive ? "page" : undefined}
-                    aria-label={count > 0 ? `${label}, ${count} unread` : dot ? `${label}, friend requests waiting` : undefined}
+                    aria-label={count === 0 ? undefined : isCommunity ? `${label}, ${count} friend request${count === 1 ? "" : "s"}` : `${label}, ${count} unread`}
                     className={cn(
                       "relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] leading-4 font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       isActive ? "text-foreground before:absolute before:inset-x-5 before:top-0 before:h-[3px] before:bg-primary" : "text-muted-foreground",
                     )}>
                 <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
                 {label}
-                {/* E58-S06 (design review): the shared count badge, duck yellow like the list's */}
-                <CountBadge count={count} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
-                {/* E59-S03 (design review): requests are a dot here, not a number, so they don't compete with Messages */}
-                {dot && <span aria-hidden="true" className="absolute top-1.5 left-[calc(50%+6px)] size-2.5 rounded-full bg-duck ring-2 ring-card" />}
+                {/* E58-S06 (design review): the shared count badge, duck yellow like the list's; requests stop at 9+ */}
+                <CountBadge count={count} max={isCommunity ? 9 : undefined} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
               </Link>
             </li>
           );

@@ -38,9 +38,15 @@ describe("the phone's bottom tabs (E59-S03)", () => {
     expect(community().getAttribute("aria-current")).toBeNull();
   });
 
-  it("show a dot, not a number, on Community while friend requests wait", async () => {
+  it("count the friend requests waiting on Community, up to 9+ (1.5.0 design audit)", async () => {
     renderAt("/", [{ id: "r1" }, { id: "r2" }]);
-    expect(await screen.findByRole("link", { name: "Community, friend requests waiting" })).toBeTruthy();
-    expect(community().textContent).toBe("Community");
+    expect(await screen.findByRole("link", { name: "Community, 2 friend requests" })).toBeTruthy();
+    expect(community().textContent).toBe("Community2");
+    cleanup();
+    renderAt("/", [{ id: "r1" }]);
+    expect(await screen.findByRole("link", { name: "Community, 1 friend request" })).toBeTruthy();
+    cleanup();
+    renderAt("/", Array.from({ length: 12 }, (_, i) => ({ id: `r${i}` })));
+    expect((await screen.findByRole("link", { name: "Community, 12 friend requests" })).textContent).toBe("Community9+");
   });
 });
