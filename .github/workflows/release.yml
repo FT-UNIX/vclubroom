@@ -1,6 +1,7 @@
-# Release images (E22-S02): pushing a version tag (v1.2.0) builds the backend and proxy images from that tag and
-# pushes them to GitHub's container registry, where deploy/deploy.sh pulls them:
+# Release images (E22-S02): pushing a version tag (v1.2.0) builds the backend, Rust backend and proxy images from
+# that tag and pushes them to GitHub's container registry, where deploy/deploy.sh pulls them:
 #   ghcr.io/<owner>/vclubroom-backend:v1.2.0
+#   ghcr.io/<owner>/vclubroom-backend-rs:v1.2.0
 #   ghcr.io/<owner>/vclubroom-proxy:v1.2.0
 # The tagged commit has already passed CI on its way into main or a release branch, so this job only builds.
 # Tags are never overwritten here: moving a tag would change what an already-deployed version means.
@@ -29,6 +30,8 @@ jobs:
         include:
           - image: backend
             context: backend
+          - image: backend-rs                    # the Rust backend (E61), deployed next to Java
+            context: backend-rs
           - image: proxy                         # nginx serving the built frontend (frontend/Dockerfile)
             context: frontend
     steps:

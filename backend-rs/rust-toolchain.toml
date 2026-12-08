@@ -1,0 +1,6 @@
+# Same toolchain locally, in CI and in the Docker build (backend-rs/Dockerfile's rust image).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
