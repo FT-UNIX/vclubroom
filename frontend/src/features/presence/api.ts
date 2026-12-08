@@ -43,6 +43,16 @@ export function useSaveStatus() {
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change your status.");
       return data as MyStatus;
     },
+    // E44-S01 (ST-1): the badge changes the moment I pick; a failed save puts the previous status back.
+    onMutate: async (status: MyStatus) => {
+      await queryClient.cancelQueries({ queryKey: keys.mine });
+      const previous = queryClient.getQueryData<MyStatus>(keys.mine);
+      queryClient.setQueryData<MyStatus>(keys.mine, { ...previous, ...status, busyUntil: status.mode === "BUSY" ? previous?.busyUntil : undefined });
+      return { previous };
+    },
+    onError: (_error, _status, context) => {
+      queryClient.setQueryData(keys.mine, context?.previous);
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(keys.mine, data);
       void queryClient.invalidateQueries({ queryKey: ["presence", "of"] });
