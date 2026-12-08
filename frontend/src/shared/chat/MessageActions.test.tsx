@@ -49,6 +49,15 @@ describe("message actions (E58-S03)", () => {
     expect(onReply).toHaveBeenCalledOnce();
   });
 
+  it("has a visible Close button in the sheet (E58-S13, PT-6)", () => {
+    render(<Row actions={{ label: "Message from Carol Silva", onReply: () => {} }} />);
+    longPress(screen.getByText("the heredoc case passes now"));
+    const close = within(screen.getByRole("dialog")).getByRole("button", { name: "Close" });
+    expect(close.className).toContain("size-11");                       // 44 px
+    fireEvent.click(close);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("doesn't open on a mouse, on a press that scrolls, or on a link", () => {
     render(<Row actions={{ label: "Message from Carol Silva", onReply: () => {} }} />);
     const text = screen.getByText("the heredoc case passes now");

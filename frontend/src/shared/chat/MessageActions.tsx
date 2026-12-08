@@ -1,8 +1,9 @@
-import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon } from "lucide-react";
+import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
@@ -258,7 +259,13 @@ function MessageSheet({ spec, name, open, onOpenChange, quote }: {
                      overlayClassName="bg-[rgb(5_6_14/0.55)] supports-backdrop-filter:backdrop-blur-none"
                      className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
         <DialogTitle className="sr-only">{name}</DialogTitle>
-        <span aria-hidden="true" className="mx-auto mb-2 h-1.5 w-9 rounded-full bg-border" />
+        {/* E58-S13 (PT-6): a visible Close, 44 px, beside the handle; Escape and tapping the dim close it too */}
+        <div className="relative mb-1 flex h-11 items-start justify-center">
+          <span aria-hidden="true" className="mt-0.5 h-1.5 w-9 rounded-full bg-border" />
+          <DialogClose render={<Button variant="ghost" size="icon" aria-label="Close" className="absolute -top-1 right-2 size-11 text-muted-foreground" />}>
+            <XIcon aria-hidden="true" className="size-5" />
+          </DialogClose>
+        </div>
         {quote && (
           <p className="truncate border-b px-5 pb-2 text-sm text-muted-foreground">
             <span className="font-semibold text-foreground">{spec.author ?? spec.label}</span>{spec.copyText && `: ${spec.copyText}`}
