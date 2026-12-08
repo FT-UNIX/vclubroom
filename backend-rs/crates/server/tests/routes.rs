@@ -249,7 +249,45 @@ async fn unknown_paths_and_methods_are_problems() {
 async fn every_api_route_declares_its_access() {
     let routes = server::api();
     let listed: Vec<_> = routes.routes().iter().map(|r| (r.method.as_str(), r.path)).collect();
-    assert_eq!(listed, [("GET", "/api/v2-probe"), ("GET", "/api/v2-probe/caller")]);
+    assert_eq!(listed, [("GET", "/api/v2-probe"), ("GET", "/api/v2-probe/caller"), ("POST", "/api/v2-probe/events")]);
+}
+
+fn probe_event(admin: bool, body: &str) -> Request<Body> {
+    via_nginx("POST", "/api/v2-probe/events", &session(admin))
+        .header("cookie", "SESSION=s; XSRF-TOKEN=t-1")
+        .header("x-xsrf-token", "t-1")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_outbox_probe_is_for_administrators_and_checks_its_nonce() {
+    let member = send(probe_event(false, r#"{"nonce":"n"}"#)).await;
+    assert_eq!((member.status, member.body["code"].as_str()), (StatusCode::FORBIDDEN, Some("FORBIDDEN")));
+    let empty = send(probe_event(true, r#"{"nonce":""}"#)).await;
+    assert_eq!((empty.status, empty.body["code"].as_str()), (StatusCode::BAD_REQUEST, Some("PROBE_NONCE_INVALID")));
+    // No database here: the row can't be written, and the answer says so without details.
+    let down = send(probe_event(true, r#"{"nonce":"n"}"#)).await;
+    assert_eq!((down.status, down.body["code"].as_str()), (StatusCode::INTERNAL_SERVER_ERROR, Some("INTERNAL_ERROR")));
+}
+
+/// With a database (`TEST_DATABASE_URL`): the probe writes `probe.ping` for Java in the outbox.
+#[tokio::test]
+async fn the_outbox_probe_writes_a_ping_for_java() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let app = router(AppState {
+        pool: pool.clone(),
+        version: "v9.9.9".into(),
+        edge: Edge { secret: ProxySecret::new(SECRET).unwrap(), limiter: RateLimiter::off() },
+    });
+    let response = app.oneshot(probe_event(true, r#"{"nonce":"n-42"}"#)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let mut rows =
+        platform::outbox::claim(&pool, platform::outbox::Target::Java, 10, Duration::from_secs(60)).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    let row = rows.remove(0);
+    assert_eq!((row.kind.as_str(), row.payload["nonce"].as_str()), ("probe.ping", Some("n-42")));
 }
 
 #[tokio::test]
