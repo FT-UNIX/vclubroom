@@ -2,7 +2,8 @@
 # Which parts of the repository a change touches, as GitHub Actions outputs (ci.yml's "What changed" job):
 #   backend      the Java backend's tests          backend/
 #   backend_rs   the Rust backend's tests          backend-rs/, Flyway's migrations, scripts/flyway-sql.sh
-#   frontend     lint, tests, build and size       frontend/, web/ (the Next.js app, E43)
+#   frontend     lint, tests, build and size       frontend/, web/ (the Next.js app, E43), the npm workspace's root
+#                                                  package.json and package-lock.json
 #   stack        images, compose and the harness   the backends, the proxy (frontend/ outside src/ and public/),
 #                                                  compose files, .env.example, deploy/, scripts/
 # Documentation alone (READMEs, ARCHITECTURE and CONTRIBUTING anywhere, docs/ or its submodule, readme-assets/,
@@ -28,7 +29,7 @@ while IFS= read -r file; do
     backend-rs/*) backend_rs=true stack=true ;;
     scripts/flyway-sql.sh) backend_rs=true stack=true ;;
     frontend/src/* | frontend/public/*) frontend=true ;;
-    frontend/* | web/*) frontend=true stack=true ;;
+    frontend/* | web/* | package.json | package-lock.json) frontend=true stack=true ;;
     compose*.yaml | .env.example | deploy/* | scripts/*) stack=true ;;
     *) all ;;
   esac

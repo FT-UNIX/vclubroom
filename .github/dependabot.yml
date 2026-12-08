@@ -6,7 +6,7 @@ version: 2
 
 updates:
   - package-ecosystem: npm
-    directory: /frontend
+    directory: /                                 # the npm workspace (frontend/, web/) has one lockfile, at the root
     schedule:
       interval: weekly
       day: monday

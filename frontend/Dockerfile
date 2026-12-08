@@ -1,20 +1,23 @@
 # syntax=docker/dockerfile:1
 
+# Built from the repository root (E43-S02): the npm workspace's one lockfile is there, so the frontend and the Next.js
+# app share one copy of each package. The root .dockerignore keeps the backends, docs and node_modules out.
 FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci
-COPY . .
+COPY frontend/package.json frontend/
+RUN --mount=type=cache,target=/root/.npm npm ci -w frontend
+COPY frontend/ frontend/
 # src/shared/api/schema.d.ts is committed (generated from the backend's OpenAPI during development).
-RUN npm run build
+RUN npm run build -w frontend
 
 # One container serves the SPA and is the reverse proxy for the API, WebSocket and media (09-deployment §5).
 FROM nginx:1.31-alpine
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY nginx/snippets/ /etc/nginx/snippets/
+COPY frontend/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY frontend/nginx/snippets/ /etc/nginx/snippets/
 # E61-S02: templates/ gets BACKEND_RS_PROXY_SECRET filled in at start-up, and nothing else (the config's own $vars).
-COPY nginx/templates/ /etc/nginx/templates/
+COPY frontend/nginx/templates/ /etc/nginx/templates/
 ENV NGINX_ENVSUBST_FILTER=^BACKEND_RS_
-COPY nginx/entrypoint/15-backend-rs.envsh /docker-entrypoint.d/
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY frontend/nginx/entrypoint/15-backend-rs.envsh /docker-entrypoint.d/
+COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 80
