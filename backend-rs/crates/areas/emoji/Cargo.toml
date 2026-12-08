@@ -1,0 +1,32 @@
+[package]
+name = "emoji"
+description = "Custom emoji: a club's set and the Community's"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+admin.workspace = true
+axum = { workspace = true, features = ["json"] }
+clubs.workspace = true
+domain.workspace = true
+identity.workspace = true
+media.workspace = true
+platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
+time.workspace = true
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+clubs = { workspace = true, features = ["testing"] }
+identity = { workspace = true, features = ["testing"] }
+media = { workspace = true, features = ["testing"] }
+platform = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

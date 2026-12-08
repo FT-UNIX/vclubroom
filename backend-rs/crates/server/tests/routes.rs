@@ -37,6 +37,7 @@ fn state(pool: platform::db::PgPool) -> AppState {
         edge: Edge { secret: ProxySecret::new(SECRET).unwrap(), limiter: RateLimiter::off() },
         redis: platform::kv::connect_lazy(&nowhere, Duration::from_millis(200)).unwrap(),
         release_notes: None,
+        public_files: platform::storage::PublicFiles::new("https://club.invalid"),
     }
 }
 
@@ -299,6 +300,12 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/goals/today", read),
             ("GET", "/api/users/{userId}/badges", profile),
             ("PUT", "/api/me/badges/settings", write),
+            // emoji (E61-S06): a club's set for tokens, the Community's for the app's own sessions only
+            ("GET", "/api/clubs/{clubId}/emoji", read),
+            ("POST", "/api/clubs/{clubId}/emoji", write),
+            ("GET", "/api/community/emoji", session),
+            ("POST", "/api/community/emoji", session),
+            ("DELETE", "/api/emoji/{emojiId}", write),
             ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
         ]
     );

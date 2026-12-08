@@ -24,6 +24,8 @@ x-backend-rs: &backend-rs
     REDIS_HOST: redis
     # nginx proves itself with this; without it the X-Vc-* headers are ignored (E61-S02). deploy/deploy.sh generates it.
     BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
+    # Where browsers fetch public files (emoji images, E61-S06), as Java's S3_PUBLIC_ENDPOINT.
+    S3_PUBLIC_ENDPOINT: ${APP_PUBLIC_URL}
     RUST_LOG: ${BACKEND_RS_LOG:-info}
     RELEASE_NOTES_FILE: /release-notes/changelog.json
   volumes:

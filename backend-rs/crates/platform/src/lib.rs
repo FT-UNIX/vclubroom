@@ -11,6 +11,7 @@ pub mod outbox;
 pub mod rate_limit;
 pub mod realtime;
 pub mod state;
+pub mod storage;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 

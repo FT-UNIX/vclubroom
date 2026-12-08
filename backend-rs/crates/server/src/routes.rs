@@ -27,6 +27,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .post("/api/v2-probe/events", Access::Admin, probe_events)
         .merge(social::routes())
         .merge(goals::routes())
+        .merge(emoji::routes())
         .merge(ops::routes())
 }
 

@@ -30,7 +30,7 @@ async fn people() -> &'static People {
 }
 
 /// An open, active club founded by `owner` (so owned and managed by them), joined by `members`. Its id.
-async fn club(owner: &Person, members: &[&Person]) -> String {
+pub(crate) async fn club(owner: &Person, members: &[&Person]) -> String {
     let admin = &cast().await.admin;
     let n = CLUBS.fetch_add(1, Ordering::Relaxed);
     let name = format!("Goals {} {n}", *RUN);
@@ -96,7 +96,7 @@ async fn put(who: &Client, path: &str) -> Answer {
 }
 
 async fn delete(who: &Client, path: &str) -> Answer {
-    who.send(Method::DELETE, path, None).await
+    who.delete(path).await
 }
 
 async fn patch(who: &Client, path: &str, body: Value) -> Answer {
