@@ -5,6 +5,8 @@
 
 #[path = "scenarios/edge.rs"]
 mod edge;
+#[path = "scenarios/emoji.rs"]
+mod emoji;
 #[path = "scenarios/goals.rs"]
 mod goals;
 #[path = "scenarios/oidc.rs"]

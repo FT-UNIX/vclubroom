@@ -146,7 +146,7 @@ fn nothing_shows_across_a_block_either_way() {
 }
 
 /// A 1×1 PNG: what a cropped profile picture upload looks like to the API.
-const PNG: [u8; 70] = [
+pub(crate) const PNG: [u8; 70] = [
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
     0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49,
     0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xd0, 0xca, 0xbf, 0xf2, 0x1f, 0x00, 0x04, 0xa1, 0x02, 0x6d, 0x28, 0x41, 0x58,
@@ -187,12 +187,13 @@ fn people_around_now_come_with_their_names_and_pictures() {
     });
 }
 
-/// Uploads [`PNG`] as this person's picture, the way the app does, and returns its link.
-async fn upload_picture(browser: &Client) -> String {
+/// Uploads [`PNG`] for that purpose, the way the app does (a slot, the file straight to storage, then complete), and
+/// returns its media id.
+pub(crate) async fn upload(browser: &Client, purpose: &str) -> String {
     let slot = browser
         .post(
             "/api/media/uploads",
-            json!({"contentType": "image/png", "fileName": "me.png", "purpose": "PROFILE_PICTURE", "sizeBytes": PNG.len()}),
+            json!({"contentType": "image/png", "fileName": "me.png", "purpose": purpose, "sizeBytes": PNG.len()}),
         )
         .await;
     slot.status(201);
@@ -205,8 +206,14 @@ async fn upload_picture(browser: &Client) -> String {
     }
     let stored = put.send().await.expect("the upload");
     assert!(stored.status().is_success(), "storage took the upload: {}", stored.status());
-    let media = slot.body["mediaId"].as_str().expect("its id");
+    let media = slot.body["mediaId"].as_str().expect("its id").to_owned();
     browser.post(&format!("/api/media/{media}/complete"), json!({})).await.status(200);
+    media
+}
+
+/// Uploads [`PNG`] as this person's picture and returns its link.
+async fn upload_picture(browser: &Client) -> String {
+    let media = upload(browser, "PROFILE_PICTURE").await;
     let mine = browser.post("/api/me/picture/upload", json!({"mediaId": media})).await;
     mine.status(200);
     assert_eq!(mine.body["source"], "UPLOAD", "{}", mine.body);

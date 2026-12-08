@@ -266,6 +266,10 @@ impl Client {
         self.send(Method::POST, path, Some(body)).await
     }
 
+    pub async fn delete(&self, path: &str) -> Answer {
+        self.send(Method::DELETE, path, None).await
+    }
+
     /// The `Cookie` header this browser sends to the stack.
     #[must_use]
     pub fn cookie_header(&self) -> Option<String> {
