@@ -16,7 +16,7 @@
 x-backend-rs: &backend-rs
   image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-backend-rs:${APP_VERSION:-local}
   build: ./backend-rs                        # the same image for every role: after the first, the builds are cached
-  environment:
+  environment: &backend-rs-env
     APP_VERSION: ${APP_VERSION:-local}
     DB_HOST: postgres
     DB_NAME: ${DB_NAME:-vclubroom}
@@ -31,10 +31,9 @@ x-backend-rs: &backend-rs
     BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
     # Where browsers fetch public files (emoji images, E61-S06), as Java's S3_PUBLIC_ENDPOINT, and upload them to.
     S3_PUBLIC_ENDPOINT: ${APP_PUBLIC_URL}
-    # Storage itself (E61-S07: upload slots, completing them, the orphan cleanup), as Java's.
+    # Storage itself (E61-S07: upload slots, completing them, the orphan cleanup), as Java's. Only the roles that use
+    # it get its keys (*storage-keys below): api and media.
     S3_ENDPOINT: http://seaweedfs:8333
-    S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-    S3_SECRET_KEY: ${S3_SECRET_KEY}
     # The app's address, for links made here: calendar feeds (E61-S07), as Java's APP_PUBLIC_URL.
     APP_PUBLIC_URL: ${APP_PUBLIC_URL}
     RUST_LOG: ${BACKEND_RS_LOG:-info}
@@ -46,6 +45,11 @@ x-backend-rs: &backend-rs
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
   restart: unless-stopped
+
+# Storage's keys, for the backend-rs roles that use storage (api: upload slots; media: the orphan cleanup).
+x-storage-keys: &storage-keys
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
 
 networks:
   internal:
@@ -136,6 +140,8 @@ services:
   backend-rs-api:                            # every ported request/response route (and public's fallback)
     <<: *backend-rs
     command: ["serve", "--role", "api"]
+    environment:
+      <<: [*backend-rs-env, *storage-keys]
     deploy:
       resources:
         limits:
@@ -160,6 +166,8 @@ services:
   backend-rs-media:                          # link icons from other sites, orphaned uploads, the buckets
     <<: *backend-rs
     command: ["serve", "--role", "media"]
+    environment:
+      <<: [*backend-rs-env, *storage-keys]
     networks: [default, internal]            # the only backend-rs service with a way out: link icons (E61-S07)
     deploy:
       resources:
