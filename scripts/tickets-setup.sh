@@ -99,20 +99,20 @@ if users | grep -qx "$bot"; then
   echo "✓ bot $bot"
 else
   # Restricted: it only sees the repositories it is added to. Nobody ever logs in with its password.
-  fj admin user create --username "$bot" --fullname "Virtual Clubroom" --email "$bot@noreply.invalid" \
+  fj admin user create --username "$bot" --fullname "Clubroom" --email "$bot@noreply.invalid" \
     --random-password --must-change-password=false --restricted >/dev/null
   echo "✓ bot $bot created"
 fi
 
 api GET "/orgs/$org"
 if [ "$code" = 404 ]; then
-  api POST /orgs "{\"username\":\"$org\",\"full_name\":\"Virtual Clubroom\",\"visibility\":\"private\"}"; expect 201
+  api POST /orgs "{\"username\":\"$org\",\"full_name\":\"Clubroom\",\"visibility\":\"private\"}"; expect 201
 fi
 echo "✓ organisation $org"
 
 # The bot writes tickets in support, and only reads development: linked work (E18-S03).
-repository support "Support tickets from the Virtual Clubroom app" write deploy/forgejo
-repository vclubroom "Development of Virtual Clubroom: epics, stories, tasks, bugs" read deploy/forgejo/development
+repository support "Support tickets from Clubroom" write deploy/forgejo
+repository vclubroom "Development of Clubroom: epics, stories, tasks, bugs" read deploy/forgejo/development
 milestones vclubroom deploy/forgejo/development/milestones.txt
 
 if grep -q '^TICKETS_FORGEJO_TOKEN=.' .env; then

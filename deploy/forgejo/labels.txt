@@ -15,4 +15,4 @@ resolution/wont-fix|#e4e669|true|Close with this to tell the reporter Won't do
 resolution/duplicate|#cfd3d7|true|Close with this to tell the reporter Duplicate
 priority/high|#e11d21|true|Team only
 priority/low|#c2e0c6|true|Team only
-source/app|#ededed|false|Sent from the Virtual Clubroom app
+source/app|#ededed|false|Sent from Clubroom

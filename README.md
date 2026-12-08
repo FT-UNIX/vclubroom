@@ -1,4 +1,4 @@
-# Virtual Clubroom — UNIX_CLUB
+# Clubroom — UNIX_CLUB
 
 > Discover, join and run 42 Portugal's student clubs, and keep them alive across generations.
 
@@ -9,7 +9,7 @@
 ## Why
 
 Clubs are hard to find, their information is scattered, and a club disappears when its members graduate.
-Virtual Clubroom gives every club its own space, makes joining a three-click flow, and keeps clubs alive through
+Clubroom gives every club its own space, makes joining a three-click flow, and keeps clubs alive through
 co-ownership, ownership transfer, archival and history in eras.
 
 ## Features

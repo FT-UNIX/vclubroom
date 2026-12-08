@@ -1,4 +1,4 @@
-# Virtual Clubroom — backend
+# Clubroom — backend
 
 Spring Boot 3.5 (LTS line of Spring Boot 3), Java 21, modular monolith checked by Spring Modulith.
 
