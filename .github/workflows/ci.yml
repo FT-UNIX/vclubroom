@@ -1,10 +1,16 @@
 # PR checks (E22-S01): every pull request into main or a release branch, and every push to main, must pass these
-# before it can merge (branch protection lists them as required). Pull requests from forks run without secrets.
+# before it can merge. Pull requests from forks run without secrets.
+#
+# Path-filtered (owner, 2026-12-08): a pull request, or a merge-queue group, runs only the jobs for the parts it
+# changes, so a frontend change doesn't wait on the Java tests and a backend change doesn't wait on the frontend's.
+# A push to main runs everything. Branch protection requires the one "CI ok" job, which passes when every job
+# either passed or was skipped because its part didn't change, so a skipped job never blocks a merge.
 name: CI
 
 on:
   pull_request:
     branches: [main, "release-prod-v*"]
+  merge_group:
   push:
     branches: [main]
 
@@ -16,8 +22,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # every merge to main gets its full run
 
 jobs:
+  # Which parts changed. Anything outside the known parts (the workflows, root config) runs everything.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+      backend_rs: ${{ steps.diff.outputs.backend_rs }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+      stack: ${{ steps.diff.outputs.stack }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: .github/scripts/changed-parts.sh "$EVENT" "${PR_BASE:-$QUEUE_BASE}" HEAD >> "$GITHUB_OUTPUT"
+
   backend:
     name: Backend (./mvnw verify)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,6 +74,8 @@ jobs:
   # CI time against ./mvnw verify).
   backend-rs:
     name: Backend, Rust (fmt, clippy, test)
+    needs: changes
+    if: needs.changes.outputs.backend_rs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -99,6 +130,8 @@ jobs:
   # the database.
   backend-rs-queries:
     name: Backend, Rust (queries against Flyway's schema)
+    needs: changes
+    if: needs.changes.outputs.backend_rs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -140,6 +173,8 @@ jobs:
 
   frontend:
     name: Frontend (lint, test, build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -163,6 +198,8 @@ jobs:
   # (E61-S04): every API path on Java, then the real routing. A port is done when its area passes both.
   images:
     name: Docker images, compose files and the contract harness
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -267,7 +304,7 @@ jobs:
         env:
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb   # from the release's checksums.txt
-          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || github.event_name == 'merge_group' && format('{0}..{1}', github.event.merge_group.base_sha, github.event.merge_group.head_sha) || format('{0}..{1}', github.event.before, github.sha) }}
         run: |
           curl -sSfLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
@@ -283,3 +320,21 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+
+  # The one check branch protection requires: every job passed, or was skipped because its part didn't change
+  # (or, for the pull-request-only jobs, because this isn't a pull request). A failed or cancelled job fails it.
+  ci-ok:
+    name: CI ok
+    if: always()
+    needs: [changes, backend, backend-rs, backend-rs-queries, frontend, images, conventions, secrets, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for r in $RESULTS; do
+            case $r in success|skipped) ;; *) echo "::error::a job ended as $r"; exit 1 ;; esac
+          done
