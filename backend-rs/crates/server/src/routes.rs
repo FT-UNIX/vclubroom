@@ -6,34 +6,49 @@ use axum::routing::get;
 use axum::{Json, Router};
 use domain::problem::Problem;
 use platform::AppState;
+
+use crate::roles::{Role, Roles};
 use platform::db::PgPool;
 use platform::http::{Access, ApiProblem, ApiRoutes, Caller, Scope, edge};
 use platform::outbox::{self, Target};
 use serde::Serialize;
 
-/// Every API route this service serves. nginx sends exactly these here (frontend/nginx/default.conf).
+/// The `public` role's routes: reads that need no session and are the same for everyone (ARCHITECTURE.md §15).
+/// nginx sends them to `public`, and to `api` when `public` doesn't answer.
+pub fn public() -> ApiRoutes<AppState> {
+    ApiRoutes::new().public_get("/api/v2-probe", probe).merge(ops::public_routes())
+}
+
+/// The `api` role's routes: every API route this service serves, the public ones included (nginx's fallback).
+/// nginx sends exactly these here (frontend/nginx/default.conf).
 pub fn api() -> ApiRoutes<AppState> {
-    ApiRoutes::new()
-        .public_get("/api/v2-probe", probe)
+    public()
         .get("/api/v2-probe/caller", Scope::ProfileRead, probe_caller)
         .post("/api/v2-probe/events", Access::Admin, probe_events)
         .merge(social::routes())
-        .merge(ops::routes())
 }
 
-pub fn router(state: AppState) -> Router {
-    Router::new()
-        .route("/health", get(live))
-        .route("/health/ready", get(ready))
-        .merge(
-            api()
+/// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or
+/// `public`'s routes.
+pub fn router(state: AppState, roles: &Roles) -> Router {
+    let health = Router::new().route("/health", get(live)).route("/health/ready", get(ready));
+    let routes = if roles.has(Role::Api) {
+        Some(api())
+    } else if roles.has(Role::Public) {
+        Some(public())
+    } else {
+        None
+    };
+    let health = match routes {
+        Some(routes) => health.merge(
+            routes
                 .into_router()
                 .method_not_allowed_fallback(method_not_allowed)
                 .layer(from_fn_with_state(state.edge.clone(), edge::layer)),
-        )
-        .fallback(not_found)
-        .method_not_allowed_fallback(method_not_allowed)
-        .with_state(state)
+        ),
+        None => health,
+    };
+    health.fallback(not_found).method_not_allowed_fallback(method_not_allowed).with_state(state)
 }
 
 #[derive(Serialize)]

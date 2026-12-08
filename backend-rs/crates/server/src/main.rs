@@ -2,6 +2,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use server::roles::{Role, Roles};
 use server::{AppState, router};
 use tracing_subscriber::EnvFilter;
 
@@ -17,8 +18,16 @@ fn port() -> Result<u16, String> {
 }
 
 fn main() -> ExitCode {
-    match std::env::args().nth(1).as_deref() {
-        None => serve(),
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        None => serve(Roles::all()),
+        Some("serve") => match Roles::parse(args) {
+            Ok(roles) => serve(roles),
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::from(2)
+            }
+        },
         Some("healthcheck") => {
             let Ok(port) = port() else {
                 return ExitCode::FAILURE;
@@ -31,13 +40,13 @@ fn main() -> ExitCode {
             }
         }
         Some(other) => {
-            eprintln!("unknown command {other:?}: run without arguments to serve, or `healthcheck`");
+            eprintln!("unknown command {other:?}: `serve [--role <role>]…` (bare: every role), or `healthcheck`");
             ExitCode::from(2)
         }
     }
 }
 
-fn serve() -> ExitCode {
+fn serve(roles: Roles) -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .with_ansi(false)
@@ -49,7 +58,7 @@ fn serve() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(run()) {
+    match runtime.block_on(run(roles)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error}");
@@ -58,14 +67,13 @@ fn serve() -> ExitCode {
     }
 }
 
-async fn run() -> Result<(), String> {
+async fn run(roles: Roles) -> Result<(), String> {
     let port = port()?;
     let var = |k: &str| std::env::var(k).ok();
     let db = platform::db::DbConfig::from_vars(var).map_err(|e| e.to_string())?;
     let redis = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
-    let background_jobs = platform::config::background_jobs(var).map_err(|e| e.to_string())?;
     // Pushes wait longer for Redis than a request's rate limit may.
     let realtime_redis =
         platform::kv::connect_lazy(&redis, Duration::from_secs(3)).map_err(|e| format!("bad Redis settings: {e}"))?;
@@ -87,16 +95,15 @@ async fn run() -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
         .map_err(|e| format!("couldn't listen on port {port}: {e}"))?;
-    tracing::info!(port, version = %state.version, "backend-rs listening");
+    tracing::info!(port, version = %state.version, %roles, "backend-rs listening");
     let pool = state.pool.clone();
     let (stop, stopping) = tokio::sync::watch::channel(false);
     let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
         let _ = rx.wait_for(|s| *s).await;
     };
     let mut tasks = tokio::task::JoinSet::new();
-    // The background jobs: one switch (BACKGROUND_JOBS) for the worker role of E61-S13. Each is safe on several
-    // instances at once.
-    if background_jobs {
+    // The worker role's tasks. Each is safe on several instances at once.
+    if roles.has(Role::Worker) {
         let handlers =
             server::events::Handlers { redis: realtime_redis, channel: platform::realtime::channel_from_vars(var) };
         tasks.spawn(platform::outbox::consume(
@@ -110,10 +117,10 @@ async fn run() -> Result<(), String> {
         ));
         tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
         tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("background jobs running: the outbox consumer and its cleanup, Busy's end");
+        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end");
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
-    axum::serve(listener, router(state).into_make_service_with_connect_info::<std::net::SocketAddr>())
+    axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())
         .with_graceful_shutdown(async move {
             shutdown().await;
             let _ = stop.send(true);
