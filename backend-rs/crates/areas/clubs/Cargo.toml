@@ -1,0 +1,26 @@
+[package]
+name = "clubs"
+description = "Clubs, memberships and club roles: read-only over Java's tables until the area moves"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+platform.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid"] }
+uuid = { workspace = true, features = ["serde"] }
+
+[features]
+# Test fixtures for other areas' tests (clubs::testing): clubs and memberships written into Java's tables.
+testing = []
+
+[dev-dependencies]
+platform = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true, features = ["v7"] }
+
+[lints]
+workspace = true
