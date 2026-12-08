@@ -37,7 +37,13 @@ BY=""
 REASON=""                                    # why wait_healthy failed, for the final error line
 
 say() { printf '%s\n' "$*"; }
-fail() { local code=$1; shift; printf '✖ %s\n' "$*" >&2; exit "$code"; }
+# The final line, on stderr. A caller that isn't a terminal (Halite Deploy) shows it next to its own Failed badge, so
+# it gets the text without the glyph.
+fail() {
+  local code=$1; shift
+  if [ -t 2 ]; then printf '✖ %s\n' "$*" >&2; else printf '%s\n' "$*" >&2; fi
+  exit "$code"
+}
 reject() { fail 2 "$@"; }
 compose() { docker compose "${COMPOSE_OUTPUT[@]}" -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
 step() { compose "$@" 2>&1; }                 # compose reports progress on stderr: a step's progress belongs on stdout
@@ -126,7 +132,7 @@ wait_healthy() {
       for id in $ids; do
         state=$(container_state "$id")
         [ "$state" = unhealthy ] && { REASON="$service is unhealthy."; say "$REASON"; return 1; }
-        [ "$state" = healthy ] || waiting=${waiting:-"$service didn't become healthy within ${HEALTH_TIMEOUT} s (it is $state)."}
+        [ "$state" = healthy ] || waiting=${waiting:-"$service didn't become healthy within ${HEALTH_TIMEOUT} s, it is $state."}
       done
     done
     [ -z "$waiting" ] && break
