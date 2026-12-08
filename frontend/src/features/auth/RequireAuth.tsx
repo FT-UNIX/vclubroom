@@ -1,10 +1,12 @@
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { Navigate, useLocation } from "react-router";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
-import { AdminSetupGate } from "./AdminSetupGate";
-import { WelcomeDialog } from "./WelcomeDialog";
-import { ChooseNewPasswordGate } from "./ChooseNewPasswordGate";
 import { useMe } from "./useMe";
+
+// E21-S02: shown once or never (a first login, a reset password, an admin's two-factor setup), so they load when needed
+const AdminSetupGate = lazy(() => import("./AdminSetupGate").then((m) => ({ default: m.AdminSetupGate })));
+const WelcomeDialog = lazy(() => import("./WelcomeDialog").then((m) => ({ default: m.WelcomeDialog })));
+const ChooseNewPasswordGate = lazy(() => import("./ChooseNewPasswordGate").then((m) => ({ default: m.ChooseNewPasswordGate })));
 
 /**
  * Logged-out visitors go to /login?returnTo=<this page> and come back here after logging in. An administrator
@@ -25,7 +27,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     const returnTo = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
   }
-  if (me.passwordChangeRequired) return <ChooseNewPasswordGate me={me} />;          // E37-S06
-  if (setupOpen) return <AdminSetupGate onDone={() => { setSetupDone(true); setSetupOpen(false); }} />;
-  return <>{children}{me.welcomePending && <WelcomeDialog me={me} />}</>;
+  if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06
+  if (setupOpen) {
+    return <Suspense fallback={<FullPageSpinner />}><AdminSetupGate onDone={() => { setSetupDone(true); setSetupOpen(false); }} /></Suspense>;
+  }
+  return <>{children}{me.welcomePending && <Suspense fallback={null}><WelcomeDialog me={me} /></Suspense>}</>;
 }

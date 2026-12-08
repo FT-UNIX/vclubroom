@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RealtimeProvider, useTopic } from "./RealtimeProvider";
 
@@ -44,10 +44,11 @@ afterEach(() => {
 });
 
 describe("RealtimeProvider", () => {
-  it("connects for logged-in users, subscribes once connected, and hands over the envelopes", () => {
+  it("connects for logged-in users, subscribes once connected, and hands over the envelopes", async () => {
     const received = vi.fn();
     render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Listener onMessage={received} /></RealtimeProvider></QueryClientProvider>);
 
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));       // E21-S02: the client loads on demand
     const client = stomp.clients[0]!;
     expect(client.brokerURL).toBe("ws://localhost:3000/ws");
     expect(client.activate).toHaveBeenCalled();
@@ -57,17 +58,32 @@ describe("RealtimeProvider", () => {
     expect(received).toHaveBeenCalledWith("post.created");
   });
 
-  it("refreshes every query after a reconnect, not after the first connection", () => {
+  it("refreshes every query after a reconnect, not after the first connection", async () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     render(<QueryClientProvider client={queryClient}><RealtimeProvider enabled><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);
 
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
     const client = stomp.clients[0]!;
     act(() => client.onConnect?.());
     expect(invalidate).not.toHaveBeenCalled();
     act(() => client.onWebSocketClose?.());
     act(() => client.onConnect?.());
     expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens nothing when logged out before the client has loaded (E21-S02)", async () => {
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 20));            // the import settles after the unmount
+    expect(stomp.clients).toHaveLength(0);
+  });
+
+  it("closes the connection when logging out", async () => {
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
+    unmount();
+    expect(stomp.clients[0]!.deactivate).toHaveBeenCalled();
   });
 
   it("stays offline for visitors", () => {
