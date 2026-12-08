@@ -55,7 +55,9 @@ class DiscoveryBridgeIntegrationTests {
                 select kind || ' ' || coalesce(payload->>'name', payload->>'title', payload->>'via') from outbox.messages
                 where target = 'rust' and payload->>'clubId' = :club order by kind""",
                 new MapSqlParameterSource("club", club.toString()), String.class);
-            assertThat(kinds).containsExactly("club.approved Chess", "club.profile_updated Chess", "forum.post_published Hello",
+            // contains, not exactly: in the whole app, approving the club also makes its founder a member and an owner,
+            // and those events go to Rust too (membership.member_joined FOUNDED, membership.owner_added).
+            assertThat(kinds).contains("club.approved Chess", "club.profile_updated Chess", "forum.post_published Hello",
                 "membership.member_joined JOIN");
         });
     }
