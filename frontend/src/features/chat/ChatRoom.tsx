@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MediaView } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
-import { ReportButton } from "@/features/reports";
+import { ReportDialog } from "@/features/reports";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { LinkedText } from "@/shared/ui/LinkedText";
@@ -182,6 +182,7 @@ function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canR
   const remove = useDeleteMessage(channelId);
   const [draft, setDraft] = useState<string | null>(null);              // null: not editing
   const [deleting, setDeleting] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(draft ?? "", setDraft);     // #488: as in the composer
 
   function save() {
@@ -193,8 +194,16 @@ function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canR
 
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
-    <MessageRow author={message.author} createdAt={message.createdAt} first={first} mine={mine}>
-      <div className="group">
+    <MessageRow author={message.author} createdAt={message.createdAt} first={first} mine={mine}
+                actions={draft === null && !message.deleted ? {
+                  label: `Message from ${author}`,
+                  copyText: message.body || undefined,
+                  onEdit: canEdit ? () => setDraft(message.body ?? "") : undefined,
+                  onDelete: canDelete ? () => (canEdit ? onDeleteOwn() : setDeleting(true)) : undefined,
+                  deleteLabel: canEdit ? "Delete" : "Delete as moderator",
+                  onReport: canReport ? () => setReporting(true) : undefined,
+                } : undefined}>
+      <div>
         {message.deleted ? (
           <p className="text-muted-foreground italic">Message deleted.</p>
         ) : draft !== null ? (
@@ -223,14 +232,8 @@ function MessageItem({ message, channelId, first, mine, canEdit, canDelete, canR
             )}
           </>
         )}
-        {draft === null && (canEdit || canDelete || canReport) && (
-          <p className="flex gap-2">
-            {canEdit && <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setDraft(message.body ?? "")}>Edit</Button>}
-            {canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => (canEdit ? onDeleteOwn() : setDeleting(true))}>Delete</Button>}
-            {canReport && <ReportButton targetType="MESSAGE" targetId={String(message.id)} />}
-          </p>
-        )}
       </div>
+      {canReport && <ReportDialog targetType="MESSAGE" targetId={String(message.id)} open={reporting} onOpenChange={setReporting} />}
       <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${author}'s message?`} confirmLabel="Delete message"
                      busyLabel="Deleting…" description="It is replaced by “Message deleted.” for everyone." onConfirm={() => remove.mutateAsync(message.id ?? 0)} />
     </MessageRow>

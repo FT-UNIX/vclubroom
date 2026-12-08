@@ -1,9 +1,9 @@
-import { ShieldXIcon, Trash2Icon } from "lucide-react";
+import { ShieldXIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { useBlocks } from "@/features/profiles";
-import { ReportButton } from "@/features/reports";
+import { ReportDialog } from "@/features/reports";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -35,6 +35,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const moderate = useRemoveRoomMessage();
   const { data: moderation } = useCommunityModeration();
   const [text, setText] = useState("");
+  const [reporting, setReporting] = useState<number | null>(null);
   const emoji = useEmojiAutocomplete<HTMLInputElement>(text, setText);        // E39-S03
 
   useEffect(() => { setLive([]); }, [slug]);               // a new room starts from its own history
@@ -83,43 +84,40 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
     ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt }
     : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt });
 
-  const renderMessage = (m: RoomMessage, first: boolean) => (
-    <MessageRow author={m.author} createdAt={m.createdAt} first={first} mine={!!me?.id && m.author?.id === me.id}>
-      <div className="group flex items-start gap-2">
-        <div className="min-w-0 flex-1 break-words">
+  const renderMessage = (m: RoomMessage, first: boolean) => {
+    const mine = !!me?.id && m.author?.id === me.id;
+    return (
+      <MessageRow author={m.author} createdAt={m.createdAt} first={first} mine={mine}
+                  actions={m.deleted ? undefined : {
+                    label: `Message from ${mine ? "you" : m.author?.displayName ?? "someone"}`,
+                    copyText: m.body || undefined,
+                    onDelete: mine ? () => undo.run(String(m.id), {
+                      message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(m.id ?? 0),
+                    }) : undefined,
+                    onReport: mine ? undefined : () => setReporting(m.id ?? null),
+                    more: !mine && moderation?.moderator ? [{
+                      label: "Remove as moderator", icon: ShieldXIcon, destructive: true,
+                      onSelect: () => moderate.mutate(m.id ?? 0, { onError: (e) => toast.error(e.message) }),
+                    }] : undefined,
+                  }}>
+        <div className="break-words">
           {m.deleted ? (
             <span className="text-muted-foreground italic">{m.hidden ? "Removed by a moderator." : "This message was deleted."}</span>
           ) : (
             <span className="whitespace-pre-wrap"><EmojiText>{m.body ?? ""}</EmojiText></span>
           )}
         </div>
-        {!m.deleted && m.author?.id === me?.id && (
-          <Button variant="ghost" size="icon" aria-label="Delete message" className="size-6 opacity-60 group-hover:opacity-100"
-                  onClick={() => undo.run(String(m.id), {
-                    message: "Message deleted.", keepHidden: true, commit: () => remove.mutateAsync(m.id ?? 0),
-                  })}>
-            <Trash2Icon aria-hidden="true" className="size-3.5" />
-          </Button>
-        )}
-        {!m.deleted && m.author?.id !== me?.id && (
-          <span className="flex opacity-60 group-hover:opacity-100">
-            <ReportButton targetType="ROOM_MESSAGE" targetId={String(m.id)} variant="icon" />
-            {moderation?.moderator && (
-              <Button variant="ghost" size="icon" aria-label="Remove message as moderator" className="size-6"
-                      onClick={() => moderate.mutate(m.id ?? 0, { onError: (e) => toast.error(e.message) })}>
-                <ShieldXIcon aria-hidden="true" className="size-3.5" />
-              </Button>
-            )}
-          </span>
-        )}
-      </div>
-    </MessageRow>
-  );
+      </MessageRow>
+    );
+  };
 
   return (
     <ChatView label={`${topic.name} room`} scrollRef={scroll.scrollRef}
               scrollProps={{ role: "log", "aria-live": "polite", "aria-label": `${topic.name} room`, onScroll: scroll.onScroll }}
-              overlay={<NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />}
+              overlay={<>
+                <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
+                {reporting !== null && <ReportDialog targetType="ROOM_MESSAGE" targetId={String(reporting)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />}
+              </>}
               footer={(
                 <>
                   {emoji.list}

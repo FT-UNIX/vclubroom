@@ -1,10 +1,10 @@
-import { ArrowLeftIcon, CornerUpLeftIcon, Loader2Icon, MessageSquareOffIcon, PencilIcon, SendHorizontalIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, CornerUpLeftIcon, Loader2Icon, MessageSquareOffIcon, SendHorizontalIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { BlockedContent } from "@/features/profiles";
-import { ReportButton } from "@/features/reports";
+import { ReportDialog } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -211,11 +211,23 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
   const change = useChangeDirectMessage(conversationId);
   const react = useReactToDirectMessage(conversationId);
   const [draft, setDraft] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const toggle = (emoji: string, add: boolean) =>
+    react.mutate({ messageId: message.id ?? 0, emoji, add }, { onError: (e) => toast.error(e.message) });
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
       <MessageRow id={`dm-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine}
-                  above={message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}>
-        <div className="group space-y-1">
+                  above={message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}
+                  actions={draft === null && !message.deleted ? {
+                    label: `Message from ${mine ? "you" : message.author?.displayName ?? "someone"}`,
+                    react: { mine: message.myReactions, onToggle: toggle },
+                    onReply,
+                    onEdit: mine && canEdit ? () => setDraft(plainText(message.body, message.mentions)) : undefined,
+                    copyText: message.body ? plainText(message.body, message.mentions) : undefined,
+                    onDelete: mine ? onDelete : undefined,
+                    onReport: mine ? undefined : () => setReporting(true),
+                  } : undefined}>
+        <div className="space-y-1">
         {message.deleted ? (
           <p className="text-sm text-muted-foreground italic">Message removed</p>
         ) : draft !== null ? (
@@ -231,8 +243,7 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
             </div>
           </form>
         ) : (
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1 space-y-1">
+          <div className="space-y-1">
               {message.body && (
                 <p className="text-sm whitespace-pre-wrap break-words">
                   <MessageText body={message.body} mentions={message.mentions} myId={myId} />
@@ -244,36 +255,13 @@ function DirectMessageItem({ message, conversationId, mine, first, canEdit, onRe
                   {message.media.map((media, i) => <MediaView key={media.id ?? i} media={media} />)}
                 </div>
               )}
-            </div>
-            {onReply && (
-              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                <Button variant="ghost" size="icon" className="size-7" aria-label="Reply" onClick={onReply}><CornerUpLeftIcon /></Button>
-              </span>
-            )}
-            {!mine && (
-              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                <ReportButton targetType="DIRECT_MESSAGE" targetId={String(message.id)} variant="icon" />
-              </span>
-            )}
-            {mine && (
-              <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                {canEdit && (
-                  <Button variant="ghost" size="icon" className="size-7" aria-label="Edit message" onClick={() => setDraft(plainText(message.body, message.mentions))}>
-                    <PencilIcon />
-                  </Button>
-                )}
-                <Button variant="ghost" size="icon" className="size-7" aria-label="Delete message" onClick={onDelete}>
-                  <Trash2Icon />
-                </Button>
-              </span>
-            )}
           </div>
         )}
         {!message.deleted && (
-          <ReactionBar counts={message.reactionCounts} mine={message.myReactions}
-                       onToggle={(emoji, add) => react.mutate({ messageId: message.id ?? 0, emoji, add }, { onError: (e) => toast.error(e.message) })} />
+          <ReactionBar counts={message.reactionCounts} mine={message.myReactions} onToggle={toggle} addButton={false} />
         )}
         </div>
+        {!mine && <ReportDialog targetType="DIRECT_MESSAGE" targetId={String(message.id)} open={reporting} onOpenChange={setReporting} />}
       </MessageRow>
     </BlockedContent>
   );

@@ -7,6 +7,7 @@ import { ClockIcon } from "lucide-react";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type ChatLayoutOptions, useChatLayout, useInChatLayout } from "./chatLayout";
 import type { PlacedMessage } from "./grouping";
+import { type MessageActionSpec, useMessageActions } from "./MessageActions";
 
 /**
  * E58-S01 (AUDIT P-3): the one chat frame for DMs, club chat and Community rooms. A fixed header, the messages in their
@@ -99,7 +100,7 @@ export type MessageAuthor = { id?: string; login?: string; displayName?: string;
  * are compact, with their time in the gutter on hover. Times are "22:19", with the full date on hover. My own messages
  * keep the same left-aligned layout, with a faint duck tint: 5% over the card, 3% in dark, where yellow over navy reads as grey.
  */
-export function MessageRow({ id, author, createdAt, first, mine, above, status, children, className }: {
+export function MessageRow({ id, author, createdAt, first, mine, above, status, actions, children, className }: {
   /** The element id, for jumping to a replied-to message. */
   id?: string;
   author?: MessageAuthor;
@@ -108,6 +109,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   mine: boolean;
   /** E58-S02, my message before the server has it: at 60% with a clock while sending; "Not sent" when it failed. */
   status?: { sending: true } | { error: string; onRetry: () => void; onDiscard: () => void };
+  /** E58-S03: the hover toolbar and the long-press sheet; none while editing or sending. */
+  actions?: MessageActionSpec;
   /** Above the name: a reply's quote. */
   above?: ReactNode;
   /** The body (ending with `EditedMark` when edited), attachments, reactions and actions. */
@@ -118,6 +121,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   const shown = mine ? "You" : name;
   const full = createdAt ? formatDateTime(createdAt) : undefined;
   const sending = !!status && "sending" in status;
+  const { rowProps, toolbar, sheet } = useMessageActions(status ? undefined : actions);
   const clock = <ClockIcon role="img" aria-label="Sending" className="inline size-3 text-muted-foreground" />;
   const time = sending ? clock : createdAt && (
     <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">
@@ -125,9 +129,11 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
     </time>
   );
   return (
-    <li id={id} data-first={first || undefined}
-        className={cn("group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
+    <li id={id} data-first={first || undefined} {...rowProps}
+        className={cn(actions && "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]","group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
                       first ? "mt-2.5 pt-1.5" : "", sending && "opacity-60", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
+      {toolbar}
+      {sheet}
       {above && <div className="col-start-2 min-w-0">{above}</div>}
       {first ? (
         <>

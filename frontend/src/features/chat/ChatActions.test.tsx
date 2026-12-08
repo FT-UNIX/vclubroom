@@ -64,9 +64,10 @@ describe("Chat message actions", () => {
   it("moderators delete anyone's message after confirming", async () => {
     renderRoom({ id: "ch2", canWrite: true, canModerate: true, currentEra: 2 });
 
-    await waitFor(async () => expect(within(await item("theirs")).queryByRole("button", { name: "Delete" })).toBeTruthy());
+    await waitFor(async () => expect(within(await item("theirs")).queryByRole("button", { name: "More actions" })).toBeTruthy());
     expect(within(await item("theirs")).queryByRole("button", { name: "Edit" })).toBeNull();
-    fireEvent.click(within(await item("theirs")).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await item("theirs")).getByRole("button", { name: "More actions" }));         // E58-S03: in the toolbar's menu
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete as moderator" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete message" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/messages/{messageId}", { params: { path: { messageId: 3 } } }));
     expect(await screen.findByText("Message deleted.")).toBeTruthy();
