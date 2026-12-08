@@ -10,6 +10,8 @@ import { formatDate } from "@/shared/lib/dates";
 import { Link } from "react-router";
 import { ChannelIcon } from "./ChannelIcon";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { FILL } from "@/shared/chat";
+import { cn } from "@/shared/lib/utils";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -47,15 +49,15 @@ export function ChannelPage() {
   const base = fresh ?? listed;
   const channel = { ...base, archived, canWrite: base.canWrite && !archived };
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-center gap-2 border-b pb-3">
+    <div className={cn(channel.type === "CHAT" ? cn(FILL, "gap-3") : "space-y-4")}>
+      <header className={cn("flex flex-wrap items-center gap-2", channel.type === "CHAT" ? "shrink-0" : "border-b pb-3")}>
         <ChannelIcon type={channel.type} className="size-5 text-muted-foreground" />
         <h2 className="text-lg font-semibold">{channel.name}</h2>
         <span className="text-sm text-muted-foreground">in {channel.spaceName}</span>
         {!channel.canWrite && !channel.archived && <Badge variant="secondary">Read-only</Badge>}
       </header>
       {channel.archived && (
-        <p role="status" className="flex items-center gap-2 rounded-xl bg-muted px-4 py-3 text-sm">
+        <p role="status" className="flex shrink-0 items-center gap-2 rounded-xl bg-muted px-4 py-3 text-sm">
           <ArchiveIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           This channel is archived. You can read it, but nothing new can be posted.
         </p>

@@ -1,0 +1,153 @@
+import { Fragment, type HTMLAttributes, type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { formatDateTime, formatTime } from "@/shared/lib/dates";
+import { cn } from "@/shared/lib/utils";
+import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { PersonLink } from "@/shared/ui/PersonLink";
+import { type ChatLayoutOptions, useChatLayout, useInChatLayout } from "./chatLayout";
+import type { PlacedMessage } from "./grouping";
+
+/**
+ * E58-S01 (AUDIT P-3): the one chat frame for DMs, club chat and Community rooms. A fixed header, the messages in their
+ * own scroll area (anchored to the bottom while they're fewer than a screen), and the composer pinned below. While it's
+ * mounted the app switches to its full-height layout (`useChatLayout`), so nothing else scrolls.
+ */
+export function ChatView({ label, header, footer, children, scrollRef, scrollProps, className, ...layout }: ChatLayoutOptions & {
+  /** Names the chat for screen readers: "Conversation with Carol Silva". */
+  label: string;
+  header?: ReactNode;
+  /** The typing line and the composer, or why you can't write. */
+  footer?: ReactNode;
+  children: ReactNode;
+  scrollRef?: Ref<HTMLDivElement>;
+  scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children">;
+  className?: string;
+}) {
+  useChatLayout(layout);
+  const scroller = useRef<HTMLDivElement>(null);
+  useImperativeHandle(scrollRef, () => scroller.current!, []);
+  // Open at the newest message once the frame has its full height (the layout switches after the first render).
+  const inLayout = useInChatLayout();
+  useLayoutEffect(() => {
+    if (inLayout && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  }, [inLayout]);
+  return (
+    // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
+    <section aria-label={label}
+             className={cn("-mx-4 flex min-h-0 flex-1 flex-col overflow-hidden bg-card sm:mx-0 sm:rounded-xl sm:border", className)}>
+      {header && <div className="shrink-0 border-b px-3 py-2 sm:px-4">{header}</div>}
+      <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 sm:px-3">
+        <div className="flex min-h-full flex-col justify-end pt-2 pb-3">{children}</div>
+      </div>
+      {footer && <div className="shrink-0 space-y-1 px-3 pb-3 sm:px-4">{footer}</div>}
+    </section>
+  );
+}
+
+/**
+ * The messages, each placed by `placeMessages`: a day separator on each new day, the duck-yellow "New" divider where I
+ * had stopped reading, then the row the chat renders (a `MessageRow`, or an `<li>` of its own for system rows).
+ */
+export function ChatMessages<T>({ placed, keyOf, children }: {
+  placed: PlacedMessage<T>[];
+  keyOf: (item: T) => string | number;
+  children: (placed: PlacedMessage<T>) => ReactNode;
+}) {
+  return (
+    <ol aria-label="Messages" className="flex flex-col">
+      {placed.map((p) => (
+        <Fragment key={keyOf(p.item)}>
+          {p.day && <DaySeparator label={p.day} />}
+          {p.isNew && <NewDivider />}
+          {children(p)}
+        </Fragment>
+      ))}
+    </ol>
+  );
+}
+
+/** "Today", "Yesterday", "Thu 3 Dec", between two thin lines. */
+export function DaySeparator({ label }: { label: string }) {
+  return (
+    <li role="separator" aria-label={label}
+        className="mt-4 mb-1 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+      <span aria-hidden="true">{label}</span>
+    </li>
+  );
+}
+
+/** Where I had stopped reading: duck yellow, not red, so it doesn't read as an error (findings S3). */
+export function NewDivider() {
+  return (
+    <li role="separator" aria-label="New messages"
+        className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-current before:opacity-55 after:h-px after:flex-1 after:bg-current after:opacity-55">
+      <span aria-hidden="true">New</span>
+    </li>
+  );
+}
+
+export type MessageAuthor = { id?: string; login?: string; displayName?: string; avatarUrl?: string };
+
+/**
+ * One message (E58-S01). The first of a group shows the 32 px avatar, the name ("You" for mine) and the time; the rest
+ * are compact, with their time in the gutter on hover. Times are "22:19", with the full date on hover. My own messages
+ * keep the same left-aligned layout, with a faint duck tint: 5% over the card, 3% in dark, where yellow over navy reads as grey.
+ */
+export function MessageRow({ id, author, createdAt, first, mine, above, children, className }: {
+  /** The element id, for jumping to a replied-to message. */
+  id?: string;
+  author?: MessageAuthor;
+  createdAt?: string;
+  first: boolean;
+  mine: boolean;
+  /** Above the name: a reply's quote. */
+  above?: ReactNode;
+  /** The body (ending with `EditedMark` when edited), attachments, reactions and actions. */
+  children: ReactNode;
+  className?: string;
+}) {
+  const name = author?.displayName ?? author?.login ?? "Someone";
+  const shown = mine ? "You" : name;
+  const full = createdAt ? formatDateTime(createdAt) : undefined;
+  const time = createdAt && (
+    <time dateTime={createdAt} title={full} className="font-mono text-xs font-normal text-muted-foreground tabular-nums">
+      {formatTime(createdAt)}
+    </time>
+  );
+  return (
+    <li id={id} data-first={first || undefined}
+        className={cn("group/row relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-0.5 transition-colors hover:bg-muted/50 focus-within:bg-muted/50",
+                      first ? "mt-2.5 pt-1.5" : "", mine && "rounded-none bg-[color-mix(in_srgb,var(--duck)_5%,transparent)] dark:bg-[color-mix(in_srgb,var(--duck)_3%,transparent)]", className)}>
+      {above && <div className="col-start-2 min-w-0">{above}</div>}
+      {first ? (
+        <>
+          <span className="row-span-2 pt-0.5"><ClubAvatar name={name} url={author?.avatarUrl} /></span>
+          <p className="flex min-w-0 items-baseline gap-2 text-sm">
+            <PersonLink login={author?.login} name={name} className="truncate font-semibold">{shown}</PersonLink>
+            {time}
+          </p>
+        </>
+      ) : (
+        <span className="pt-0.5 text-right leading-5 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
+          <span className="sr-only">{shown}, </span>
+          {createdAt && (
+            <time dateTime={createdAt} title={full} className="font-mono text-[0.625rem] text-muted-foreground tabular-nums">
+              {formatTime(createdAt)}
+            </time>
+          )}
+        </span>
+      )}
+      <div className={cn("col-start-2 min-w-0 text-sm", !first && "row-start-1")}>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** " (edited)" right after a message's text, 12 px and muted; its title says when (E58-S01 design review). */
+export function EditedMark({ at }: { at?: string }) {
+  return (
+    <span className="text-xs whitespace-nowrap text-muted-foreground" title={at ? `Edited ${formatDateTime(at)}` : undefined}>
+      {" "}(edited)
+    </span>
+  );
+}

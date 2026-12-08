@@ -11,6 +11,7 @@ import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityRoom } from "./CommunityRoom";
 import { PeopleView } from "./PeopleView";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { FILL, useInChatLayout } from "@/shared/chat";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
@@ -18,8 +19,9 @@ import { ErrorState } from "@/shared/ui/ErrorState";
  */
 export function CommunityTab() {
   const [section, setSection] = useState<"posts" | "people">("posts");
+  const chat = useInChatLayout();                                 // E58-S01: a topic's room fills the height left
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className={cn("max-w-2xl space-y-4", chat && cn(FILL, "w-full"))}>
       <div role="group" aria-label="Community" className="inline-flex rounded-lg border p-0.5">
         {(["posts", "people"] as const).map((s) => (
           <button key={s} type="button" aria-pressed={section === s} onClick={() => setSection(s)}
@@ -43,8 +45,9 @@ function PostsAndChat() {
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
+  const inRoom = !!current && view === "chat";
   return (
-    <div className="space-y-4">
+    <div className={cn("space-y-4", inRoom && FILL)}>
       {moderation?.moderator && (
         <p className="text-right text-sm"><Link to="/community/reports" className="underline">Community reports</Link></p>
       )}
@@ -75,7 +78,7 @@ function PostsAndChat() {
           </div>
         </div>
       )}
-      {current && view === "chat" ? <CommunityRoom topic={current} /> : (<>
+      {inRoom ? <CommunityRoom topic={current} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (

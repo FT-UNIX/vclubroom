@@ -35,9 +35,9 @@ it("puts the New divider at the second channel's own read position after switchi
   const router = createMemoryRouter([{ path: "/", element: <Switcher /> }]);
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
 
-  expect((await screen.findByRole("separator", { name: "New messages" })).closest("li")?.textContent).toContain("a-three");
+  expect((await screen.findByRole("separator", { name: "New messages" })).nextElementSibling?.textContent).toContain("a-three");
   fireEvent.click(screen.getByRole("button", { name: "to ch2" }));
   await screen.findByText("b-twelve");
   const divider = within(screen.getByRole("list", { name: "Messages" })).queryByRole("separator", { name: "New messages" });
-  expect(divider?.closest("li")?.textContent).toContain("b-twelve");
+  expect(divider?.nextElementSibling?.textContent).toContain("b-twelve");
 });
