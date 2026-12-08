@@ -303,7 +303,7 @@ function Composer({ onSend, onTyping, disabled, people = [], placeholder = "Writ
   };
   return (
     <ComposerFrame onSubmit={send} ready={ready} waiting={uploading} attach={files.button} tray={files.tray}
-                   onEmoji={(e) => insertAtCaret(field.current, body, e, setBody)}
+                   onEmoji={(e, o) => insertAtCaret(field.current, body, e, setBody, o)}
                    above={<>
                      {above}
                      {mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}

@@ -121,7 +121,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
                 <>
                   {/* E58-S04: the chat composer; files come to rooms with S05 */}
                   <ComposerFrame onSubmit={submit} ready={!!text.trim()} above={emoji.list}
-                                 onEmoji={(e) => insertAtCaret(emoji.fieldProps.ref.current, text, e, setText)}>
+                                 onEmoji={(e, o) => insertAtCaret(emoji.fieldProps.ref.current, text, e, setText, o)}>
                     <Textarea {...emoji.fieldProps} rows={1} className={COMPOSER_FIELD} aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`}
                               value={text} maxLength={MAX_MESSAGE_LENGTH} onChange={(e) => setText(e.target.value)}
                               onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: submit }); }} />

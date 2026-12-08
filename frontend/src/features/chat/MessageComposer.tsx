@@ -30,7 +30,7 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
 
   return (
     <ComposerFrame onSubmit={send} ready={ready} waiting={uploading} attach={files.button} tray={files.tray} above={emoji.list}
-                   onEmoji={(e) => insertAtCaret(emoji.fieldProps.ref.current, body, e, setBody)}>
+                   onEmoji={(e, o) => insertAtCaret(emoji.fieldProps.ref.current, body, e, setBody, o)}>
       <Textarea
         {...emoji.fieldProps}
         aria-label="Write a message"

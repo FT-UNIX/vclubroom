@@ -1,5 +1,6 @@
 import { Loader2Icon, SendHorizontalIcon, SmilePlusIcon } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { ReactionPicker } from "@/shared/ui/ReactionBar";
@@ -24,43 +25,39 @@ export function messageKeys(event: KeyboardEvent, { onEnter, onEscape }: { onEnt
   return false;
 }
 
-/** Puts text at the field's caret (or over its selection), then the caret after it. */
-export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | null, value: string, text: string, setValue: (next: string) => void) {
+/**
+ * Puts text at the field's caret (or over its selection), then the caret after it. `focus: false` leaves focus where it
+ * is (the emoji picker, kept open with Shift) but still moves the caret, so the next emoji goes after this one.
+ */
+export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | null, value: string, text: string, setValue: (next: string) => void,
+                              { focus = true }: { focus?: boolean } = {}) {
   const start = field?.selectionStart ?? value.length;
   const end = field?.selectionEnd ?? value.length;
   const next = value.slice(0, start) + text + value.slice(end);
   setValue(next);
   requestAnimationFrame(() => {
-    field?.focus();
+    if (focus) field?.focus();
     field?.setSelectionRange(start + text.length, start + text.length);
   });
 }
 
 const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
 
-/** The emoji button at the composer's right: quick picks, the full picker and the place's own emoji. */
-export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  return (
-    <span className="relative">
-      <button ref={button} type="button" aria-label="Add an emoji" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-              className={cn(HIT_AREA_44, iconButton)}>
-        <SmilePlusIcon aria-hidden="true" className="size-[18px]" />
-      </button>
-      {open && (
-        <ReactionPicker autoFocus className="absolute right-0 bottom-full z-50 mb-2"
-                        onClose={(how) => { setOpen(false); if (how === "escape") button.current?.focus(); }}
-                        onPick={(emoji) => { setOpen(false); onPick(emoji.startsWith(":") ? `${emoji} ` : emoji); }} />
-      )}
-    </span>
-  );
+export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
+
+/** Ctrl+E (⌘E on a Mac) opens the composer's emoji picker. */
+function isEmojiShortcut(event: KeyboardEvent) {
+  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "e";
 }
 
 /**
  * The chat composer's frame (E58-S04, mockup): one bordered field holding the paperclip at the left, the text, the emoji
  * button and Send at the right, with attachment thumbnails above. Send turns primary only when there's something to
  * send. Put the borderless field (`COMPOSER_FIELD`) as children.
+ *
+ * The emoji button (design review) opens the full picker for writing: a popover above the whole composer on a desktop,
+ * so it never covers the thumbnails or the text, and a bottom sheet on phones. Ctrl+E opens it too. A pick goes in at
+ * the caret and closes it, unless Shift is held.
  */
 export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting, above, below, children }: {
   onSubmit: () => void;
@@ -68,7 +65,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
   attach?: ReactNode;
   /** The attachment thumbnails. */
   tray?: ReactNode;
-  onEmoji?: (emoji: string) => void;
+  onEmoji?: EmojiInsert;
   ready: boolean;
   /** Uploads still running: Send waits, and says so. */
   waiting?: boolean;
@@ -77,15 +74,47 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
   below?: ReactNode;
   children: ReactNode;
 }) {
+  const [picker, setPicker] = useState<"popover" | "sheet" | null>(null);
+  const fieldBox = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const field = () => fieldBox.current?.querySelector<HTMLElement>("textarea, input");
+
+  function open() {
+    setPicker(window.matchMedia?.("(pointer: coarse)").matches ? "sheet" : "popover");
+  }
+  function close(how: "escape" | "outside" | "picked") {
+    setPicker(null);
+    if (how === "escape") field()?.focus();                       // back to writing
+  }
+  function pick(emoji: string, shift: boolean) {
+    const keepOpen = shift && picker === "popover";
+    onEmoji?.(emoji.startsWith(":") ? `${emoji} ` : emoji, { focus: !keepOpen });
+    if (!keepOpen) close("picked");
+  }
+
   return (
-    <form className="relative" onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit(); }}>
+    <form className="relative" onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit(); }}
+          onKeyDown={(event) => {
+            if (onEmoji && isEmojiShortcut(event)) {
+              event.preventDefault();
+              if (picker) close("escape"); else open();
+            }
+          }}>
       {above}
+      {picker === "popover" && (
+        <ReactionPicker write autoFocus anchor={button} className="absolute right-0 bottom-full z-50 mb-2" onClose={close} onPick={pick} />
+      )}
       <div className="rounded-xl border border-input bg-background p-1.5 transition-colors focus-within:border-ring">
         {tray}
         <div className="flex items-end gap-1">
           {attach}
-          <div className="min-w-0 flex-1">{children}</div>
-          {onEmoji && <EmojiButton onPick={onEmoji} />}
+          <div ref={fieldBox} className="min-w-0 flex-1">{children}</div>
+          {onEmoji && (
+            <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts="Control+E" aria-expanded={!!picker}
+                    onClick={() => (picker ? close("outside") : open())} className={cn(HIT_AREA_44, iconButton)}>
+              <SmilePlusIcon aria-hidden="true" className="size-[18px]" />
+            </button>
+          )}
           <button type="submit" disabled={!ready} aria-label="Send" aria-describedby={waiting ? "composer-waiting" : undefined}
                   className={cn(HIT_AREA_44, iconButton, "disabled:cursor-default",
                                 ready ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "bg-muted")}>
@@ -95,6 +124,16 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
       </div>
       {waiting && <p id="composer-waiting" className="mt-1 text-xs text-muted-foreground">Waiting for uploads</p>}
       {below}
+      {onEmoji && (
+        <Dialog open={picker === "sheet"} onOpenChange={(next) => { if (!next) close("outside"); }}>
+          <DialogContent showCloseButton={false} data-emoji-sheet=""
+                         className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
+            <DialogTitle className="sr-only">Pick an emoji</DialogTitle>
+            <span aria-hidden="true" className="mx-auto mb-2 h-1.5 w-9 rounded-full bg-border" />
+            {picker === "sheet" && <ReactionPicker write inSheet width="100%" className="border-0 shadow-none" onClose={close} onPick={pick} />}
+          </DialogContent>
+        </Dialog>
+      )}
     </form>
   );
 }
