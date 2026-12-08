@@ -128,7 +128,7 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
   const actions = (
     <>
       {canManage && (
-        <Link to={`/c/${club.slug}/settings`} aria-label="Club settings" className={buttonVariants({ variant: "outline", size: "icon" })}>
+        <Link to={`/c/${club.slug}/settings`} aria-label="Club settings" title="Club settings" className={buttonVariants({ variant: "outline", size: "icon" })}>
           <SettingsIcon aria-hidden="true" />
         </Link>
       )}
