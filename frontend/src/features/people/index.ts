@@ -1,0 +1,1 @@
+export { PeopleNavLink } from "./PeopleNavLink";

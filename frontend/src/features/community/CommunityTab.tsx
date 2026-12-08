@@ -1,37 +1,32 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityRoom } from "./CommunityRoom";
-import { PeopleView } from "./PeopleView";
+import { CommunitySections } from "./CommunitySections";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
- * topic chosen, Chat opens its live room (E32-S02).
+ * topic chosen, Chat opens its live room (E32-S02). People moved to /people (E59-S03): the top bar on a laptop, the
+ * People chip here on a phone.
  */
 export function CommunityTab() {
-  const [section, setSection] = useState<"posts" | "people">("posts");
   const chat = useInChatLayout();                                 // E58-S01: a topic's room fills the height left
+  const navigate = useNavigate();
   return (
     <div className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
-      <div role="group" aria-label="Community" className={cn("inline-flex rounded-lg border p-0.5", chat && "max-sm:hidden")}>
-        {(["posts", "people"] as const).map((s) => (
-          <button key={s} type="button" aria-pressed={section === s} onClick={() => setSection(s)}
-                  className={cn("rounded-md px-3 py-1 text-sm", section === s ? "bg-muted font-medium" : "text-muted-foreground")}>
-            {s === "posts" ? "Posts and chat" : "People"}
-          </button>
-        ))}
-      </div>
-      {section === "people" ? <PeopleView /> : <PostsAndChat onPeople={() => setSection("people")} />}
+      {!chat && <CommunitySections current="posts" />}
+      <PostsAndChat onPeople={() => navigate("/people")} />
     </div>
   );
 }
@@ -57,20 +52,21 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         <RoomBar topics={topics ?? []} current={current} onTopic={(slug) => { setTopic(slug); if (!slug) setView("posts"); }}
                  onPosts={() => setView("posts")} onPeople={onPeople} />
       )}
-      <div role="group" aria-label="Topics" className={cn("flex flex-wrap gap-1.5", inRoom && "max-sm:hidden")}>
+      {/* E59-S03 (design review): topics are underline tabs, as People's are under the same chips; Following is a filter
+          on any topic, not a topic, so it's a toggle button after the row: outline while off, the muted fill of a state while on */}
+      <TabRow as="div" label="Topics" className={cn(inRoom && "max-sm:hidden")}
+              end={<Button type="button" size="sm" variant={following ? "secondary" : "outline"} aria-pressed={following} title="Only posts from people you follow"
+                           onClick={() => setFollowing((f) => !f)} className="pointer-coarse:h-11">
+                     {following ? <CheckIcon aria-hidden="true" /> : <UsersRoundIcon aria-hidden="true" />}Following
+                   </Button>}>
         {[{ slug: "", name: "Everything" }, ...(topics ?? [])].map((t) => (
-          <button key={t.slug} type="button" aria-pressed={topic === t.slug} onClick={() => setTopic(t.slug ?? "")}
-                  className={cn("rounded-full border px-3 py-1 text-sm transition-colors hover:bg-muted",
-                    topic === t.slug && "border-primary bg-primary text-primary-foreground hover:bg-primary/90")}>
-            {t.name}
-          </button>
+          <li key={t.slug}>
+            <button type="button" aria-pressed={topic === t.slug} onClick={() => setTopic(t.slug ?? "")} className={tabClass(topic === t.slug)}>
+              {t.name}
+            </button>
+          </li>
         ))}
-        <button type="button" aria-pressed={following} onClick={() => setFollowing((f) => !f)}
-                className={cn("rounded-full border border-dashed px-3 py-1 text-sm transition-colors hover:bg-muted",
-                  following && "border-solid border-primary bg-primary/10")}>
-          Following
-        </button>
-      </div>
+      </TabRow>
       {current && (
         <div className={cn("flex flex-wrap items-center justify-between gap-2", inRoom && "max-sm:hidden")}>
           <p className="text-sm text-muted-foreground">{current.description}</p>

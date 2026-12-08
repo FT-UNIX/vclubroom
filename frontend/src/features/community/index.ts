@@ -2,3 +2,4 @@
 export { CommunityTab } from "./CommunityTab";
 
 export { PeopleView } from "./PeopleView";
+export { CommunitySections } from "./CommunitySections";

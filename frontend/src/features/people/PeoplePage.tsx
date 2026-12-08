@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
-import { PeopleView } from "@/features/community";
+import { CommunitySections, PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
 import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
@@ -19,9 +19,9 @@ import { CountBadge } from "@/shared/ui/CountBadge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
-import { PageHeader } from "@/shared/ui/PageHeader";
 import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
 
 type Person = NonNullable<Friend["person"]>;
@@ -61,21 +61,24 @@ export function PeoplePage() {
   ];
   return (
     <>
-      <PageHeader title="People" description="Your friends, requests and the people you follow." />
-      <nav aria-label="People" className="-mx-4 mb-4 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
-        <ul className="flex gap-1">
-          {tabs.map((t) => (
-            <li key={t.id}>
-              <Link to={t.path ? `/people/${t.path}` : "/people"} aria-current={tab === t.id ? "page" : undefined}
-                    aria-label={t.id === "requests" && received.length > 0 ? `Requests, ${received.length} for you` : undefined}
-                    className={cn("relative flex min-h-11 items-center gap-1.5 px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                                  tab === t.id ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary" : "text-muted-foreground hover:text-foreground")}>
-                {t.label}{t.extra}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {/* E59-S03: one page at every width. On a phone it sits inside Community (the bottom bar keeps five places), so
+          the heading reads Community there, with Community's People · Posts chips under it. */}
+      <div className="mb-6 flex"><div className="space-y-1">{/* PageHeader's box, so the chips sit where Community's do */}
+        <h1 className="text-2xl font-semibold tracking-tight"><span className="sm:hidden">Community</span><span className="max-sm:hidden">People</span></h1>
+        <p className="text-sm text-muted-foreground"><span className="max-sm:hidden">Your friends, requests and the people you follow.</span></p>
+      </div></div>
+      <div className="mb-4 empty:hidden sm:hidden"><CommunitySections current="people" /></div>
+      <TabRow label="People" className="mb-4">
+        {tabs.map((t) => (
+          <li key={t.id}>
+            <Link to={t.path ? `/people/${t.path}` : "/people"} aria-current={tab === t.id ? "page" : undefined}
+                  aria-label={t.id === "requests" && received.length > 0 ? `Requests, ${received.length} for you` : undefined}
+                  className={tabClass(tab === t.id)}>
+              {t.label}{t.extra}
+            </Link>
+          </li>
+        ))}
+      </TabRow>
       {tab === "requests" ? <RequestsTab requests={requests} received={received} undo={undo} />
         : tab === "following" || tab === "followers" ? (
           <div className="max-w-2xl">

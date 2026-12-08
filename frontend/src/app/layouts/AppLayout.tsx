@@ -4,6 +4,7 @@ import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell } from "@/features/notifications";
+import { PeopleNavLink } from "@/features/people";
 import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
@@ -42,11 +43,12 @@ export function AppLayout() {
               <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
             </Link>
             {me ? (
-              // Laptops and tablets: the five main places in the top bar. Phones use the bottom tabs instead.
+              // Laptops and tablets: the six main places in the top bar (People since E59-S03). Phones use the bottom tabs instead.
               <nav className="hidden items-center gap-1 sm:flex" aria-label="Main">
                 <NavLink to="/" end className={navLinkClass}>Home</NavLink>
                 <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
                 <NavLink to="/community" className={navLinkClass}>Community</NavLink>
+                <PeopleNavLink className={navLinkClass} />
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
                 <MessagesNavLink className={navLinkClass} />
               </nav>

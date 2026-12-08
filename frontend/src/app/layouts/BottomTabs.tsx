@@ -1,6 +1,8 @@
 import { CalendarDaysIcon, HouseIcon, LayoutGridIcon, type LucideIcon, MessageCircleIcon, SparklesIcon } from "lucide-react";
-import { NavLink } from "react-router";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router";
 import { useUnreadMessages } from "@/features/conversations";
+import { usePendingFriendRequests } from "@/shared/api/friendRequests";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
 
@@ -18,28 +20,53 @@ const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
  */
 export function BottomTabs() {
   const unread = useUnreadMessages();
+  const waiting = usePendingFriendRequests();
+  const community = useCommunitySection();
+  const { pathname } = useLocation();
   return (
     <nav aria-label="Main" data-bottom-tabs className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] sm:hidden">
       <ul className="grid h-(--bottom-tabs-height) grid-cols-5">
         {TABS.map(({ to, label, icon: Icon, end }) => {
-          const count = to === "/messages" ? unread : 0;
+          const isCommunity = to === "/community";
+          // Community counts friend requests only: they're what waits for an action there (1.5.0 design audit, F-36)
+          const count = to === "/messages" ? unread : isCommunity ? waiting : 0;
+          // Community is current on /people too: People lives inside it on a phone (E59-S03)
+          const isActive = isCommunity ? community.active : end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
           return (
             <li key={to}>
-              <NavLink to={to} end={end}
-                       aria-label={count > 0 ? `${label}, ${count} unread` : undefined}
-                       className={({ isActive }) => cn(
-                         "relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] leading-4 font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                         isActive ? "text-foreground before:absolute before:inset-x-5 before:top-0 before:h-[3px] before:bg-primary" : "text-muted-foreground",
-                       )}>
+              <Link to={isCommunity ? community.to : to} aria-current={isActive ? "page" : undefined}
+                    aria-label={count === 0 ? undefined : isCommunity ? `${label}, ${count} friend request${count === 1 ? "" : "s"}` : `${label}, ${count} unread`}
+                    className={cn(
+                      "relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] leading-4 font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                      isActive ? "text-foreground before:absolute before:inset-x-5 before:top-0 before:h-[3px] before:bg-primary" : "text-muted-foreground",
+                    )}>
                 <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
                 {label}
-                {/* E58-S06 (design review): the shared count badge, duck yellow like the list's */}
-                <CountBadge count={count} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
-              </NavLink>
+                {/* E58-S06 (design review): the shared count badge, duck yellow like the list's; requests stop at 9+ */}
+                <CountBadge count={count} max={isCommunity ? 9 : undefined} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
+              </Link>
             </li>
           );
         })}
       </ul>
     </nav>
   );
+}
+
+const COMMUNITY_KEY = "community-section";
+
+/**
+ * The Community tab holds two sections on a phone, People (/people) and Posts (/community) (E59-S03). Like a native tab
+ * it goes back to the one I was last in, Posts the first time, and it's marked in both.
+ */
+function useCommunitySection() {
+  const { pathname } = useLocation();
+  const active = /^\/(community|people)(\/|$)/.test(pathname) && !pathname.startsWith("/community/reports");
+  useEffect(() => {
+    if (!active) return;
+    try { sessionStorage.setItem(COMMUNITY_KEY, pathname); } catch { /* private mode: always Posts */ }
+  }, [active, pathname]);
+  let last: string | null = null;
+  try { last = sessionStorage.getItem(COMMUNITY_KEY); } catch { /* as above */ }
+  return { active, to: last && /^\/(community|people)(\/|$)/.test(last) ? last : "/community" };
 }
