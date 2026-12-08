@@ -21,8 +21,10 @@ use platform::heartbeat::{Beat, DeployWindow};
 use serde::Serialize;
 use time::OffsetDateTime;
 
-/// A process counts as alive this long after its last beat.
-pub const ALIVE: Duration = Duration::from_secs(30);
+/// A process counts as alive this long after its last beat: four missed beats. A crash then shows in about 25 s (the
+/// 10 s check and nginx's 10 s cache add up to 20 s at worst); a graceful stop removes the beat, so it shows at the
+/// next check.
+pub const ALIVE: Duration = Duration::from_secs(20);
 /// How long a row that can't be checked keeps its last known state.
 pub const KEEP_LAST_KNOWN: Duration = Duration::from_secs(120);
 /// A deploy window older than this is no longer an ordinary update.
@@ -403,7 +405,7 @@ pub fn legacy(snapshot: &Snapshot) -> [(&'static str, &'static str, State); 5] {
 #[must_use]
 pub fn instance_state(beat: &Beat, now: OffsetDateTime) -> State {
     let age = now - beat.beat_at;
-    if age <= Duration::from_secs(15) {
+    if age <= Duration::from_secs(10) {
         State::Operational
     } else if age <= ALIVE {
         State::Degraded
@@ -498,11 +500,11 @@ mod tests {
     }
 
     #[test]
-    fn a_process_counts_as_gone_after_30_s_without_a_beat() {
+    fn a_process_counts_as_gone_after_20_s_without_a_beat() {
         let mut s = healthy();
-        s.beats.as_mut().unwrap()[3] = beat("w1", &["worker"], 29);
+        s.beats.as_mut().unwrap()[3] = beat("w1", &["worker"], 19);
         assert_eq!(row(&s, "notifications").0, State::Operational);
-        s.beats.as_mut().unwrap()[3] = beat("w1", &["worker"], 31);
+        s.beats.as_mut().unwrap()[3] = beat("w1", &["worker"], 21);
         assert_eq!(row(&s, "notifications").0, State::Down);
     }
 
@@ -694,7 +696,7 @@ mod tests {
     #[test]
     fn instances_miss_beats_then_count_as_down() {
         assert_eq!(instance_state(&beat("a", &["api"], 5), NOW), State::Operational);
-        assert_eq!(instance_state(&beat("a", &["api"], 20), NOW), State::Degraded);
-        assert_eq!(instance_state(&beat("a", &["api"], 31), NOW), State::Down);
+        assert_eq!(instance_state(&beat("a", &["api"], 15), NOW), State::Degraded);
+        assert_eq!(instance_state(&beat("a", &["api"], 21), NOW), State::Down);
     }
 }

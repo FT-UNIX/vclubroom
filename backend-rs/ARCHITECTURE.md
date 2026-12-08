@@ -502,7 +502,8 @@ tasks). The pieces that make this work without any per-process state:
   backlog; the Rust login can't read `public.event_publication`). Redis, not a table: beats expire by themselves, no
   schema crosses the two backends, and a database outage doesn't blind the status to the processes.
 - **The rows** (`ops::status::ROWS`, confirmed by the design lead) and what each needs: a process with a role (a live
-  beat in the last 30 s), the database, Redis (sessions), storage. `java` gives way to a role as areas move. A row is
+  beat in the last 20 s: four missed beats, so a crash shows within 30 s with the caching), the database, Redis
+  (sessions), storage. `java` gives way to a role as areas move. A row is
   Not working when something it needs is down (with the design lead's sentence), Partly working on a signal:
   - notifications: the oldest waiting notification, email or Java event over 2 min, an email retried for over
     10 min, or over 10 % of the last hour's deliveries failing on our side (opted-out people and missing addresses
@@ -559,26 +560,9 @@ because completion then becomes asynchronous and runs in `media`.
 
 No sixth role is proposed now.
 
-**Heartbeats for the status page (planned with S13, built in S14 #601):**
-- **Table:** `ops.process_heartbeats (instance_id uuid PRIMARY KEY, role text, version text, started_at timestamptz,
-  beat_at timestamptz, stopping boolean, signals jsonb)`, in a new `ops` schema created by a Flyway migration. The
-  DML role covers it through its default privileges.
-- **Beats:** each process upserts its row every 10 s, and once more on SIGTERM with `stopping = true`.
-- **Signals per role:**
-  - `api`: pool connections in use and requests in flight;
-  - `gateway`: open sockets and the Redis subscription;
-  - `worker`: the oldest pending outbox row's age, and each task's last run;
-  - `media`: queued fetches and the last fetch result;
-  - `public`: the checker's last result.
-- **States per role, derived by `public`:**
-  - `UP`: a fresh beat with signals within limits;
-  - `DEGRADED`: a fresh beat with a signal past its limit;
-  - `DOWN`: no beat for 30 s;
-  - `UPDATING`: every instance is `stopping`, or started under 60 s ago, for at most 2 minutes. This needs no
-    change to deploy.sh.
-- **Output:** the entries are added to `/api/public/status` `services` (an additive change), with names chosen by the
-  design lead.
-- **Fallback:** nginx falls back from `public` to `api`, then to a static answer.
+**Heartbeats for the status page:** built in S14 (#601) as described under "The status page: heartbeats" above. The
+plan here before it (a table, a `stopping` flag, Updating guessed from restarts) gave way to Redis beats and deploy.sh's
+window: a beat expires by itself, and a stop by hand must show as Not working, not as an update.
 
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 
