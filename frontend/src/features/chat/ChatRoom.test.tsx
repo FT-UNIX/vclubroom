@@ -145,7 +145,7 @@ describe("ChatRoom", () => {
     renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, 2);
 
     const divider = await screen.findByRole("separator", { name: "New messages" });
-    expect(divider.closest("li")?.textContent).toContain("third");
+    expect(divider.nextElementSibling?.textContent).toContain("third");          // E58-S01: right above it
     expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read",
       expect.objectContaining({ params: { path: { channelId: "ch2" } } }));
   });

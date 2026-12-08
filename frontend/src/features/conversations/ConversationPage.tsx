@@ -6,7 +6,6 @@ import { useMe } from "@/features/auth";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
-import { formatDateTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -23,12 +22,12 @@ import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPic
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
-import { cn } from "@/shared/lib/utils";
-import { STICKY_COMPOSER } from "@/shared/ui/stickyComposer";
+import { ChatMessages, ChatView, EditedMark, MessageRow, placeMessages } from "@/shared/chat";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
  * reading when I opened it; what's shown counts as read. Read-only when we can no longer message each other.
+ * E58-S01: in the shared ChatView, full height, grouped by person with day separators; on phones without the tab bar.
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
@@ -72,75 +71,80 @@ export function ConversationPage() {
   const firstNewId = stopped === undefined ? undefined
     : list.find((m) => (m.id ?? 0) > (stopped ?? 0) && m.author?.id !== me?.id && !m.deleted && !m.system)?.id;
 
-  return (
-    <div className="flex max-w-2xl flex-col gap-4">
-      <header className="flex items-center gap-2">
-        <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
-        {conversation.picture?.url && <img src={conversation.picture.url} alt="" className="size-9 shrink-0 rounded-lg object-cover" />}
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-semibold">
-            {conversation.title ?? (conversation.people ?? []).map((p, i) => (
-              <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /><AccountLabel label={p.label} /></span>
-            ))}
-          </h1>
-          {conversation.description && <p className="truncate text-sm text-muted-foreground" title={conversation.description}>{conversation.description}</p>}
+  const placed = placeMessages(list.filter((message) => !undo.isHidden(String(message.id))), (m) => ({
+    id: m.id ?? 0, authorId: m.author?.id, createdAt: m.createdAt, system: m.system, reply: !!m.replyTo,
+  }), { firstNewId });
+
+  const header = (
+    <header className="flex items-center gap-2">
+      <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
+      {conversation.picture?.url && <img src={conversation.picture.url} alt="" className="size-9 shrink-0 rounded-lg object-cover" />}
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-lg font-semibold">
+          {conversation.title ?? (conversation.people ?? []).map((p, i) => (
+            <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /><AccountLabel label={p.label} /></span>
+          ))}
+        </h1>
+        {conversation.description && <p className="truncate text-sm text-muted-foreground" title={conversation.description}>{conversation.description}</p>}
+      </div>
+      {conversation.kind === "GROUP" && <GroupPanel conversation={conversation} meId={me?.id} />}
+    </header>
+  );
+
+  const footer = conversation.canWrite ? (
+    <>
+      <TypingLine names={typing.names} />
+      {replyingTo && (
+        <div className="flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
+          <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">
+            Replying to <span className="font-medium">{replyingTo.author?.displayName ?? "someone"}</span>: {plainText(replyingTo.body, replyingTo.mentions)}
+          </span>
+          <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
+            <XIcon />
+          </Button>
         </div>
-        {conversation.kind === "GROUP" && <GroupPanel conversation={conversation} meId={me?.id} />}
-      </header>
+      )}
+      <Composer disabled={send.isPending} onTyping={typing.typed}
+                people={conversation.kind === "GROUP" ? (conversation.people ?? []).filter((p) => p.id !== me?.id) : []}
+                onSend={(body, mediaIds) => {
+                  typing.stop();
+                  send.mutate({ body, replyToId: replyingTo?.id, mediaIds }, { onError: (e) => toast.error(e.message) });
+                  setReplyingTo(null);
+                }} />
+    </>
+  ) : (
+    <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+      You can't send messages here anymore. You can still read the conversation and remove your own messages.
+    </p>
+  );
+
+  return (
+    <ChatView label={`Conversation: ${conversationName(conversation)}`} hideTabsOnPhone
+              header={header} footer={footer}>
       {messages.hasNextPage && (
         <Button variant="outline" size="sm" className="self-center" disabled={messages.isFetchingNextPage}
                 onClick={() => void messages.fetchNextPage()}>Show older messages</Button>
       )}
       {list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No messages yet. Say hello.</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hello.</p>
       ) : (
-        <ol aria-label="Messages" className="space-y-3">
-          {list.filter((message) => !undo.isHidden(String(message.id))).map((message) => (
-            <li key={message.id}>
-              {message.id === firstNewId && (
-                <div role="separator" aria-label="New messages" className="my-2 flex items-center gap-2 text-xs font-medium text-destructive">
-                  <span className="h-px flex-1 bg-destructive/40" /> New <span className="h-px flex-1 bg-destructive/40" />
-                </div>
-              )}
-              <MessageRow message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id}
-                          canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
-                          quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id}
-                          onDelete={() => undo.run(String(message.id), {
-                            message: "Message deleted.", keepHidden: true, commit: () => change.mutateAsync({ messageId: message.id ?? 0 }),
-                          })} />
-            </li>
-          ))}
-        </ol>
+        <ChatMessages placed={placed} keyOf={(message) => message.id ?? 0}>
+          {({ item: message, first }) => message.system ? (
+            // E27-S03: who joined, left, was removed, or renamed it
+            <li className="py-1 text-center text-xs text-muted-foreground italic">{message.body}</li>
+          ) : (
+            <DirectMessageItem message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id} first={first}
+                               canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
+                               quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id}
+                               onDelete={() => undo.run(String(message.id), {
+                                 message: "Message deleted.", keepHidden: true, commit: () => change.mutateAsync({ messageId: message.id ?? 0 }),
+                               })} />
+          )}
+        </ChatMessages>
       )}
       <div ref={bottom} />
-      {conversation.canWrite ? (
-        <div className={cn(STICKY_COMPOSER, "space-y-2 py-2")}>
-          <TypingLine names={typing.names} />
-          {replyingTo && (
-            <div className="flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
-              <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">
-                Replying to <span className="font-medium">{replyingTo.author?.displayName ?? "someone"}</span>: {plainText(replyingTo.body, replyingTo.mentions)}
-              </span>
-              <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
-                <XIcon />
-              </Button>
-            </div>
-          )}
-          <Composer disabled={send.isPending} onTyping={typing.typed}
-                    people={conversation.kind === "GROUP" ? (conversation.people ?? []).filter((p) => p.id !== me?.id) : []}
-                    onSend={(body, mediaIds) => {
-                      typing.stop();
-                      send.mutate({ body, replyToId: replyingTo?.id, mediaIds }, { onError: (e) => toast.error(e.message) });
-                      setReplyingTo(null);
-                    }} />
-        </div>
-      ) : (
-        <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-          You can't send messages here anymore. You can still read the conversation and remove your own messages.
-        </p>
-      )}
-    </div>
+    </ChatView>
   );
 }
 
@@ -169,8 +173,8 @@ function ReplyQuote({ reply, loaded }: { reply: NonNullable<DirectMessage["reply
   );
 }
 
-function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoaded, myId, onDelete }: {
-  message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean; onReply?: () => void; quoteLoaded: boolean;
+function DirectMessageItem({ message, conversationId, mine, first, canEdit, onReply, quoteLoaded, myId, onDelete }: {
+  message: DirectMessage; conversationId: string; mine: boolean; first: boolean; canEdit: boolean; onReply?: () => void; quoteLoaded: boolean;
   myId?: string;
   /** Your own message: it goes at once, with Undo. */
   onDelete: () => void;
@@ -178,19 +182,11 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
   const change = useChangeDirectMessage(conversationId);
   const react = useReactToDirectMessage(conversationId);
   const [draft, setDraft] = useState<string | null>(null);
-  const name = message.author?.displayName ?? message.author?.login ?? "Someone";
-  if (message.system) {                                     // E27-S03: who joined, left, was removed, or renamed it
-    return <p className="text-center text-xs text-muted-foreground italic">{message.body}</p>;
-  }
   return (
-    <BlockedContent authorId={message.author?.id} kind="message">
-      <div id={`dm-${message.id}`} className="group space-y-1 rounded-md transition-colors">
-        <p className="text-xs text-muted-foreground">
-          <PersonLink login={message.author?.login} name={name} className="font-medium text-foreground" />
-          {message.createdAt && ` · ${formatDateTime(message.createdAt)}`}
-          {message.editedAt && !message.deleted && " · edited"}
-        </p>
-        {message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}
+    <BlockedContent authorId={message.author?.id} kind="message" listItem>
+      <MessageRow id={`dm-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine}
+                  above={message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}>
+        <div className="group space-y-1">
         {message.deleted ? (
           <p className="text-sm text-muted-foreground italic">Message removed</p>
         ) : draft !== null ? (
@@ -211,6 +207,7 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
               {message.body && (
                 <p className="text-sm whitespace-pre-wrap break-words">
                   <MessageText body={message.body} mentions={message.mentions} myId={myId} />
+                  {message.editedAt && <EditedMark at={message.editedAt} />}
                 </p>
               )}
               {!!message.media?.length && (                 // E38-S02: links only the conversation's people get
@@ -247,7 +244,8 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
           <ReactionBar counts={message.reactionCounts} mine={message.myReactions}
                        onToggle={(emoji, add) => react.mutate({ messageId: message.id ?? 0, emoji, add }, { onError: (e) => toast.error(e.message) })} />
         )}
-      </div>
+        </div>
+      </MessageRow>
     </BlockedContent>
   );
 }
