@@ -256,7 +256,7 @@ every port re-checks the ones it touches against the harness (S04).
 
 | # | Quirk the contract has | Where it lives in Rust | API v2 |
 |---|---|---|---|
-| W1 | Problem bodies `{type,title,status,detail,instance,code}`, plus `errors:[{field,message}]` on `VALIDATION_FAILED` and `scope` on `INSUFFICIENT_SCOPE`. Token errors leave out `instance`. | `platform::http::problem` | always `instance` |
+| W1 | Problem bodies `{title,status,detail,code}`, plus `errors:[{field,message}]` on `VALIDATION_FAILED` and `scope` on `INSUFFICIENT_SCOPE`. Java (Spring 7) writes no `type` and no `instance`; Rust writes `type: about:blank`, an addition. Spring's own errors (unreadable JSON, 405) have no `code`. Corrected by the harness's first run (S04), 2026-12-08. | `platform::http::problem` | `type` and `instance` always, and a `code` on every error |
 | W5 | `TWO_FACTOR_REQUIRED` is 401 for a pending session and 403 for an admin who hasn't set up a second factor. | identity's `http.rs` | two codes |
 | W6 | Cookies `SESSION` and `XSRF-TOKEN` (readable by JS, rewritten on every response). The CSRF header is `X-XSRF-TOKEN`, carrying the cookie's value as it is (Spring accepts a masked token only in a `_csrf` form field, which no API route takes, so Rust doesn't). `Authorization: Bearer` (any case) is the only CSRF exemption. Java issues the cookie; Rust only checks it until S11. `GET /api/auth/csrf` answers 204. | the CSRF layer | — (sound, keep) |
 | W7 | Rate limits: the draft `RateLimit-Limit/-Remaining/-Reset` headers, and on a 429 `Retry-After` plus a `RATE_LIMITED` problem whose detail repeats the seconds. If Redis is down the limiter **fails open** and leaves the headers out. | the rate-limit layer | the RFC's final header names |
@@ -311,7 +311,7 @@ use a `Secret<String>` type whose `Debug` prints `<redacted>`.
 | Unit | `#[cfg(test)]` next to the code | rules, parsing, state transitions, error mapping. Most tests are these. |
 | Database | `#[sqlx::test]` in the area crate | a fresh database per test, migrated from the Flyway SQL files (below). Queries and transactions. |
 | Handler | `tower::ServiceExt::oneshot` on the area's routes | extractors, status codes and JSON, with fakes for the seams |
-| Contract | the black-box harness (S04) | the same HTTP scenarios against Java and Rust, the safety net for every port |
+| Contract | `crates/contract` (S04) | the same HTTP scenarios against Java and Rust, the safety net for every port (below) |
 
 - There are no full-application boots per test class (Java has 94 `@SpringBootTest` classes). Building a router is a
   function call, and a test builds only the routes it needs.
@@ -322,6 +322,16 @@ use a `Secret<String>` type whose `Debug` prints `<redacted>`.
   into sqlx's `<version>_<name>.sql` naming instead. sqlx creates the databases in parallel on one PostgreSQL server
   (Docker in CI).
 - Test time is tracked in CI (the job summary). A test that needs more than a second explains why.
+- **The contract harness** (`crates/contract`, `scripts/contract-harness.sh`) runs HTTP scenarios through nginx against
+  the production compose stack, so each route meets whichever backend serves it. CI runs it twice: once with
+  `BACKEND_RS_ROUTE_ALL_TO_JAVA=1` on the proxy (every path that would go to Rust goes to Java instead) and once routed
+  as in production. **A port is done when its area's scenarios pass in both runs.** A scenario checks the status, the
+  problem `code`, and the body against the response schema in Java's committed OpenAPI document, made strict: every
+  listed property present (W11), null only where Java's schema doesn't mark it required, extra properties allowed
+  (additions, §9). For W2–W4 it checks the status, and the `code` only when there is one. Each run creates its own
+  people with a run-unique name and assumes nothing about the database, so reruns and parallel runs don't collide.
+  Scenarios run one at a time, since they share those people (nginx allows 5 sign-ins a minute). Each area's
+  scenarios land before the area moves, passing against Java first.
 
 ## 12. OpenAPI
 
@@ -334,7 +344,8 @@ from the Rust document, and a CI diff against the committed file catches an acci
 
 Every route Java serves is accounted for before Java is switched off.
 - **The inventory:** `backend-rs/routes.toml` has one entry per method and path. The entries come from Java's OpenAPI
-  document, plus the routes it leaves out (`/ws`, `/ical/…`, `/oauth2/…`, `/login/oauth2/…`, `/.well-known/…`).
+  document (`route`), plus the routes it leaves out (`extra`: `/ws`, the sign-in bridge, Spring Security's logout and
+  OAuth endpoints, `/.well-known/…`, the OpenAPI document and Swagger UI), plus routes only Rust has (`rust_only`).
   Each entry is `java` (still served by Java), `rust` (ported) or `removed`. A `removed` entry must name the owner's
   approval and its date; so far no entry is removed.
 - **The snapshot:** Java's OpenAPI document is committed as `backend-rs/routes/java-openapi.json`. A Java test fails
@@ -344,8 +355,10 @@ Every route Java serves is accounted for before Java is switched off.
   - an entry marked `rust` isn't registered in `ApiRoutes`, or a registered route isn't marked `rust`;
   - an entry marked `rust` has no nginx `location` sending it to `backend_rs`;
   - an entry is `removed` without an approval.
-  The job summary shows the counts: ported, still on Java, removed.
-- **It lands with the harness (S04).** S12's done-when becomes: zero routes still on Java, and zero removed without
+  The job summary shows the counts: ported, still on Java, removed. The checks are `crates/contract/tests/inventory.rs`;
+  they read nginx's `default.conf` (exact and prefix locations; a location goes to Rust when it includes a
+  `backend-rs-*` snippet).
+- **Landed with the harness (S04).** S12's done-when becomes: zero routes still on Java, and zero removed without
   approval.
 
 ## 14. Compile-time hygiene
