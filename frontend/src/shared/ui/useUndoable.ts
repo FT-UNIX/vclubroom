@@ -5,8 +5,9 @@ import { toast } from "sonner";
 export const UNDO_MS = 5000;
 
 /**
- * Reversible destructive actions (E57-S03, AUDIT P-4): the thing hides at once, a toast offers Undo for 5 seconds, and
- * the server call only happens when the toast goes, or at once when the page is left. Undo just shows it again; a
+ * Reversible destructive actions (E57-S03, AUDIT P-4): the thing hides at once, a toast offers Undo for 5 seconds
+ * (paused while it's hovered or focused, WCAG 2.2.1), and the server call only happens when the toast goes, or at once
+ * when the page or the tab is left. Undo just shows it again; a
  * failed call shows it again with the error. Nothing is asked first.
  *
  * `run(key, { message, commit })` hides `key` (check it with `isHidden`). `commit` should resolve once the data no
@@ -18,8 +19,12 @@ export function useUndoable() {
 
   useEffect(() => {
     const waiting = pending.current;
+    const commitAll = () => { for (const commit of [...waiting.values()]) commit(); };
+    // Closing or reloading the tab commits too: the API client sends with keepalive from pagehide on.
+    window.addEventListener("pagehide", commitAll);
     return () => {                                             // leaving the page commits what's waiting
-      for (const commit of [...waiting.values()]) commit();
+      window.removeEventListener("pagehide", commitAll);
+      commitAll();
     };
   }, []);
 
@@ -59,7 +64,7 @@ export function useUndoable() {
       );
     };
     pending.current.set(key, doCommit);
-    toast.success(message, {
+    toast(message, {                                           // neutral: deleting isn't a success
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { if (settle()) show(key); } },
       onAutoClose: doCommit,

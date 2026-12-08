@@ -63,7 +63,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
     pending.current.add(id);
     setRemoved((r) => new Set(r).add(id));
     const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
-    toast.success("Removed. They can follow you again; block them to stop that.", {
+    toast("Removed. They can follow you again; block them to stop that.", {
       duration: 5000,
       action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },
       onAutoClose: commit,
@@ -168,7 +168,7 @@ function FollowToggle({ userId, name, initial }: { userId: string; name: string;
   const change = (next: boolean, undo = true) => follow.mutate(next, {
     onSuccess: () => {
       setFollowing(next);
-      if (!next && undo) toast.success(`Unfollowed ${name}.`, { duration: 5000, action: { label: "Undo", onClick: () => change(true, false) } });
+      if (!next && undo) toast(`Unfollowed ${name}.`, { duration: 5000, action: { label: "Undo", onClick: () => change(true, false) } });
     },
     onError: (e) => toast.error(e.message),
   });

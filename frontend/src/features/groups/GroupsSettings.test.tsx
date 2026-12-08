@@ -8,7 +8,7 @@ import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { GroupsSettings } from "./GroupsSettings";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), PATCH: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const board = { id: "g1", name: "Board", slug: "board", memberCount: 1, description: "Runs the club" };
 const ada = { id: "u1", login: "ada", displayName: "Ada Lopes" };
@@ -63,7 +63,7 @@ describe("GroupsSettings", () => {
 
     fireEvent.click(within(card).getByRole("button", { name: "Remove Ada Lopes from the group" }));
     expect(within(card).queryByText("Ada Lopes")).toBeNull();                                  // gone at once, with Undo
-    const shown = lastUndoToast(toast.success);
+    const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Ada Lopes removed from Board.");
     shown.expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/groups/{groupId}/members/{userId}",

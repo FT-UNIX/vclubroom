@@ -46,7 +46,23 @@ export function slowDown(retryAfter: string | null): string {
   return `You're going a bit fast. Try again in ${minutes} minutes.`;
 }
 
-export const api = createClient<paths>({ baseUrl: "" }); // same origin: nginx (prod) / Vite proxy (dev)
+/**
+ * Once the page is being left (pagehide), requests go out with keepalive, so ones started as it closes still arrive:
+ * a delete waiting behind its Undo toast (E57-S03) when the tab is closed or reloaded.
+ */
+let leaving = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => { leaving = true; });
+  window.addEventListener("pageshow", () => { leaving = false; });         // back from the back-forward cache
+}
+
+async function send(request: Request): Promise<Response> {
+  if (!leaving) return fetch(request);
+  const body = request.body ? await request.text() : undefined;          // keepalive can't send a stream
+  return fetch(request.url, { method: request.method, headers: request.headers, body, credentials: request.credentials, keepalive: true });
+}
+
+export const api = createClient<paths>({ baseUrl: "", fetch: send }); // same origin: nginx (prod) / Vite proxy (dev)
 api.use(csrfMiddleware, errorMiddleware);
 
 /** Call once at startup so the XSRF-TOKEN cookie exists before the first unsafe request. */

@@ -34,7 +34,7 @@ export function ProfilePictureForm() {
     const before = source;
     choose.mutate("INITIALS", {
       onError: failed,
-      onSuccess: () => toast.success("Picture removed.", {
+      onSuccess: () => toast("Picture removed.", {
         duration: 5000, action: { label: "Undo", onClick: () => choose.mutate(before, { onError: failed }) },
       }),
     });

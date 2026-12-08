@@ -1,9 +1,37 @@
+import { useEffect } from "react"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
+/**
+ * WCAG 2.2.1 (E57-S03): Sonner pauses its timers while the pointer is over the toasts, but not while one has keyboard
+ * focus (after Alt+T or Tab). Focus moving in or out is passed on as the mouseover / mouseout Sonner listens for.
+ */
+function usePauseWhileFocused() {
+  useEffect(() => {
+    const inToaster = (node: EventTarget | null) => node instanceof Element && !!node.closest("[data-sonner-toaster]")
+    const onIn = (event: FocusEvent) => {
+      if (inToaster(event.target) && !inToaster(event.relatedTarget)) {
+        event.target!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, relatedTarget: null }))
+      }
+    }
+    const onOut = (event: FocusEvent) => {
+      if (inToaster(event.target) && !inToaster(event.relatedTarget)) {
+        event.target!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: event.relatedTarget }))
+      }
+    }
+    document.addEventListener("focusin", onIn)
+    document.addEventListener("focusout", onOut)
+    return () => {
+      document.removeEventListener("focusin", onIn)
+      document.removeEventListener("focusout", onOut)
+    }
+  }, [])
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
+  usePauseWhileFocused()
 
   return (
     <Sonner

@@ -5,8 +5,12 @@ import {
 } from "@/shared/ui/dialog";
 import { Textarea } from "@/shared/ui/textarea";
 
-/** A reason the dialog asks for. Required ones keep the confirm button off until something is typed. */
+/**
+ * A reason the dialog asks for. A required one gets "(required)" after its label; confirming without it marks the
+ * field, not the dialog.
+ */
 export type ConfirmReason = {
+  /** "Reason"; "(required)" is added for a required one. */
   label: string;
   /** A line under the field: who sees the reason. */
   hint?: string;
@@ -16,7 +20,7 @@ export type ConfirmReason = {
 
 /** U-21: the reason that goes in the audit log, which only admins read. */
 export const AUDIT_REASON: ConfirmReason = {
-  label: "Reason (only admins see it)", hint: "Goes in the audit log.", required: true, placeholder: "Why?",
+  label: "Reason", hint: "Only admins see it, in the audit log.", required: true, placeholder: "Why?",
 };
 
 /**
@@ -49,16 +53,23 @@ export function ConfirmDialog({
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);              // confirmed without a required reason
   const id = useId();
 
   function close() {
     if (busy) return;
     setText("");
     setError(null);
+    setMissing(false);
     onClose();
   }
 
   async function confirm() {
+    if (asked?.required && !text.trim()) {
+      setMissing(true);
+      document.getElementById(`${id}-reason`)?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -82,9 +93,12 @@ export function ConfirmDialog({
         {children}
         {asked && (
           <div className="grid gap-1.5 text-sm">
-            <label htmlFor={`${id}-reason`} className="font-medium">{asked.label}</label>
+            <label htmlFor={`${id}-reason`} className="font-medium">{asked.label}{asked.required && " (required)"}</label>
             <Textarea id={`${id}-reason`} rows={3} maxLength={300} placeholder={asked.placeholder} value={text}
-                      onChange={(e) => setText(e.target.value)} aria-describedby={asked.hint ? `${id}-hint` : undefined} />
+                      onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) setMissing(false); }}
+                      aria-invalid={missing || undefined} aria-required={asked.required || undefined}
+                      aria-describedby={[missing && `${id}-missing`, asked.hint && `${id}-hint`].filter(Boolean).join(" ") || undefined} />
+            {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">Write a reason first.</span>}
             {asked.hint && <span id={`${id}-hint`} className="text-xs text-muted-foreground">{asked.hint}</span>}
           </div>
         )}
@@ -92,7 +106,7 @@ export function ConfirmDialog({
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={close}>{cancelLabel}</Button>
           <Button variant={tone === "danger" ? "destructive" : "default"} aria-busy={busy || undefined}
-                  disabled={busy || (!!asked?.required && !text.trim())} onClick={() => void confirm()}>
+                  disabled={busy} onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}
           </Button>
         </DialogFooter>

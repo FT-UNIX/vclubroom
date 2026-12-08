@@ -8,7 +8,7 @@ import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { CampusGroupsPage } from "./CampusGroupsPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const groups = [
   { id: "t1", name: "Tutors", slug: "manual-tutors", description: "Peer tutors", synced: false, memberCount: 1 },
@@ -56,7 +56,7 @@ describe("CampusGroupsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remove Ana from Tutors" }));
     expect(screen.queryByRole("button", { name: "Remove Ana from Tutors" })).toBeNull();          // gone at once, with Undo
     expect(api.DELETE).not.toHaveBeenCalled();
-    lastUndoToast(toast.success).expire();
+    lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}/members/{userId}",
       { params: { path: { groupId: "t1", userId: "u1" } } }));
 
