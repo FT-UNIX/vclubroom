@@ -129,7 +129,7 @@ jobs:
         run: |
           s=$SECONDS
           mkdir -p "$RUNNER_TEMP/sqlx"
-          cargo clean -p domain -p platform -p server -p contract   # every crate that may hold a query
+          cargo clean -p domain -p platform -p server -p contract -p identity -p social -p ops   # every crate with a query
           DATABASE_URL=postgres://postgres:ci@localhost:5432/queries SQLX_OFFLINE=false SQLX_OFFLINE_DIR="$RUNNER_TEMP/sqlx" \
             cargo check --workspace --all-targets --locked
           if ! diff -r .sqlx "$RUNNER_TEMP/sqlx"; then
