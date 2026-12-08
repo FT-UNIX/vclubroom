@@ -22,9 +22,9 @@ import { navLinkClass } from "./navLinkClass";
 export function AppLayout() {
   const { data: me } = useMe();
   const location = useLocation();
-  const loginLink = location.pathname === "/login"
-    ? "/login"
-    : `/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`;
+  // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
+  const onLogin = location.pathname === "/login" || location.pathname.startsWith("/login/");
+  const loginLink = `/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`;
   const announcement = useRouteAnnouncement(location.pathname);
 
   return (
@@ -64,7 +64,7 @@ export function AppLayout() {
                   <UserMenu me={me} />
                 </>
               ) : (
-                <Link to={loginLink} className={buttonVariants({ size: "sm" })}>Log in</Link>
+                !onLogin && <Link to={loginLink} className={buttonVariants({ size: "sm" })}>Log in</Link>
               )}
             </div>
           </div>

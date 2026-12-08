@@ -8,6 +8,7 @@ import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
@@ -31,6 +32,7 @@ function ResumeOnServer({ to }: { to: string }) {
 }
 
 export function LoginPage() {
+  usePageTitle("Log in");                                         // "Log in · Clubroom", like every other page
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"));
