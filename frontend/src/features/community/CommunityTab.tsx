@@ -55,7 +55,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       {/* E59-S03 (design review): topics are underline tabs, as People's are under the same chips; Following is a filter
           on any topic, not a topic, so it's a toggle button after the row: outline while off, the muted fill of a state while on */}
       <TabRow as="div" label="Topics" className={cn(inRoom && "max-sm:hidden")}
-              end={<Button type="button" size="sm" variant={following ? "secondary" : "outline"} aria-pressed={following}
+              end={<Button type="button" size="sm" variant={following ? "secondary" : "outline"} aria-pressed={following} title="Only posts from people you follow"
                            onClick={() => setFollowing((f) => !f)} className="pointer-coarse:h-11">
                      {following ? <CheckIcon aria-hidden="true" /> : <UsersRoundIcon aria-hidden="true" />}Following
                    </Button>}>
