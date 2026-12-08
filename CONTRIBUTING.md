@@ -1,4 +1,4 @@
-# Contributing to Virtual Clubroom (team UNIX_CLUB)
+# Contributing to Clubroom (team UNIX_CLUB)
 
 ---
 

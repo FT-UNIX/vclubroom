@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys Virtual Clubroom on the server (09-deployment §11.2; E22-S02). Run it in the demo's OWN clone, never in a
+# Deploys Clubroom on the server (09-deployment §11.2; E22-S02). Run it in the demo's OWN clone, never in a
 # working copy you develop in: it switches that clone to the version it deploys.
 #
 #   deploy/deploy.sh v1.2.0           deploy a release: the images CI built for that tag (.github/workflows/release.yml)

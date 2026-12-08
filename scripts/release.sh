@@ -20,7 +20,7 @@ echo "Next release: $next (after $last). What users will see:"
 git log --format='  %s' "$last..HEAD" | grep -E '^  (feat|fix|perf)(\(|!|:)' || true
 read -rp "Tag $next on $(git rev-parse --short HEAD) and push it? [y/N] " answer
 [ "$answer" = y ] || { echo "Nothing done."; exit 0; }
-git tag -a "$next" -m "Virtual Clubroom $next"
+git tag -a "$next" -m "Clubroom App $next"
 git push origin "$next"
 major_note=""
 [ "${next%%.*}" = "${last%%.*}" ] || major_note=" --major (a new major version: only after its review)"
