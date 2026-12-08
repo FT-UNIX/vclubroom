@@ -6,6 +6,7 @@
 #   scripts/contract-harness.sh up            start the stack (images ${IMAGE_REPO}-{backend,backend-rs,proxy}:${APP_VERSION})
 #   scripts/contract-harness.sh run java      every API path to Java (BACKEND_RS_ROUTE_ALL_TO_JAVA=1), then the harness
 #   scripts/contract-harness.sh run routed    the real routing, then the harness
+#   scripts/contract-harness.sh egress        only backend-rs-media gets out to the internet (E61-S07)
 #   scripts/contract-harness.sh down          stop it and delete its volumes
 #
 # It writes .env with throwaway secrets, so it refuses to run where a .env it didn't write exists. One Java instance,
@@ -14,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PROJECT=${CONTRACT_PROJECT:-vclubroom-contract}
 MARK="# Written by scripts/contract-harness.sh: throwaway values for a test stack."
-SERVICES=(postgres redis seaweedfs backend backend-rs-api backend-rs-public backend-rs-worker proxy)
+SERVICES=(postgres redis seaweedfs backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media proxy)
 
 compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
 secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
@@ -75,9 +76,25 @@ run_harness() {
   echo "The harness ($mode) took $((SECONDS - started)) s."
 }
 
+# A fetch to the internet from inside each backend-rs container's network (the images have no shell: a throwaway
+# container shares the namespace): refused from api, public and worker, working from media.
+egress() {
+  local service id wanted got failed=0
+  for service in backend-rs-api backend-rs-public backend-rs-worker backend-rs-media; do
+    id=$(compose ps -q "$service")
+    [ "$service" = backend-rs-media ] && wanted=out || wanted=refused
+    if docker run --rm --network "container:$id" "${EGRESS_PROBE_IMAGE:-redis:8.8-alpine}" \
+        wget -q -T 8 -O /dev/null "${EGRESS_PROBE_URL:-https://example.com/}" >/dev/null 2>&1; then got=out; else got=refused; fi
+    echo "$service: $got (wanted $wanted)"
+    [ "$got" = "$wanted" ] || failed=1
+  done
+  return $failed
+}
+
 case ${1:-} in
   up) up ;;
+  egress) egress ;;
   run) run_harness "${2:-}" ;;
   down) compose down -v --remove-orphans; rm -f .env deploy/seaweedfs/s3.prod.json deploy/release-notes/changelog.json ;;
-  *) sed -n '2,13p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,14p' "$0" >&2; exit 2 ;;
 esac

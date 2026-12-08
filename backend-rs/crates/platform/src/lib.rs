@@ -3,10 +3,12 @@
 
 pub mod config;
 pub mod db;
+pub mod egress;
 pub mod heartbeat;
 pub mod http;
 pub mod instant;
 pub mod kv;
+pub mod objects;
 pub mod outbox;
 pub mod rate_limit;
 pub mod realtime;
@@ -14,5 +16,6 @@ pub mod state;
 pub mod storage;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod tls;
 
 pub use state::AppState;

@@ -2,6 +2,8 @@
 //! Friends, follows, profile looks and the activity feed move here later.
 
 pub mod http;
+pub mod icon_fetch;
+pub mod icon_images;
 pub mod link_icons;
 pub mod presence;
 pub mod status;

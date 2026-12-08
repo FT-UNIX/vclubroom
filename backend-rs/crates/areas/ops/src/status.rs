@@ -61,7 +61,7 @@ pub enum Need {
     Database,
     /// Redis, where sessions live: sign-in, live updates and pushes need it.
     Redis,
-    /// Object storage, as Java's beat reports it (it holds the storage client until E61-S07).
+    /// Object storage, as the beats report it (`storageReachable`: Java's, and backend-rs's media role's).
     Storage,
 }
 
@@ -221,7 +221,7 @@ impl Snapshot {
         }
     }
 
-    /// Whether storage answers, from the live Java beats' `storageReachable`.
+    /// Whether storage answers, from the live beats' `storageReachable` (Java's and the media role's): any yes is yes.
     #[must_use]
     pub fn storage(&self) -> Option<bool> {
         let said: Vec<bool> = self

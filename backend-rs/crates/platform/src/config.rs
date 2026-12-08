@@ -7,6 +7,8 @@ pub enum ConfigError {
     Missing(&'static str),
     #[error("{name} is not a valid number: {value:?}")]
     NotANumber { name: &'static str, value: String },
+    #[error("{0} is not valid: {1}")]
+    Invalid(&'static str, String),
 }
 
 pub(crate) fn text(var: impl Fn(&str) -> Option<String>, name: &str, default: &str) -> String {

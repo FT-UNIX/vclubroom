@@ -11,6 +11,9 @@ publish.workspace = true
 jsonschema.workspace = true
 # Plain HTTP to the proxy on localhost: no TLS.
 reqwest = { workspace = true, features = ["json", "cookies", "form"] }
+# Only for its process-wide provider: the tests' build of reqwest has rustls (platform's egress, via the server) and
+# no provider of its own, so building any client needs one installed, even for plain HTTP.
+rustls.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
 # Plain ws:// to the proxy on localhost, for the STOMP client (realtime scenarios).

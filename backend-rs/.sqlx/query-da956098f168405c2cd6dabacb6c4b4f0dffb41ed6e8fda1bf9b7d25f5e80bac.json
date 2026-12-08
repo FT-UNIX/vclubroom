@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.media_objects SET status = 'DELETED', version = version + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da956098f168405c2cd6dabacb6c4b4f0dffb41ed6e8fda1bf9b7d25f5e80bac"
+}

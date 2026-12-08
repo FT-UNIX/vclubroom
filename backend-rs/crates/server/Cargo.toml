@@ -21,6 +21,7 @@ mimalloc.workspace = true
 emoji.workspace = true
 goals.workspace = true
 history.workspace = true
+media.workspace = true
 moderation.workspace = true
 ops.workspace = true
 platform.workspace = true

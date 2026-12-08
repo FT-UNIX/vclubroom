@@ -52,7 +52,7 @@ Each crate is one cohesive part of the product:
 | `goals` | goals and their calendar | goals |
 | `discovery` | the public directory, landing page and club cards | discovery |
 | `history` | the timeline | history |
-| `media` | uploads, object storage, cleanup jobs (from S06: attaching an upload and public files' addresses over Java's table, until the area moves) | media |
+| `media` | uploads (slots and completion), object storage (`platform::objects`: rusty-s3 signs, reqwest sends), the orphan cleanup, attaching an upload and public files' addresses. Private files' signed download addresses stay in Java with their callers | media |
 | `notify` | notifications and email | notification |
 | `realtime` | the WebSocket gateway | realtime |
 | `ops` | the public status page, the changelog, the operators' report | ops |
@@ -320,6 +320,14 @@ Calendar's reminders (`calendar::reminders::remind_periodically`, every minute) 
 row, as Java's `ReminderScheduler` does: each reminder goes to exactly one backend, its row id the key. Notification's
 dedup key (`EVENT_REMINDER:<event>:<kind>:<startsAt>`) would catch a second one anyway.
 
+The media role's jobs (S07), each safe on several instances and next to Java's during the overlap: link icons
+(`social::link_icons::run_periodically`) claim due hosts with `FOR UPDATE SKIP LOCKED` and a 10-minute lease, as
+Java's `LinkIcons`, every 5 s, so a host saved a moment ago gets its icon within seconds (Java fetched those right
+after the save, on its own thread); a daily prune drops hosts nobody links to. Java's fetching is switched off in
+compose; one from before this release would fetch too, and the leases keep each host to one fetcher. The orphan
+cleanup (`media::uploads::clean_up_periodically`, hourly) claims rows with skip locked, deletes from storage, then
+marks them `DELETED`, as Java's `OrphanMediaCleanupJob`, which keeps running for its release.
+
 ## 9. The HTTP contract and Java's warts
 
 The contract is Java's: paths, JSON field names and shapes, status codes, problem `code`s, cookie and header names.
@@ -577,6 +585,28 @@ tasks). The pieces that make this work without any per-process state:
 - `api` reaches only 42's API (sign-in and profile sync) and internal object storage;
 - `worker` reaches only SMTP and the ticket tracker;
 - `gateway` and `public` have none.
+
+Built in S07 (compose.prod.yaml): the backend-rs services are on `internal`, a Docker network with no way out, and
+only `backend-rs-media` is on the default network too. PostgreSQL, Redis, the proxy and the Java backend are on both;
+SeaweedFS is on `internal` only, since weed binds S3 to a single address and would refuse connections on the other
+network. `scripts/contract-harness.sh egress` checks it in CI: a fetch from api, public and worker fails, one from
+media works. Java keeps its way out while it signs people in with 42, sends email and files tickets; its link-icon
+fetching is off (`APP_SOCIAL_LINK_ICONS_FETCH=false`), so the media role is the only fetcher of arbitrary sites.
+
+Docker networks are all or nothing: "only 42's API" and "only SMTP" can't be said with them. So when a port needs a
+way out, its plan decides where the call runs:
+- **E61-S08 (notifications and email):** the SMTP sender needs a way out. Either sending runs in the media role
+  (then renamed `outbound`, as it would no longer be about media only), or the worker joins the default network.
+  Decided in S08's plan, not here.
+- **Sign-in with 42 (identity):** the same question for `api`, which today has no way out.
+
+**Link icons, the media role's fetcher** (`social::icon_fetch`): https on 443 to a host name only (no IP literal, no
+user info); every address the name resolves to must be public (no loopback, private, link-local, shared, benchmark,
+documentation, reserved or multicast range, no IPv4 hidden in IPv6: mapped, NAT64, 6to4, Teredo; IPv6 global unicast
+only, no zone ids), and the connection uses exactly the addresses checked (the resolver is the check, so DNS
+rebinding can't slip between them); redirects by hand, 3 at most, each checked again; one 8 s deadline, body
+included; 512 KiB of page, 256 KiB of icon. Icons decode under the image crate's limits (1024 px a side, 6 MiB of
+allocation), enforced by the decoders as they read, so a header that lies can't make a big allocation.
 
 **Where the split meets the line the owner drew** (no same-transaction call becomes cross-process):
 - **The 8 same-transaction calls** (§8) all run inside `api` request handling, in `clubs` and `social`. None crosses a

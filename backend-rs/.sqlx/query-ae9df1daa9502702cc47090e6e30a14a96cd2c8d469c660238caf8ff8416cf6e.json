@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM social.link_icons i WHERE i.host <> ALL($1::text[]) AND NOT EXISTS (\n              SELECT 1 FROM social.profile_looks l, jsonb_array_elements(l.links) e\n              WHERE lower(substring(e->>'url' from '^https://([^/:?#]+)')) = i.host)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ae9df1daa9502702cc47090e6e30a14a96cd2c8d469c660238caf8ff8416cf6e"
+}

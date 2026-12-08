@@ -231,6 +231,8 @@ jobs:
         run: |
           s=$SECONDS; scripts/contract-harness.sh run routed
           echo "| The harness, routed | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+      - name: Only the media role gets out to the internet
+        run: scripts/contract-harness.sh egress
       - name: The stack's logs, when something failed
         if: failure()
         run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300

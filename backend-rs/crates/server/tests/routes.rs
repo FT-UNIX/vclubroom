@@ -38,6 +38,14 @@ fn state(pool: platform::db::PgPool) -> AppState {
         redis: platform::kv::connect_lazy(&nowhere, Duration::from_millis(200)).unwrap(),
         release_notes: None,
         public_files: platform::storage::PublicFiles::new("https://club.invalid"),
+        objects: platform::objects::ObjectStore::new(
+            "http://127.0.0.1:1",
+            "https://club.invalid",
+            "us-east-1",
+            "k",
+            "s",
+        )
+        .unwrap(),
         public_url: "https://club.invalid".into(),
     }
 }
@@ -274,6 +282,7 @@ async fn every_api_route_declares_its_access() {
     let (read, write) = (Access::Scope(Scope::ClubsRead), Access::Scope(Scope::ClubsWrite));
     let profile = Access::Scope(Scope::ProfileRead);
     let (events_read, events_write) = (Access::Scope(Scope::EventsRead), Access::Scope(Scope::EventsWrite));
+    let media_write = Access::Scope(Scope::MediaWrite);
     assert_eq!(
         listed,
         [
@@ -347,6 +356,9 @@ async fn every_api_route_declares_its_access() {
             ("POST", "/api/me/calendar-feed", events_write),
             ("DELETE", "/api/me/calendar-feed", events_write),
             ("GET", "/api/clubs/{clubId}/timeline", read), // history (E61-S07)
+            // media (E61-S07): the media area for tokens
+            ("POST", "/api/media/uploads", media_write),
+            ("POST", "/api/media/{mediaId}/complete", media_write),
         ]
     );
 }

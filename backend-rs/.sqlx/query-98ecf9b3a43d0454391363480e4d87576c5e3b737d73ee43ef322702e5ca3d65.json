@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE social.link_icons SET checked_at = $2, next_check_at = $3 WHERE host = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "98ecf9b3a43d0454391363480e4d87576c5e3b737d73ee43ef322702e5ca3d65"
+}
