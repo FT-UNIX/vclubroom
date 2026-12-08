@@ -130,7 +130,7 @@ function ClubHeader({ club, canManage }: { club: Club; canManage: boolean }) {
           <div aria-hidden="true" className="h-24 bg-primary/25 [background-image:repeating-conic-gradient(var(--dither)_0_25%,transparent_0_50%)] [background-size:8px_8px] sm:h-36" />
         )}
       <div className="flex flex-wrap items-end gap-4 px-4 pb-4 sm:px-6">
-        <div className="-mt-5 self-start rounded-full bg-card p-1">
+        <div className="-mt-5 self-start rounded-[26%] bg-card p-1">
           <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" />
         </div>
         <div className="min-w-0 flex-1 space-y-1 pt-3">
