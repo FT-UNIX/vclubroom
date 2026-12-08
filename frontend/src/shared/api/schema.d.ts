@@ -4081,6 +4081,7 @@ export interface components {
                 [key: string]: number;
             };
             myReactions?: string[];
+            media?: components["schemas"]["MediaView"][];
         };
         RoomPage: {
             items?: components["schemas"]["RoomMessageView"][];
@@ -4093,6 +4094,7 @@ export interface components {
             clientNonce?: string;
             /** Format: int64 */
             replyToId?: number;
+            mediaIds?: string[];
         };
         EditRoomMessage: {
             body?: string;

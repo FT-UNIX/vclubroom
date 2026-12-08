@@ -23,6 +23,9 @@ import pt.vclubroom.emoji.api.EmojiCatalog;
 import pt.vclubroom.identity.api.Blocks;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.api.UserSummary;
+import pt.vclubroom.media.api.MediaCatalog;
+import pt.vclubroom.media.api.MediaPurpose;
+import pt.vclubroom.media.api.MediaView;
 import pt.vclubroom.realtime.api.RealtimePublisher;
 import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
@@ -34,12 +37,15 @@ import pt.vclubroom.shared.text.Emoji;
  * ways. Live messages go to /topic/community/{topicId}/messages for every subscriber, with their author, so each client
  * hides the people it blocked. E58: authors edit their messages, messages reply to others of the room, and people react
  * with one emoji or one of the Community's custom emoji. A message is broadcast as it is, so its reaction counts are
- * everyone's; myReactions is the caller's own in HTTP answers and empty in pushes.
+ * everyone's; myReactions is the caller's own in HTTP answers and empty in pushes. Attachments use club chat's upload
+ * and links (short-lived links given to whoever gets the message); a deleted or removed message shows none, and its files
+ * stay stored, as in club chat.
  */
 @Service
 public class RoomService {
 
     public static final int MAX_LENGTH = 1000;
+    static final int MAX_ATTACHMENTS = 10;                                 // as in club chat and direct messages
     static final int PAGE = 50;
     private static final int REPLY_PREVIEW = 140;
 
@@ -49,9 +55,11 @@ public class RoomService {
     private final RealtimePublisher realtime;
     private final Clock clock;
     private final EmojiCatalog customEmoji;
+    private final MediaCatalog media;
 
     RoomService(NamedParameterJdbcTemplate jdbc, UserDirectory users, Blocks blocks, RealtimePublisher realtime, Clock clock,
-                EmojiCatalog customEmoji) {
+                EmojiCatalog customEmoji, MediaCatalog media) {
+        this.media = media;
         this.jdbc = jdbc;
         this.users = users;
         this.blocks = blocks;
@@ -65,14 +73,21 @@ public class RoomService {
     }
 
     private record Row(long id, UUID topicId, UUID authorId, String body, Instant createdAt, boolean deleted, boolean hidden,
-                       UUID clientNonce, Instant editedAt, Long replyToId) { }
+                       UUID clientNonce, Instant editedAt, Long replyToId, List<UUID> mediaIds) { }
 
     private static Row row(java.sql.ResultSet rs) throws java.sql.SQLException {
         Timestamp edited = rs.getTimestamp("edited_at");
         return new Row(rs.getLong("id"), rs.getObject("topic_id", UUID.class), rs.getObject("author_id", UUID.class),
             rs.getString("body"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("deleted_at") != null,
             rs.getTimestamp("hidden_at") != null, rs.getObject("client_nonce", UUID.class), edited == null ? null : edited.toInstant(),
-            rs.getObject("reply_to_id", Long.class));
+            rs.getObject("reply_to_id", Long.class), uuids(rs.getArray("media_ids")));
+    }
+
+    private static List<UUID> uuids(java.sql.Array array) throws java.sql.SQLException {
+        if (array == null) {
+            return List.of();
+        }
+        return java.util.Arrays.stream((Object[]) array.getArray()).map(v -> v instanceof UUID u ? u : UUID.fromString(v.toString())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -94,32 +109,39 @@ public class RoomService {
 
     @Transactional
     public RoomMessageView send(UUID me, String topicSlug, String body) {
-        return send(me, topicSlug, body, null, null);
+        return send(me, topicSlug, body, null, null, List.of());
     }
 
     /**
      * E58: clientNonce, made by the app before sending and the same on every retry (null: none, as from older clients);
      * a retry answers the message it already created, without pushing it again. replyToId: a message of this room that
-     * mine answers, one I can see (not deleted, not removed by a moderator, not from someone across a block).
+     * mine answers, one I can see (not deleted, not removed by a moderator, not from someone across a block). mediaIds:
+     * up to 10 files uploaded for chat, as in club chat; a message needs text or an attachment.
      */
     @Transactional
-    public RoomMessageView send(UUID me, String topicSlug, String body, UUID clientNonce, Long replyToId) {
+    public RoomMessageView send(UUID me, String topicSlug, String body, UUID clientNonce, Long replyToId, List<UUID> mediaIds) {
         UUID topicId = topicId(topicSlug, true);
         var existing = byNonce(topicId, me, clientNonce);
         if (existing.isPresent()) {
             return views(List.of(existing.get()), me).getFirst();           // a retry: the same message, not a new one
         }
-        String text = cleaned(body);
+        List<UUID> attached = mediaIds == null ? List.of() : mediaIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (attached.size() > MAX_ATTACHMENTS) {
+            throw new InvalidRequestException("TOO_MANY_ATTACHMENTS", "Up to " + MAX_ATTACHMENTS + " attachments per message.");
+        }
+        String text = attached.isEmpty() || (body != null && !body.isBlank()) ? cleaned(body) : "";
         if (replyToId != null && find(replyToId).filter(r -> r.topicId().equals(topicId) && !r.deleted() && !r.hidden()
             && !blocks.eitherBlocked(me, r.authorId())).isEmpty()) {
             throw new InvalidRequestException("REPLY_NOT_FOUND", "The message you're replying to isn't in this room.");
         }
+        media.attach(attached, me, MediaPurpose.CHAT_ATTACHMENT);          // BR-19, as in club chat
         Long id = jdbc.query("""
-                insert into community.room_messages (topic_id, author_id, body, created_at, client_nonce, reply_to_id)
-                values (:topic, :author, :body, :at, :nonce, :reply)
+                insert into community.room_messages (topic_id, author_id, body, created_at, client_nonce, reply_to_id, media_ids)
+                values (:topic, :author, :body, :at, :nonce, :reply, cast(:files as uuid[]))
                 on conflict (topic_id, author_id, client_nonce) where client_nonce is not null do nothing returning id""",
             new MapSqlParameterSource("topic", topicId).addValue("author", me).addValue("body", text)
-                .addValue("at", Timestamp.from(clock.instant())).addValue("nonce", clientNonce).addValue("reply", replyToId),
+                .addValue("at", Timestamp.from(clock.instant())).addValue("nonce", clientNonce).addValue("reply", replyToId)
+                .addValue("files", attached.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"))),
             (rs, n) -> rs.getLong(1)).stream().findFirst().orElse(null);
         if (id == null) {                                                   // the same retry, at the same moment
             return views(List.of(byNonce(topicId, me, clientNonce).orElseThrow()), me).getFirst();
@@ -267,6 +289,8 @@ public class RoomService {
         Set<UUID> people = rows.stream().map(Row::authorId).collect(Collectors.toCollection(HashSet::new));
         quoted.values().forEach(q -> people.add(q.authorId()));
         Map<UUID, UserSummary> authors = users.findByIds(people);
+        Map<UUID, MediaView> files = media.resolve(rows.stream().filter(r -> !r.deleted() && !r.hidden())
+            .flatMap(r -> r.mediaIds().stream()).toList());
 
         Map<Long, Map<String, Long>> counts = new HashMap<>();
         Map<Long, List<String>> mine = new HashMap<>();
@@ -287,7 +311,8 @@ public class RoomService {
             boolean gone = r.deleted() || r.hidden();
             return new RoomMessageView(r.id(), r.topicId(), authors.get(r.authorId()), gone ? null : r.body(), r.createdAt(), gone,
                 r.hidden(), r.clientNonce(), r.editedAt(), reply, counts.getOrDefault(r.id(), Map.of()),
-                mine.getOrDefault(r.id(), List.of()));
+                mine.getOrDefault(r.id(), List.of()),
+                gone ? List.of() : r.mediaIds().stream().map(files::get).filter(Objects::nonNull).toList());
         }).toList();
     }
 

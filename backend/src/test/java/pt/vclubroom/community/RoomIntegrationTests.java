@@ -232,4 +232,48 @@ class RoomIntegrationTests {
         as(ana, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/community/messages/{id}", old), "{\"body\":\"x\"}")
             .andExpect(status().isNotFound());
     }
+
+    @Autowired
+    pt.vclubroom.media.persistence.MediaObjectRepository mediaObjects;
+
+    private UUID readyPhoto(UUID owner) {
+        var photo = pt.vclubroom.media.domain.MediaObject.pending(owner, pt.vclubroom.media.api.MediaPurpose.CHAT_ATTACHMENT,
+            pt.vclubroom.media.api.MediaKind.IMAGE, "image/png", 1000, "photo.png", "media-private", Instant.now());
+        photo.markReady(1000, "image/png");
+        return mediaObjects.save(photo).id();
+    }
+
+    /** E58: attachments with club chat's upload; text or an attachment; up to 10; none shown once a moderator removed it. */
+    @Test
+    void picturesTravelWithTheirMessageUntilRemoved() throws Exception {
+        User ana = person("Ana Media");
+        User rui = person("Rui Media");
+        UUID photo = readyPhoto(ana.id());
+        String sent = as(ana, post("/api/community/topics/{slug}/messages", "projects"), "{\"mediaIds\":[\"" + photo + "\"]}")
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.body").value(""))
+            .andExpect(jsonPath("$.media[0].id").value(photo.toString()))
+            .andExpect(jsonPath("$.media[0].url").isNotEmpty())
+            .andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(sent, "$.id")).longValue();
+        verify(realtime).toTopic(any(), eq("message.created"),
+            org.mockito.ArgumentMatchers.argThat(m -> m instanceof pt.vclubroom.community.application.RoomMessageView v
+                && v.id() == id && v.media().size() == 1));
+        mvc.perform(get("/api/community/topics/{slug}/messages", "projects").with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.id == " + id + ")].media[0].id").value(hasItem(photo.toString())));
+
+        as(rui, post("/api/community/topics/{slug}/messages", "projects"), "{\"mediaIds\":[\"" + photo + "\"]}")
+            .andExpect(status().is4xxClientError()).andExpect(jsonPath("$.code").value("MEDIA_NOT_ATTACHABLE"));   // not Rui's file
+        StringBuilder eleven = new StringBuilder();
+        for (int i = 0; i < 11; i++) {
+            eleven.append(i == 0 ? "" : ",").append('"').append(UUID.randomUUID()).append('"');
+        }
+        as(ana, post("/api/community/topics/{slug}/messages", "projects"), "{\"body\":\"lots\",\"mediaIds\":[" + eleven + "]}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TOO_MANY_ATTACHMENTS"));
+        as(ana, post("/api/community/topics/{slug}/messages", "projects"), "{\"body\":\" \",\"mediaIds\":[]}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ROOM_MESSAGE_EMPTY"));
+
+        jdbc.update("update community.room_messages set hidden_at = now() where id = ?", id);     // a moderator removed it
+        mvc.perform(get("/api/community/topics/{slug}/messages", "projects").with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.id == " + id + ")].media[*]").isEmpty());
+    }
 }

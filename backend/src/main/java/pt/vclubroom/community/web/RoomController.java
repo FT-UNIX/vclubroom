@@ -22,8 +22,11 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 class RoomController {
 
     /** clientNonce (E58, optional): the app's id for a new message, the same on every retry of it. */
-    /** clientNonce (E58, optional): the app's id for a new message, the same on every retry of it. replyToId: a message of the room. */
-    record NewRoomMessage(String body, java.util.UUID clientNonce, Long replyToId) { }
+    /**
+     * clientNonce (E58, optional): the app's id for a new message, the same on every retry of it. replyToId: a message of
+     * the room. mediaIds: up to 10 files uploaded for chat.
+     */
+    record NewRoomMessage(String body, java.util.UUID clientNonce, Long replyToId, java.util.List<java.util.UUID> mediaIds) { }
 
     record EditRoomMessage(String body) { }
 
@@ -43,7 +46,8 @@ class RoomController {
     @ResponseStatus(HttpStatus.CREATED)
     RoomMessageView sendRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("slug") String slug,
                                     @RequestBody NewRoomMessage request) {
-        return rooms.send(me.userId(), slug, request.body(), request.clientNonce(), request.replyToId());
+        return rooms.send(me.userId(), slug, request.body(), request.clientNonce(), request.replyToId(),
+            request.mediaIds());
     }
 
     /** E58: authors edit their own messages. */
