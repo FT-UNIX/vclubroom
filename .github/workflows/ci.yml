@@ -108,10 +108,18 @@ jobs:
       - name: Size budget of the first visit (E21-S01-T4)
         run: npm run size
 
+  # The images, then the production compose stack built from them with the contract harness run against it twice
+  # (E61-S04): every API path on Java, then the real routing. A port is done when its area passes both.
   images:
-    name: Docker images and compose files
+    name: Docker images, compose files and the contract harness
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+      SQLX_OFFLINE: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the backend and proxy images (not pushed)
@@ -145,6 +153,35 @@ jobs:
           printf 'BACKEND_RS_DB_PASSWORD=ci\nBACKEND_RS_PROXY_SECRET=ci\n' >> .env   # deploy.sh generates these on a server
           docker compose -f compose.yaml config -q
           docker compose -f compose.yaml -f compose.prod.yaml config -q
+          rm .env                                    # the harness's stack writes its own
+      - name: Toolchain for the harness
+        run: cd backend-rs && rustup toolchain install
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.20.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend-rs
+          cache-targets: "false"
+      - name: Build the harness while the stack starts
+        run: |
+          (cd backend-rs && cargo test -q -p contract --test contract --locked --no-run) &
+          build=$!
+          s=$SECONDS
+          IMAGE_REPO=vclubroom APP_VERSION=ci scripts/contract-harness.sh up
+          printf '### Contract harness\n\n| Step | Time |\n|---|---|\n| The stack up | %s s |\n' "$((SECONDS - s))" >> "$GITHUB_STEP_SUMMARY"
+          wait $build
+      - name: The contract harness, every API path on Java
+        run: |
+          s=$SECONDS; scripts/contract-harness.sh run java
+          echo "| The harness, Java only | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+      - name: The contract harness, routed as in production
+        run: |
+          s=$SECONDS; scripts/contract-harness.sh run routed
+          echo "| The harness, routed | $((SECONDS - s)) s |" >> "$GITHUB_STEP_SUMMARY"
+      - name: The stack's logs, when something failed
+        if: failure()
+        run: docker compose -p vclubroom-contract -f compose.yaml -f compose.prod.yaml logs --no-color --tail 300
 
   conventions:
     name: Branch, commits and PR title

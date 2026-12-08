@@ -11,6 +11,7 @@ in production on the same PostgreSQL; nginx sends each area's paths to this serv
 | `crates/domain` | Types, validation, the Markdown, mention and emoji token rules, the API's problem body | `serde` (optional) only |
 | `crates/platform` | What every area shares: settings, PostgreSQL (sqlx), Redis, rate limits, and the HTTP edge (who is calling, CSRF, scopes, errors) | `domain`, sqlx, redis, axum |
 | `crates/server` | The HTTP service (axum, tokio), the `backend-rs` binary | everything |
+| `crates/contract` | Tests only, never in the image: the contract harness both backends pass, and the route inventory's checks | `server` (its tests), reqwest, jsonschema |
 
 `domain` does no I/O (no async runtime, no database, no HTTP), so that the native apps' Rust core (E49, E50) can use
 it. ARCHITECTURE.md describes how the crates are cut and how code is written here. CI checks that it builds with `--no-default-features --target wasm32-unknown-unknown`. The
@@ -56,6 +57,27 @@ job -- cargo check -p domain --no-default-features --target wasm32-unknown-unkno
 
 `rust-toolchain.toml` pins the toolchain; the Docker build uses the matching `rust` image. The dev profile keeps only
 line tables as debug info, to save build memory and disk.
+
+## The contract harness and the route inventory
+
+`routes.toml` lists every route Java serves and who serves it now (`java`, `rust`, or `removed` with the owner's
+approval). `routes/java-openapi.json` is Java's API document, committed; a Java test fails when it drifts, and says how
+to regenerate it. `cargo test` checks that the three agree with the Rust router and nginx (ARCHITECTURE.md §13). When
+you port a route: register it in `ApiRoutes`, send it to the Rust backend in `frontend/nginx/default.conf`, and mark it
+`served = "rust"`.
+
+The harness (`crates/contract/tests/`) runs HTTP scenarios through nginx against the production stack built from
+local images (ARCHITECTURE.md §11). From the repository root:
+
+```sh
+docker build -t vclubroom-backend:harness backend      # and backend-rs, and frontend as vclubroom-proxy
+IMAGE_REPO=vclubroom APP_VERSION=harness scripts/contract-harness.sh up
+scripts/contract-harness.sh run java      # every path on Java
+scripts/contract-harness.sh run routed    # as in production
+scripts/contract-harness.sh down
+```
+
+A port is done when its area's scenarios pass in both. CI runs both in the images job.
 
 ## The schema belongs to Flyway
 

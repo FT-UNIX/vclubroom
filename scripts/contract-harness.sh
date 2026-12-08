@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# The contract harness's stack (E61-S04): the production compose stack, built from local images, with the Rust
+# backend next to Java behind the proxy, and the harness run against it (backend-rs/crates/contract). CI runs it;
+# it also works on a laptop.
+#
+#   scripts/contract-harness.sh up            start the stack (images ${IMAGE_REPO}-{backend,backend-rs,proxy}:${APP_VERSION})
+#   scripts/contract-harness.sh run java      every API path to Java (BACKEND_RS_ROUTE_ALL_TO_JAVA=1), then the harness
+#   scripts/contract-harness.sh run routed    the real routing, then the harness
+#   scripts/contract-harness.sh down          stop it and delete its volumes
+#
+# It writes .env with throwaway secrets, so it refuses to run where a .env it didn't write exists. One Java instance,
+# plain HTTP cookies (COOKIE_SECURE=false), and no Forgejo or tunnel. The proxy listens on 127.0.0.1:${HTTP_PORT:-18080}.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PROJECT=${CONTRACT_PROJECT:-vclubroom-contract}
+MARK="# Written by scripts/contract-harness.sh: throwaway values for a test stack."
+SERVICES=(postgres redis seaweedfs backend backend-rs proxy)
+
+compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
+secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
+
+write_env() {
+  if [ -f .env ] && ! grep -qxF "$MARK" .env; then
+    echo "There is a .env here that this script didn't write: run it in a clean checkout." >&2
+    exit 2
+  fi
+  {
+    echo "$MARK"
+    grep -vE '^(COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
+    echo "COOKIE_SECURE=false"
+    echo "BACKEND_REPLICAS=1"
+    echo "HTTP_PORT=${HTTP_PORT:-18080}"
+    echo "IMAGE_REPO=${IMAGE_REPO:-vclubroom}"
+    echo "APP_VERSION=${APP_VERSION:-ci}"
+    echo "DB_PASSWORD=$(secret)"
+    echo "APP_BOOTSTRAP_ADMIN_PASSWORD=$(secret)"
+    echo "S3_ACCESS_KEY=contract"
+    echo "S3_SECRET_KEY=$(secret)"
+    echo "BACKEND_RS_DB_PASSWORD=$(secret)"
+    echo "BACKEND_RS_PROXY_SECRET=$(secret)"
+    # OpenID Connect is on only with a signing key: inline PKCS#8 PEM, newlines as \n.
+    echo "APP_OIDC_SIGNING_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | awk '{printf "%s\\n", $0}')"
+  } > .env.tmp
+  mv .env.tmp .env
+  chmod 600 .env
+}
+
+up() {
+  write_env
+  deploy/seaweedfs/render-s3-config.sh
+  compose up -d --no-build --wait postgres
+  BACKUP_PROJECT=$PROJECT scripts/backend-rs-db-role.sh
+  compose up -d --no-build --wait "${SERVICES[@]}"
+}
+
+run_harness() {
+  local mode=$1 started=$SECONDS
+  case $mode in
+    java) BACKEND_RS_ROUTE_ALL_TO_JAVA=1 compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    routed) BACKEND_RS_ROUTE_ALL_TO_JAVA='' compose up -d --no-build --no-deps --force-recreate --wait proxy ;;
+    *) echo "run java | run routed" >&2; exit 2 ;;
+  esac
+  HARNESS_MODE=$mode
+  HARNESS_BASE_URL="http://127.0.0.1:$(env_value HTTP_PORT)"
+  HARNESS_ADMIN_USERNAME=$(env_value APP_BOOTSTRAP_ADMIN_USERNAME)
+  HARNESS_ADMIN_PASSWORD=$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)
+  export HARNESS_MODE HARNESS_BASE_URL HARNESS_ADMIN_USERNAME HARNESS_ADMIN_PASSWORD
+  # From backend-rs, so rustup picks its rust-toolchain.toml.
+  (cd backend-rs && cargo test -q -p contract --test contract --locked -- --ignored)
+  echo "The harness ($mode) took $((SECONDS - started)) s."
+}
+
+case ${1:-} in
+  up) up ;;
+  run) run_harness "${2:-}" ;;
+  down) compose down -v --remove-orphans; rm -f .env deploy/seaweedfs/s3.prod.json ;;
+  *) sed -n '2,13p' "$0" >&2; exit 2 ;;
+esac

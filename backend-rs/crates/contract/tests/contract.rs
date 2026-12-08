@@ -1,0 +1,15 @@
+//! The contract scenarios (E61-S04). They need a running stack: see the crate's documentation.
+//!
+//! Each area's scenarios are written before the area moves to Rust, pass against Java first, and must keep passing
+//! in both CI runs (Java only, and routed) when it moves.
+
+#[path = "scenarios/edge.rs"]
+mod edge;
+#[path = "scenarios/oidc.rs"]
+mod oidc;
+#[path = "scenarios/ops.rs"]
+mod ops;
+#[path = "scenarios/presence.rs"]
+mod presence;
+#[path = "scenarios/probes.rs"]
+mod probes;

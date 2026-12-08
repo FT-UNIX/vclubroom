@@ -4,3 +4,9 @@
 map $host $backend_rs_proxy_secret {
     default "${BACKEND_RS_PROXY_SECRET}";
 }
+
+# The upstream the Rust backend's locations use: backend_rs, or backend (Java) when BACKEND_RS_ROUTE_ALL_TO_JAVA=1
+# (entrypoint/15-backend-rs.envsh, E61-S04).
+map $host $backend_rs_upstream {
+    default "${BACKEND_RS_UPSTREAM}";
+}

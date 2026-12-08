@@ -1,0 +1,19 @@
+#!/bin/sh
+# E61: settings for the Rust backend's locations. The image's entrypoint sources *.envsh files, in order, before it
+# fills in the templates (20-envsubst-on-templates.sh).
+
+# No proxy secret, no nginx (E61-S02): without it every caller of the Rust backend would silently be anonymous.
+# deploy/deploy.sh generates it.
+if [ "${#BACKEND_RS_PROXY_SECRET}" -lt 16 ]; then
+  echo "15-backend-rs.envsh: BACKEND_RS_PROXY_SECRET is missing or shorter than 16 characters" >&2
+  exit 1
+fi
+
+# Where the Rust backend's routes go (E61-S04): normally to it. BACKEND_RS_ROUTE_ALL_TO_JAVA=1 sends them to Java
+# instead, so the contract harness can run every scenario against Java alone and compare. Never set in production.
+if [ "${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}" = 1 ]; then
+  export BACKEND_RS_UPSTREAM=backend
+  echo "15-backend-rs.envsh: every API path goes to Java (BACKEND_RS_ROUTE_ALL_TO_JAVA=1)"
+else
+  export BACKEND_RS_UPSTREAM=backend_rs
+fi

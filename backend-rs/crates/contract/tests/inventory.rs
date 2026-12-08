@@ -1,0 +1,243 @@
+//! The route inventory's checks (ARCHITECTURE.md §13): every route Java serves is accounted for in routes.toml, and
+//! routes.toml, the Rust router and nginx agree on which backend serves what. No stack needed.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Inventory {
+    route: Vec<Entry>,
+    extra: Vec<Entry>,
+    rust_only: Vec<Entry>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    method: String,
+    path: String,
+    served: Served,
+    #[serde(rename = "crate")]
+    #[allow(dead_code, reason = "documentation for people; parsing checks it's there")]
+    crate_name: String,
+    #[allow(dead_code, reason = "parsing checks it's one of the five roles")]
+    role: Role,
+    java: Option<String>,
+    #[allow(dead_code, reason = "documentation for people")]
+    note: Option<String>,
+    approved: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Served {
+    Java,
+    Rust,
+    Removed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[allow(dead_code, reason = "parsed, to check the value")]
+enum Role {
+    Api,
+    Gateway,
+    Worker,
+    Media,
+    Public,
+}
+
+fn repo(relative: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(relative);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn inventory() -> Inventory {
+    toml::from_str(&repo("backend-rs/routes.toml")).expect("routes.toml parses")
+}
+
+type Op = (String, String);
+
+#[test]
+fn every_java_operation_has_exactly_one_entry() {
+    let inv = inventory();
+    let snapshot: serde_json::Value = serde_json::from_str(contract::schema::JAVA_OPENAPI).unwrap();
+    let mut java: BTreeSet<Op> = BTreeSet::new();
+    for (path, item) in snapshot["paths"].as_object().unwrap() {
+        for method in item.as_object().unwrap().keys() {
+            java.insert((method.to_uppercase(), path.clone()));
+        }
+    }
+    let mut seen: BTreeMap<Op, usize> = BTreeMap::new();
+    for e in inv.route.iter().chain(&inv.extra).chain(&inv.rust_only) {
+        *seen.entry((e.method.clone(), e.path.clone())).or_default() += 1;
+    }
+    let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).map(|(op, _)| op).collect();
+    assert!(twice.is_empty(), "listed more than once in routes.toml: {twice:?}");
+
+    let listed: BTreeSet<Op> = inv.route.iter().map(|e| (e.method.clone(), e.path.clone())).collect();
+    let missing: Vec<_> = java.difference(&listed).collect();
+    assert!(
+        missing.is_empty(),
+        "Java serves these, and routes.toml's `route` list doesn't have them. Add each as served = \"java\", with \
+         its crate and role (ARCHITECTURE.md Appendix A):\n{missing:#?}"
+    );
+    let gone: Vec<_> = listed.difference(&java).collect();
+    assert!(
+        gone.is_empty(),
+        "routes.toml's `route` list has these, and Java's document doesn't. If Java dropped them on purpose, remove \
+         them here; if they moved to Rust, they stay (Java's document keeps them until S12):\n{gone:#?}"
+    );
+}
+
+#[test]
+fn removed_routes_name_the_owners_approval() {
+    let inv = inventory();
+    for e in inv.route.iter().chain(&inv.extra) {
+        if e.served == Served::Removed {
+            let approval = e.approved.as_deref().unwrap_or("");
+            assert!(
+                approval.contains(", 20"),
+                "{} {} is removed without the owner's approval and its date (approved = \"<who>, <date>\")",
+                e.method,
+                e.path
+            );
+        } else {
+            assert!(e.approved.is_none(), "{} {}: `approved` is only for removed routes", e.method, e.path);
+        }
+    }
+    for e in &inv.rust_only {
+        assert_eq!(e.served, Served::Rust, "{} {}: a rust_only route is served by Rust", e.method, e.path);
+        assert!(e.java.is_none(), "{} {}: a rust_only route has no Java class", e.method, e.path);
+    }
+    for e in inv.route.iter().chain(&inv.extra) {
+        assert!(e.java.is_some(), "{} {}: name the Java class that serves it", e.method, e.path);
+    }
+}
+
+#[test]
+fn rust_entries_are_exactly_the_routes_rust_registers() {
+    let inv = inventory();
+    let api = server::api();
+    let registered: BTreeSet<Op> = api.routes().iter().map(|r| (r.method.to_string(), r.path.to_owned())).collect();
+    let marked: BTreeSet<Op> = inv
+        .route
+        .iter()
+        .chain(&inv.extra)
+        .chain(&inv.rust_only)
+        .filter(|e| e.served == Served::Rust)
+        .map(|e| (e.method.clone(), e.path.clone()))
+        .collect();
+    let unmarked: Vec<_> = registered.difference(&marked).collect();
+    assert!(unmarked.is_empty(), "registered in ApiRoutes but not served = \"rust\" in routes.toml: {unmarked:?}");
+    let unregistered: Vec<_> = marked.difference(&registered).collect();
+    assert!(
+        unregistered.is_empty(),
+        "served = \"rust\" in routes.toml but not registered in ApiRoutes: {unregistered:?}"
+    );
+}
+
+/// nginx's locations in default.conf: exact (`=`) and prefix ones, and whether each goes to the Rust backend.
+struct Locations {
+    exact: BTreeMap<String, bool>,
+    prefix: Vec<(String, bool)>,
+}
+
+impl Locations {
+    fn parse(conf: &str) -> Self {
+        let mut exact = BTreeMap::new();
+        let mut prefix = Vec::new();
+        for line in conf.lines().map(str::trim) {
+            let Some(rest) = line.strip_prefix("location ") else { continue };
+            let Some((head, body)) = rest.split_once('{') else { continue };
+            let to_rust = body.contains("backend-rs-public.conf")
+                || body.contains("backend-rs-auth.conf")
+                || body.contains("http://backend_rs");
+            let words: Vec<&str> = head.split_whitespace().collect();
+            match words.as_slice() {
+                ["=", path] => {
+                    exact.insert((*path).to_owned(), to_rust);
+                }
+                ["^~", path] | [path] if path.starts_with('/') => prefix.push(((*path).to_owned(), to_rust)),
+                [modifier, ..] if modifier.starts_with('~') => {
+                    assert!(!to_rust, "regex locations to the Rust backend aren't supported by this check yet: {line}");
+                }
+                _ => {}
+            }
+        }
+        Self { exact, prefix }
+    }
+
+    /// Whether a request for this path reaches the Rust backend: an exact location wins, else the longest prefix.
+    fn to_rust(&self, path: &str) -> bool {
+        if let Some(rust) = self.exact.get(path) {
+            return *rust;
+        }
+        self.prefix
+            .iter()
+            .filter(|(p, _)| path.starts_with(p.as_str()))
+            .max_by_key(|(p, _)| p.len())
+            .is_some_and(|(_, r)| *r)
+    }
+}
+
+/// A concrete path for a template: each `{name}` becomes a sample segment.
+fn sample(template: &str) -> String {
+    let mut out = String::new();
+    let mut in_param = false;
+    for c in template.chars() {
+        match c {
+            '{' => {
+                in_param = true;
+                out.push_str("sample1");
+            }
+            '}' => in_param = false,
+            _ if in_param => {}
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+#[test]
+fn nginx_sends_rust_routes_to_rust_and_no_others() {
+    let inv = inventory();
+    let nginx = Locations::parse(&repo("frontend/nginx/default.conf"));
+    let mut wrong = Vec::new();
+    for e in inv.route.iter().chain(&inv.extra).chain(&inv.rust_only) {
+        let to_rust = nginx.to_rust(&sample(&e.path));
+        match e.served {
+            Served::Rust if !to_rust => {
+                wrong.push(format!("{} {}: served by Rust, but nginx sends it elsewhere", e.method, e.path));
+            }
+            Served::Java if to_rust => {
+                wrong.push(format!("{} {}: served by Java, but nginx sends it to Rust", e.method, e.path));
+            }
+            _ => {}
+        }
+    }
+    assert!(wrong.is_empty(), "frontend/nginx/default.conf and routes.toml disagree:\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn counts_for_the_job_summary() {
+    let inv = inventory();
+    let count = |s: Served| inv.route.iter().chain(&inv.extra).filter(|e| e.served == s).count();
+    let line = format!(
+        "| Routes | {} on Java, {} ported to Rust, {} removed, {} new in Rust |",
+        count(Served::Java),
+        count(Served::Rust),
+        count(Served::Removed),
+        inv.rust_only.len()
+    );
+    println!("{line}");
+    if let Ok(summary) = std::env::var("GITHUB_STEP_SUMMARY") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(summary) {
+            let _ = writeln!(f, "\n| Route inventory | |\n|---|---|\n{line}");
+        }
+    }
+}
