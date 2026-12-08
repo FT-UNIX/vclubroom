@@ -7,8 +7,11 @@ import { cn } from "@/shared/lib/utils";
  * profile), @login in muted mono from sm up, tags; under it one muted line (a custom status, presence, or when a
  * request was sent); actions at the end. 40 px picture, same padding everywhere.
  */
-export function PersonRow({ avatar, name, login, tags, line, wrapLine = false, actions, actionsBelow = false, className }: {
-  avatar: ReactNode; name: string; login?: string; tags?: ReactNode; line?: ReactNode;
+export function PersonRow({ avatar, name, login, tags, hint, line, wrapLine = false, actions, actionsBelow = false, className }: {
+  avatar: ReactNode; name: string; login?: string; tags?: ReactNode;
+  /** A relationship hint ("Follows you"): plain muted text, not a label. After the name from sm up; leads line 2 on phones. */
+  hint?: string;
+  line?: ReactNode;
   /** Let the line take two lines instead of cutting it (a request's shared clubs). */
   wrapLine?: boolean;
   actions?: ReactNode;
@@ -26,24 +29,17 @@ export function PersonRow({ avatar, name, login, tags, line, wrapLine = false, a
           {login ? <Link to={`/u/${login}`} className="truncate font-semibold hover:underline">{name}</Link> : <span className="truncate font-semibold">{name}</span>}
           {login && <span className="hidden shrink-0 truncate font-mono text-xs text-muted-foreground sm:inline">@{login}</span>}
           {hasTags && <span className="hidden shrink-0 items-baseline gap-1.5 empty:hidden sm:flex">{tags}</span>}
+          {hint && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline"><span aria-hidden="true">· </span><span>{hint}</span></span>}
         </span>
-        {(line || hasTags) && (
+        {(line || hasTags || hint) && (
           <span className={cn("flex min-w-0 items-baseline gap-1.5 text-sm text-muted-foreground", !line && "sm:hidden")}>
             {hasTags && <span className="flex shrink-0 items-baseline gap-1.5 empty:hidden sm:hidden">{tags}</span>}
+            {hint && <span className="shrink-0 text-xs sm:hidden"><span>{hint}</span>{line && <span aria-hidden="true"> ·</span>}</span>}
             {line && <span className={cn("min-w-0", wrapLine ? "line-clamp-2" : "truncate")}>{line}</span>}
           </span>
         )}
       </span>
       {actionsBelow ? <span className="flex justify-end gap-1.5 max-sm:basis-full max-sm:flex-wrap max-sm:pl-13">{actions}</span> : actions}
     </li>
-  );
-}
-
-/** A small tag after a name ("Follows you"), in the same quiet mono style as the account labels (U-16). */
-export function PersonTag({ children }: { children: ReactNode }) {
-  return (
-    <span className="inline-flex shrink-0 items-center rounded-[4px] border border-input px-1.5 align-middle font-mono text-xs leading-5 font-normal whitespace-nowrap text-muted-foreground">
-      {children}
-    </span>
   );
 }

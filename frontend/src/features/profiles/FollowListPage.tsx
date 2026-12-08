@@ -13,7 +13,7 @@ import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { PersonRow, PersonTag } from "@/shared/ui/PersonRow";
+import { PersonRow } from "@/shared/ui/PersonRow";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Input } from "@/shared/ui/input";
@@ -151,7 +151,7 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
   const name = p.displayName ?? p.login ?? "";
   return (
     <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} />} name={name} login={p.login ?? undefined}
-               tags={<><AccountLabel label={p.label} className="ml-0" />{entry.followsMe && p.id !== me && <PersonTag>Follows you</PersonTag>}</>}
+               tags={<AccountLabel label={p.label} className="ml-0" />} hint={entry.followsMe && p.id !== me ? "Follows you" : undefined}
                line={presenceLine(presence)}
                actions={<>
                  {p.id === me ? <span className="min-w-28 text-center text-sm text-muted-foreground">You</span>
