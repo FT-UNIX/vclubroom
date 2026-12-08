@@ -7,13 +7,16 @@ import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
 import { GroupPanel } from "./GroupPanel";
-import { conversationName } from "./names";
+import { conversationName, othersIn } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
+import { cn } from "@/shared/lib/utils";
+import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
+import { ConversationAvatar } from "./ConversationAvatar";
+import type { Conversation } from "./api";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -30,7 +33,7 @@ export function ConversationPage() {
   const change = useChangeDirectMessage(id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
-  usePageTitle(conversationName(conversation), "Messages");
+  usePageTitle(conversationName(conversation, me?.id), "Messages");
 
   const list = flatten(messages.data);
   const lastId = list.at(-1)?.id;
@@ -56,19 +59,35 @@ export function ConversationPage() {
   const firstNewId = stopped === undefined ? undefined
     : list.find((m) => (m.id ?? 0) > (stopped ?? 0) && m.author?.id !== me?.id && !m.deleted && !m.system)?.id;
 
+  const others = othersIn(conversation, me?.id);
+  const name = conversationName(conversation, me?.id);
+  const back = (
+    <Link to="/messages" aria-label="All messages" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-2 shrink-0 lg:hidden")}><ArrowLeftIcon /></Link>
+  );
+  const group = conversation.kind === "GROUP";
   const header = (
-    <header className="flex items-center gap-2">
-      <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
-      {conversation.picture?.url && <img src={conversation.picture.url} alt="" className="size-9 shrink-0 rounded-lg object-cover" />}
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-lg font-semibold">
-          {conversation.title ?? (conversation.people ?? []).map((p, i) => (
-            <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /><AccountLabel label={p.label} /></span>
-          ))}
-        </h1>
-        {conversation.description && <p className="truncate text-sm text-muted-foreground" title={conversation.description}>{conversation.description}</p>}
-      </div>
-      {conversation.kind === "GROUP" && <GroupPanel conversation={conversation} meId={me?.id} />}
+    <header className="flex min-h-11 items-center gap-2">
+      {back}
+      {group ? (
+        <GroupPanel conversation={conversation} meId={me?.id} trigger={(open) => (
+          // E58-S06: the stacked avatars and the name open the group panel
+          <button type="button" onClick={open} aria-haspopup="dialog"
+                  className="-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+            <ConversationAvatar conversation={conversation} meId={me?.id} size={36} />
+            <span className="min-w-0 flex-1">
+              <span role="heading" aria-level={1} className="block truncate text-base leading-tight font-semibold">{name}</span>
+              <span className="block truncate text-xs text-muted-foreground" title={conversation.description}>
+                {others.length + 1} people{conversation.title && others.length > 0 ? ` · ${conversationName({ ...conversation, title: undefined }, me?.id)}` : ""}
+                {conversation.description ? ` · ${conversation.description}` : ""}
+              </span>
+            </span>
+            <span className="sr-only">, open the group's people</span>
+          </button>
+        )} />
+      ) : (
+        // E58-S06: a 1:1 shows only the other person, with their presence and status; the block opens their profile
+        <PersonHeader person={others[0]} conversation={conversation} meId={me?.id} />
+      )}
     </header>
   );
 
@@ -76,7 +95,7 @@ export function ConversationPage() {
   const people = conversation.people ?? [];
 
   return (
-    <ChatThread label={`Conversation: ${conversationName(conversation)}`} hideTabsOnPhone header={header}
+    <ChatThread label={`Conversation: ${name}`} hideTabsOnPhone header={header}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
                 older={{ has: !!messages.hasNextPage, loading: messages.isFetchingNextPage, load: messages.fetchNextPage }}
                 // E27-S03: who joined, left, was removed, or renamed it
@@ -100,4 +119,26 @@ export function ConversationPage() {
                 report="DIRECT_MESSAGE"
                 empty="No messages yet. Say hello." />
   );
+}
+
+/** A 1:1's header: their 36 px avatar with presence, their name and label, and their status line; all of it a link. */
+function PersonHeader({ person, conversation, meId }: { person?: NonNullable<Conversation["people"]>[number]; conversation: Conversation; meId?: string }) {
+  const { data: presence } = usePresence([person?.id]);
+  const theirs = person?.id ? presence?.get(person.id) : undefined;
+  const name = person?.displayName ?? person?.login ?? "Someone";
+  const body = (
+    <>
+      <ConversationAvatar conversation={conversation} meId={meId} presence={presence} size={36} />
+      <span className="min-w-0 flex-1">
+        <h1 className="flex items-baseline gap-1 truncate text-base leading-tight font-semibold">{name}<AccountLabel label={person?.label} /></h1>
+        <span className="block truncate text-xs text-muted-foreground">
+          {theirs?.text || theirs?.emoji ? <CustomStatus presence={theirs} className="text-xs" /> : presenceLabel(theirs)}
+        </span>
+      </span>
+    </>
+  );
+  const look = "-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 outline-none";
+  return person?.login
+    ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>{body}</Link>
+    : <div className={look}>{body}</div>;
 }

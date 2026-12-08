@@ -64,6 +64,29 @@ describe("MessagesPage (E27-S02)", () => {
     expect(within(link).getByLabelText("2 unread")).toBeTruthy();
   });
 
+  it("shows who said it in a group, never me in a name, and searches from 8 conversations (E58-S06)", async () => {
+    const cy = { id: "u-cy", login: "cy", displayName: "Cy Moreira" };
+    const groupRow = { id: "g1", kind: "GROUP", people: [bob, cy], unread: 0, lastMessageAt: "2026-12-01T10:00:00Z",
+      lastMessage: { id: 30, conversationId: "g1", author: cy, body: "row 3 again", deleted: false } };
+    const many = Array.from({ length: 7 }, (_, i) => ({ ...conversation, id: `d${i}`, people: [{ ...bob, id: `u-${i}`, displayName: `Person ${i}` }], unread: 0 }));
+    backend({ "/api/conversations": [groupRow, ...many], "/api/me": me, "/api/me/friends": [], "/api/presence": [] });
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    const list = await screen.findByRole("list", { name: "Conversations" });
+    const group = within(list).getAllByRole("link")[0]!;
+    expect(within(group).getByText("Bob and Cy")).toBeTruthy();
+    expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
+    expect(within(screen.getByRole("list", { name: "Conversations" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
+  });
+
+  it("asks to pick a conversation in the right pane until one is open (E58-S06)", async () => {
+    const { PickConversation } = await import("./MessagesPage");
+    backend({ "/api/conversations": [conversation], "/api/me": me, "/api/me/friends": [] });
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage />, children: [{ index: true, element: <PickConversation /> }] } as never]);
+    expect(await screen.findByText("Pick a conversation")).toBeTruthy();
+    expect(within(await screen.findByRole("list", { name: "Conversations" })).getByRole("link").getAttribute("aria-current")).toBeNull();
+  });
+
   it("starts a conversation with a friend from New message", async () => {
     backend({ "/api/conversations": [], "/api/me/friends": [{ person: bob, since: "2026-12-01T09:00:00Z" }] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
@@ -237,7 +260,7 @@ describe("groups (E27-S03)", () => {
     const box = screen.getByRole("combobox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
     expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");
-    fireEvent.click(screen.getByRole("button", { name: "People (3)" }));
+    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
     expect(within(await screen.findByRole("list", { name: "People" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Cy, Staff")).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Friends to add" })).getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Dan, Guest")).toBeTruthy();
   });
@@ -247,7 +270,7 @@ describe("groups (E27-S03)", () => {
       "/api/me/friends": [{ person: bob }, { person: dan }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText("Ada added Cy")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "People (3)" }));
+    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
     fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",
@@ -268,8 +291,8 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": looked, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
       "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    expect(await screen.findByText("Sunday walks")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "People (3)" }));
+    expect(await screen.findByText(/Sunday walks/)).toBeTruthy();                                   // under the name, after "3 people"
+    fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
     const box = await screen.findByRole("textbox", { name: "Description" });
     fireEvent.change(box, { target: { value: "Sunday hikes" } });
     fireEvent.click(screen.getByRole("button", { name: "Save description" }));
@@ -285,7 +308,7 @@ describe("groups (E27-S03)", () => {
     backend({ "/api/conversations/{conversationId}": { ...group, createdBy: "u-bob" }, "/api/conversations/{conversationId}/messages": lines,
       "/api/me": me, "/api/me/friends": [] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }, { path: "/messages", element: <p>all messages</p> }]);
-    fireEvent.click(await screen.findByRole("button", { name: "People (3)" }));
+    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
     expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: "Remove" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
     fireEvent.click(await screen.findByRole("button", { name: "Leave" }));

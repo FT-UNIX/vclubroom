@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
 
 /**
  * E58-S01 (AUDIT P-3): while a chat is on screen, the app is a full-height layout. The page doesn't scroll and has no
@@ -10,23 +10,34 @@ export type ChatLayoutOptions = {
   hideTabsOnPhone?: boolean;
 };
 
-type Layout = { options: ChatLayoutOptions | null; set: (options: ChatLayoutOptions | null) => void };
+type Layout = { options: ChatLayoutOptions | null; set: (id: string, options: ChatLayoutOptions | null) => void };
 
 const ChatLayoutContext = createContext<Layout>({ options: null, set: () => {} });
 
+/**
+ * Several parts of a page may ask at once (E58-S06: the Messages panes and the open conversation): the layout holds
+ * while any of them is mounted, and hides the phone tab bar when any of them asks.
+ */
 export function ChatLayoutProvider({ children }: { children: (options: ChatLayoutOptions | null) => ReactNode }) {
-  const [options, set] = useState<ChatLayoutOptions | null>(null);
+  const [asks, setAsks] = useState<ReadonlyMap<string, ChatLayoutOptions>>(() => new Map());
+  const set = useCallback((id: string, options: ChatLayoutOptions | null) => setAsks((current) => {
+    const next = new Map(current);
+    if (options) next.set(id, options); else next.delete(id);
+    return next;
+  }), []);
+  const options = asks.size === 0 ? null : { hideTabsOnPhone: [...asks.values()].some((o) => o.hideTabsOnPhone) };
   return <ChatLayoutContext.Provider value={{ options, set }}>{children(options)}</ChatLayoutContext.Provider>;
 }
 
 /** A chat asks for the full-height layout while it's mounted. */
 export function useChatLayout(options: ChatLayoutOptions = {}) {
   const { set } = useContext(ChatLayoutContext);
+  const id = useId();
   const hideTabsOnPhone = !!options.hideTabsOnPhone;
   useEffect(() => {
-    set({ hideTabsOnPhone });
-    return () => set(null);
-  }, [set, hideTabsOnPhone]);
+    set(id, { hideTabsOnPhone });
+    return () => set(id, null);
+  }, [set, id, hideTabsOnPhone]);
 }
 
 /** True while a chat is on screen: wrappers around it become `FILL` so the chat gets the rest of the height. */
