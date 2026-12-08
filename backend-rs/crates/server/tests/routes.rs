@@ -269,6 +269,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/v2-probe", Access::Public),
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
+            ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -306,7 +307,15 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/community/emoji", session),
             ("POST", "/api/community/emoji", session),
             ("DELETE", "/api/emoji/{emojiId}", write),
-            ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
+            // moderation (E61-S06): the console's for admins, whether I moderate for the app's own sessions
+            ("PUT", "/api/admin/community-rules", Access::Admin),
+            ("GET", "/api/admin/community-rules/versions", Access::Admin),
+            ("GET", "/api/admin/community-rules/versions/{version}", Access::Admin),
+            ("GET", "/api/community/moderation", session),
+            ("GET", "/api/admin/community/moderators", Access::Admin),
+            ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
+            ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
+            ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
         ]
     );
 }

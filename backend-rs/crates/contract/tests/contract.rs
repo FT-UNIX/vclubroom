@@ -9,6 +9,8 @@ mod edge;
 mod emoji;
 #[path = "scenarios/goals.rs"]
 mod goals;
+#[path = "scenarios/moderation.rs"]
+mod moderation;
 #[path = "scenarios/oidc.rs"]
 mod oidc;
 #[path = "scenarios/ops.rs"]

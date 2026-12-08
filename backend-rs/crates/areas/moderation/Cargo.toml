@@ -1,0 +1,30 @@
+[package]
+name = "moderation"
+description = "Moderation: the community rules and the community's moderators (reports follow the areas they reach)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+admin.workspace = true
+axum = { workspace = true, features = ["json"] }
+clubs.workspace = true
+domain.workspace = true
+identity.workspace = true
+platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
+time.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+identity = { workspace = true, features = ["testing"] }
+platform = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true, features = ["v7"] }
+
+[lints]
+workspace = true

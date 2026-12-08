@@ -120,14 +120,16 @@ fn removed_routes_name_the_owners_approval() {
 fn rust_entries_are_exactly_the_routes_rust_registers() {
     let inv = inventory();
     let api = server::api();
-    let registered: BTreeSet<Op> = api.routes().iter().map(|r| (r.method.to_string(), r.path.to_owned())).collect();
+    // Parameter names aren't part of the contract, and axum takes one name per segment for every method (Java's
+    // PUT /moderators/{login} and DELETE /moderators/{userId} are one route there): compared with names blanked.
+    let registered: BTreeSet<Op> = api.routes().iter().map(|r| (r.method.to_string(), unnamed(r.path))).collect();
     let marked: BTreeSet<Op> = inv
         .route
         .iter()
         .chain(&inv.extra)
         .chain(&inv.rust_only)
         .filter(|e| e.served == Served::Rust)
-        .map(|e| (e.method.clone(), e.path.clone()))
+        .map(|e| (e.method.clone(), unnamed(&e.path)))
         .collect();
     let unmarked: Vec<_> = registered.difference(&marked).collect();
     assert!(unmarked.is_empty(), "registered in ApiRoutes but not served = \"rust\" in routes.toml: {unmarked:?}");
@@ -136,6 +138,27 @@ fn rust_entries_are_exactly_the_routes_rust_registers() {
         unregistered.is_empty(),
         "served = \"rust\" in routes.toml but not registered in ApiRoutes: {unregistered:?}"
     );
+}
+
+/// A path with its parameters' names left out: `/api/goals/{}`.
+fn unnamed(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    let mut inside = false;
+    for ch in path.chars() {
+        match ch {
+            '{' => {
+                inside = true;
+                out.push('{');
+            }
+            '}' => {
+                inside = false;
+                out.push('}');
+            }
+            _ if inside => {}
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 /// Where an nginx location sends a request.

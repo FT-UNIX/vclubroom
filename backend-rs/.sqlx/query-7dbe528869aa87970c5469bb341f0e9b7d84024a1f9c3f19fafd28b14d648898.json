@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT appointed_at FROM community.moderators WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "appointed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "community.moderators",
+            "name": "appointed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7dbe528869aa87970c5469bb341f0e9b7d84024a1f9c3f19fafd28b14d648898"
+}
