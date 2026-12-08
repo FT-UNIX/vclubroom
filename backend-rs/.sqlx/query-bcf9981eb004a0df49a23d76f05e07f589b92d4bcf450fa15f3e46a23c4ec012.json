@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT done_by AS \"done_by!\" FROM goals.items WHERE goal_id = $1 AND done_by IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "done_by!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.items",
+            "name": "done_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "bcf9981eb004a0df49a23d76f05e07f589b92d4bcf450fa15f3e46a23c4ec012"
+}

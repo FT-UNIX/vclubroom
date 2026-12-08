@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM goals.finishes f JOIN goals.goals g ON g.id = f.goal_id\n               WHERE f.user_id = $1 AND g.club_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "96f158490629d7f7ef47b01d04782483f543fe1f4dcc77fba3bbb7a637820d6b"
+}

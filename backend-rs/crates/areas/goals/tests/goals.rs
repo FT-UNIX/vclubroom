@@ -1,0 +1,320 @@
+//! Goals against a real database (Java's `GoalIntegrationTests`, behaviour for behaviour). Skipped without
+//! `TEST_DATABASE_URL`.
+
+use clubs::Actor;
+use goals::http::{GoalChange, NewGoal, NewItem};
+use goals::{Error, Refusal, badges, calendar, events, goals as g};
+use platform::db::PgPool;
+use serde_json::Value;
+use sqlx::Postgres;
+use sqlx::pool::PoolConnection;
+use time::macros::{date, datetime};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+/// A Thursday; its club day is the 10th.
+const NOW: OffsetDateTime = datetime!(2026-12-10 12:00 UTC);
+
+struct World {
+    pool: PgPool,
+    club: Uuid,
+    owner: Actor,
+    ana: Actor,
+    rui: Actor,
+}
+
+impl World {
+    async fn conn(&self) -> PoolConnection<Postgres> {
+        self.pool.acquire().await.unwrap()
+    }
+
+    async fn goal(&self, progress: &str, due: &[Option<Date>]) -> goals::http::GoalView {
+        let items =
+            due.iter().enumerate().map(|(i, d)| Some(NewItem { title: Some(format!("Part {}", i + 1)), due_on: *d }));
+        let new = NewGoal {
+            title: Some("Read Dune".into()),
+            kind: Some("MILESTONES".into()),
+            progress: Some(progress.into()),
+            items: Some(items.collect()),
+            ..NewGoal::default()
+        };
+        g::create(&mut *self.conn().await, self.owner, self.club, new, NOW).await.unwrap()
+    }
+
+    async fn events(&self, kind: &str) -> Vec<Value> {
+        sqlx::query_scalar::<_, Value>("SELECT payload FROM outbox.messages WHERE kind = $1 ORDER BY id")
+            .bind(kind)
+            .fetch_all(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+async fn world() -> Option<World> {
+    let pool = platform::testing::database().await?;
+    let person = |h: &'static str| {
+        let pool = pool.clone();
+        async move { Actor { user: identity::test_person(&pool, h, None).await, admin: false } }
+    };
+    let (owner, ana, rui) = (person("owner").await, person("ana").await, person("rui").await);
+    let club = clubs::testing::club(&pool, owner.user, &[ana.user, rui.user]).await;
+    Some(World { pool, club, owner, ana, rui })
+}
+
+fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
+    match r {
+        Err(Error::Refused(why)) => why,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn personal_goals_count_joiners_and_show_only_finishers() {
+    let Some(w) = world().await else { return };
+    let new = NewGoal { title: Some("x".into()), items: Some(vec![Some(NewItem::default())]), ..NewGoal::default() };
+    let mut c = w.conn().await;
+    assert_eq!(refused(g::create(&mut c, w.ana, w.club, new, NOW).await), Refusal::PermissionDenied);
+    let outsider = Actor { user: identity::test_person(&w.pool, "out", None).await, admin: false };
+    assert_eq!(refused(g::of_club(&mut c, outsider, w.club, false, NOW).await), Refusal::MembersOnly);
+
+    let goal = w.goal("PERSONAL", &[None, None]).await;
+    let first = goal.items[0].id;
+    let ticked = g::tick(&mut c, w.ana, first, true, NOW).await.unwrap();
+    assert!(ticked.joined, "ticking joins");
+    assert_eq!(ticked.my_done, 1);
+    assert_eq!(g::join(&mut c, w.rui, goal.id, true, NOW).await.unwrap().joiners, 2);
+    let seen = g::get(&mut c, w.rui, goal.id, NOW).await.unwrap();
+    assert_eq!(seen.items[0].done_count, 1);
+    assert_eq!(seen.items[0].finishers.iter().map(|p| p.id).collect::<Vec<_>>(), [w.ana.user]);
+    assert!(!seen.items[0].done_by_me && !seen.can_manage);
+    let left = g::join(&mut c, w.ana, goal.id, false, NOW).await.unwrap();
+    assert!(!left.joined);
+    assert_eq!((left.joiners, left.items[0].done_count), (1, 0), "my ticks go with me");
+}
+
+#[tokio::test]
+async fn shared_goals_are_ticked_by_joiners_or_managers_with_who_and_when() {
+    let Some(w) = world().await else { return };
+    let goal = w.goal("SHARED", &[None, None]).await;
+    let (first, second) = (goal.items[0].id, goal.items[1].id);
+    let mut c = w.conn().await;
+    assert_eq!(refused(g::tick(&mut c, w.ana, first, true, NOW).await), Refusal::JoinFirst);
+    g::join(&mut c, w.ana, goal.id, true, NOW).await.unwrap();
+    let ticked = g::tick(&mut c, w.ana, first, true, NOW).await.unwrap();
+    assert!(ticked.items[0].done_by_me);
+    assert_eq!(ticked.items[0].ticked_by.as_ref().map(|p| p.id), Some(w.ana.user));
+    assert_eq!(ticked.items[0].ticked_at, Some(NOW));
+    assert_eq!(g::tick(&mut c, w.owner, second, true, NOW).await.unwrap().my_done, 2, "a manager, not joined");
+}
+
+#[tokio::test]
+async fn one_featured_goal_per_club_and_ended_goals_are_read_only() {
+    let Some(w) = world().await else { return };
+    let a = w.goal("PERSONAL", &[None]).await;
+    let b = w.goal("PERSONAL", &[None]).await;
+    let mut c = w.conn().await;
+    let feature = GoalChange { featured: Some(true), ..GoalChange::default() };
+    g::change(&mut c, w.owner, a.id, feature.clone(), NOW).await.unwrap();
+    g::change(&mut c, w.owner, b.id, feature, NOW).await.unwrap();
+    let listed = g::of_club(&mut c, w.ana, w.club, false, NOW).await.unwrap();
+    assert_eq!(listed[0].id, b.id);
+    assert!(listed[0].featured && !listed[1].featured, "featuring B un-features A");
+
+    let past = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 09))]).await;
+    assert!(past.ended);
+    assert_eq!(refused(g::tick(&mut c, w.ana, past.items[0].id, true, NOW).await), Refusal::Ended);
+    let today = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 10))]).await;
+    assert!(!today.ended, "the last due day still counts");
+
+    let archived =
+        g::change(&mut c, w.owner, b.id, GoalChange { archived: Some(true), ..GoalChange::default() }, NOW).await;
+    let archived = archived.unwrap();
+    assert!(archived.ended && archived.archived && !archived.featured);
+    assert_eq!(g::of_club(&mut c, w.ana, w.club, true, NOW).await.unwrap().len(), 1);
+    assert_eq!(refused(g::delete(&mut c, w.ana, a.id).await), Refusal::PermissionDenied);
+    g::delete(&mut c, w.owner, a.id).await.unwrap();
+    assert_eq!(refused(g::get(&mut c, w.ana, a.id, NOW).await), Refusal::GoalNotFound);
+}
+
+#[tokio::test]
+async fn goals_are_checked_as_java_checks_them() {
+    let Some(w) = world().await else { return };
+    let mut c = w.conn().await;
+    let mut create = async |new: NewGoal| refused(g::create(&mut c, w.owner, w.club, new, NOW).await);
+    let item = || Some(vec![Some(NewItem { title: Some("i".into()), due_on: None })]);
+    assert_eq!(create(NewGoal::default()).await, Refusal::Title);
+    assert_eq!(
+        create(NewGoal { title: Some("t".into()), kind: Some("X".into()), ..NewGoal::default() }).await,
+        Refusal::KindInvalid
+    );
+    let challenge = |cadence: &str| NewGoal {
+        title: Some("t".into()),
+        kind: Some("CHALLENGE".into()),
+        cadence: Some(cadence.into()),
+        ..NewGoal::default()
+    };
+    assert_eq!(create(challenge("HOURLY")).await, Refusal::CadenceInvalid);
+    assert_eq!(
+        create(NewGoal { title: Some("t".into()), progress: Some("X".into()), ..NewGoal::default() }).await,
+        Refusal::ProgressInvalid
+    );
+    assert_eq!(create(NewGoal { title: Some("t".into()), ..NewGoal::default() }).await, Refusal::Items);
+    let long =
+        NewGoal { title: Some("t".into()), description: Some("x".repeat(1001)), items: item(), ..NewGoal::default() };
+    assert_eq!(create(long).await, Refusal::Description);
+    assert_eq!(
+        create(NewGoal { title: Some("t".into()), items: Some(vec![None]), ..NewGoal::default() }).await,
+        Refusal::ItemTitle
+    );
+    let unknown = Actor { user: w.owner.user, admin: true };
+    let new = NewGoal { title: Some("t".into()), items: item(), ..NewGoal::default() };
+    assert_eq!(
+        refused(g::create(&mut *w.conn().await, unknown, Uuid::now_v7(), new, NOW).await),
+        Refusal::ClubNotFound
+    );
+}
+
+#[tokio::test]
+async fn challenges_have_check_ins_and_streaks() {
+    let Some(w) = world().await else { return };
+    let new = NewGoal { title: Some("Code 30 min".into()), kind: Some("CHALLENGE".into()), ..NewGoal::default() };
+    let mut c = w.conn().await;
+    let goal = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
+    assert_eq!(goal.cadence.as_deref(), Some("DAILY"));
+    assert_eq!(goal.challenge.as_ref().unwrap().recent.len(), 14);
+    let checked = g::check_in(&mut c, w.ana, goal.id, true, NOW).await.unwrap();
+    let ch = checked.challenge.unwrap();
+    assert!(checked.joined && ch.checked_in);
+    assert_eq!((ch.current_streak, ch.checked_in_count), (1, 1));
+    assert_eq!(ch.recent[13].mark, goals::days::Mark::Done);
+    let undone = g::check_in(&mut c, w.ana, goal.id, false, NOW).await.unwrap().challenge.unwrap();
+    assert!(!undone.checked_in);
+    assert_eq!(undone.current_streak, 0);
+    let plain = w.goal("PERSONAL", &[None]).await;
+    assert_eq!(refused(g::check_in(&mut c, w.ana, plain.id, true, NOW).await), Refusal::NotAChallenge);
+}
+
+#[tokio::test]
+async fn today_deadlines_and_reminders_follow_what_i_joined() {
+    let Some(w) = world().await else { return };
+    let new = NewGoal { title: Some("Daily".into()), kind: Some("CHALLENGE".into()), ..NewGoal::default() };
+    let mut c = w.conn().await;
+    let challenge = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
+    let goal = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 11)), Some(date!(2026 - 12 - 20))]).await;
+    g::join(&mut c, w.ana, goal.id, true, NOW).await.unwrap();
+    g::join(&mut c, w.ana, challenge.id, true, NOW).await.unwrap();
+    let today = calendar::today(&mut c, w.ana.user, NOW).await.unwrap();
+    assert_eq!(today.len(), 2);
+    assert_eq!((today[0].goal_id, today[0].checked_in), (challenge.id, false), "the challenge first");
+    assert_eq!(today[1].item_id, Some(goal.items[0].id));
+
+    let (from, to) = (date!(2026 - 12 - 01), date!(2026 - 12 - 31));
+    assert_eq!(calendar::mine(&mut c, w.ana.user, from, to).await.unwrap().len(), 2);
+    assert!(calendar::mine(&mut c, w.rui.user, from, to).await.unwrap().is_empty(), "Rui didn't join");
+    assert_eq!(calendar::of_club(&mut c, w.rui, w.club, from, to).await.unwrap().len(), 2);
+
+    assert_eq!(calendar::remind(&w.pool, date!(2026 - 12 - 11)).await.unwrap(), 1);
+    let reminders = w.events(events::ITEM_DUE_SOON).await;
+    assert_eq!(reminders[0]["recipients"], serde_json::json!([w.ana.user]));
+    assert_eq!(reminders[0]["dueOn"], "2026-12-11");
+    assert_eq!(reminders[0]["itemId"], goal.items[0].id.to_string());
+}
+
+#[tokio::test]
+async fn leaderboards_are_opt_in_and_hideable() {
+    let Some(w) = world().await else { return };
+    let new = NewGoal { title: Some("Daily".into()), kind: Some("CHALLENGE".into()), ..NewGoal::default() };
+    let mut c = w.conn().await;
+    let goal = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
+    assert_eq!(refused(g::leaderboard(&mut c, w.ana, goal.id, NOW).await), Refusal::LeaderboardOff);
+    let on = GoalChange { leaderboard: Some(true), ..GoalChange::default() };
+    assert_eq!(refused(g::change(&mut c, w.ana, goal.id, on.clone(), NOW).await), Refusal::PermissionDenied);
+    g::change(&mut c, w.owner, goal.id, on.clone(), NOW).await.unwrap();
+    g::join(&mut c, w.rui, goal.id, true, NOW).await.unwrap();
+    g::check_in(&mut c, w.ana, goal.id, true, NOW).await.unwrap();
+    let board = g::leaderboard(&mut c, w.rui, goal.id, NOW).await.unwrap();
+    assert_eq!(board.top.iter().map(|e| e.current_streak).collect::<Vec<_>>(), [1, 0]);
+    assert!(board.me.is_none(), "I'm in the top");
+    let hidden = g::hide_from_leaderboard(&mut c, w.rui, goal.id, true, NOW).await.unwrap();
+    assert!(hidden.hidden);
+    assert_eq!(hidden.top.len(), 1, "hidden people are left out before ranking");
+    assert_eq!(hidden.me.as_ref().map(|m| m.rank), Some(None));
+    let outsider = Actor { user: identity::test_person(&w.pool, "x", None).await, admin: true };
+    assert_eq!(refused(g::hide_from_leaderboard(&mut c, outsider, goal.id, true, NOW).await), Refusal::NotJoined);
+    let shared = w.goal("SHARED", &[None]).await;
+    assert_eq!(refused(g::change(&mut c, w.owner, shared.id, on, NOW).await), Refusal::LeaderboardChallengesOnly);
+}
+
+#[tokio::test]
+async fn someone_who_left_the_club_leaves_its_goals() {
+    let Some(w) = world().await else { return };
+    let goal = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 12))]).await;
+    let mut c = w.conn().await;
+    g::tick(&mut c, w.ana, goal.items[0].id, true, NOW).await.unwrap();
+    clubs::testing::leave(&w.pool, w.club, w.ana.user).await;
+    assert_eq!(refused(g::get(&mut c, w.ana, goal.id, NOW).await), Refusal::MembersOnly);
+    assert!(calendar::mine(&mut c, w.ana.user, date!(2026 - 12 - 01), date!(2026 - 12 - 31)).await.unwrap().is_empty());
+    assert!(calendar::today(&mut c, w.ana.user, NOW).await.unwrap().is_empty());
+    let left = events::MemberLeft { club_id: w.club, user_id: w.ana.user };
+    events::member_left(&w.pool, left).await.unwrap();
+    events::member_left(&w.pool, left).await.unwrap(); // idempotent
+    assert_eq!(g::get(&mut c, w.owner, goal.id, NOW).await.unwrap().joiners, 0);
+}
+
+#[tokio::test]
+async fn finishing_marks_the_thread_announces_and_earns_badges() {
+    let Some(w) = world().await else { return };
+    let goal = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 14)), Some(date!(2026 - 12 - 20))]).await;
+    let thread = Uuid::now_v7();
+    let mut c = w.conn().await;
+    g::change(&mut c, w.owner, goal.id, GoalChange { thread_post_id: Some(thread), ..GoalChange::default() }, NOW)
+        .await
+        .unwrap();
+    let (first, second) = (goal.items[0].id, goal.items[1].id);
+    g::tick(&mut c, w.ana, first, true, NOW).await.unwrap();
+    g::tick(&mut c, w.ana, second, true, NOW).await.unwrap();
+    g::tick(&mut c, w.ana, second, false, NOW).await.unwrap();
+    g::tick(&mut c, w.ana, second, true, NOW).await.unwrap(); // an undo and redo repeats nothing
+    let marks = w.events(events::MILESTONE_REACHED).await;
+    assert_eq!(marks.len(), 2);
+    assert_eq!(marks[0]["threadPostId"], thread.to_string());
+    assert_eq!((marks[0]["itemTitle"].as_str(), marks[0]["shared"].as_bool()), (Some("Part 1"), Some(false)));
+    let finished = w.events(events::FINISHED).await;
+    assert_eq!(finished.len(), 1);
+    assert_eq!(finished[0]["by"], w.ana.user.to_string());
+    assert_eq!(finished[0]["at"], "2026-12-10T12:00:00Z");
+
+    let mine = badges::of(&mut c, w.ana.user, w.ana.user).await.unwrap();
+    let mut kinds: Vec<&str> = mine.badges.iter().map(|b| b.kind.as_str()).collect();
+    kinds.sort_unstable(); // earned at the same instant: Java's order by earned_at leaves them in any order
+    assert_eq!(kinds, ["EARLY_BIRD", "FIRST_FINISH"], "the last due date is 10 days ahead");
+    assert_eq!(mine.shown, Some(true));
+    assert!(mine.badges.iter().all(|b| b.goal_title.as_deref() == Some("Read Dune")));
+    assert_eq!(badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap().shown, None);
+    badges::show(&mut c, w.ana.user, false).await.unwrap();
+    assert_eq!(badges::of(&mut c, w.ana.user, w.ana.user).await.unwrap().badges.len(), 2);
+    assert!(badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap().badges.is_empty());
+}
+
+#[tokio::test]
+async fn shared_goals_announce_once_and_credit_every_ticker() {
+    let Some(w) = world().await else { return };
+    let goal = w.goal("SHARED", &[None, None]).await;
+    let mut c = w.conn().await;
+    for who in [w.ana, w.rui] {
+        g::join(&mut c, who, goal.id, true, NOW).await.unwrap();
+    }
+    g::tick(&mut c, w.ana, goal.items[0].id, true, NOW).await.unwrap();
+    g::tick(&mut c, w.rui, goal.items[1].id, true, NOW).await.unwrap();
+    let finished = w.events(events::FINISHED).await;
+    assert_eq!(finished.len(), 1);
+    assert_eq!(
+        (finished[0]["by"].as_str(), finished[0]["shared"].as_bool()),
+        (Some(w.rui.user.to_string().as_str()), Some(true))
+    );
+    let marks = w.events(events::MILESTONE_REACHED).await;
+    assert_eq!(marks.len(), 2, "once per milestone for the club");
+    for who in [w.ana, w.rui] {
+        assert_eq!(badges::of(&mut c, who.user, who.user).await.unwrap().badges[0].kind, "FIRST_FINISH");
+    }
+}

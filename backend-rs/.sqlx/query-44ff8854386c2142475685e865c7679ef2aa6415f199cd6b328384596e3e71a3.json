@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) = (SELECT count(*) FROM goals.items WHERE goal_id = $1) FROM goals.progress p\n             JOIN goals.items i ON i.id = p.item_id WHERE i.goal_id = $1 AND p.user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "?column?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "44ff8854386c2142475685e865c7679ef2aa6415f199cd6b328384596e3e71a3"
+}

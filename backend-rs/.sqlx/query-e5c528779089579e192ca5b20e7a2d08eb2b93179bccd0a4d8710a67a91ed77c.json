@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT goal_id, count(*)::int AS \"n!\", bool_or(user_id = $2) AS \"mine!\" FROM goals.joins\n           WHERE goal_id = ANY($1) GROUP BY goal_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "goal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.joins",
+            "name": "goal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "n!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "mine!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "e5c528779089579e192ca5b20e7a2d08eb2b93179bccd0a4d8710a67a91ed77c"
+}

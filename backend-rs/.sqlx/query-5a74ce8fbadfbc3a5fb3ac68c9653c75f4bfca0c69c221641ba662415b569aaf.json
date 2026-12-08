@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM goals.checkins WHERE goal_id = $1 AND user_id = $2 AND period = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5a74ce8fbadfbc3a5fb3ac68c9653c75f4bfca0c69c221641ba662415b569aaf"
+}

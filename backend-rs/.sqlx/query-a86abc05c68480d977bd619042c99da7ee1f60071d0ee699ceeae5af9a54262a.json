@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.user_id FROM goals.joins j WHERE j.goal_id = $1\n               AND NOT EXISTS (SELECT 1 FROM goals.progress p WHERE p.item_id = $2 AND p.user_id = j.user_id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.joins",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a86abc05c68480d977bd619042c99da7ee1f60071d0ee699ceeae5af9a54262a"
+}

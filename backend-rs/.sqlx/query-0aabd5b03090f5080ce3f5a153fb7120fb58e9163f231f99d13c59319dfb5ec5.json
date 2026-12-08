@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, i.title, g.id AS goal_id, g.title AS goal_title, g.club_id\n         FROM goals.items i JOIN goals.goals g ON g.id = i.goal_id\n         WHERE i.due_on = $1 AND g.progress = 'PERSONAL' AND g.archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "goals.items",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "goal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.goals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "goal_title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "goals.goals",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.goals",
+            "name": "club_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0aabd5b03090f5080ce3f5a153fb7120fb58e9163f231f99d13c59319dfb5ec5"
+}

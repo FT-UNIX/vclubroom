@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT shown FROM goals.badge_settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shown",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "goals.badge_settings",
+            "name": "shown"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "42c4dcbcd75bcd05fe1a3e88c09dcea82cd4889f0e09271f8e6b5d86ee4fc6d7"
+}

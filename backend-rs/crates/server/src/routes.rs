@@ -26,6 +26,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .get("/api/v2-probe/caller", Scope::ProfileRead, probe_caller)
         .post("/api/v2-probe/events", Access::Admin, probe_events)
         .merge(social::routes())
+        .merge(goals::routes())
         .merge(ops::routes())
 }
 

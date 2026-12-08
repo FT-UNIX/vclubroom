@@ -109,8 +109,11 @@ async fn run(roles: Roles) -> Result<(), String> {
     tasks.spawn(platform::heartbeat::beat_periodically(heartbeat_redis, me, stopped(stopping.clone())));
     // The worker role's tasks. Each is safe on several instances at once.
     if roles.has(Role::Worker) {
-        let handlers =
-            server::events::Handlers { redis: realtime_redis, channel: platform::realtime::channel_from_vars(var) };
+        let handlers = server::events::Handlers {
+            pool: pool.clone(),
+            redis: realtime_redis,
+            channel: platform::realtime::channel_from_vars(var),
+        };
         tasks.spawn(platform::outbox::consume(
             pool.clone(),
             outbox.clone(),
@@ -122,7 +125,8 @@ async fn run(roles: Roles) -> Result<(), String> {
         ));
         tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
         tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end");
+        tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
+        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' reminders");
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())
