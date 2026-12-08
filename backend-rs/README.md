@@ -2,7 +2,12 @@
 
 The backend is moving from Java/Spring (`backend/`) to Rust, one area at a time, with no downtime (epic E61). Both run
 in production on the same PostgreSQL; nginx sends each area's paths to this service once it's ported
-(`frontend/nginx/default.conf`, `upstream backend_rs`), and everything else still goes to Java.
+(`frontend/nginx/default.conf`, upstreams `backend_rs_api` and `backend_rs_public`), and everything else still goes
+to Java.
+
+It runs as one or more process roles (ARCHITECTURE.md §15): `backend-rs serve --role api|public|worker|gateway|media`,
+repeatable, or `--role all`; with no arguments it runs every role, which is what `cargo run` and the tests do.
+Production runs one compose service per role (`backend-rs-api`, `backend-rs-public`, `backend-rs-worker`).
 
 ## Crates
 
@@ -32,8 +37,7 @@ curl localhost:8081/api/v2-probe
 Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclubroom), `DB_USER` (vclubroom),
 `DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `DB_ACQUIRE_TIMEOUT_MS` (3000), `REDIS_HOST` (localhost),
 `REDIS_PORT` (6379), `RATE_LIMIT_PUBLIC_BURST` (600), `RATE_LIMIT_PUBLIC_PER_HOUR` (36000), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local),
-`RUST_LOG` (info), `RELEASE_NOTES_FILE` (none: no changelog), `BACKGROUND_JOBS` (true: the outbox consumer and
-the areas' periodic jobs run here). The outbox (ARCHITECTURE.md §8): `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
+`RUST_LOG` (info), `RELEASE_NOTES_FILE` (none: no changelog). The outbox (ARCHITECTURE.md §8): `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
 (50), `OUTBOX_LEASE_SECS` (60), `OUTBOX_MAX_ATTEMPTS` (10), `OUTBOX_RETENTION_HOURS` (168),
 `OUTBOX_CLEANUP_INTERVAL_SECS` (3600); realtime: `APP_REALTIME_REDIS_CHANNEL` (vclubroom:rt).
 

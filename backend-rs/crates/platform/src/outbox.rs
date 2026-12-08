@@ -81,7 +81,7 @@ pub enum Failure {
     Dead(String),
 }
 
-/// The consumer's settings. Whether this instance runs it at all is `BACKGROUND_JOBS` ([`crate::config::background_jobs`]).
+/// The consumer's settings. The `worker` role runs it (ARCHITECTURE.md §15).
 #[derive(Debug, Clone)]
 pub struct OutboxConfig {
     /// How often to look for due rows when no notification came (`OUTBOX_POLL_MS`, 5000).

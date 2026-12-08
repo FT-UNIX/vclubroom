@@ -256,7 +256,7 @@ pub async fn end_expired_busy(pool: &PgPool, now: OffsetDateTime) -> Result<Vec<
 /// How often Busy that ran out is ended (Java's `app.presence.busy-check`).
 pub const BUSY_CHECK: Duration = Duration::from_secs(30);
 
-/// Runs [`end_expired_busy`] every [`BUSY_CHECK`] until `stop` resolves. A background job (`BACKGROUND_JOBS`).
+/// Runs [`end_expired_busy`] every [`BUSY_CHECK`] until `stop` resolves. The `worker` role runs it.
 pub async fn end_expired_busy_periodically(pool: PgPool, stop: impl Future<Output = ()>) {
     tokio::pin!(stop);
     let mut every = tokio::time::interval(BUSY_CHECK);

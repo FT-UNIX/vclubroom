@@ -8,6 +8,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use platform::http::{Access, Edge, ProxySecret};
 use platform::rate_limit::RateLimiter;
+use server::roles::{Role, Roles};
 use server::{AppState, router};
 use tower::ServiceExt;
 
@@ -24,7 +25,7 @@ fn app() -> axum::Router {
         _ => None,
     })
     .unwrap();
-    router(state(platform::db::connect_lazy(&config)))
+    router(state(platform::db::connect_lazy(&config)), &Roles::all())
 }
 
 /// The state with this pool, no rate limits, and a Redis that isn't there.
@@ -261,7 +262,9 @@ async fn every_api_route_declares_its_access() {
     assert_eq!(
         listed,
         [
+            // the public role's, first: server::api() starts from server::public() (E61-S13)
             ("GET", "/api/v2-probe", Access::Public),
+            ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/v2-probe/caller", Access::Scope(platform::http::Scope::ProfileRead)),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -273,8 +276,6 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/presence", session),
             ("GET", "/api/presence/active", session),
             ("GET", "/api/link-icons/{host}", session),
-            // ops (E61-S05)
-            ("GET", "/api/public/changelog", Access::Public),
         ]
     );
 }
@@ -303,7 +304,7 @@ async fn the_outbox_probe_is_for_administrators_and_checks_its_nonce() {
 #[tokio::test]
 async fn the_outbox_probe_writes_a_ping_for_java() {
     let Some(pool) = platform::testing::database().await else { return };
-    let app = router(state(pool.clone()));
+    let app = router(state(pool.clone()), &Roles::all());
     let response = app.oneshot(probe_event(true, r#"{"nonce":"n-42"}"#)).await.unwrap();
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let mut rows =
@@ -325,4 +326,41 @@ async fn the_healthcheck_command_follows_readiness() {
     assert!(!probe("/health/ready").await.unwrap(), "503 → unhealthy");
     let closed = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
     assert!(!server::healthcheck::probe(closed, "/health", Duration::from_millis(200)));
+}
+
+/// A process with only these roles, without a database.
+async fn as_role(args: &[&str], method: &str, path: &str) -> StatusCode {
+    let config = platform::db::DbConfig::from_vars(|k| match k {
+        "DB_PASSWORD" => Some("x".into()),
+        "DB_PORT" => Some("1".into()),
+        "DB_ACQUIRE_TIMEOUT_MS" => Some("100".into()),
+        _ => None,
+    })
+    .unwrap();
+    let roles = Roles::parse(args.iter().map(|a| (*a).to_owned())).unwrap();
+    let app = router(state(platform::db::connect_lazy(&config)), &roles);
+    let request = via_nginx(method, path, &session(false)).body(Body::empty()).unwrap();
+    app.oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn each_role_serves_only_its_own_routes_and_every_role_its_health() {
+    use StatusCode as S;
+    for role in Role::ALL {
+        assert_eq!(as_role(&["--role", role.as_str()], "GET", "/health").await, S::OK, "{role} has a health check");
+    }
+    assert_eq!(as_role(&["--role", "public"], "GET", "/api/v2-probe").await, S::OK);
+    assert_eq!(as_role(&["--role", "public"], "GET", "/api/v2-probe/caller").await, S::NOT_FOUND, "no session routes");
+    assert_eq!(as_role(&["--role", "api"], "GET", "/api/v2-probe").await, S::OK, "api is public's fallback");
+    assert_eq!(as_role(&["--role", "api"], "GET", "/api/v2-probe/caller").await, S::OK);
+    assert_eq!(as_role(&["--role", "worker"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
+    assert_eq!(as_role(&["--role", "gateway", "--role", "media"], "GET", "/api/v2-probe").await, S::NOT_FOUND);
+}
+
+#[test]
+fn public_routes_need_no_session_and_api_serves_them_too() {
+    let public: Vec<_> = server::public().routes().to_vec();
+    assert!(public.iter().all(|r| r.rule.access == Access::Public), "{public:?}");
+    let api = server::api();
+    assert!(public.iter().all(|r| api.routes().contains(r)), "api is public's fallback");
 }

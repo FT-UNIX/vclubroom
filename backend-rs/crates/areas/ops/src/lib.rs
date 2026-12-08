@@ -8,8 +8,8 @@ use axum::extract::State;
 use platform::AppState;
 use platform::http::ApiRoutes;
 
-/// This area's routes.
-pub fn routes() -> ApiRoutes<AppState> {
+/// This area's routes for the `public` role (and `api`, nginx's fallback).
+pub fn public_routes() -> ApiRoutes<AppState> {
     ApiRoutes::new().public_get("/api/public/changelog", changelog_route)
 }
 

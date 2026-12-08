@@ -79,10 +79,13 @@ service_state() {
   printf '%s' "$worst"
 }
 
-# The backend services the checked-out compose files define: the Java backend, and the Rust one (E61) from the release
-# that added it on. An older release, put back by a rollback, has no backend-rs, and isn't waited for or reported on it.
+# The backend services the checked-out compose files define: the Java backend, then the Rust one's (E61), sorted:
+# backend-rs alone in the releases that added it, one backend-rs-<role> per process role from E61-S13 on. A release
+# put back by a rollback is waited for and reported with the services it defines, so none, one or several.
 backends() {
-  if compose config --services 2>/dev/null | grep -qx backend-rs; then printf 'backend backend-rs'; else printf 'backend'; fi
+  local rust
+  rust=$(compose config --services 2>/dev/null | grep -E '^backend-rs(-[a-z]+)?$' | sort | tr '\n' ' ')
+  printf 'backend%s' "${rust:+ ${rust% }}"
 }
 
 json_str() {                                   # a JSON string, or null for an empty value

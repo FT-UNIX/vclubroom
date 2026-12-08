@@ -12,8 +12,8 @@ fi
 # Where the Rust backend's routes go (E61-S04): normally to it. BACKEND_RS_ROUTE_ALL_TO_JAVA=1 sends them to Java
 # instead, so the contract harness can run every scenario against Java alone and compare. Never set in production.
 if [ "${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}" = 1 ]; then
-  export BACKEND_RS_UPSTREAM=backend
+  export BACKEND_RS_API_UPSTREAM=backend BACKEND_RS_PUBLIC_UPSTREAM=backend
   echo "15-backend-rs.envsh: every API path goes to Java (BACKEND_RS_ROUTE_ALL_TO_JAVA=1)"
 else
-  export BACKEND_RS_UPSTREAM=backend_rs
+  export BACKEND_RS_API_UPSTREAM=backend_rs_api BACKEND_RS_PUBLIC_UPSTREAM=backend_rs_public
 fi
