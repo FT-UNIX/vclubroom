@@ -390,6 +390,10 @@ code is shared, there is no network hop. The pieces that make this work without 
 - **The status page** keeps Java's behaviour when `ops` moves (one checker, a 10 s cache) and runs in `public`, so it
   survives an `api` outage. If `public` ever runs more than one replica, the checker takes an advisory lock.
 
+**Open decision: byte checks on uploads** (agreed 2026-12-08, not decided yet). Inspecting uploaded bytes never goes in
+`api`. Before any such check is added, an additive `PROCESSING` state for media must be agreed with the frontend,
+because completion then becomes asynchronous and runs in `media`.
+
 **Other candidates under the same rule**, not split yet:
 - the bulk 42 campus sync, if it becomes periodic: `worker`, not `api`;
 - OAuth for apps and OIDC (`/oauth2/…`, `/.well-known/…`): they are tied to sessions and consent, so they stay in `api`;
