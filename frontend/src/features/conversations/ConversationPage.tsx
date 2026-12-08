@@ -60,7 +60,7 @@ export function ConversationPage() {
   const keyOf = (row: Row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.nonce);
   const scroll = useChatScroll({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
-    hasOlder: !!messages.hasNextPage, loadingOlder: messages.isFetchingNextPage, loadOlder: messages.fetchNextPage, resetKey: id,
+    hasOlder: !!messages.hasNextPage, loadingOlder: messages.isFetchingNextPage, loadOlder: messages.fetchNextPage, resetKey: id, pendingKey: outbox.settlingKey,
   });
 
   // Where I had stopped, captured once per conversation before anything marks it read.

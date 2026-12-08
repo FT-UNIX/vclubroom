@@ -5,14 +5,14 @@ import { NewMessagesPill, useChatScroll } from "./useChatScroll";
 afterEach(cleanup);
 
 /** jsdom has no layout: each item is 50 px tall, the view 200 px. */
-function Chat({ items, loadOlder = () => {} }: { items: number[]; loadOlder?: () => void }) {
-  const scroll = useChatScroll({ oldestKey: items[0], newestKey: items.at(-1), count: items.length, hasOlder: true, loadingOlder: false, loadOlder });
+function Chat({ items, loadOlder = () => {}, pendingKey = "", extra = 0 }: { items: number[]; loadOlder?: () => void; pendingKey?: string; extra?: number }) {
+  const scroll = useChatScroll({ oldestKey: items[0], newestKey: items.at(-1), count: items.length, hasOlder: true, loadingOlder: false, loadOlder, pendingKey });
   return (
     <div style={{ position: "relative" }}>
-      <div data-testid="view" ref={(node) => {
+      <div data-testid="view" data-extra={extra} ref={(node) => {
         scroll.scrollRef.current = node;
         if (node && !Object.getOwnPropertyDescriptor(node, "scrollHeight")) {
-          Object.defineProperty(node, "scrollHeight", { get: () => node.querySelectorAll("li").length * 50 });
+          Object.defineProperty(node, "scrollHeight", { get: () => node.querySelectorAll("li").length * 50 + Number(node.dataset.extra ?? 0) });
           Object.defineProperty(node, "clientHeight", { value: 200 });
         }
       }} onScroll={scroll.onScroll}>
@@ -62,5 +62,40 @@ describe("useChatScroll (E58-S02)", () => {
     rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]} />);
     expect(view().scrollTop).toBe(220);                                        // 4 × 50 px added above
     act(() => {});
+  });
+
+  it("after I send, it holds the bottom until my message settles, so its Not sent line shows too", () => {
+    const { rerender } = render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
+    scrollTo(0);
+    fireEvent.click(screen.getByRole("button", { name: "I send" }));
+    rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7]} pendingKey="n7" />);
+    expect(view().scrollTop).toBe(350);
+    rerender(<Chat items={[1, 2, 3, 4, 5, 6, 7]} pendingKey="" extra={30} />);              // failed: one line taller
+    expect(view().scrollTop).toBe(380);
+  });
+});
+
+describe("NewMessagesPill (E58-S02 design review)", () => {
+  it("announces the count politely, at most every 3 seconds, and a click keeps focus where it was", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<><input aria-label="Write" /><NewMessagesPill count={1} onClick={() => {}} /></>);
+      const region = document.querySelector("[aria-live=polite]")!;
+      act(() => { vi.advanceTimersByTime(0); });
+      expect(region.textContent).toBe("1 new message");
+      rerender(<><input aria-label="Write" /><NewMessagesPill count={3} onClick={() => {}} /></>);
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(region.textContent).toBe("1 new message");                          // not yet: once every 3 s
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(region.textContent).toBe("3 new messages");
+
+      const field = screen.getByRole("textbox", { name: "Write" });
+      field.focus();
+      const pressed = fireEvent.pointerDown(screen.getByRole("button", { name: "3 new messages" }));
+      expect(pressed).toBe(false);                                               // default prevented: focus stays
+      expect(document.activeElement).toBe(field);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

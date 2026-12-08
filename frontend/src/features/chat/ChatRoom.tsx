@@ -110,7 +110,7 @@ export function ChatRoom({ channel, readFrom }: {
 
   const scroll = useChatScroll({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
-    hasOlder: !!hasNextPage, loadingOlder: isFetchingNextPage, loadOlder: fetchNextPage, resetKey: `${channelId}:${era}`,
+    hasOlder: !!hasNextPage, loadingOlder: isFetchingNextPage, loadOlder: fetchNextPage, resetKey: `${channelId}:${era}`, pendingKey: outbox.settlingKey,
   });
 
   return (

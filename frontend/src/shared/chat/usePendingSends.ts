@@ -35,9 +35,12 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
     });
   }
 
+  const waiting = pending.filter((p) => !isKnown(p.nonce));
   return {
     /** Not yet among the loaded messages: shown after them, in the order sent. */
-    waiting: pending.filter((p) => !isKnown(p.nonce)),
+    waiting,
+    /** The messages still sending, for useChatScroll's pendingKey: "" once each has been sent or has failed. */
+    settlingKey: waiting.filter((p) => p.error === undefined).map((p) => p.nonce).join(" "),
     send: (payload: P) => deliver({ nonce: newNonce(), payload, createdAt: new Date().toISOString() }),
     retry: (nonce: string) => {
       const item = pending.find((p) => p.nonce === nonce);

@@ -41,7 +41,7 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
       {header && <div className="shrink-0 border-b px-3 py-2 sm:px-4">{header}</div>}
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 sm:px-3">
-          <div className="flex min-h-full flex-col justify-end pt-2 pb-3">{children}</div>
+          <div className="flex min-h-full flex-col justify-end pt-2 pb-4">{children}</div>
         </div>
         {overlay}
       </div>
@@ -153,9 +153,10 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
           <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
             <span>Not sent.{status.error && <span className="text-muted-foreground"> {status.error}</span>}</span>
             <span className="inline-flex items-center gap-3">
-              <button type="button" onClick={status.onRetry} className={cn("font-semibold underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>
-              <span aria-hidden="true">·</span>
-              <button type="button" onClick={status.onDiscard} className={cn("font-semibold underline-offset-4 hover:underline", HIT_AREA_44)}>Delete</button>
+              {/* the way forward in link colour; Delete quiet, so the line doesn't read as two warnings */}
+              <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>
+              <span aria-hidden="true" className="text-muted-foreground">·</span>
+              <button type="button" onClick={status.onDiscard} className={cn("text-muted-foreground underline-offset-4 hover:underline", HIT_AREA_44)}>Delete</button>
             </span>
           </p>
         )}

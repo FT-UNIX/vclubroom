@@ -77,7 +77,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const keyOf = (row: Row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.nonce);
   const scroll = useChatScroll({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
-    hasOlder: !!hasNextPage, loadingOlder: isFetchingNextPage, loadOlder: fetchNextPage, resetKey: slug,
+    hasOlder: !!hasNextPage, loadingOlder: isFetchingNextPage, loadOlder: fetchNextPage, resetKey: slug, pendingKey: outbox.settlingKey,
   });
   const placed = placeMessages(rows, (row) => row.kind === "message"
     ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt }

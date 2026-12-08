@@ -1,5 +1,5 @@
 import { ArrowDownIcon, Loader2Icon } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type UIEvent } from "react";
 
 /** Within this distance of the bottom counts as "at the bottom": new messages keep it there. */
 const NEAR_BOTTOM_PX = 80;
@@ -11,10 +11,13 @@ const NEAR_BOTTOM_PX = 80;
  * - older messages load by themselves when the reader nears the top, and the reading position stays put;
  * - pictures loading while the reader is at the bottom don't push the newest message out of view.
  *
+ * - after I send, it holds the bottom until my message settles (sent, or failed with its Retry line), so the whole row
+ *   stays in view (design review of S02).
+ *
  * Give it the keys of the oldest and newest items shown (pending ones included) and the item count; spread
  * `scrollRef` and `onScroll` on the ChatView, put `topRef` on an element above the messages, and show `unseen`.
  */
-export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOlder, loadOlder, resetKey }: {
+export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOlder, loadOlder, resetKey, pendingKey = "" }: {
   oldestKey?: string | number;
   newestKey?: string | number;
   count: number;
@@ -23,10 +26,13 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
   loadOlder: () => unknown;
   /** Another conversation or channel in the same component: start again at its bottom. */
   resetKey?: string;
+  /** My unsettled messages and their state ("nonce:sending", "nonce:failed"): "" once all are settled. */
+  pendingKey?: string;
 }) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const atBottom = useRef(true);
   const stick = useRef(false);
+  const holding = useRef(false);                  // I sent something: keep the bottom until it settles
   const [unseen, setUnseen] = useState(0);
   // Empty at first, so the first messages count as new and the chat opens at the newest.
   const previous = useRef<{ oldestKey?: string | number; newestKey?: string | number; count: number; height: number; resetKey?: string }>(
@@ -45,13 +51,16 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
     } else if (newestKey !== last.newestKey) {
       if (atBottom.current || stick.current || last.newestKey === undefined) {
         el.scrollTop = el.scrollHeight;
+        if (stick.current) holding.current = true;
         stick.current = false;
       } else {
         setUnseen((n) => n + Math.max(1, count - last.count));
       }
     }
+    if (holding.current) el.scrollTop = el.scrollHeight;                     // my row changed: sent, or failed
+    if (holding.current && pendingKey === "") holding.current = false;
     previous.current = { oldestKey, newestKey, count, height: el.scrollHeight, resetKey };
-  }, [oldestKey, newestKey, count, resetKey]);
+  }, [oldestKey, newestKey, count, resetKey, pendingKey]);
 
   // Content that grows by itself (a picture loads) keeps the bottom in view while the reader is there.
   useEffect(() => {
@@ -59,7 +68,7 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
     const content = el?.firstElementChild;
     if (!el || !content || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (atBottom.current) el.scrollTop = el.scrollHeight;
+      if (atBottom.current || holding.current) el.scrollTop = el.scrollHeight;
       previous.current.height = el.scrollHeight;
     });
     observer.observe(content);
@@ -85,6 +94,7 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
     const el = event.currentTarget;
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
     if (atBottom.current) setUnseen(0);
+    else holding.current = false;                                            // the reader scrolled up: let them
   }, []);
 
   return {
@@ -104,15 +114,35 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
   };
 }
 
-/** "3 new messages ↓", over the bottom of the messages while the reader is further up. */
+/** At most one announcement of the pill this often, however fast messages come. */
+const ANNOUNCE_EVERY_MS = 3000;
+
+/**
+ * "3 new messages ↓", over the bottom of the messages while the reader is further up. Screen readers hear it from a
+ * polite live region, at most every few seconds. A click with a mouse or finger leaves focus where it was (the
+ * composer, usually).
+ */
 export function NewMessagesPill({ count, onClick }: { count: number; onClick: () => void }) {
-  if (count === 0) return null;
+  const label = count === 1 ? "1 new message" : `${count} new messages`;
+  const [announced, setAnnounced] = useState("");
+  const lastAt = useRef(0);
+  useEffect(() => {
+    if (count === 0) return;
+    const wait = Math.max(0, lastAt.current + ANNOUNCE_EVERY_MS - Date.now());
+    const id = setTimeout(() => { lastAt.current = Date.now(); setAnnounced(label); }, wait);
+    return () => clearTimeout(id);
+  }, [count, label]);
   return (
-    <button type="button" onClick={onClick}
+    <>
+      <p aria-live="polite" className="sr-only">{count > 0 ? announced : ""}</p>
+      {count > 0 && (
+    <button type="button" onClick={onClick} onPointerDown={(e: PointerEvent) => e.preventDefault()}
             className="absolute bottom-3 left-1/2 z-10 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-11">
-      {count === 1 ? "1 new message" : `${count} new messages`}
+      {label}
       <ArrowDownIcon aria-hidden="true" className="size-4" />
     </button>
+      )}
+    </>
   );
 }
 
