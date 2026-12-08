@@ -1,5 +1,6 @@
 import { type Presence, PresenceDot } from "@/features/presence";
 import { cn } from "@/shared/lib/utils";
+import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/avatar";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import type { Conversation } from "./api";
 import { conversationName, othersIn } from "./names";
@@ -41,7 +42,11 @@ export function ConversationAvatar({ conversation, meId, presence, size = 40, st
       {pair.map((p, i) => (
         <span key={p.id ?? i} style={{ width: stack, height: stack }}
               className={cn("relative inline-flex rounded-full ring-2", ring, fill, i === 0 ? "z-10" : "-ml-2.5")}>
-          <ClubAvatar name={p.displayName ?? p.login ?? "?"} url={p.avatarUrl} size="sm" />{/* sm: smaller initials, so the back one still reads */}
+          {/* design review: one initial each (the first name's), so the back one still reads under the overlap */}
+          <Avatar>
+            {p.avatarUrl && <AvatarImage src={p.avatarUrl} alt="" />}
+            <AvatarFallback className="text-[13px] font-semibold">{(p.displayName || p.login || "?")[0]!.toUpperCase()}</AvatarFallback>
+          </Avatar>
         </span>
       ))}
     </span>
