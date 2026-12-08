@@ -130,8 +130,9 @@ function PersonAvatar({ person, presence, size = 40 }: { person?: Person; presen
   );
 }
 
-/** Name, @login and a line under: one person at the start of a row, linking to their profile. */
-function Who({ person, line }: { person?: Person; line: ReactNode }) {
+/** Name, @login and a line under: one person at the start of a row, linking to their profile. `wrap` lets the line take
+ * two lines instead of cutting it (a request's shared clubs are why you'd accept it). */
+function Who({ person, line, wrap = false }: { person?: Person; line: ReactNode; wrap?: boolean }) {
   const name = person?.displayName ?? person?.login ?? "Someone";
   return (
     <span className="min-w-0 flex-1">
@@ -140,7 +141,7 @@ function Who({ person, line }: { person?: Person; line: ReactNode }) {
         <AccountLabel label={person?.label} />
         {person?.login && <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">@{person.login}</span>}
       </span>
-      <span className="block truncate text-sm text-muted-foreground">{line}</span>
+      <span className={cn("block text-sm text-muted-foreground", wrap ? "line-clamp-2" : "truncate")}>{line}</span>
     </span>
   );
 }
@@ -199,13 +200,13 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
   const accept = () => act.mutate({ kind: "accept", requestId: r.id ?? "" },
                                   { onSuccess: () => toast.success(`You and ${name} are friends.`), onError: (e) => toast.error(e.message) });
   const decline = () => undo.run(r.id ?? "", {
-    message: "Friend request declined.", commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
+    message: `Request from ${name} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
   });
   return (
     <li className={cn("flex items-start gap-3", !compact && "px-3 py-3 sm:px-4")}>
       <PersonAvatar person={r.person} size={compact ? 36 : 44} />
       <span className="min-w-0 flex-1">
-        <Who person={r.person} line={<SharedClubs login={r.person?.login} />} />
+        <Who person={r.person} line={<SharedClubs login={r.person?.login} />} wrap />
         <span className="mt-2 flex gap-2">
           {/* both plain, as in the mockup: a list of requests isn't one primary action (E57-S06) */}
           <Button variant="outline" size="sm" disabled={act.isPending} onClick={accept} className="pointer-coarse:h-11 pointer-coarse:px-4">Accept</Button>
