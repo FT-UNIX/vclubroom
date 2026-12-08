@@ -21,12 +21,21 @@ db=$(env_value DB_NAME); db=${db:-vclubroom}
 admin=$(env_value DB_USER); admin=${admin:-vclubroom}
 password=$(env_value BACKEND_RS_DB_PASSWORD)
 [ -n "$password" ] || { echo "Set BACKEND_RS_DB_PASSWORD in .env first (a long random value)." >&2; exit 2; }
+# Letters and digits only (deploy.sh generates 64 hex characters): the value goes into a psql \set line below, where
+# a quote, backslash or colon could start a meta-command.
+[[ $password =~ ^[A-Za-z0-9]{16,}$ ]] ||
+  { echo "BACKEND_RS_DB_PASSWORD must be 16 or more letters and digits." >&2; exit 2; }
 
 compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
-psql_in() { compose exec -T postgres psql -v ON_ERROR_STOP=1 -q -U "$admin" -d "$db" "$@"; }
+psql_in() { compose exec -T postgres psql -v ON_ERROR_STOP=1 -q -U "$admin" -d "$db"; }
 
-# psql's :'pw' quoting doesn't apply inside DO blocks, so the statement is built in SQL with format().
-psql_in -v pw="$password" <<'SQL'
+# The password reaches psql on stdin, as the first line, never on a command line (where ps would show it, on the
+# host and in the container). The statement is built with format(), which quotes it. It then reaches PostgreSQL in
+# plain text, so it would land in the server log if log_statement were ever 'ddl' or 'all' (it isn't: the default
+# is 'none'), and only a superuser could turn that off for this session.
+{
+  printf '\\set pw %s\n' "$password"
+  cat <<'SQL'
 SET client_min_messages = warning;
 -- The same statement as the migration's: whichever runs first creates the role, and the migration grants its rights.
 SELECT 'CREATE ROLE vclubroom_dml NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE'
@@ -38,4 +47,5 @@ SELECT format(
   END, :'pw') \gexec
 GRANT vclubroom_dml TO vclubroom_rs;
 SQL
+} | psql_in
 echo "vclubroom_rs is ready: backend-rs connects with it."
