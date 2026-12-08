@@ -1,6 +1,6 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button } from "@/shared/ui/button";
@@ -10,28 +10,22 @@ import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityRoom } from "./CommunityRoom";
-import { PeopleView } from "./PeopleView";
+import { CommunitySections } from "./CommunitySections";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
- * topic chosen, Chat opens its live room (E32-S02).
+ * topic chosen, Chat opens its live room (E32-S02). People moved to /people (E59-S03): the top bar on a laptop, the
+ * People chip here on a phone.
  */
 export function CommunityTab() {
-  const [section, setSection] = useState<"posts" | "people">("posts");
   const chat = useInChatLayout();                                 // E58-S01: a topic's room fills the height left
+  const navigate = useNavigate();
   return (
     <div className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
-      <div role="group" aria-label="Community" className={cn("inline-flex rounded-lg border p-0.5", chat && "max-sm:hidden")}>
-        {(["posts", "people"] as const).map((s) => (
-          <button key={s} type="button" aria-pressed={section === s} onClick={() => setSection(s)}
-                  className={cn("rounded-md px-3 py-1 text-sm", section === s ? "bg-muted font-medium" : "text-muted-foreground")}>
-            {s === "posts" ? "Posts and chat" : "People"}
-          </button>
-        ))}
-      </div>
-      {section === "people" ? <PeopleView /> : <PostsAndChat onPeople={() => setSection("people")} />}
+      {!chat && <CommunitySections current="posts" />}
+      <PostsAndChat onPeople={() => navigate("/people")} />
     </div>
   );
 }

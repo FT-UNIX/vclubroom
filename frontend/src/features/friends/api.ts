@@ -1,15 +1,16 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { friendRequestsKey } from "@/shared/api/friendRequests";
 import type { components } from "@/shared/api/schema";
 
 export type Friendship = components["schemas"]["FriendshipView"];
-export type FriendRequests = components["schemas"]["FriendRequestsView"];
+export type { FriendRequests } from "@/shared/api/friendRequests";
 export type Friend = components["schemas"]["FriendView"];
 
 const friendKeys = {
   all: ["friends"] as const,
   list: ["friends", "list"] as const,
-  requests: ["friends", "requests"] as const,
+  requests: friendRequestsKey,
   with: (userId: string) => ["friends", "with", userId] as const,
 };
 
@@ -29,12 +30,7 @@ export function useFriends() {
   });
 }
 
-export function useFriendRequests() {
-  return useQuery({
-    queryKey: friendKeys.requests,
-    queryFn: async () => (await api.GET("/api/me/friend-requests")).data as FriendRequests,
-  });
-}
+export { useFriendRequests } from "@/shared/api/friendRequests";
 
 type Action =
   | { kind: "send"; userId: string }

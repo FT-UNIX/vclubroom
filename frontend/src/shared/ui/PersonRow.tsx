@@ -32,10 +32,12 @@ export function PersonRow({ avatar, name, login, tags, hint, line, wrapLine = fa
           {hint && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline"><span aria-hidden="true">· </span><span>{hint}</span></span>}
         </span>
         {(line || hasTags || hint) && (
-          <span className={cn("flex min-w-0 items-baseline gap-1.5 text-sm text-muted-foreground", !line && "sm:hidden")}>
-            {hasTags && <span className="flex shrink-0 items-baseline gap-1.5 empty:hidden sm:hidden">{tags}</span>}
-            {hint && <span className="shrink-0 text-xs sm:hidden"><span>{hint}</span>{line && <span aria-hidden="true"> ·</span>}</span>}
-            {line && <span className={cn("min-w-0", wrapLine ? "line-clamp-2" : "truncate")}>{line}</span>}
+          // With a hint on a phone, line 2 runs as text and may take two lines, so the status isn't cut to "…" (E59-S03).
+          <span className={cn("min-w-0 text-sm text-muted-foreground", !line && "sm:hidden",
+                              hint ? "max-sm:line-clamp-2 sm:flex sm:items-baseline sm:gap-1.5" : "flex items-baseline gap-1.5")}>
+            {hasTags && <span className={cn("shrink-0 items-baseline gap-1.5 empty:hidden sm:hidden", hint ? "mr-1.5 inline-flex" : "flex")}>{tags}</span>}
+            {hint && <span className="text-xs sm:hidden"><span>{hint}</span>{line && <span aria-hidden="true"> · </span>}</span>}
+            {line && <span className={cn(wrapLine ? "line-clamp-2" : hint ? "sm:min-w-0 sm:truncate" : "min-w-0 truncate")}>{line}</span>}
           </span>
         )}
       </span>

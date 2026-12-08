@@ -138,3 +138,16 @@ describe("People: following, followers and Discover (E59-S02)", () => {
     expect(screen.getByText("Your friends, requests and the people you follow.")).toBeTruthy();
   });
 });
+
+describe("People inside Community on a phone (E59-S03)", () => {
+  it("carries Community's People · Posts chips, People current with the waiting requests counted", async () => {
+    backend({ "/api/me/friends": [], "/api/me/friend-requests": requests });
+    renderAt("/people/requests");
+    const sections = screen.getByRole("navigation", { name: "Community" });
+    const people = await within(sections).findByRole("link", { name: "People, 1 request" });
+    expect(people.getAttribute("href")).toBe("/people");
+    expect(people.getAttribute("aria-current")).toBe("page");
+    expect(within(sections).getByRole("link", { name: "Posts" }).getAttribute("href")).toBe("/community");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("CommunityPeople");   // Community on a phone, People from sm up
+  });
+});
