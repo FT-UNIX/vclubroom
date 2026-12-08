@@ -232,6 +232,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "calendar"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "clubs",
+ "domain",
+ "getrandom 0.4.4",
+ "identity",
+ "media",
+ "platform",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "cc"
 version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1271,6 +1293,7 @@ name = "media"
 version = "0.1.0"
 dependencies = [
  "platform",
+ "serde",
  "sqlx",
  "time",
  "tokio",
@@ -1853,6 +1876,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "calendar",
  "domain",
  "emoji",
  "goals",
@@ -1864,6 +1888,8 @@ dependencies = [
  "serde",
  "serde_json",
  "social",
+ "sqlx",
+ "time",
  "tokio",
  "tower",
  "tracing",

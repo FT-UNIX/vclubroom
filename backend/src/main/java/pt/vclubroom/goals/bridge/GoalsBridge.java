@@ -16,7 +16,8 @@ import tools.jackson.databind.ObjectMapper;
  * Goals moved to the Rust backend (E61-S06, backend-rs/crates/areas/goals). Its events still have listeners here: chat's
  * announcement of a finished goal, forum's marker in the goal's thread, notification's reminder. Rust raises them in
  * the outbox (goals.*), and this turns each row back into the Spring event those listeners take: the payload is the
- * record's JSON. The other way, someone leaving a club ends their part in its goals, in Rust.
+ * record's JSON. The other way, someone leaving a club ends their part in its goals, and their answers to its
+ * upcoming events (calendar, E61-S07), in Rust: one row that every Rust area reads.
  *
  * <p>Stays, with goals/events, when the rest of Java's goals module is deleted, until those listeners move too.
  */

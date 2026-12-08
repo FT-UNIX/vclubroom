@@ -1,0 +1,179 @@
+//! Going, interested, not going (Java's `RsvpService`, BR-22): only readers of the event's space, only while it's
+//! scheduled and hasn't ended. Answers return the event with its new counts, so the page updates at once.
+
+use std::cmp::Ordering;
+use std::collections::HashMap;
+
+use clubs::Actor;
+use platform::http::{ApiProblem, bad_parameter};
+use sqlx::PgConnection;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::events::{load, micros, require_read};
+use crate::http::{Answer, AttendeeView};
+use crate::{Error, Refusal};
+
+/// An event's counts and the viewer's own answer (Java's `RsvpSummary.Of`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Summary {
+    pub going: i64,
+    pub interested: i64,
+    pub mine: Option<Answer>,
+}
+
+/// Counts and the viewer's answers for these events, in two queries.
+pub async fn summaries(
+    conn: &mut PgConnection,
+    events: &[Uuid],
+    viewer: Uuid,
+) -> Result<HashMap<Uuid, Summary>, sqlx::Error> {
+    if events.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut out: HashMap<Uuid, Summary> = events.iter().map(|e| (*e, Summary::default())).collect();
+    let counts = sqlx::query!(
+        r#"SELECT event_id, status, count(*) AS "count!" FROM calendar.rsvps
+           WHERE event_id = ANY($1) GROUP BY event_id, status"#,
+        events
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for c in counts {
+        let s = out.entry(c.event_id).or_default();
+        match c.status.as_str() {
+            "GOING" => s.going = c.count,
+            "INTERESTED" => s.interested = c.count,
+            _ => {}
+        }
+    }
+    let mine = sqlx::query!(
+        "SELECT event_id, status FROM calendar.rsvps WHERE user_id = $1 AND event_id = ANY($2)",
+        viewer,
+        events
+    )
+    .fetch_all(conn)
+    .await?;
+    for m in mine {
+        out.entry(m.event_id).or_default().mine = Answer::parse(&m.status);
+    }
+    Ok(out)
+}
+
+/// Answers (Some) or withdraws an answer (None). The caller shows the event afterwards, its counts included.
+pub async fn answer(
+    tx: &mut PgConnection,
+    actor: Actor,
+    event: Uuid,
+    status: Option<Answer>,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
+    let found = load(tx, event, false).await?;
+    require_read(tx, found.space_id, actor).await?;
+    if !found.accepts_answers(now) {
+        return Err(Refusal::RsvpClosed.into());
+    }
+    match status {
+        Some(status) => {
+            sqlx::query!(
+                "INSERT INTO calendar.rsvps (event_id, user_id, status, updated_at) VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (event_id, user_id) DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at",
+                found.id,
+                actor.user,
+                status.as_str(),
+                micros(now)
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        None => {
+            sqlx::query!("DELETE FROM calendar.rsvps WHERE event_id = $1 AND user_id = $2", found.id, actor.user)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The `status` filter as Spring reads a `Set<RsvpStatus>`: comma-separated names, each trimmed; going and interested
+/// when it's left out.
+///
+/// # Errors
+/// 400 for a name that isn't an answer.
+pub fn statuses(param: Option<&str>) -> Result<Vec<Answer>, ApiProblem> {
+    let Some(param) = param else { return Ok(vec![Answer::Going, Answer::Interested]) };
+    let mut out = Vec::new();
+    for name in param.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        let answer = Answer::parse(name).ok_or_else(|| bad_parameter(format!("status: {name:?} is not an answer.")))?;
+        if !out.contains(&answer) {
+            out.push(answer);
+        }
+    }
+    Ok(out)
+}
+
+/// Who answered, by name, for readers of the space: going first, then interested, then not going, each by name
+/// without regard to case. People whose account is gone are left out.
+pub async fn attendees(
+    conn: &mut PgConnection,
+    actor: Actor,
+    event: Uuid,
+    wanted: &[Answer],
+) -> Result<Vec<AttendeeView>, Error> {
+    let found = load(conn, event, false).await?;
+    require_read(conn, found.space_id, actor).await?;
+    let names: Vec<String> = wanted.iter().map(|a| a.as_str().to_owned()).collect();
+    let rows = sqlx::query!(
+        "SELECT user_id, status, updated_at FROM calendar.rsvps WHERE event_id = $1 AND status = ANY($2)",
+        found.id,
+        &names
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.user_id).collect();
+    let mut people = identity::summaries(&mut *conn, &ids).await?;
+    let mut out: Vec<AttendeeView> = rows
+        .into_iter()
+        .filter_map(|r| {
+            let user = people.remove(&r.user_id)?;
+            let status = Answer::parse(&r.status)?;
+            Some(AttendeeView { user, status, answered_at: r.updated_at })
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        a.status.cmp(&b.status).then_with(|| java_case_insensitive(&a.user.display_name, &b.user.display_name))
+    });
+    Ok(out)
+}
+
+/// Java's `String.CASE_INSENSITIVE_ORDER`: UTF-16 unit by unit, each folded to upper then lower case.
+fn java_case_insensitive(a: &str, b: &str) -> Ordering {
+    let fold = |u: u16| {
+        char::from_u32(u32::from(u)).map_or(u32::from(u), |c| {
+            let upper = c.to_uppercase().next().filter(|_| c.to_uppercase().count() == 1).unwrap_or(c);
+            let lower = upper.to_lowercase().next().filter(|_| upper.to_lowercase().count() == 1).unwrap_or(upper);
+            u32::from(lower)
+        })
+    };
+    a.encode_utf16().map(fold).cmp(b.encode_utf16().map(fold))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn statuses_as_spring_reads_them() {
+        assert_eq!(statuses(None).unwrap(), [Answer::Going, Answer::Interested]);
+        assert_eq!(statuses(Some(" NOT_GOING , GOING")).unwrap(), [Answer::NotGoing, Answer::Going]);
+        assert_eq!(statuses(Some("")).unwrap(), []);
+        assert_eq!(statuses(Some("going")).unwrap_err().0.code, "INVALID_PARAMETER");
+    }
+
+    #[test]
+    fn names_sort_as_java_s_case_insensitive_order() {
+        assert_eq!(java_case_insensitive("ana", "Ana"), Ordering::Equal);
+        assert_eq!(java_case_insensitive("Álvaro", "bruno"), Ordering::Greater, "by code unit, not by alphabet");
+        assert_eq!(java_case_insensitive("Zé", "ana"), Ordering::Greater);
+    }
+}

@@ -14,6 +14,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     Emoji,
+    EventCover,
 }
 
 impl Purpose {
@@ -21,6 +22,7 @@ impl Purpose {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Emoji => "EMOJI",
+            Self::EventCover => "EVENT_COVER",
         }
     }
 }
@@ -112,6 +114,60 @@ pub async fn public_urls(
         .into_iter()
         .filter(|r| PUBLIC.contains(&r.purpose.as_str()))
         .map(|r| (r.id, files.url(&r.bucket, &r.storage_key)))
+        .collect())
+}
+
+/// A public file as Java shows it (`MediaView`): no name, which can carry personal details on a public file.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub id: Uuid,
+    /// `IMAGE`, `VIDEO` or `AUDIO`.
+    pub kind: String,
+    pub content_type: String,
+    pub size_bytes: i64,
+    pub url: String,
+    /// Only private attachments carry their file's name; never these.
+    pub name: Option<String>,
+}
+
+/// Public files that aren't deleted, as Java's `MediaCatalog.resolve` shows them, by id. A private or deleted one is
+/// left out: the areas that call this show public files only (an event's cover).
+///
+/// # Errors
+/// The database's.
+pub async fn public_views(
+    db: impl PgExecutor<'_>,
+    files: &PublicFiles,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, View>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query!(
+        "SELECT id, kind, content_type, size_bytes, bucket, storage_key, purpose FROM media.media_objects
+         WHERE id = ANY($1) AND status <> 'DELETED'",
+        ids
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|r| PUBLIC.contains(&r.purpose.as_str()))
+        .map(|r| {
+            let url = files.url(&r.bucket, &r.storage_key);
+            (
+                r.id,
+                View {
+                    id: r.id,
+                    kind: r.kind,
+                    content_type: r.content_type,
+                    size_bytes: r.size_bytes,
+                    url,
+                    name: None,
+                },
+            )
+        })
         .collect())
 }
 

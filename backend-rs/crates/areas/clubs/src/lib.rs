@@ -1,5 +1,8 @@
-//! Clubs, memberships and club roles (ARCHITECTURE.md §1). For now only what other areas ask of them, read-only over
-//! Java's `club` and `membership` tables: Java keeps every write until this area moves (its catalog, `ClubAuthorization`).
+//! Clubs, memberships, club roles and spaces' access rules (ARCHITECTURE.md §1). For now only what other areas ask of
+//! them, read-only over Java's `club`, `membership`, `space` and `groups` tables: Java keeps every write until this area
+//! moves (its catalog, `ClubAuthorization`, `SpaceAccessPolicy`).
+
+pub mod spaces;
 
 use std::collections::{HashMap, HashSet};
 
@@ -109,6 +112,7 @@ pub enum Permission {
     GoalsManage,
     EmojiManage,
     ContentModerate,
+    EventManage,
 }
 
 impl Permission {
@@ -118,6 +122,7 @@ impl Permission {
             Self::GoalsManage => "GOALS_MANAGE",
             Self::EmojiManage => "EMOJI_MANAGE",
             Self::ContentModerate => "CONTENT_MODERATE",
+            Self::EventManage => "EVENT_MANAGE",
         }
     }
 }
@@ -205,6 +210,55 @@ pub mod testing {
                     .await
                     .expect("the owner's role");
             }
+        }
+        id
+    }
+
+    /// A space in a club, readable by `read` (`PUBLIC`, `CLUB_MEMBERS` or `GROUPS` with `groups`), writable by the
+    /// club's members. Its id.
+    ///
+    /// # Panics
+    /// When the insert fails.
+    pub async fn space(pool: &PgPool, club: Uuid, read: &str, groups: &[Uuid]) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO space.spaces (id, club_id, name, slug, read_level, read_group_ids, write_level, created_at)
+             VALUES ($1, $2, 'Space', $3, $4, $5, 'CLUB_MEMBERS', now())",
+        )
+        .bind(id)
+        .bind(club)
+        .bind(format!("s{}", id.simple()))
+        .bind(read)
+        .bind(groups)
+        .execute(pool)
+        .await
+        .expect("a space");
+        id
+    }
+
+    /// A club's group with these members. Its id.
+    ///
+    /// # Panics
+    /// When an insert fails.
+    pub async fn group(pool: &PgPool, club: Uuid, members: &[Uuid]) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO groups.groups (id, scope, club_id, name, slug, source, created_at)
+             VALUES ($1, 'CLUB', $2, 'Group', $3, 'MANUAL', now())",
+        )
+        .bind(id)
+        .bind(club)
+        .bind(format!("g{}", id.simple()))
+        .execute(pool)
+        .await
+        .expect("a group");
+        for m in members {
+            sqlx::query("INSERT INTO groups.group_members (group_id, user_id, added_at) VALUES ($1, $2, now())")
+                .bind(id)
+                .bind(m)
+                .execute(pool)
+                .await
+                .expect("a group member");
         }
         id
     }

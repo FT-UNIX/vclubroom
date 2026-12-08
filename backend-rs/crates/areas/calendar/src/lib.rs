@@ -1,0 +1,294 @@
+//! Calendar (ARCHITECTURE.md §1): club events in a space, answers to them (going, interested, not going), their
+//! reminders a day and an hour before, the campus and club calendars, and personal `.ics` feeds behind a secret URL.
+//! Moved from Java in E61-S07.
+//!
+//! Who sees an event is its space's read rule (`clubs::spaces`); who changes it is `EVENT_MANAGE` in an active club.
+
+pub mod bridge;
+pub mod calendars;
+pub mod events;
+pub mod feeds;
+pub mod http;
+pub mod reminders;
+pub mod rsvps;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use clubs::Actor;
+use domain::problem::Problem;
+use platform::AppState;
+use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+/// Why the calendar said no: Java's codes, statuses and words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    EventNotFound,
+    ClubNotFound,
+    SpaceNotFound,
+    SpaceNotInClub,
+    SpaceReadDenied,
+    PermissionDenied,
+    InvalidTimes,
+    Cancelled,
+    RsvpClosed,
+    InvalidRange,
+}
+
+impl Refusal {
+    #[must_use]
+    pub fn problem(self) -> Problem {
+        let (status, code, detail) = match self {
+            Self::EventNotFound => (404, "EVENT_NOT_FOUND", "Event not found"),
+            Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
+            Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "Space not found"),
+            Self::SpaceNotInClub => (422, "SPACE_NOT_IN_CLUB", "The space belongs to another club."),
+            Self::SpaceReadDenied => (403, "SPACE_READ_DENIED", "You cannot read this space."),
+            Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission EVENT_MANAGE."),
+            Self::InvalidTimes => (400, "INVALID_EVENT_TIMES", "The event must end after it starts."),
+            Self::Cancelled => (422, "EVENT_CANCELLED", "This event was cancelled."),
+            Self::RsvpClosed => (422, "RSVP_CLOSED", "This event is over or cancelled."),
+            Self::InvalidRange => (400, "INVALID_RANGE", "Ask for at most 62 days, from before to."),
+        };
+        Problem::new(status, code, detail)
+    }
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Db(sqlx::Error),
+    Refused(Refusal),
+    /// 422 `CLUB_NOT_ACTIVE`, naming the club's status as Java does.
+    ClubNotActive(String),
+    /// 422 `MEDIA_NOT_ATTACHABLE`, with Java's words.
+    Media(String),
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(e: sqlx::Error) -> Self {
+        Self::Db(e)
+    }
+}
+
+impl From<Refusal> for Error {
+    fn from(r: Refusal) -> Self {
+        Self::Refused(r)
+    }
+}
+
+impl From<media::Error> for Error {
+    fn from(e: media::Error) -> Self {
+        match e {
+            media::Error::Db(e) => Self::Db(e),
+            media::Error::NotAttachable(words) => Self::Media(words),
+        }
+    }
+}
+
+impl From<Error> for ApiProblem {
+    fn from(e: Error) -> Self {
+        match e {
+            Error::Db(e) => e.into(),
+            Error::Refused(r) => r.problem().into(),
+            Error::ClubNotActive(status) => {
+                Problem::new(422, "CLUB_NOT_ACTIVE", format!("This club is {status} and is read-only.")).into()
+            }
+            Error::Media(words) => Problem::new(422, "MEDIA_NOT_ATTACHABLE", words).into(),
+        }
+    }
+}
+
+/// This area's routes for the `api` role: the events area for tokens (Java's `ApiScopes`).
+pub fn routes() -> ApiRoutes<AppState> {
+    use Scope::{EventsRead, EventsWrite};
+    ApiRoutes::new()
+        .get("/api/calendar", EventsRead, campus_calendar)
+        .get("/api/clubs/{clubId}/events", EventsRead, club_calendar)
+        .post("/api/clubs/{clubId}/events", EventsWrite, schedule)
+        .get("/api/events/{eventId}", EventsRead, event)
+        .patch("/api/events/{eventId}", EventsWrite, edit)
+        .post("/api/events/{eventId}/cancel", EventsWrite, cancel)
+        .get("/api/events/{eventId}/attendees", EventsRead, attendees)
+        .put("/api/events/{eventId}/rsvp", EventsWrite, answer)
+        .delete("/api/events/{eventId}/rsvp", EventsWrite, withdraw)
+        .get("/api/me/calendar-feed", EventsRead, my_feed)
+        .post("/api/me/calendar-feed", EventsWrite, new_feed)
+        .delete("/api/me/calendar-feed", EventsWrite, drop_feed)
+}
+
+/// The `public` role's: the feed itself, whose secret is in its path. The same for everyone who has the URL, so
+/// nginx keeps it a few seconds like the other public answers.
+pub fn public_routes() -> ApiRoutes<AppState> {
+    ApiRoutes::new().public_file("/ical/feeds/{file}", "/ical/feeds/{token}.ics", feed)
+}
+
+type Answer<T> = Result<Json<T>, ApiProblem>;
+
+fn instant(name: &str, value: Option<&str>) -> Result<OffsetDateTime, ApiProblem> {
+    let value = value.ok_or_else(|| bad_parameter(format!("{name} is missing.")))?;
+    // Spring's ISO date-time with an offset (FullCalendar sends "+01:00"); a query string's "+" arrives as a space.
+    platform::instant::parse(&value.replace(' ', "+"))
+        .ok_or_else(|| bad_parameter(format!("{name}: {value:?} is not a date and time with an offset.")))
+}
+
+fn range(p: &http::RangeParams) -> Result<(OffsetDateTime, OffsetDateTime), ApiProblem> {
+    Ok((instant("from", p.from.as_deref())?, instant("to", p.to.as_deref())?))
+}
+
+async fn campus_calendar(
+    State(state): State<AppState>,
+    actor: Actor,
+    Params(p): Params<http::RangeParams>,
+) -> Answer<Vec<http::CalendarItem>> {
+    let (from, to) = range(&p)?;
+    let mine = p.scope.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("mine"));
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(calendars::campus(&mut conn, actor, from, to, mine).await?))
+}
+
+async fn club_calendar(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(club): PathParam<Uuid>,
+    Params(p): Params<http::RangeParams>,
+) -> Answer<Vec<http::CalendarItem>> {
+    let (from, to) = range(&p)?;
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(calendars::club(&mut conn, actor, club, from, to).await?))
+}
+
+async fn schedule(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(club): PathParam<Uuid>,
+    Body(new): Body<Option<http::NewEvent>>,
+) -> Result<(StatusCode, Json<http::EventView>), ApiProblem> {
+    let (space, form, cover) = new.unwrap_or_default().validate()?;
+    let mut tx = state.pool.begin().await?;
+    let view =
+        events::schedule(&mut tx, &state.public_files, actor, club, space, form, cover, OffsetDateTime::now_utc())
+            .await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+async fn event(State(state): State<AppState>, actor: Actor, PathParam(id): PathParam<Uuid>) -> Answer<http::EventView> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(events::get(&mut conn, &state.public_files, actor, id, OffsetDateTime::now_utc()).await?))
+}
+
+async fn edit(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+    Body(change): Body<Option<http::EventChange>>,
+) -> Answer<http::EventView> {
+    let form = change.unwrap_or_default().validate()?;
+    let mut tx = state.pool.begin().await?;
+    let view = events::edit(&mut tx, &state.public_files, actor, id, form, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn cancel(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+    Body(cancellation): Body<Option<http::Cancellation>>,
+) -> Answer<http::EventView> {
+    let reason = cancellation.unwrap_or_default().validate()?;
+    let mut tx = state.pool.begin().await?;
+    let view = events::cancel(&mut tx, &state.public_files, actor, id, reason, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn attendees(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+    Params(p): Params<http::AttendeeParams>,
+) -> Answer<Vec<http::AttendeeView>> {
+    let wanted = rsvps::statuses(p.status.as_deref())?;
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(rsvps::attendees(&mut conn, actor, id, &wanted).await?))
+}
+
+async fn answer(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+    Body(request): Body<Option<http::AnswerRequest>>,
+) -> Answer<http::EventView> {
+    let status = request.unwrap_or_default().validate()?;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = state.pool.begin().await?;
+    rsvps::answer(&mut tx, actor, id, Some(status), now).await?;
+    let view = events::get(&mut tx, &state.public_files, actor, id, now).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn withdraw(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+) -> Answer<http::EventView> {
+    let now = OffsetDateTime::now_utc();
+    let mut tx = state.pool.begin().await?;
+    rsvps::answer(&mut tx, actor, id, None, now).await?;
+    let view = events::get(&mut tx, &state.public_files, actor, id, now).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn my_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::CalendarFeed> {
+    let created_at = feeds::created_at(&state.pool, me.0).await?;
+    Ok(Json(http::CalendarFeed { url: None, created_at }))
+}
+
+/// Makes or replaces my feed: the old URL stops working.
+async fn new_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::CalendarFeed> {
+    let now = OffsetDateTime::now_utc();
+    let token = feeds::rotate(&state.pool, me.0, now).await?;
+    let created_at = feeds::created_at(&state.pool, me.0).await?;
+    let url = format!("{}/ical/feeds/{token}.ics", state.public_url);
+    Ok(Json(http::CalendarFeed { url: Some(url), created_at }))
+}
+
+async fn drop_feed(State(state): State<AppState>, Me(me): Me) -> Result<StatusCode, ApiProblem> {
+    feeds::revoke(&state.pool, me.0).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// An unknown, replaced or revoked secret: a 404 problem (W14, as link icons), never kept by a cache, so a new secret
+/// works and a revoked one stops at once.
+fn no_feed() -> Response {
+    let mut response = ApiProblem::from(Problem::new(404, "NOT_FOUND", "No such feed.")).into_response();
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// `GET /ical/feeds/{token}.ics`: the secret is the credential (R-16). An unknown, replaced or disabled feed is the
+/// same 404: nothing tells whether it ever existed.
+async fn feed(State(state): State<AppState>, PathParam(file): PathParam<String>) -> Result<Response, ApiProblem> {
+    let Some(token) = file.strip_suffix(".ics") else {
+        return Ok(no_feed());
+    };
+    let Some(user) = feeds::resolve(&state.pool, token).await? else {
+        return Ok(no_feed());
+    };
+    let mut conn = state.pool.acquire().await?;
+    let body = feeds::ics(&mut conn, user, &state.public_url, OffsetDateTime::now_utc()).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("text/calendar;charset=utf-8")),
+            (header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=900")),
+        ],
+        body,
+    )
+        .into_response())
+}

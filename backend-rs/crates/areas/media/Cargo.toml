@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 platform.workspace = true
+serde.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time.workspace = true
 uuid = { workspace = true, features = ["v7"] }

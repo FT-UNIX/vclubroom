@@ -92,6 +92,7 @@ async fn run(roles: Roles) -> Result<(), String> {
         redis,
         release_notes: var("RELEASE_NOTES_FILE").filter(|f| !f.is_empty()).map(std::path::PathBuf::from),
         public_files: platform::storage::PublicFiles::from_vars(var).map_err(|e| e.to_string())?,
+        public_url: platform::state::public_url(var),
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
         .await
@@ -127,7 +128,8 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
         tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' reminders");
+        tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
+        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())
