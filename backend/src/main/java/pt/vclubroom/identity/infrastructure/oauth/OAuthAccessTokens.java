@@ -36,20 +36,36 @@ class OAuthAccessTokens implements BearerTokens {
         if (rawToken.startsWith(PersonalAccessToken.PREFIX)) {
             return Optional.empty();
         }
+        return usableAuthorization(rawToken).map(authorization -> {
+            Set<String> scopes = new LinkedHashSet<>(authorization.getAccessToken().getToken().getScopes());
+            scopes.retainAll(ApiScopes.all());
+            return new AuthenticatedToken(UUID.fromString(authorization.getId()), UUID.fromString(authorization.getPrincipalName()), scopes);
+        });
+    }
+
+    /**
+     * The authorization of an app's access token that may still be used: the token is in the store, active (neither
+     * expired nor revoked), and the person who let the app in is still an active account. Used for /api and, through
+     * the authorization server's introspector, for /userinfo (#603).
+     */
+    Optional<OAuth2Authorization> usableAuthorization(String rawToken) {
         OAuth2Authorization authorization = authorizations.findByToken(rawToken, OAuth2TokenType.ACCESS_TOKEN);
         if (authorization == null) {
             return Optional.empty();
         }
         OAuth2Authorization.Token<OAuth2AccessToken> token = authorization.getAccessToken();
-        if (token == null || !token.isActive()) {
+        if (token == null || !rawToken.equals(token.getToken().getTokenValue()) || !token.isActive()) {
             return Optional.empty();
         }
-        UUID userId = UUID.fromString(authorization.getPrincipalName());
+        UUID userId;
+        try {
+            userId = UUID.fromString(authorization.getPrincipalName());
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
         if (users.findById(userId).map(u -> u.status() != UserStatus.ACTIVE).orElse(true)) {
             return Optional.empty();
         }
-        Set<String> scopes = new LinkedHashSet<>(token.getToken().getScopes());
-        scopes.retainAll(ApiScopes.all());
-        return Optional.of(new AuthenticatedToken(UUID.fromString(authorization.getId()), userId, scopes));
+        return Optional.of(authorization);
     }
 }
