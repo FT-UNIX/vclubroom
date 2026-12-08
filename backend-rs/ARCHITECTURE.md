@@ -265,10 +265,9 @@ rows.
 - **Unordered.** Delivery is at least once and in no particular order across rows: instances claim concurrently, and a
   retry overtakes nothing. A handler that needs order uses a per-aggregate sequence or checks the current state,
   never the order of arrival.
-- **Where it runs:** the consumer and the cleanup run where `BACKGROUND_JOBS` is on (default), with every other
-  background job (Busy that ran out, S05). S13 turns it on only for the worker role. Each job is safe on several
-  instances at once: rows are claimed with `SKIP LOCKED` or ended by one `UPDATE … RETURNING`, and the cleanup takes
-  an advisory lock.
+- **Where it runs:** the `worker` role (§15) runs the consumer and the cleanup, with every other periodic job (Busy
+  that ran out, S05). Each job is safe on several instances at once: rows are claimed with `SKIP LOCKED` or ended by
+  one `UPDATE … RETURNING`, and the cleanup takes an advisory lock.
 
 **Realtime** (`platform::realtime`). Pushes go to the Redis channel Java's STOMP relay reads (`vclubroom:rt`), in its
 wire format, so Java delivers them to browsers until the gateway moves (S10):
@@ -398,7 +397,9 @@ Every route Java serves is accounted for before Java is switched off.
 - **The CI check** (a Rust test, so it runs in the existing job) fails when:
   - an operation in the snapshot or the extra list has no entry;
   - an entry marked `rust` isn't registered in `ApiRoutes`, or a registered route isn't marked `rust`;
-  - an entry marked `rust` has no nginx `location` sending it to `backend_rs`;
+  - an entry marked `rust` has no nginx `location` sending it to the Rust backend;
+  - a ported route isn't in its `role`'s process: a `public` entry must be in `server::public()` and reach it through
+    the public snippet, an `api` entry only in `server::api()` and through the auth snippet (S13);
   - an entry is `removed` without an approval.
   The job summary shows the counts: ported, still on Java, removed. The checks are `crates/contract/tests/inventory.rs`;
   they read nginx's `default.conf` (exact and prefix locations; a location goes to Rust when it includes a
@@ -422,7 +423,8 @@ as the Rust ones are: Busy's end, for example, is one `UPDATE … RETURNING`, so
 **The checklist every port PR carries** ("move these routes"):
 - [ ] Scenarios first, green against Java alone (`scripts/contract-harness.sh run java`).
 - [ ] The routes in Rust, and both runs green (`run java`, `run routed`).
-- [ ] nginx `location`s for exactly these routes (`frontend/nginx/default.conf`).
+- [ ] nginx `location`s for exactly these routes (`frontend/nginx/default.conf`), with the snippet of their role.
+- [ ] Each route in its role (§15): `role` in `routes.toml`, and `routes()` or `public_routes()` in its area.
 - [ ] `routes.toml`: `served = "rust"`; the previous port's entries get `java_removed`, with their Java code deleted.
 - [ ] Java's code for these routes kept, unrouted, for one release.
 - [ ] Java's quirks and bugs met on the way listed in §9 and in the PR description.
@@ -441,34 +443,53 @@ as the Rust ones are: Busy's end, for example, is one `UPDATE … RETURNING`, so
 ## 15. Roles: one binary, several processes (E61-S13)
 
 One modular core for everything that belongs together. Every part that can run on its own, without turning a function
-call into a network call, gets its own process. It is still one binary and one image: `backend-rs serve --role <role>`,
-one compose service per role. `--role all` runs everything in one process, for development and tests.
+call into a network call, gets its own process. It is still one binary and one image: `backend-rs serve --role <role>`
+(repeatable; `--role all`, or no arguments at all, runs every role in one process, for development and tests), one
+compose service per role (`backend-rs-<role>`), each with its own memory limit, health check and restart.
 
-| Role | Runs | Why it's separate |
-|---|---|---|
-| `api` | every request/response route not listed for `public`, and the same-transaction calls inside them | the modular core |
-| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections |
-| `worker` | the outbox consumers (§8) and the periodic tasks, each under a PostgreSQL advisory lock | background work never competes with requests |
-| `media` | the link-icon fetch, orphan media cleanup, and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) |
-| `public` | unauthenticated, cacheable reads: the iCal feeds, link icon serving, the public status page, the changelog, the public directory and landing page | calendar polling and scrapers can't starve signed-in people |
+| Role | Runs | Why it's separate | Service |
+|---|---|---|---|
+| `api` | every request/response route (`server::api()`), and the same-transaction calls inside them; the public routes too, as their fallback | the modular core | `backend-rs-api` (S13) |
+| `public` | reads that need no session and are the same for everyone (`server::public()`, `Access::Public` only): the changelog now; the iCal feeds, the public status page, the public directory and landing as they move | calendar polling and scrapers can't starve signed-in people | `backend-rs-public` (S13) |
+| `worker` | the outbox consumers (§8) and the periodic tasks | background work never competes with requests | `backend-rs-worker` (S13) |
+| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | from S10 |
+| `media` | the link-icon fetch, orphan media cleanup, and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
 
-Appendix A gives the role of every Java entry point.
+A role without work has no service: an empty container would only add to what deploys wait for. Every role answers
+`/health` and `/health/ready` on its port, so each gets the same Docker health check, and deploy/deploy.sh waits for
+and reports every `backend-rs` and `backend-rs-*` service: the worker counts toward `healthy`, because without it
+notifications and email stop.
+
+**Public means no session, not "anonymous may".** A route belongs to `public` only when it needs no session and its
+answer is the same for everyone (it's micro-cached). Link icons are the same for everyone but need a session, so they
+are `api` (S13, 2026-12-08). A public route that would vary by session (showing "joined" in the directory) is `api`.
+
+Appendix A gives the role of every Java entry point, and `routes.toml` the role of every route; the inventory (§13)
+checks that each ported route is in its role's router and reaches it through its role's nginx snippet.
 
 **Roles talk only through PostgreSQL (rows, the outbox, `LISTEN/NOTIFY`) and Redis, never HTTP to each other.** Every
 role links all the crates. A role is only a choice of which routes, consumers and tasks `server` starts. When the
 gateway checks whether someone may subscribe to a club's channel, it calls `clubs` directly on its own connection: the
-code is shared, there is no network hop. The pieces that make this work without any per-process state:
+code is shared, there is no network hop. A test (`crates/server/tests/roles.rs`) fails when an area crate depends on an
+HTTP client or on `server`, or calls another area's role entry points (its `routes()`, `public_routes()` or periodic
+tasks). The pieces that make this work without any per-process state:
 - the S02 `Caller` and the CSRF check are decided per request, from headers and cookies;
 - sessions (Java's until S11), rate-limit buckets and presence heartbeats are in Redis, so `api` and `public` share them;
-- outbox rows are claimed with `FOR UPDATE SKIP LOCKED`, so any number of workers is safe, and periodic tasks take an
-  advisory lock;
+- outbox rows are claimed with `FOR UPDATE SKIP LOCKED`, so any number of workers is safe; a periodic task is either
+  safe on several instances by itself (one `UPDATE … RETURNING`) or takes an advisory lock (the outbox cleanup);
 - realtime envelopes go to the Redis channel `vclubroom:rt`, whichever role writes them.
 
-**Routing:**
-- nginx sends `/ws` to `gateway` and the public paths to `public`;
-- if `public` is down, those requests fall back to `api` (`error_page 502 503 504 = @api`);
-- everything else goes to `api`;
-- the route inventory (§13) gets a role column.
+**Routing** (`frontend/nginx/default.conf`):
+- the auth snippet sends to `upstream backend_rs_api`, the public snippet to `upstream backend_rs_public`;
+- `backend_rs_public` lists `api` as a `backup` server: nginx tries it only when `public` can't be reached or times
+  out (`proxy_next_upstream error timeout`), never because `public` answered, whatever the status. A 503 problem from
+  `public` itself is passed on. `api` serves the same public routes with the same answers, so the micro-cache entry,
+  under the same key, is the same whichever served it;
+- a stopped container's address drops connections rather than refusing them, so the public snippet stops trying
+  after 1 s (`proxy_connect_timeout`). nginx never marks a group's only primary server down, so while `public` is
+  down each public request takes up to 1 s more, and still gets its answer (measured on the harness stack, S13);
+- `/ws` goes to `gateway` from S10; until then it's Java's;
+- everything not ported goes to Java.
 
 **Egress:**
 - `media` has general egress;
@@ -623,7 +644,7 @@ Everything here is linked into every role, except TypingThrottle (`gateway`) and
 | social/FollowController | `social` | api |  |
 | social/FollowListController | `social` | api |  |
 | social/FriendController | `social` | api |  |
-| social/LinkIconController | `social` | public | W14 fixed additively; needs a session. Rust since S05 |
+| social/LinkIconController | `social` | api | W14 fixed additively; needs a session, so not `public` (S13). Rust since S05 |
 | social/MyFeedController | `social` | api |  |
 | social/PresenceController | `social` | api | Rust since S05 |
 | social/ProfileLookController | `social` | api |  |
