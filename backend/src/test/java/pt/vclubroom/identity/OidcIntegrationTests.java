@@ -373,6 +373,22 @@ class OidcIntegrationTests {
             .andExpect(jsonPath("$.ft_linked").value(false));
     }
 
+    /** #603: once the account is no longer active (here disabled by an admin), its apps' tokens get nothing from /userinfo. */
+    @Test
+    void userInfoRefusesTheTokenOfAnAccountNoLongerActive() throws Exception {
+        User ada = person("Ada");
+        var app = apps.register(person("Omar").id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), true);
+        String access = JsonPath.read(appTokens(app, ada, "openid", "openid"), "$.access_token");
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer " + access)).andExpect(status().isOk());
+
+        User stored = users.findById(ada.id()).orElseThrow();
+        stored.disable(Instant.now());
+        users.save(stored);
+        mvc.perform(get("/userinfo").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, org.hamcrest.Matchers.containsString("invalid_token")));
+    }
+
     /** #603: an access token past its expiry is refused, though still in the store. */
     @Test
     void userInfoRefusesAnExpiredAccessToken() throws Exception {

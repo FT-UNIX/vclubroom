@@ -38,7 +38,6 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2TokenIntrospectionClaimNames;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
-import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.oidc.authentication.OidcUserInfoAuthenticationContext;
 import org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.introspection.BadOpaqueTokenException;
@@ -209,7 +208,7 @@ class OAuthServerConfig {
     @Bean
     @Order(0)
     SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, SecurityContextRepository sessions, ObjectMapper json,
-                                                       OidcSigningKeys keys, Clock clock, OAuth2AuthorizationService authorizations,
+                                                       OidcSigningKeys keys, Clock clock, OAuthAccessTokens appTokens,
                                                        AuthorizationServerSettings settings) throws Exception {
         OAuth2AuthorizationServerConfigurer server = new OAuth2AuthorizationServerConfigurer();
         http
@@ -244,7 +243,7 @@ class OAuthServerConfig {
             // opaqueToken() together, so the opaque-token authentication goes in as the jwt() configurer's own manager:
             // no JwtDecoder is used. It gives a BearerTokenAuthentication carrying the raw token, which the UserInfo
             // provider looks up again by value.
-            AuthenticationManager opaque = new ProviderManager(new OpaqueTokenAuthenticationProvider(accessTokens(authorizations)));
+            AuthenticationManager opaque = new ProviderManager(new OpaqueTokenAuthenticationProvider(accessTokens(appTokens)));
             http.oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.authenticationManager(opaque)));
         }
         return http.build();
@@ -268,17 +267,15 @@ class OAuthServerConfig {
     }
 
     /**
-     * Apps' opaque access tokens (#603), looked up in the authorization server's store: only one that is there, an access
-     * token, neither expired nor revoked. Its principal is the person (sub) with the token's scopes as SCOPE_ authorities.
+     * Apps' opaque access tokens (#603), by the same rule as on /api (OAuthAccessTokens): in the authorization server's
+     * store, an access token neither expired nor revoked, of a person whose account is still active. Its principal is
+     * the person (sub) with the token's scopes as SCOPE_ authorities.
      */
-    static OpaqueTokenIntrospector accessTokens(OAuth2AuthorizationService authorizations) {
+    static OpaqueTokenIntrospector accessTokens(OAuthAccessTokens appTokens) {
         return token -> {
-            OAuth2Authorization authorization = authorizations.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
-            OAuth2Authorization.Token<OAuth2AccessToken> access = authorization == null ? null : authorization.getAccessToken();
-            if (access == null || !token.equals(access.getToken().getTokenValue()) || !access.isActive()) {
-                throw new BadOpaqueTokenException("The access token is unknown, expired or revoked");
-            }
-            OAuth2AccessToken accessToken = access.getToken();
+            OAuth2Authorization authorization = appTokens.usableAuthorization(token)
+                .orElseThrow(() -> new BadOpaqueTokenException("The access token is unknown, expired or revoked, or its account inactive"));
+            OAuth2AccessToken accessToken = authorization.getAccessToken().getToken();
             Map<String, Object> attributes = new LinkedHashMap<>();
             attributes.put(OAuth2TokenIntrospectionClaimNames.ACTIVE, true);
             attributes.put(OAuth2TokenIntrospectionClaimNames.SUB, authorization.getPrincipalName());
