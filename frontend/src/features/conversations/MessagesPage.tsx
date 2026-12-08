@@ -9,7 +9,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useMe } from "@/features/auth";
 import { type DirectMessage, useConversations } from "./api";
-import { plainText } from "./mentions";
+import { plainText } from "@/shared/chat";
 import { conversationName } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
 import { ErrorState } from "@/shared/ui/ErrorState";

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useChatAttachments } from "@/features/media";
-import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, messageKeys } from "@/shared/chat";
+import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, type Mentionable, MentionOptions, messageKeys, useMentionPicker } from "@/shared/chat";
 import { Textarea } from "@/shared/ui/textarea";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 
@@ -8,14 +8,27 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 const MAX_ATTACHMENTS = 4;
 
 /**
- * Enter sends, Shift+Enter starts a new line. A message needs text or an attachment, and waits for its uploads.
- * E58-S04: the paperclip inside the field at the left, the emoji button and Send at the right.
+ * The one composer of every chat (E58-S04, S05). Enter sends, Shift+Enter starts a new line. A message needs text or an
+ * attachment, and waits for its uploads. The paperclip inside the field at the left, the emoji button and Send at the
+ * right. `:name` suggests the place's emoji; in a group DM, `@` suggests its people (E38-S03).
  */
-export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…" }: {
-  onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; placeholder?: string;
+export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…", maxLength = 4000, attachments = true, people = [], above }: {
+  onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; placeholder?: string; maxLength?: number;
+  /** The paperclip (U-44: in every chat). */
+  attachments?: boolean;
+  /** Who can be mentioned. */
+  people?: Mentionable[];
+  /** Over the field: "Replying to…". */
+  above?: ReactNode;
 }) {
   const [body, setBody] = useState("");
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
+  const mentions = useMentionPicker(people);
+  const field = emoji.fieldProps.ref;
+  const apply = ({ text, caret }: { text: string; caret: number }) => {
+    setBody(text);
+    requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
+  };
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const files = useChatAttachments({ max: MAX_ATTACHMENTS, onChange: (ids, busy) => { setMediaIds(ids); setUploading(busy); } });
@@ -23,26 +36,38 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
 
   function send() {
     if (!ready) return;
-    onSend(body.trim(), mediaIds);
+    onSend(mentions.toTokens(body.trim()), mediaIds);
+    mentions.reset();
     setBody("");
     files.clear();
   }
 
+  const listed = people.length > 0;
   return (
-    <ComposerFrame onSubmit={send} ready={ready} waiting={uploading} attach={files.button} tray={files.tray} above={emoji.list}
-                   onEmoji={(e, o) => insertAtCaret(emoji.fieldProps.ref.current, body, e, setBody, o)}>
+    <ComposerFrame onSubmit={send} ready={ready} waiting={uploading} attach={attachments && files.button} tray={attachments && files.tray}
+                   above={<>{above}{emoji.list}{mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}</>}
+                   onEmoji={(e, o) => insertAtCaret(field.current, body, e, setBody, o)}>
       <Textarea
         {...emoji.fieldProps}
         aria-label="Write a message"
         placeholder={placeholder}
         rows={1}
+        maxLength={maxLength}
         className={COMPOSER_FIELD}
+        // a group DM's field is a combobox for its people too; whichever list is open is the one it controls
+        {...(listed && (mentions.open || !emoji.list) && {
+          role: "combobox", "aria-autocomplete": "list" as const, "aria-expanded": mentions.open,
+          "aria-controls": mentions.open ? "mention-options" : undefined,
+          "aria-activedescendant": mentions.open ? `mention-${mentions.options[mentions.active]?.id}` : undefined,
+        })}
         value={body}
         onChange={(event) => {
           setBody(event.target.value);
+          mentions.changed(event.target.value, event.target.selectionStart ?? event.target.value.length);
           if (event.target.value.trim()) onTyping?.();
         }}
         onKeyDown={(event) => {
+          if (mentions.keyDown(event, body, apply)) return;
           if (emoji.onKeyDown(event)) return;
           messageKeys(event, { onEnter: send });
         }}

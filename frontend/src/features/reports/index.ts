@@ -3,3 +3,4 @@
 export { useAdminClubContentReports } from "./api";
 
 export { ReportButton, ReportDialog } from "./ReportButton";
+export type { ReportTarget } from "./api";

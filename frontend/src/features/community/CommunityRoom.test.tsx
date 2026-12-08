@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -11,7 +12,10 @@ import { CommunityRoom } from "./CommunityRoom";
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
-vi.mock("@/features/profiles", () => ({ useBlocks: () => ({ data: [{ person: { id: "pest" } }] }) }));
+vi.mock("@/features/profiles", () => ({
+  useBlocks: () => ({ data: [{ person: { id: "pest" } }] }),
+  BlockedContent: ({ children }: { children: ReactNode }) => children,
+}));
 const live: { destination: string | null; handler: ((e: RealtimeEnvelope<unknown>) => void) | null } = { destination: null, handler: null };
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
   useTopic: (destination: string | null, handler: (e: RealtimeEnvelope<unknown>) => void) => { live.destination = destination; live.handler = handler; },
@@ -51,7 +55,7 @@ describe("CommunityRoom (E32-S02)", () => {
     expect(within(log).getByText("Live one")).toBeTruthy();
     expect(within(log).queryByText("Spam")).toBeNull();                                      // I blocked them
     expect(within(log).queryByText("Hi all")).toBeNull();
-    expect(within(log).getByText("This message was deleted.")).toBeTruthy();
+    expect(within(log).queryByText("This message was deleted.")).toBeNull();                 // DA-1: no trace
 
     expect(within(log).getAllByRole("toolbar")).toHaveLength(2);                             // E58-S03: not the deleted one
     fireEvent.click(within(within(log).getByRole("toolbar", { name: /^Actions for message from you/ })).getByRole("button", { name: "More actions" }));
@@ -60,10 +64,10 @@ describe("CommunityRoom (E32-S02)", () => {
     lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/messages/{messageId}", { params: { path: { messageId: 2 } } }));
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Message Help" }), { target: { value: "Anyone?" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Anyone?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/topics/{slug}/messages",
-      { params: { path: { slug: "help" } }, body: { body: "Anyone?", clientNonce: expect.any(String) } }));
+      { params: { path: { slug: "help" } }, body: { body: "Anyone?", mediaIds: [], clientNonce: expect.any(String) } }));
     expect(await within(log).findByText("Anyone?")).toBeTruthy();
   });
 

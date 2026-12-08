@@ -11,7 +11,7 @@ import { CommunityTopicsPage } from "./CommunityTopicsPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
-vi.mock("@/features/media", () => ({ MediaPicker: () => null, MediaView: () => null }));
+vi.mock("@/features/media", () => ({ MediaPicker: () => null, MediaView: () => null, useChatAttachments: () => ({ button: null, tray: null, clear: () => {} }) }));
 
 const topics = [
   { id: "t1", slug: "general", name: "General", description: "Talk about anything" },
@@ -57,9 +57,31 @@ describe("CommunityTab (E32-S01)", () => {
     expect(screen.getByText("Talk about anything")).toBeTruthy();
   });
 
+  it("gives a room on a phone one row: the topic opens a sheet of topics and People (E58-S05)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      Promise.resolve({ data: path === "/api/community/topics" ? topics
+        : path.endsWith("/messages") || path === "/api/community/posts" ? { items: [], nextBefore: null } : path === "/api/me/blocks" ? [] : {} })) as never);
+    renderAt("/feed", <CommunityTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }));
+    const change = await screen.findByRole("button", { name: /change topic/ });
+    expect(change.closest(".sm\\:hidden")).toBeTruthy();                                       // phones only
+    fireEvent.click(change);
+    const sheet = await screen.findByRole("dialog", { name: "Topics" });
+    expect(within(sheet).getByRole("button", { name: "Help" }).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(within(sheet).getByRole("button", { name: "General" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Topics" })).toBeNull());
+    expect((await screen.findByRole("button", { name: /change topic/ })).textContent).toContain("General");   // still in chat
+
+    fireEvent.click(screen.getByRole("button", { name: /change topic/ }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Topics" })).getByRole("button", { name: "Everything" }));
+    expect(await screen.findByText("No posts yet")).toBeTruthy();                                // every topic: the posts
+  });
+
   it("counts down near 500 characters and refuses more", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) =>
-      Promise.resolve({ data: path === "/api/community/topics" ? topics : { items: [], nextBefore: null } })) as never);
+      Promise.resolve({ data: path === "/api/community/topics" ? topics
+        : path.endsWith("/messages") || path === "/api/community/posts" ? { items: [], nextBefore: null } : path === "/api/me/blocks" ? [] : {} })) as never);
     renderAt("/feed", <CommunityTab />);
     fireEvent.click(await screen.findByRole("button", { name: "Help" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "x".repeat(501) } });

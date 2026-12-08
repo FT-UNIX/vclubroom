@@ -1,30 +1,19 @@
-import { ArrowLeftIcon, CornerUpLeftIcon, MessageSquareOffIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { toast } from "sonner";
 import { useMe } from "@/features/auth";
-import { BlockedContent } from "@/features/profiles";
-import { ReportDialog } from "@/features/reports";
+import { ChatThread } from "@/features/chat";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { Textarea } from "@/shared/ui/textarea";
-import { useUndoable } from "@/shared/ui/useUndoable";
-import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
+import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
-import { TypingLine } from "@/shared/realtime/typing";
-import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { MediaView, useChatAttachments } from "@/features/media";
-import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPicker, withTokens } from "./mentions";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
-import { ChatMessages, ChatView, COMPOSER_FIELD, ComposerFrame, EditedMark, insertAtCaret, messageKeys, MessageRow, NewMessagesPill, OlderMessages, type PendingSend, placeMessages, useChatScroll, usePendingSends } from "@/shared/chat";
-
-type Outgoing = { body: string; replyToId?: number; mediaIds: string[]; reply?: DirectMessage };
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -39,29 +28,13 @@ export function ConversationPage() {
   const send = useSendDirectMessage(id);
   const typing = useConversationTyping(id, me?.id);
   const change = useChangeDirectMessage(id);
-  const undo = useUndoable();                                   // E57-S03: deleting your message offers Undo
-  const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);   // E38-S01
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
   usePageTitle(conversationName(conversation), "Messages");
 
   const list = flatten(messages.data);
   const lastId = list.at(-1)?.id;
-  // E58-S02: my message shows at once, until the server's copy with the same nonce is loaded
-  const nonces = new Set(list.map((m) => m.clientNonce).filter(Boolean));
-  const outbox = usePendingSends<Outgoing>(({ body, replyToId, mediaIds }, clientNonce) =>
-    send.mutateAsync({ body, replyToId, mediaIds, clientNonce }),       // errors: the row says "Not sent", with Retry
-  (nonce) => nonces.has(nonce));
-  type Row = { kind: "message"; message: DirectMessage } | { kind: "pending"; item: PendingSend<Outgoing> };
-  const rows: Row[] = [
-    ...list.filter((message) => !undo.isHidden(String(message.id))).map((message) => ({ kind: "message" as const, message })),
-    ...outbox.waiting.map((item) => ({ kind: "pending" as const, item })),
-  ];
-  const keyOf = (row: Row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.nonce);
-  const scroll = useChatScroll({
-    oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
-    hasOlder: !!messages.hasNextPage, loadingOlder: messages.isFetchingNextPage, loadOlder: messages.fetchNextPage, resetKey: id, pendingKey: outbox.settlingKey,
-  });
+  const react = useReactToDirectMessage(id);
 
   // Where I had stopped, captured once per conversation before anything marks it read.
   useEffect(() => {
@@ -83,10 +56,6 @@ export function ConversationPage() {
   const firstNewId = stopped === undefined ? undefined
     : list.find((m) => (m.id ?? 0) > (stopped ?? 0) && m.author?.id !== me?.id && !m.deleted && !m.system)?.id;
 
-  const placed = placeMessages(rows, (row) => row.kind === "message"
-    ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: row.message.system, reply: !!row.message.replyTo }
-    : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt, reply: !!row.item.payload.reply }, { firstNewId });
-
   const header = (
     <header className="flex items-center gap-2">
       <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
@@ -103,224 +72,32 @@ export function ConversationPage() {
     </header>
   );
 
-  const footer = conversation.canWrite ? (
-    <>
-      <TypingLine names={typing.names} />
-      {replyingTo && (
-        <div className="flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
-          <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">
-            Replying to <span className="font-medium">{replyingTo.author?.displayName ?? "someone"}</span>: {plainText(replyingTo.body, replyingTo.mentions)}
-          </span>
-          <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
-            <XIcon />
-          </Button>
-        </div>
-      )}
-      <Composer disabled={send.isPending} onTyping={typing.typed}
-                people={conversation.kind === "GROUP" ? (conversation.people ?? []).filter((p) => p.id !== me?.id) : []}
-                onSend={(body, mediaIds) => {
-                  typing.stop();
-                  scroll.stickToBottom();
-                  outbox.send({ body, replyToId: replyingTo?.id, mediaIds, reply: replyingTo ?? undefined });
-                  setReplyingTo(null);
-                }} />
-    </>
-  ) : (
-    <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-      You can't send messages here anymore. You can still read the conversation and remove your own messages.
-    </p>
-  );
-
-  const renderMessage = (message: DirectMessage, first: boolean) => message.system ? (
-      // E27-S03: who joined, left, was removed, or renamed it
-      <li className="py-1 text-center text-xs text-muted-foreground italic">{message.body}</li>
-    ) : (
-      <DirectMessageItem message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id} first={first}
-                         canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
-                         quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id}
-                         onDelete={() => undo.run(String(message.id), {
-                           message: "Message deleted.", keepHidden: true, commit: () => change.mutateAsync({ messageId: message.id ?? 0 }),
-                         })} />
-    );
+  const mine = (m: { author?: { id?: string } }) => !!me?.id && m.author?.id === me.id;
+  const people = conversation.people ?? [];
 
   return (
-    <ChatView label={`Conversation: ${conversationName(conversation)}`} hideTabsOnPhone
-              header={header} footer={footer} scrollRef={scroll.scrollRef} scrollProps={{ onScroll: scroll.onScroll }}
-              overlay={<NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />}>
-      <OlderMessages topRef={scroll.topRef} hasOlder={!!messages.hasNextPage} loading={messages.isFetchingNextPage}
-                     onLoad={() => void messages.fetchNextPage()} />
-      {rows.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hello.</p>
-      ) : (
-        <ChatMessages placed={placed} keyOf={keyOf}>
-          {({ item: row, first }) => row.kind === "pending" ? (
-            <MessageRow author={me ?? undefined} createdAt={row.item.createdAt} first={first} mine
-                        above={row.item.payload.reply && <ReplyQuote reply={row.item.payload.reply} loaded={list.some((m) => m.id === row.item.payload.reply?.id)} />}
-                        status={row.item.error === undefined ? { sending: true }
-                          : { error: row.item.error, onRetry: () => outbox.retry(row.item.nonce), onDiscard: () => outbox.discard(row.item.nonce) }}>
-              {row.item.payload.body && (
-                <p className="text-sm whitespace-pre-wrap break-words">
-                  <MessageText body={row.item.payload.body} mentions={conversation.people} myId={me?.id} />
-                </p>
-              )}
-              {!!row.item.payload.mediaIds.length && (
-                <p className="text-xs text-muted-foreground">
-                  {row.item.payload.mediaIds.length === 1 ? "1 attachment" : `${row.item.payload.mediaIds.length} attachments`}
-                </p>
-              )}
-            </MessageRow>
-          ) : renderMessage(row.message, first)}
-        </ChatMessages>
-      )}
-    </ChatView>
-  );
-}
-
-/** E38-S01: what a reply answers; a click jumps to it (when it's loaded) and flashes it. */
-function ReplyQuote({ reply, loaded }: { reply: NonNullable<DirectMessage["replyTo"]>; loaded: boolean }) {
-  const text = (
-    <>
-      <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
-      <span className="font-medium">{reply.author?.displayName ?? "Someone"}</span><AccountLabel label={reply.author?.label} className="ml-1 leading-4" />
-      {": "}{reply.deleted ? <span className="italic">Message removed</span> : reply.body}
-    </>
-  );
-  const look = "block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground";
-  if (!loaded) {                                            // not on screen: plain text, not a dead button (design review)
-    return <p className={look} title="Older message, scroll up to find it">{text}</p>;
-  }
-  const jump = () => {
-    const target = document.getElementById(`dm-${reply.id}`);
-    if (!target) return;
-    target.scrollIntoView?.({ block: "center", behavior: "smooth" });
-    target.classList.add("bg-primary/10");
-    setTimeout(() => target.classList.remove("bg-primary/10"), 1500);
-  };
-  return (
-    <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>
-  );
-}
-
-function DirectMessageItem({ message, conversationId, mine, first, canEdit, onReply, quoteLoaded, myId, onDelete }: {
-  message: DirectMessage; conversationId: string; mine: boolean; first: boolean; canEdit: boolean; onReply?: () => void; quoteLoaded: boolean;
-  myId?: string;
-  /** Your own message: it goes at once, with Undo. */
-  onDelete: () => void;
-}) {
-  const change = useChangeDirectMessage(conversationId);
-  const react = useReactToDirectMessage(conversationId);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [reporting, setReporting] = useState(false);
-  const save = () => {
-    if (!draft?.trim()) return;
-    change.mutate({ messageId: message.id ?? 0, body: withTokens(draft.trim(), message.mentions ?? []) }, { onSuccess: () => setDraft(null), onError: (err) => toast.error(err.message) });
-  };
-  const toggle = (emoji: string, add: boolean) =>
-    react.mutate({ messageId: message.id ?? 0, emoji, add }, { onError: (e) => toast.error(e.message) });
-  return (
-    <BlockedContent authorId={message.author?.id} kind="message" listItem>
-      <MessageRow id={`dm-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine}
-                  above={message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}
-                  actions={draft === null && !message.deleted ? {
-                    label: `Message from ${mine ? "you" : message.author?.displayName ?? "someone"}`, author: mine ? "You" : message.author?.displayName,
-                    react: { mine: message.myReactions, onToggle: toggle },
-                    onReply,
-                    onEdit: mine && canEdit ? () => setDraft(plainText(message.body, message.mentions)) : undefined,
-                    copyText: message.body ? plainText(message.body, message.mentions) : undefined,
-                    onDelete: mine ? onDelete : undefined,
-                    onReport: mine ? undefined : () => setReporting(true),
-                  } : undefined}>
-        <div className="space-y-1">
-        {message.deleted ? (
-          <p className="text-sm text-muted-foreground italic">Message removed</p>
-        ) : draft !== null ? (
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
-            {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
-            <Textarea aria-label="Edit your message" value={draft} rows={2} autoFocus onChange={(e) => setDraft(e.target.value)}
-                      onKeyDown={(e) => messageKeys(e, { onEnter: save, onEscape: () => setDraft(null) })} />
-            <div className="flex flex-col gap-1">
-              <Button type="submit" size="sm" disabled={change.isPending}>Save</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
-            </div>
-          </form>
-        ) : (
-          <div className="space-y-1">
-              {message.body && (
-                <p className="text-sm whitespace-pre-wrap break-words">
-                  <MessageText body={message.body} mentions={message.mentions} myId={myId} />
-                  {message.editedAt && <EditedMark at={message.editedAt} />}
-                </p>
-              )}
-              {!!message.media?.length && (                 // E38-S02: links only the conversation's people get
-                <div className="grid max-w-md gap-2">
-                  {message.media.map((media, i) => <MediaView key={media.id ?? i} media={media} />)}
-                </div>
-              )}
-          </div>
-        )}
-        {!message.deleted && (
-          <ReactionBar counts={message.reactionCounts} mine={message.myReactions} onToggle={toggle} addButton={false} />
-        )}
-        </div>
-        {!mine && <ReportDialog targetType="DIRECT_MESSAGE" targetId={String(message.id)} open={reporting} onOpenChange={setReporting} />}
-      </MessageRow>
-    </BlockedContent>
-  );
-}
-
-/** Up to 4 attachments per message, as in club chat (the backend allows 10). */
-const MAX_ATTACHMENTS = 4;
-
-/**
- * Enter sends, Shift+Enter starts a new line (not while an input method is composing). E38-S02: attachments with the
- * club chat's upload; a message needs text or an attachment, and waits for its uploads. E58-S04: the paperclip inside
- * the field at the left, the emoji button and Send at the right.
- */
-function Composer({ onSend, onTyping, disabled, people = [], placeholder = "Write a message…", above }: {
-  onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; disabled: boolean; people?: Mentionable[];
-  placeholder?: string;
-  /** "Replying to…", over the field. */
-  above?: ReactNode;
-}) {
-  const [body, setBody] = useState("");
-  const mentions = useMentionPicker(people);              // E38-S03: groups only
-  const field = useRef<HTMLTextAreaElement>(null);
-  const apply = ({ text, caret }: { text: string; caret: number }) => {
-    setBody(text);
-    requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
-  };
-  const [mediaIds, setMediaIds] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const files = useChatAttachments({ max: MAX_ATTACHMENTS, onChange: (ids, busy) => { setMediaIds(ids); setUploading(busy); } });
-  const ready = (!!body.trim() || mediaIds.length > 0) && !uploading && !disabled;
-  const send = () => {
-    if (!ready) return;
-    onSend(mentions.toTokens(body.trim()), mediaIds);
-    mentions.reset();
-    setBody("");
-    files.clear();
-  };
-  return (
-    <ComposerFrame onSubmit={send} ready={ready} waiting={uploading} attach={files.button} tray={files.tray}
-                   onEmoji={(e, o) => insertAtCaret(field.current, body, e, setBody, o)}
-                   above={<>
-                     {above}
-                     {mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}
-                   </>}>
-      <Textarea ref={field} aria-label="Write a message" placeholder={placeholder} rows={1} maxLength={4000} className={COMPOSER_FIELD}
-                role={people.length ? "combobox" : undefined} aria-autocomplete={people.length ? "list" : undefined}
-                aria-expanded={people.length ? mentions.open : undefined} aria-controls={mentions.open ? "mention-options" : undefined}
-                aria-activedescendant={mentions.open ? `mention-${mentions.options[mentions.active]?.id}` : undefined}
-                value={body} onChange={(e) => {
-                  setBody(e.target.value);
-                  mentions.changed(e.target.value, e.target.selectionStart ?? e.target.value.length);
-                  if (e.target.value.trim()) onTyping?.();
-                }}
-                onKeyDown={(e) => {
-                  if (mentions.keyDown(e, body, apply)) return;
-                  messageKeys(e, { onEnter: send });
-                }} />
-    </ComposerFrame>
+    <ChatThread label={`Conversation: ${conversationName(conversation)}`} hideTabsOnPhone header={header}
+                me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
+                older={{ has: !!messages.hasNextPage, loading: messages.isFetchingNextPage, load: messages.fetchNextPage }}
+                // E27-S03: who joined, left, was removed, or renamed it
+                system={(m) => m.system ? <li className="py-1 text-center text-xs text-muted-foreground italic">{m.body}</li> : null}
+                write={conversation.canWrite ? {
+                  replies: true, attachments: true, onTyping: typing.typed,
+                  people: conversation.kind === "GROUP" ? people.filter((p) => p.id !== me?.id) : undefined,
+                  send: ({ body, mediaIds, replyTo }, clientNonce) => {
+                    typing.stop();
+                    // errors: the thread shows "Not sent" with Retry
+                    return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
+                  },
+                } : { note: "You can't send messages here anymore. You can still read the conversation and remove your own messages." }}
+                typing={{ names: typing.names }}
+                // errors: the thread toasts them and keeps the edit open
+                edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
+                // errors: the thread toasts them
+                react={(m, emoji, add) => react.mutateAsync({ messageId: m.id ?? 0, emoji, add })}
+                // errors: Undo brings it back with the error
+                remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
+                report="DIRECT_MESSAGE"
+                empty="No messages yet. Say hello." />
   );
 }
