@@ -35,6 +35,6 @@ class BridgeProbe {
         }
         String nonce = json.readTree(event.payload()).path("nonce").asText();
         realtime.toTopic(TOPIC, "probe.ping", Map.of("nonce", nonce, "from", "java"));
-        outbox.forRust("probe.pong", Map.of("nonce", nonce));
+        outbox.write(OutboxWriter.Target.RUST, "probe.pong", Map.of("nonce", nonce));
     }
 }

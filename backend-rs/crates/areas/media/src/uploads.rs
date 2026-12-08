@@ -288,6 +288,7 @@ pub async fn complete(pool: &PgPool, objects: &ObjectStore, owner: Uuid, id: Uui
     )
     .execute(&mut *tx)
     .await?;
+    crate::sizes::announce(&mut tx, id, &file.kind).await?;
     tx.commit().await?;
     Ok(Completed {
         id,

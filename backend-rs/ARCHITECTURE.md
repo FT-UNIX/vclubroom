@@ -328,6 +328,14 @@ compose; one from before this release would fetch too, and the leases keep each 
 cleanup (`media::uploads::clean_up_periodically`, hourly) claims rows with skip locked, deletes from storage, then
 marks them `DELETED`, as Java's `OrphanMediaCleanupJob`, which keeps running for its release.
 
+Measuring uploads (E62-S03) is the media role's outbox consumer, target `rust_media` (`LISTEN outbox_rust_media`):
+both backends' upload completions write `media.ready` for an image or video in the completion's transaction (Java
+through `OutboxWriter.write(Target.RUST_MEDIA, …)`). `media::sizes::on_ready` reads the file's header from storage
+(`media::dimensions`: ranged reads only, at most 3 and 1 MiB) and stores `width`, `height` and `measured_at`; null
+sides when they can't be told or are out of bounds. A storage error is retried with the outbox's backoff and ends
+as a dead letter; a row measured already is skipped, so a repeat changes nothing. `MediaView` shows the sides, null
+until measured.
+
 ## 9. The HTTP contract and Java's warts
 
 The contract is Java's: paths, JSON field names and shapes, status codes, problem `code`s, cookie and header names.
@@ -500,7 +508,7 @@ compose service per role (`backend-rs-<role>`), each with its own memory limit, 
 | `public` | reads that need no session and are the same for everyone (`server::public()`, `Access::Public` only): the changelog now; the iCal feeds, the public status page, the public directory and landing as they move | calendar polling and scrapers can't starve signed-in people | `backend-rs-public` (S13) |
 | `worker` | the outbox consumers (§8) and the periodic tasks | background work never competes with requests | `backend-rs-worker` (S13) |
 | `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | from S10 |
-| `media` | the link-icon fetch, orphan media cleanup, and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
+| `media` | the link-icon fetch, orphan media cleanup, measuring uploads (the `rust_media` outbox consumer, E62-S03), and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
 
 A role without work has no service: an empty container would only add to what deploys wait for. Every role answers
 `/health` and `/health/ready` on its port, so each gets the same Docker health check, and deploy/deploy.sh waits for
@@ -616,6 +624,8 @@ allocation), enforced by the decoders as they read, so a header that lies can't 
   Inspecting the bytes later (type sniffing, EXIF stripping, thumbnails) would belong in `media`, which makes
   completion asynchronous. That needs an additive `PROCESSING` state and the frontend's agreement, and must be
   decided before such a check is added. It must never be done inside `api` to keep the request synchronous.
+  Measuring an upload's width and height (E62-S03) reads its bytes in `media` after completion and gates nothing:
+  the file is `READY` either way, and the sides are null until measured.
 - **Public routes must not depend on the caller.** A `public` route that would vary by session (for example, showing
   "joined" in the directory) stays in `api`. Each port checks this when it marks a route `public`.
 - **The status page** keeps Java's behaviour when `ops` moves (one checker, a 10 s cache) and runs in `public`, so it

@@ -2798,6 +2798,10 @@
           "contentType" : {
             "type" : "string"
           },
+          "height" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -2815,6 +2819,10 @@
           },
           "url" : {
             "type" : "string"
+          },
+          "width" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"

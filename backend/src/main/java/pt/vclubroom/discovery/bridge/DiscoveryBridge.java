@@ -32,21 +32,21 @@ class DiscoveryBridge {
 
     @ApplicationModuleListener
     void on(ClubProfileUpdated e) {
-        outbox.forRust(PROFILE_UPDATED, e);
+        outbox.write(OutboxWriter.Target.RUST, PROFILE_UPDATED, e);
     }
 
     @ApplicationModuleListener
     void on(ClubApproved e) {
-        outbox.forRust(APPROVED, e);
+        outbox.write(OutboxWriter.Target.RUST, APPROVED, e);
     }
 
     @ApplicationModuleListener
     void on(MemberJoined e) {
-        outbox.forRust(MEMBER_JOINED, e);
+        outbox.write(OutboxWriter.Target.RUST, MEMBER_JOINED, e);
     }
 
     @ApplicationModuleListener
     void on(PostPublished e) {
-        outbox.forRust(POST_PUBLISHED, e);
+        outbox.write(OutboxWriter.Target.RUST, POST_PUBLISHED, e);
     }
 }

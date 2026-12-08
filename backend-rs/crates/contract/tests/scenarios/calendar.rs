@@ -403,3 +403,38 @@ fn a_personal_feed_lists_my_clubs_events_until_it_is_replaced_or_dropped() {
         assert_eq!(gone.body["createdAt"], Value::Null);
     });
 }
+
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn a_cover_is_measured_after_its_upload_completes() {
+    run(async {
+        let p = people().await;
+        let owner = &p.cyd;
+        let club = club(owner, &[]).await;
+        let space = first_space(&owner.browser, &club).await;
+        let cover = crate::presence::upload(&owner.browser, "EVENT_COVER").await;
+        let made = schedule(
+            &owner.browser,
+            &club,
+            json!({"spaceId": space, "title": "Cover", "startsAt": at(30), "endsAt": at(31), "coverMediaId": cover}),
+        )
+        .await;
+        made.status(201);
+        assert!(
+            made.body["cover"].get("width").is_some(),
+            "the size is always there, null until measured: {}",
+            made.body
+        );
+        let event = id(&made.body);
+        // The media role measures it after the completion commits (E62-S03); the test PNG is 1 by 1.
+        let mut seen = Value::Null;
+        for _ in 0..50 {
+            seen = owner.browser.get(&format!("/api/events/{event}")).await.body["cover"].clone();
+            if seen["width"] != Value::Null {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        assert_eq!((&seen["width"], &seen["height"]), (&json!(1), &json!(1)), "{seen}");
+    });
+}

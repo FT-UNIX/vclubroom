@@ -54,6 +54,6 @@ class GoalsBridge {
 
     @ApplicationModuleListener
     void on(MemberLeft left) {
-        outbox.forRust(MEMBER_LEFT, Map.of("clubId", left.clubId(), "userId", left.userId()));
+        outbox.write(OutboxWriter.Target.RUST, MEMBER_LEFT, Map.of("clubId", left.clubId(), "userId", left.userId()));
     }
 }

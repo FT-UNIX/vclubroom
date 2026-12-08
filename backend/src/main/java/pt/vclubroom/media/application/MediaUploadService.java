@@ -11,6 +11,7 @@ import pt.vclubroom.media.domain.MediaObject;
 import pt.vclubroom.media.persistence.MediaObjectRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.outbox.OutboxWriter;
 import pt.vclubroom.shared.security.Actor;
 
 /** Upload slots (presigned PUT) and their completion. The bytes go from the browser to storage, never through here. */
@@ -23,12 +24,15 @@ public class MediaUploadService {
     private final ObjectStorage storage;
     private final MediaProperties properties;
     private final Clock clock;
+    private final OutboxWriter outbox;
 
-    public MediaUploadService(MediaObjectRepository media, ObjectStorage storage, MediaProperties properties, Clock clock) {
+    public MediaUploadService(MediaObjectRepository media, ObjectStorage storage, MediaProperties properties, Clock clock,
+                              OutboxWriter outbox) {
         this.media = media;
         this.storage = storage;
         this.properties = properties;
         this.clock = clock;
+        this.outbox = outbox;
     }
 
     @Transactional
@@ -72,6 +76,10 @@ public class MediaUploadService {
             throw new BusinessRuleException("MEDIA_REJECTED", "The uploaded file does not match the declared type or size.");
         }
         object.markReady(stored.sizeBytes(), stored.contentType());
+        // The Rust backend's media role measures images and videos (E62-S03), after this commits.
+        if (object.kind() != MediaKind.AUDIO) {
+            outbox.write(OutboxWriter.Target.RUST_MEDIA, "media.ready", Map.of("mediaId", object.id()));
+        }
         return object;
     }
 

@@ -80,8 +80,8 @@ class OutboxIntegrationTests {
 
     @Test
     void theWriterNeedsATransactionAndWritesForRust() {
-        assertThatThrownBy(() -> writer.forRust("test.kind", Map.of("a", 1))).isInstanceOf(IllegalTransactionStateException.class);
-        UUID id = tx.execute(status -> writer.forRust("test.kind", Map.of("a", 1)));
+        assertThatThrownBy(() -> writer.write(OutboxWriter.Target.RUST, "test.kind", Map.of("a", 1))).isInstanceOf(IllegalTransactionStateException.class);
+        UUID id = tx.execute(status -> writer.write(OutboxWriter.Target.RUST, "test.kind", Map.of("a", 1)));
         Map<String, Object> written = jdbc.queryForMap("select target, kind, payload->>'a' as a from outbox.messages where id = :id",
             new MapSqlParameterSource("id", id));
         assertThat(written).containsEntry("target", "rust").containsEntry("kind", "test.kind").containsEntry("a", "1");

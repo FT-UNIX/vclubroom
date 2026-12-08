@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.media_objects SET width = $2, height = $3, measured_at = now() WHERE id = $1 AND measured_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0424e1e696e034b9654483ac1de69413f3c700ac5166569e569455ec18dd424b"
+}

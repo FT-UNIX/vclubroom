@@ -3,7 +3,8 @@
 //! Flyway).
 //!
 //! - A producer calls [`append`] with its own transaction, so the event exists exactly when the change does.
-//! - [`consume`] delivers this service's rows (target `rust`): woken by `LISTEN outbox_rust`, polling as a fallback.
+//! - [`consume`] delivers one target's rows (`rust`, or `rust_media` in the media role): woken by
+//!   `LISTEN outbox_<target>`, polling as a fallback.
 //!   It leases a batch (moves `available_at` past the lease), runs the handler outside any transaction, then marks
 //!   each row delivered, due again later, or dead.
 //! - **At least once, unordered.** A crash after the handler and before the mark delivers the row again, and rows
@@ -27,6 +28,8 @@ use crate::config::{ConfigError, number};
 pub enum Target {
     Java,
     Rust,
+    /// The media role's (E62-S03): measuring uploads reads storage, which only that role does in the background.
+    RustMedia,
 }
 
 impl Target {
@@ -35,6 +38,7 @@ impl Target {
         match self {
             Self::Java => "java",
             Self::Rust => "rust",
+            Self::RustMedia => "rust_media",
         }
     }
 
@@ -42,6 +46,7 @@ impl Target {
         match self {
             Self::Java => "outbox_java",
             Self::Rust => "outbox_rust",
+            Self::RustMedia => "outbox_rust_media",
         }
     }
 }
@@ -81,7 +86,8 @@ pub enum Failure {
     Dead(String),
 }
 
-/// The consumer's settings. The `worker` role runs it (ARCHITECTURE.md §15).
+/// The consumers' settings. The `worker` role runs target `rust`'s, the `media` role `rust_media`'s (ARCHITECTURE.md
+/// §15).
 #[derive(Debug, Clone)]
 pub struct OutboxConfig {
     /// How often to look for due rows when no notification came (`OUTBOX_POLL_MS`, 5000).
@@ -202,14 +208,18 @@ where
     Ok(batch.len())
 }
 
-/// Delivers this service's rows until `shutdown` completes: a full batch is followed by the next at once, otherwise
+/// Delivers `target`'s rows until `shutdown` completes: a full batch is followed by the next at once, otherwise
 /// it waits for a notification or the poll interval. A database outage is logged and retried after the interval.
-pub async fn consume<F, Fut>(pool: PgPool, config: OutboxConfig, handler: F, shutdown: impl Future<Output = ()>)
-where
+pub async fn consume<F, Fut>(
+    pool: PgPool,
+    target: Target,
+    config: OutboxConfig,
+    handler: F,
+    shutdown: impl Future<Output = ()>,
+) where
     F: Fn(Delivery) -> Fut,
     Fut: Future<Output = Result<(), Failure>>,
 {
-    let target = Target::Rust;
     let mut listener: Option<PgListener> = None;
     tokio::pin!(shutdown);
     loop {
@@ -410,6 +420,7 @@ mod tests {
         let c = OutboxConfig { poll: Duration::from_secs(600), ..config() };
         let consumer = tokio::spawn(consume(
             pool.clone(),
+            Target::Rust,
             c,
             move |_| {
                 let counter = counter.clone();

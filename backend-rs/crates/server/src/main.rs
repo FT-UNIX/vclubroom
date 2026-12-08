@@ -126,7 +126,10 @@ async fn run(roles: Roles) -> Result<(), String> {
             signals,
             stopped(stopping.clone()),
         ));
-        tracing::info!("media: link icons, orphaned uploads, the buckets and storage's health");
+        let measuring =
+            media::sizes::consume(pool.clone(), state.objects.clone(), outbox.clone(), stopped(stopping.clone()));
+        tasks.spawn(measuring);
+        tracing::info!("media: link icons, orphaned uploads, the buckets, storage's health and measuring uploads");
     }
     // The worker role's tasks. Each is safe on several instances at once.
     if roles.has(Role::Worker) {
@@ -138,6 +141,7 @@ async fn run(roles: Roles) -> Result<(), String> {
         };
         tasks.spawn(platform::outbox::consume(
             pool.clone(),
+            platform::outbox::Target::Rust,
             outbox.clone(),
             move |delivery| {
                 let handlers = handlers.clone();
