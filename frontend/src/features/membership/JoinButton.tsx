@@ -43,7 +43,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     rest.delete("intent");
     setParams(rest, { replace: true });
     if (joinable) {
-      join.mutate(undefined, joinFeedback(club.name));
+      join.mutate(undefined, joinFeedback(club.name));                // errors: joinFeedback has onError
     }
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name]);
 
@@ -81,7 +81,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name))}>
+    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name)) /* errors: joinFeedback has onError */}>
       {club.joinPolicy === "OPEN" ? "Join club" : "Request to join"}
     </Button>
   );

@@ -7,6 +7,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useChannel, useClubSpaces } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -16,12 +17,13 @@ import { ChannelIcon } from "./ChannelIcon";
 export function ChannelPage() {
   const club = useOutletContext<{ id?: string }>();
   const { spaceSlug, channelSlug } = useParams();
-  const { data: spaces } = useClubSpaces(club.id ?? "");
+  const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(club.id ?? "");
   const listed = spaces?.flatMap((space) => space.channels ?? [])
     .find((channel) => channel.spaceSlug === spaceSlug && channel.slug === channelSlug);
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
   const { data: chatUnread } = useChatUnread(club.id ?? "");
 
+  if (isError && !spaces) return <ErrorState what="this channel" onRetry={refetch} retrying={isRefetching} />;
   if (!spaces) return <FullPageSpinner />;
   if (!listed) {
     return <EmptyState icon={SearchXIcon} title="Channel not found" description="It does not exist, or you cannot read it." />;

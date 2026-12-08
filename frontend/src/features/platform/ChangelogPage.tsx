@@ -4,6 +4,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Release, useChangelog } from "./api";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** "linked work on the ticket page" → "Linked work on the ticket page". */
 const sentence = (text = "") => text.charAt(0).toUpperCase() + text.slice(1);
@@ -41,14 +42,14 @@ function ReleaseBlock({ release, open }: { release: Release; open: boolean }) {
 
 /** /changelog (E19-S03): what changed in each release, newest first, from the commit history. */
 export function ChangelogPage() {
-  const { data, isPending, isError } = useChangelog();
+  const { data, isPending, isError, refetch, isRefetching } = useChangelog();
   return (
     <>
       <PageHeader title="Changelog"
                   description="What changed in each release. Versions follow semantic versioning: a new feature raises the middle number, a fix the last one." />
       <div className="max-w-3xl space-y-3">
         {isPending && <Skeleton className="h-48" />}
-        {isError && <p className="text-sm text-destructive">Could not load the changelog.</p>}
+        {isError && <ErrorState what="the changelog" onRetry={refetch} retrying={isRefetching} />}
         {data && !data.releases?.length && <EmptyState title="No changelog yet" description="It appears with the next deploy." />}
         {data?.releases?.map((release, index) => <ReleaseBlock key={release.version ?? "next"} release={release} open={index < 2} />)}
       </div>

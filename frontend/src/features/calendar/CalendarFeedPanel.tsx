@@ -23,6 +23,7 @@ export function CalendarFeedPanel() {
   const [stopping, setStopping] = useState(false);
   const active = !!feed?.createdAt;
 
+  // errors: its callers catch, the button with .catch and ConfirmDialog with its toast
   async function makeLink() {
     const made = await create.mutateAsync();
     setUrl(made.url ?? null);
