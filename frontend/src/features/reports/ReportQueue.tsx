@@ -7,9 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { Field, FieldLabel } from "@/shared/ui/field";
-import { Textarea } from "@/shared/ui/textarea";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { type Report, useDecideReport, useRemoveReportedPicture } from "./api";
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
@@ -64,37 +62,13 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
  */
 function RemovePictureDialog({ report, onClose }: { report: Report | null; onClose: () => void }) {
   const remove = useRemoveReportedPicture();
-  const [reason, setReason] = useState("");
-  const name = report?.targetAuthor?.displayName ?? "their";
-  function close() {
-    setReason("");
-    onClose();
-  }
+  const shown = useLastNonNull(report);                        // keeps the name while the dialog fades out
+  const name = shown?.targetAuthor?.displayName;
   return (
-    <Dialog open={report !== null} onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Remove {report?.targetAuthor?.displayName ? `${name}'s` : "this"} picture?</DialogTitle>
-          <DialogDescription>
-            Their profile shows initials instead. An uploaded picture is deleted; a 42 picture can't be used again until it
-            changes on 42. They're told an admin removed it, but not your reason.
-          </DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor="remove-picture-reason">Reason (for the audit log)</FieldLabel>
-          <Textarea id="remove-picture-reason" rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-        <DialogFooter>
-          <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button variant="destructive" disabled={!reason.trim() || remove.isPending}
-                  onClick={() => remove.mutate({ reportId: report?.id ?? "", reason: reason.trim() }, {
-                    onSuccess: () => { toast.success("Picture removed. They've been told."); close(); },
-                    onError: (e) => toast.error(e.message),
-                  })}>
-            Remove picture
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
+                   description="Their profile shows initials instead. An uploaded picture is deleted; a 42 picture can't be used again until it changes on 42. They're told an admin removed it, but not your reason."
+                   withReason confirmLabel="Remove picture" busyLabel="Removing…"
+                   onConfirm={(reason) => remove.mutateAsync({ reportId: report?.id ?? "", reason: reason ?? "" })
+                     .then(() => { toast.success("Picture removed. They've been told."); })} />
   );
 }

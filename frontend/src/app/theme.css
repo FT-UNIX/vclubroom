@@ -268,3 +268,34 @@
 @media (prefers-reduced-motion: reduce) {
   .typing-dot { animation: none; }
 }
+
+/*
+ * E57-S03: a toast's action (Undo) is a text button in duck yellow, which reads on the toast in both themes, with a
+ * 44 px hit area on touch. Sonner's own styles are unlayered, so this needs the extra [data-sonner-toaster].
+ */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action] {
+  height: auto;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  margin-right: -0.5rem;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--toast-action);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action]:hover {
+  background: color-mix(in oklch, var(--toast-action) 14%, transparent);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action]:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--toast-action);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-action] {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    justify-content: center;
+  }
+}

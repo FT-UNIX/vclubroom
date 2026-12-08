@@ -9,14 +9,10 @@ import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from "@/shared/ui/dialog";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Field, FieldLabel } from "@/shared/ui/field";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
-import { Textarea } from "@/shared/ui/textarea";
 import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { EventDialog } from "./EventDialog";
@@ -92,34 +88,11 @@ export function EventPage() {
 
 function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolean; onClose: () => void }) {
   const cancel = useCancelEvent(event.id ?? "");
-  const [reason, setReason] = useState("");
-
-  function onConfirm() {
-    cancel.mutate(reason.trim(), {
-      onSuccess: () => {
-        toast.success("Event cancelled.");
-        onClose();
-      },
-      onError: (error) => toast.error(error.message),
-    });
-  }
-
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Cancel {event.title}?</DialogTitle>
-          <DialogDescription>The event stays visible, marked as cancelled. This cannot be undone.</DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor="cancel-reason">Reason (optional)</FieldLabel>
-          <Textarea id="cancel-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Keep it</Button>
-          <Button variant="destructive" disabled={cancel.isPending} onClick={onConfirm}>Cancel event</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open={open} onClose={onClose} title={`Cancel ${event.title}?`}
+                   description="The event stays visible, marked as cancelled. This cannot be undone."
+                   reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
+                   confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"
+                   onConfirm={(reason) => cancel.mutateAsync(reason ?? "").then(() => { toast.success("Event cancelled."); })} />
   );
 }

@@ -54,9 +54,10 @@ describe("ApprovalQueuePage", () => {
 
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Reject club" });
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);   // no reason yet
+    fireEvent.click(confirm);                                     // no reason yet
+    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
 
-    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "Same as the Chess Club" } });
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Same as the Chess Club" } });
     fireEvent.click(confirm);
     await vi.waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/reject",
       { params: { path: { clubId: "c2" } }, body: { reason: "Same as the Chess Club" } }));

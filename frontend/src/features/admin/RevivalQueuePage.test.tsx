@@ -53,8 +53,9 @@ describe("RevivalQueuePage", () => {
 
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Turn down" });
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "Nobody to run it yet" } });
+    fireEvent.click(confirm);                                     // no reason yet
+    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Nobody to run it yet" } });
     fireEvent.click(confirm);
 
     await vi.waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/revival-requests/{requestId}/reject",

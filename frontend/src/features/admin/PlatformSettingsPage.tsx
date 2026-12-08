@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import { Textarea } from "@/shared/ui/textarea";
 import { useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
 
 type Mode = "SHOWN" | "HIDDEN";
@@ -46,39 +44,15 @@ export function PlatformSettingsPage() {
 function SwitchDialog({ mode, toRename, onConfirm, onClose }: {
   mode: Mode; toRename: number; onConfirm: (reason: string) => Promise<void>; onClose: () => void;
 }) {
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function confirm() {
-    setBusy(true);
-    try {
-      await onConfirm(reason.trim());
-      onClose();
-    } catch (error) {
-      toast.error((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{mode === "HIDDEN" ? "Hide 42 logins for everyone?" : "Show 42 logins for everyone?"}</DialogTitle>
-          <DialogDescription>{mode === "HIDDEN"
-            ? `${toRename === 1 ? "1 person whose Clubroom name is their 42 login gets" : `${toRename} people whose Clubroom name is their 42 login get`} one made from their display name, like ana.lopes. They can change it. Old profile links like /u/alopes stop working. You can switch back any time.`
-            : "Every 42 login shows on profiles again, and people can't hide theirs. Clubroom names stay."}</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-1 text-sm">
-          <label htmlFor="switch-reason">Reason (only admins see it)</label>
-          <Textarea id="switch-reason" rows={2} maxLength={300} placeholder="Why?" value={reason} onChange={(e) => setReason(e.target.value)} />
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy || !reason.trim()} onClick={() => void confirm()}>
-            {mode === "HIDDEN" ? "Hide 42 logins" : "Show 42 logins"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog open onClose={onClose} withReason
+                   // hiding renames people and breaks old profile links: danger; showing them again is harmless
+                   tone={mode === "HIDDEN" ? "danger" : "default"}
+                   title={mode === "HIDDEN" ? "Hide 42 logins for everyone?" : "Show 42 logins for everyone?"}
+                   description={mode === "HIDDEN"
+                     ? `${toRename === 1 ? "1 person whose Clubroom name is their 42 login gets" : `${toRename} people whose Clubroom name is their 42 login get`} one made from their display name, like ana.lopes. They can change it. Old profile links like /u/alopes stop working. You can switch back any time.`
+                     : "Every 42 login shows on profiles again, and people can't hide theirs. Clubroom names stay."}
+                   confirmLabel={mode === "HIDDEN" ? "Hide 42 logins" : "Show 42 logins"} busyLabel="Switching…"
+                   onConfirm={(reason) => onConfirm(reason ?? "")} />
   );
 }

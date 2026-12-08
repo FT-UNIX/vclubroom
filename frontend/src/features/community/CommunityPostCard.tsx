@@ -10,6 +10,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
 import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, usePinToProfile, useRepost } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
@@ -42,6 +43,8 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const moderate = useRemovePost();
   const react = useReactToPost();
   const { data: moderation } = useCommunityModeration();
+  const undo = useUndoable();                                   // E57-S03: your own post goes at once, with Undo
+  if (undo.isHidden(post.id ?? "")) return null;
   if (post.deleted) {
     return <li className="p-4 text-sm text-muted-foreground italic">{post.hidden ? "Removed by a moderator." : "This was deleted."}</li>;
   }
@@ -100,8 +103,10 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           </Button>
         )}
         {post.mine ? (
-          <Button variant="ghost" size="sm" aria-label="Delete" disabled={remove.isPending}
-                  onClick={() => remove.mutate(post.id ?? "", { onError: (e) => toast.error(e.message) })}>
+          <Button variant="ghost" size="sm" aria-label="Delete"
+                  onClick={() => undo.run(post.id ?? "", {
+                    message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
+                  })}>
             <Trash2Icon aria-hidden="true" className="size-3.5" />
           </Button>
         ) : (

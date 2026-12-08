@@ -69,7 +69,8 @@ describe("reports (E25-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Remove picture" }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);                                                         // a reason first
+    fireEvent.click(confirm);                                                                    // a reason first
+    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "Graphic" } });
     fireEvent.click(confirm);
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/reports/{reportId}/remove-picture",

@@ -44,7 +44,7 @@ export function AdminAppsPage() {
           ))}
         </ul>
       )}
-      <ConfirmDialog open={verifying !== null} title={`Mark ${verifying?.name} as Verified?`}
+      <ConfirmDialog open={verifying !== null} tone="default" title={`Mark ${verifying?.name} as Verified?`}
                      description="Verified only shows people that admins checked this app. It doesn't share anything more."
                      confirmLabel="Mark as Verified" onClose={() => setVerifying(null)}
                      onConfirm={() => trust.mutateAsync({ appId: verifying?.id ?? "", trusted: true })

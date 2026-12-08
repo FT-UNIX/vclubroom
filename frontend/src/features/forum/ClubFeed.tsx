@@ -49,7 +49,7 @@ export function ClubFeed({ clubId, era, channelLabel, empty }: {
         <EmptyState icon={NewspaperIcon} title={empty?.title ?? "No posts yet"} description={empty?.description} />
       ) : (
         <ul className="space-y-4">
-          {posts.map((post) => <li key={post.id}><PostCard post={post} context={channelLabel?.(post.channelId ?? "")} /></li>)}
+          {posts.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} context={channelLabel?.(post.channelId ?? "")} /></li>)}
         </ul>
       )}
       <div ref={end} />
