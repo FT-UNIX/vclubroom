@@ -88,6 +88,9 @@ jobs:
           t cargo clippy --workspace --all-targets --locked -- -D warnings
           t cargo test --workspace --locked --no-run
           t cargo test --workspace --locked
+          # Each crate also builds on its own (#650): the workspace unifies features, so a crate can lean on one only a
+          # neighbour turns on, and `cargo test -p <crate>` then fails while the workspace passes.
+          t sh -c 'for c in $(cargo metadata --no-deps --format-version 1 | jq -r ".packages[].name"); do cargo check -q -p "$c" --all-targets --locked || exit 1; done'
       - name: The domain crate builds without std features, for wasm32 (the apps' core, E49/E50)
         run: cargo check -p domain --no-default-features --target wasm32-unknown-unknown --locked
       - name: sccache hit rate
