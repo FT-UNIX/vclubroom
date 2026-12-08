@@ -39,8 +39,9 @@ public class SpaceQueryService {
     }
 
     /** The club sidebar: readable spaces in order; archived spaces and channels only on request. */
-    public List<SpaceView> spacesOf(UUID clubId, Actor actor, boolean includeArchived) {
+    public List<SpaceView> spacesOf(UUID clubId, Actor actor, boolean askedForArchived) {
         ClubSnapshot club = clubs.require(clubId);
+        boolean includeArchived = askedForArchived && access.seesArchived(clubId, actor);             // E47-S03
         return spaces.findByClubIdOrderByPositionAsc(clubId).stream()
             .filter(space -> includeArchived || !space.isArchived())
             .map(space -> view(space, access.evaluate(space, actor, club), includeArchived))
@@ -71,7 +72,7 @@ public class SpaceQueryService {
     public SpaceView space(UUID spaceId, Actor actor) {
         SpaceAccess spaceAccess = access.forSpace(spaceId, actor).requireRead();
         Space space = spaces.findById(spaceId).orElseThrow();
-        return view(space, spaceAccess, true);
+        return view(space, spaceAccess, access.seesArchived(space.clubId(), actor));
     }
 
     /** @throws pt.vclubroom.shared.error.ForbiddenException CHANNEL_READ_DENIED */
@@ -83,6 +84,22 @@ public class SpaceQueryService {
         return new ChannelView(channel.id(), space.id(), space.slug(), space.name(), channel.type(), channel.name(),
             channel.slug(), channel.position(), channel.isArchived(), channelAccess.canWrite(),
             channelAccess.canModerate(), channelAccess.currentEra());
+    }
+
+    /**
+     * E47-S03: a link into an archived channel, for someone who could read it before but can't see archived content:
+     * what it was and when it was archived, never its content. Empty when it isn't archived, doesn't exist, or the
+     * viewer couldn't have read it anyway (so this reveals nothing new).
+     */
+    public java.util.Optional<ArchivedChannelNotice> archivedNotice(UUID clubId, String spaceSlug, String channelSlug, Actor actor) {
+        ClubSnapshot club = clubs.require(clubId);
+        return spaces.findByClubIdOrderByPositionAsc(clubId).stream()
+            .filter(space -> space.slug().equals(spaceSlug) && access.passesReadRule(space, actor, club))
+            .flatMap(space -> space.channels().stream()
+                .filter(c -> c.slug().equals(channelSlug) && (c.isArchived() || space.isArchived()))
+                .map(c -> new ArchivedChannelNotice(c.name(), c.type(), space.name(),
+                    c.isArchived() ? c.archivedAt() : space.archivedAt())))
+            .findFirst();
     }
 
     /** null when the viewer cannot read the space. Channels inherit the space's flags; archived ones are read-only. */

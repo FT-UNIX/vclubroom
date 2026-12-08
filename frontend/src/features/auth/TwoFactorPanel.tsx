@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useBlocker } from "react-router";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
@@ -16,6 +18,7 @@ import {
   useTwoFactorStatus,
 } from "./twoFactor";
 import { logout } from "./logout";
+import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
 
 /**
@@ -53,7 +56,9 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   const { data: me } = useMe();
   const [password, setPassword] = useState("");
   const [signInAgain, setSignInAgain] = useState(false);
-  const hasPassword = me?.provider === "LOCAL";
+  const { data: methods } = useSignInMethods();
+  // E47-S01: a 42 account can have a password too (E37-S01), and then the server asks for it
+  const hasPassword = methods?.passwordSet ?? me?.provider === "LOCAL";
   const run = () => start.mutate(hasPassword ? password : undefined, {
     onSuccess: onStarted,
     onError: (error) => {
@@ -137,6 +142,14 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
 
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const text = codes.join("\n");
+  // E47-S07: they're shown once, so leaving before "I've saved them" asks first (in the app, and on closing the tab)
+  const saved = useRef(false);
+  const blocker = useBlocker(() => !saved.current);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (!saved.current) event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
   function download() {
     const url = URL.createObjectURL(new Blob([`Virtual Clubroom recovery codes\n\n${text}\n`], { type: "text/plain" }));
     const link = document.createElement("a");
@@ -157,8 +170,20 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => navigator.clipboard?.writeText(text).then(() => toast.success("Copied."))}>Copy</Button>
         <Button variant="outline" onClick={download}>Download</Button>
-        <Button onClick={onDone}>I've saved them</Button>
+        <Button onClick={() => { saved.current = true; onDone(); }}>I've saved them</Button>
       </div>
+      <Dialog open={blocker.state === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Leave without saving your recovery codes?</DialogTitle>
+            <DialogDescription>They won't be shown again. Without them, losing your phone can lock you out.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => blocker.proceed?.()}>Leave anyway</Button>
+            <Button onClick={() => blocker.reset?.()}>Stay</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

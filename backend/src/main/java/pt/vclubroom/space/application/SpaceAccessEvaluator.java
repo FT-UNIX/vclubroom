@@ -56,8 +56,9 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
             .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
         SpaceAccess s = evaluate(space, actor, clubs.require(space.clubId()));
         boolean writable = !channel.isArchived();
+        boolean canRead = s.canRead() && (!channel.isArchived() || seesArchived(space.clubId(), actor));     // E47-S03
         return new ChannelAccess(channel.id(), channel.type(), space.id(), space.clubId(), s.currentEra(),
-            s.canRead(), s.canWrite() && writable, s.canModerate() && writable);
+            canRead, canRead && s.canWrite() && writable, canRead && s.canModerate() && writable);
     }
 
     @Override
@@ -136,11 +137,28 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
         return audience;
     }
 
+    /**
+     * Who reads archived spaces and channels (E47-S03, design DA-3 interim): platform admins, club owners, and those who
+     * manage spaces (they restore them). Everyone else gets a notice that it was archived, without its content. A
+     * "see archived" role permission and admin grants widen this later.
+     */
+    boolean seesArchived(UUID clubId, Actor actor) {
+        return actor.admin() || clubAuthorization.permissionsOf(clubId, actor).contains(ClubPermission.SPACE_MANAGE)
+            || clubAuthorization.isOwner(clubId, actor.userId());
+    }
+
+    /** Whether the space's read rule lets this person in, archived or not: for the "this was archived" notice. */
+    boolean passesReadRule(Space space, Actor actor, ClubSnapshot club) {
+        return clubAuthorization.permissionsOf(club.id(), actor).contains(ClubPermission.SPACE_ACCESS_ALL)
+            || passes(space.readRule(), actor, club);
+    }
+
     /** Package-private: SpaceQueryService evaluates every space of a club with one club lookup. */
     SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club) {
         Set<ClubPermission> permissions = clubAuthorization.permissionsOf(club.id(), actor);
         boolean bypass = permissions.contains(ClubPermission.SPACE_ACCESS_ALL);    // D-29; admins hold every permission
-        boolean canRead = bypass || passes(space.readRule(), actor, club);
+        boolean canRead = (bypass || passes(space.readRule(), actor, club))
+            && (!space.isArchived() || seesArchived(club.id(), actor));          // E47-S03
         boolean writable = club.isActive() && !space.isArchived();                // BR-02
         boolean canWrite = writable && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
         boolean canModerate = writable && canRead && permissions.contains(ClubPermission.CONTENT_MODERATE);

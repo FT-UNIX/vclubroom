@@ -1,0 +1,5 @@
+# Release notes for Halite Deploy (E22): halite-changelog reads the commit headers, `type(ID): description`.
+# The ID in the scope (E61-S01) becomes the area; chores, CI and merge commits are left out.
+preset = "conventional"
+semver = true
+tickets = '[A-Z][0-9]+-S[0-9]+'

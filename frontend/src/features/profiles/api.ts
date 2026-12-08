@@ -20,7 +20,8 @@ export function useChangeBio(login: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (bio: string) => {
-      await api.PUT("/api/me/profile", { body: { bio } });
+      const { error } = await api.PUT("/api/me/profile", { body: { bio } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't save your bio.");   // E47-S06
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: profileKeys.byLogin(login) }),
   });

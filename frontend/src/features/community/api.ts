@@ -70,7 +70,8 @@ export function useDeletePost() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (postId: string) => {
-      await api.DELETE("/api/community/posts/{postId}", { params: { path: { postId } } });
+      const { error } = await api.DELETE("/api/community/posts/{postId}", { params: { path: { postId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't delete the post.");   // E47-S06
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
   });
@@ -131,7 +132,8 @@ export function useSendRoomMessage(slug: string) {
 export function useDeleteRoomMessage() {
   return useMutation({
     mutationFn: async (messageId: number) => {
-      await api.DELETE("/api/community/messages/{messageId}", { params: { path: { messageId } } });
+      const { error } = await api.DELETE("/api/community/messages/{messageId}", { params: { path: { messageId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't delete the message.");   // E47-S06
     },
   });
 }
