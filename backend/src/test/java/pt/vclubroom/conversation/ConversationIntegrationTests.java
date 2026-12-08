@@ -516,4 +516,30 @@ class ConversationIntegrationTests {
         as(ada, put("/api/conversations/{id}/description", direct), "{\"description\":\"x\"}")
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOT_A_GROUP"));
     }
+
+    /** E58: a retried send with the same clientNonce answers the message it created; the nonce comes back, and live too. */
+    @Test
+    void aRetriedSendWithTheSameNonceIsTheSameMessage() throws Exception {
+        User ada = person("Ada Nonce");
+        User bob = person("Bob Nonce");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        UUID nonce = UUID.randomUUID();
+        String body = "{\"body\":\"once only\",\"clientNonce\":\"" + nonce + "\"}";
+
+        long first = json.readTree(as(ada, post("/api/conversations/{id}/messages", id), body).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.clientNonce").value(nonce.toString())).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        as(ada, post("/api/conversations/{id}/messages", id), body).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(first)).andExpect(jsonPath("$.clientNonce").value(nonce.toString()));
+        as(bob, post("/api/conversations/{id}/messages", id), "{\"body\":\"same nonce, other author\",\"clientNonce\":\"" + nonce + "\"}")
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(org.hamcrest.Matchers.not(first)));
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"no nonce\"}").andExpect(status().isCreated())
+            .andExpect(jsonPath("$.clientNonce").value(org.hamcrest.Matchers.nullValue()));
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"no nonce\"}").andExpect(status().isCreated());
+
+        as(bob, get("/api/conversations/{id}/messages", id)).andExpect(jsonPath("$", hasSize(4)));
+        verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("message.created"),
+            org.mockito.ArgumentMatchers.argThat(m -> m instanceof pt.vclubroom.conversation.application.DirectMessageView v
+                && v.id() == first && nonce.equals(v.clientNonce())));
+    }
 }

@@ -4678,6 +4678,8 @@ export interface components {
             myReactions?: string[];
             media?: components["schemas"]["MediaView"][];
             mentions?: components["schemas"]["UserSummary"][];
+            /** Format: uuid */
+            clientNonce?: string;
         };
         ReplyPreview: {
             /** Format: int64 */
@@ -4695,6 +4697,8 @@ export interface components {
             /** Format: int64 */
             replyToId?: number;
             mediaIds?: string[];
+            /** Format: uuid */
+            clientNonce?: string;
         };
         CreateClubRequest: {
             name: string;
