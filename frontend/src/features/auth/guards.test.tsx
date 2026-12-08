@@ -37,9 +37,9 @@ describe("RequireAuth", () => {
     expect(screen.getByText("login page ?returnTo=%2Fclubs%2Fnew%3Fdraft%3D1")).toBeTruthy();
   });
 
-  it("shows an administrator without a second factor only its setup (E23-S03)", () => {
+  it("shows an administrator without a second factor only its setup (E23-S03)", async () => {
     renderAt("/clubs/new", { ...student, admin: true, twoFactorSetupRequired: true }, <RequireAuth>secret</RequireAuth>);
-    expect(screen.getByText("Set up two-factor sign-in")).toBeTruthy();
+    expect(await screen.findByText("Set up two-factor sign-in", {}, { timeout: 5000 })).toBeTruthy();   // E21-S02: loads on demand
     expect(screen.queryByText("secret")).toBeNull();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
