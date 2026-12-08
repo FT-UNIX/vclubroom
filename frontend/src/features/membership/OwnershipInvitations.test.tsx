@@ -8,7 +8,7 @@ import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { OwnershipInvitations } from "./OwnershipInvitations";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const transfer = {
   id: "i1", clubId: "c1", clubSlug: "rowing", clubName: "Rowing Club", transfer: true,
@@ -56,7 +56,7 @@ describe("OwnershipInvitations", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
     expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
-    const shown = lastUndoToast(toast.success);
+    const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Invitation declined.");
     expect(api.POST).not.toHaveBeenCalled();
     shown.expire();

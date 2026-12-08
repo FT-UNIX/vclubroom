@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUndoable } from "./useUndoable";
 import { lastUndoToast } from "./undoTesting";
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 function List({ commit, keepHidden }: { commit: (id: string) => Promise<unknown>; keepHidden?: boolean }) {
   const undo = useUndoable();
@@ -31,9 +31,10 @@ describe("useUndoable (E57-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
 
     expect(screen.queryByText("Remove a")).toBeNull();
-    const shown = lastUndoToast(toast.success);
+    const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Removed a.");
-    expect(vi.mocked(toast.success).mock.calls[0]?.[1]).toMatchObject({ duration: 5000 });
+    expect(vi.mocked(toast).mock.calls[0]?.[1]).toMatchObject({ duration: 5000 });              // neutral, no success icon
+    expect(toast.success).not.toHaveBeenCalled();
     expect(commit).not.toHaveBeenCalled();
 
     shown.expire();
@@ -46,7 +47,7 @@ describe("useUndoable (E57-S03)", () => {
     const commit = vi.fn().mockResolvedValue(undefined);
     render(<List commit={commit} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove b" }));
-    const shown = lastUndoToast(toast.success);
+    const shown = lastUndoToast(toast);
 
     shown.undo();
     shown.expire();                                                     // sonner doesn't, but it must not count
@@ -58,7 +59,7 @@ describe("useUndoable (E57-S03)", () => {
     const commit = vi.fn().mockRejectedValue(new Error("Couldn't remove it."));
     render(<List commit={commit} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
-    lastUndoToast(toast.success).expire();
+    lastUndoToast(toast).expire();
 
     expect(await screen.findByRole("button", { name: "Remove a" })).toBeTruthy();
     expect(toast.error).toHaveBeenCalledWith("Couldn't remove it.");
@@ -70,7 +71,15 @@ describe("useUndoable (E57-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
     unmount();
     expect(commit).toHaveBeenCalledWith("a");
-    lastUndoToast(toast.success).expire();
+    lastUndoToast(toast).expire();
     expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("closing or reloading the tab does what's waiting too", () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    render(<List commit={commit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove b" }));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(commit).toHaveBeenCalledWith("b");
   });
 });

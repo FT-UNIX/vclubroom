@@ -9,7 +9,7 @@ import { ApiError } from "@/shared/api/errors";
 import { FollowersPage } from "./FollowListPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }, csrfHeader: () => ({ "X-XSRF-TOKEN": "t" }) }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me", login: "ana" } }) }));
 
 const ana = { id: "me", login: "ana", displayName: "Ana Lopes" };
@@ -57,7 +57,7 @@ describe("follower lists (E42-S07, E42-S08)", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove follower" }));
     expect(screen.queryByText("Rui Costa")).toBeNull();
     expect(api.DELETE).not.toHaveBeenCalled();
-    const options = vi.mocked(toast.success).mock.calls[0]![1] as unknown as { onAutoClose: () => void };
+    const options = vi.mocked(toast).mock.calls[0]![1] as unknown as { onAutoClose: () => void };
     options.onAutoClose();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/followers/{userId}", { params: { path: { userId: "rui" } } }));
   });
@@ -67,7 +67,7 @@ describe("follower lists (E42-S07, E42-S08)", () => {
     renderFollowers();
     fireEvent.click(await screen.findByRole("button", { name: "More for Rui Costa" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove follower" }));
-    const options = vi.mocked(toast.success).mock.calls[0]![1] as unknown as { action: { onClick: () => void }; onDismiss: () => void };
+    const options = vi.mocked(toast).mock.calls[0]![1] as unknown as { action: { onClick: () => void }; onDismiss: () => void };
     options.action.onClick();
     options.onDismiss();
     expect(await screen.findByText("Rui Costa")).toBeTruthy();
@@ -83,7 +83,7 @@ describe("follower lists (E42-S07, E42-S08)", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove follower" }));
     window.dispatchEvent(new Event("pagehide"));
     expect(sent).toHaveBeenCalledWith("/api/me/followers/rui", expect.objectContaining({ method: "DELETE", keepalive: true, headers: { "X-XSRF-TOKEN": "t" } }));
-    const options = vi.mocked(toast.success).mock.calls[0]![1] as unknown as { onAutoClose: () => void };
+    const options = vi.mocked(toast).mock.calls[0]![1] as unknown as { onAutoClose: () => void };
     options.onAutoClose();                                                                      // already sent: not again
     cleanup();
     expect(sent).toHaveBeenCalledTimes(1);

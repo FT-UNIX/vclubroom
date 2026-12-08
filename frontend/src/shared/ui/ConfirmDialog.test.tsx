@@ -50,11 +50,20 @@ describe("ConfirmDialog (E57-S03)", () => {
                           onConfirm={onConfirm} onClose={() => {}} />);
 
     const confirm = screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
+    expect(confirm.disabled).toBe(false);
     expect(screen.getByRole("button", { name: "Keep it" })).toBeTruthy();
-    const field = screen.getByLabelText("Reason");
-    expect(field.getAttribute("aria-describedby")).toBeTruthy();
+    const field = screen.getByLabelText("Reason (required)");
+    expect(screen.getByText("The founder sees it.").id).toBe(field.getAttribute("aria-describedby"));
+
+    fireEvent.click(confirm);                                   // empty: the field says so, not the dialog
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    const missing = screen.getByText("Write a reason first.");
+    expect(field.getAttribute("aria-describedby")).toContain(missing.id);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+
     fireEvent.change(field, { target: { value: "  Not a club  " } });
+    expect(field.getAttribute("aria-invalid")).toBeNull();
     fireEvent.click(confirm);
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith("Not a club"));
   });

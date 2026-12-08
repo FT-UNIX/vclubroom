@@ -7,7 +7,7 @@ import { ProfileLinks } from "./ProfileLinks";
 import { ProfileLinksEditor } from "./ProfileLinksEditor";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const look = { accent: "teal", bannerMediaId: "b1", linkStyle: "ICON_AND_LABEL" as const, links: [
   { label: "GitHub", url: "https://github.com/ana" }, { url: "https://www.ana.dev/blog" },
@@ -80,7 +80,7 @@ describe("profile links (E42-S03)", () => {
   it("removes at once with Undo, adds a link, and switches how links show", async () => {
     renderEditor();
     fireEvent.click(await screen.findByRole("button", { name: "Remove GitHub" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Removed GitHub.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Removed GitHub.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
     expect(vi.mocked(api.PUT).mock.calls[0]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }] } });
 
     fireEvent.click(screen.getByRole("button", { name: /Add link/ }));

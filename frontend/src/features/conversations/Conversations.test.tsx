@@ -11,7 +11,7 @@ import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({ useTopic: vi.fn() }));
 Element.prototype.scrollIntoView = vi.fn();
 
@@ -182,11 +182,11 @@ describe("ConversationPage (E27-S02)", () => {
       { params: { path: { messageId: 10 } }, body: { body: "hello Bob" } }));
     fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
     expect(within(list).queryByText("hi Bob")).toBeNull();                                         // gone at once, with Undo
-    lastUndoToast(toast.success).undo();
+    lastUndoToast(toast).undo();
     expect(within(list).getByText("hi Bob")).toBeTruthy();
     fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
     expect(api.DELETE).not.toHaveBeenCalled();
-    lastUndoToast(toast.success).expire();
+    lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversation-messages/{messageId}", { params: { path: { messageId: 10 } } }));
   });
 

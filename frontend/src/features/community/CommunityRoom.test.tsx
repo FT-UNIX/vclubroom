@@ -9,7 +9,7 @@ import type { RealtimeEnvelope } from "@/shared/realtime/RealtimeProvider";
 import { CommunityRoom } from "./CommunityRoom";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
 vi.mock("@/features/profiles", () => ({ useBlocks: () => ({ data: [{ person: { id: "pest" } }] }) }));
 const live: { destination: string | null; handler: ((e: RealtimeEnvelope<unknown>) => void) | null } = { destination: null, handler: null };
@@ -54,7 +54,7 @@ describe("CommunityRoom (E32-S02)", () => {
     expect(within(log).getByText("This message was deleted.")).toBeTruthy();
 
     fireEvent.click(within(log).getByRole("button", { name: "Delete message" }));            // only mine has it
-    lastUndoToast(toast.success).expire();
+    lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/messages/{messageId}", { params: { path: { messageId: 2 } } }));
 
     fireEvent.change(screen.getByRole("textbox", { name: "Message Help" }), { target: { value: "Anyone?" } });

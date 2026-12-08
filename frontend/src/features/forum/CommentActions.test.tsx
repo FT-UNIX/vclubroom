@@ -8,7 +8,7 @@ import type { Comment, Post } from "./api";
 import { Comments } from "./Comments";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>() }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
   useTopic: (destination: string | null, handler: (envelope: { type: string; payload: unknown }) => void) => {
@@ -59,7 +59,7 @@ describe("Comment actions", () => {
     fireEvent.click(within(await item("I bring tea")).getByRole("button", { name: "Delete" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText("I bring tea")).toBeNull();
-    const shown = lastUndoToast(toast.success);
+    const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Comment deleted.");
     expect(api.DELETE).not.toHaveBeenCalled();
     shown.expire();

@@ -10,7 +10,7 @@ import { CommunityThreadPage } from "./CommunityThreadPage";
 import { CommunityTopicsPage } from "./CommunityTopicsPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/features/media", () => ({ MediaPicker: () => null, MediaView: () => null }));
 
 const topics = [
@@ -83,7 +83,7 @@ describe("CommunityThreadPage (E32-S01)", () => {
     expect(within(replies).getByText("This was deleted.")).toBeTruthy();
     fireEvent.click(within(replies).getByRole("button", { name: "Delete" }));
     expect(within(replies).queryByText("Press Join.")).toBeNull();                              // gone at once, with Undo
-    lastUndoToast(toast.success).expire();
+    lastUndoToast(toast).expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/posts/{postId}", { params: { path: { postId: "r1" } } }));
 
     fireEvent.change(screen.getByRole("textbox", { name: "Write a reply" }), { target: { value: "Thanks!" } });
