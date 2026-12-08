@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM calendar.rsvps WHERE user_id = $2 AND event_id IN\n           (SELECT id FROM calendar.events WHERE club_id = $1 AND starts_at > $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bacbabd0ff00bf02e54bc81e84ce0193ca46c322e09bd8445ea8234cbbcab562"
+}

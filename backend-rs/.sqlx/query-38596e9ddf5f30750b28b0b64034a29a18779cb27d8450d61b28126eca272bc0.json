@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendar.events SET status = 'CANCELLED', cancel_reason = $2, updated_at = $3, version = version + 1\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "38596e9ddf5f30750b28b0b64034a29a18779cb27d8450d61b28126eca272bc0"
+}

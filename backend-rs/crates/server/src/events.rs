@@ -7,6 +7,7 @@ use platform::outbox::{Delivery, Failure};
 use platform::realtime::{self, Push};
 use serde::Deserialize;
 use serde_json::json;
+use time::OffsetDateTime;
 
 /// Raised here for the Java backend (`POST /api/v2-probe/events`): Java pushes to `/topic/probe` and answers with
 /// [`PROBE_PONG`]. The two probes prove both directions and both realtime paths (E61-S03); they go with S12.
@@ -37,10 +38,23 @@ impl Handlers {
                     .await
                     .map_err(|e| Failure::Retry(format!("Redis: {e}")))
             }
+            // One row, read by every area that ends someone's part in a club: each handler is idempotent, so a retry
+            // after one of them failed runs the others again harmlessly.
             goals::events::MEMBER_LEFT => {
-                let left = serde_json::from_value(delivery.payload.clone())
-                    .map_err(|e| Failure::Dead(format!("not a member_left: {e}")))?;
-                goals::events::member_left(&self.pool, left).await.map_err(|e| Failure::Retry(format!("database: {e}")))
+                let dead = |e: serde_json::Error| Failure::Dead(format!("not a member_left: {e}"));
+                let retry = |e: sqlx::Error| Failure::Retry(format!("database: {e}"));
+                let for_goals = serde_json::from_value(delivery.payload.clone()).map_err(dead)?;
+                let for_calendar = serde_json::from_value(delivery.payload.clone()).map_err(dead)?;
+                goals::events::member_left(&self.pool, for_goals).await.map_err(retry)?;
+                calendar::bridge::member_left(&self.pool, for_calendar, OffsetDateTime::now_utc()).await.map_err(retry)
+            }
+            calendar::bridge::CLUB_ARCHIVED => {
+                let archived = serde_json::from_value(delivery.payload.clone())
+                    .map_err(|e| Failure::Dead(format!("not a club.archived: {e}")))?;
+                calendar::bridge::club_archived(&self.pool, archived, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| Failure::Retry(format!("database: {e}")))
             }
             other => Err(Failure::Dead(format!("no handler for {other}"))),
         }

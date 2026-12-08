@@ -205,6 +205,11 @@ never breaks them. Because they never learn who is calling, they differ from Jav
     browser keeps an icon for a day and a "none yet" for an hour (or not at all before the host was tried), which
     already does the micro-cache's work, per person. They'd be identical for everyone, so a shared cache could be
     added if icons ever show up in the load (S05, 2026-12-08).
+  - **Calendar feeds are not micro-cached either, on purpose.** `/ical/feeds/{token}.ics` is on the public role (its
+    secret is the credential), but it answers `Cache-Control: private, max-age=900` as Java did, and the public snippet
+    keeps only 200s without `private`. Its 404 says `no-store`. So a new secret works and a replaced or revoked one stops
+    at nginx at once; calendar apps may keep their last copy for up to 15 minutes, as with Java. They poll every few
+    hours, so a 10 s cache would gain nothing, and a secret-keyed answer is better not kept (S07, 2026-12-08).
 
 The order of checks is Java's. CSRF and token CORS come first, before a method is picked, in the edge layer. Then each
 route's guard checks for a bad token, takes from the rate-limit buckets (the same Redis keys and script as Java, so
@@ -292,11 +297,20 @@ listener moves.
 Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
 announcement), `goals.item_due_soon` (notification's reminder); taken: `membership.member_left`. Moderation's
 (S06): `moderation.community_rules_published` (notification's notice to everyone, when the admin asks for one).
+Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calendar.event_cancelled`,
+`calendar.event_reminder_due` (notification's, and the activity feed's for a scheduled event); taken:
+`membership.member_left` (the same row goals takes: one consumer runs both) and `club.archived`. An archival cancels
+with one `UPDATE … WHERE status = 'SCHEDULED' RETURNING`, so whichever backend cancels an event announces it once.
 
 **Periodic jobs Java also runs.** Goals' 18:00 reminder runs in the worker (`goals::calendar::remind_periodically`)
 without a lock, like Java's job ran on every Java replica: notification's dedup key (`GOAL_DUE_SOON:<item>`, unique
 per person) makes a second run a no-op. While Java's code is kept for its release, Java's job runs too, with the same
 effect.
+
+Calendar's reminders (`calendar::reminders::remind_periodically`, every minute) claim due rows of
+`calendar.event_reminders` with `FOR UPDATE SKIP LOCKED` and set `sent_at` in the transaction that writes the outbox
+row, as Java's `ReminderScheduler` does: each reminder goes to exactly one backend, its row id the key. Notification's
+dedup key (`EVENT_REMINDER:<event>:<kind>:<startsAt>`) would catch a second one anyway.
 
 ## 9. The HTTP contract and Java's warts
 

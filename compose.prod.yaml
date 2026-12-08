@@ -26,6 +26,8 @@ x-backend-rs: &backend-rs
     BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
     # Where browsers fetch public files (emoji images, E61-S06), as Java's S3_PUBLIC_ENDPOINT.
     S3_PUBLIC_ENDPOINT: ${APP_PUBLIC_URL}
+    # The app's address, for links made here: calendar feeds (E61-S07), as Java's APP_PUBLIC_URL.
+    APP_PUBLIC_URL: ${APP_PUBLIC_URL}
     RUST_LOG: ${BACKEND_RS_LOG:-info}
     RELEASE_NOTES_FILE: /release-notes/changelog.json
   volumes:

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.user_id FROM calendar.feed_tokens t JOIN identity.users u ON u.id = t.user_id\n         WHERE t.token_hash = $1 AND u.status = 'ACTIVE'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "calendar.feed_tokens",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bpchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "178d292c9ccd8f3757f18ab457a8e4c474e59077439e185f5a4b5e62fc2a9c39"
+}
