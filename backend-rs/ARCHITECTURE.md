@@ -493,6 +493,42 @@ tasks). The pieces that make this work without any per-process state:
 - `/ws` goes to `gateway` from S10; until then it's Java's;
 - everything not ported goes to Java.
 
+**The status page: heartbeats** (S14, the design lead's `specs/status-page.md`):
+- **Heartbeats, in Redis.** Every process of both backends writes `heartbeat:<instance>` (JSON: roles, version,
+  revision, start, last beat, the container's memory from cgroup v2, a few signals) every 5 s, kept 120 s, and the
+  sorted set `heartbeats` (scored by the last beat in ms); a graceful stop deletes both
+  (`platform::heartbeat`). Java beats as role `java` (`ops/infrastructure/JavaHeartbeat.java`) with what only it
+  knows while it serves those parts: `storageReachable`, `openConnections`, `oldestPendingEventSeconds` (its listener
+  backlog; the Rust login can't read `public.event_publication`). Redis, not a table: beats expire by themselves, no
+  schema crosses the two backends, and a database outage doesn't blind the status to the processes.
+- **The rows** (`ops::status::ROWS`, confirmed by the design lead) and what each needs: a process with a role (a live
+  beat in the last 30 s), the database, Redis (sessions), storage. `java` gives way to a role as areas move. A row is
+  Not working when something it needs is down (with the design lead's sentence), Partly working on a signal:
+  - notifications: the oldest waiting notification, email or Java event over 2 min, an email retried for over
+    10 min, or over 10 % of the last hour's deliveries failing on our side (opted-out people and missing addresses
+    never get an email requested; bounces aren't reported back, so aren't counted);
+  - tickets: Java's rule, the tracker sync behind by 10 min;
+  - public pages: `public` down and `api` answering for it ("Slower than usual.").
+- **Can't check** (Redis unreadable, or a signal unreadable): the row keeps its last known state and its own
+  `checkedAt` for 2 min, then Partly working, "We can't check this right now." A row that needs Redis is Not working
+  when Redis can't be read: sessions are down.
+- **Updating.** deploy/deploy.sh sets `deploy:window` (`{"since","version"}`, expiring after 40 min, past Halite
+  Deploy's 30-min job timeout) as it switches, and an EXIT trap removes it. The window is whole-site (SP-2b): a row
+  that isn't working shows Updating, rows that pass stay Working, and the summary is at least Updating. After 10 min:
+  Partly working, "This update is taking longer than usual."
+- **The summary** is the worst row: Down, then Degraded, then Updating, then Operational.
+- **Served by `public`**, with `api` as its fallback, and a static 503 problem (`STATUS_UNAVAILABLE`) from nginx when
+  neither answers. At most one check per 10 s per process (one checker, the others get the last answer: Java's
+  rule), and nginx's 10 s micro-cache on top.
+- **The answers.** `GET /api/public/status`: `{status, services: [{id, name, group, status, reason, checkedAt}],
+  checkedAt}`, the 7 rows first (group `clubroom` or `outside`), then the entries from before (group null,
+  deprecated: removing them needs the owner). Nothing internal. `GET /api/admin/platform/health` (admins, the `api`
+  role): per row its instances (roles, version, revision, start, last beat, state, memory, `previousVersion` when
+  another instance runs a newer version), `newestVersion` and its numbers (`openConnections`; `backlog`,
+  `oldestSeconds`, `failedLastHour`, `emailsGivenUp`; `storageReachable`, `oldestPendingUploadSeconds`), then the
+  database (`connections`, `maxConnections`, `replicationLagSeconds` null: no replica).
+- `scripts/status-states.sh` puts the harness stack into each state, for screenshots.
+
 **Egress:**
 - `media` has general egress;
 - `api` reaches only 42's API (sign-in and profile sync) and internal object storage;

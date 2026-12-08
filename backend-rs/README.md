@@ -36,7 +36,7 @@ curl localhost:8081/api/v2-probe
 
 Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclubroom), `DB_USER` (vclubroom),
 `DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `DB_ACQUIRE_TIMEOUT_MS` (3000), `REDIS_HOST` (localhost),
-`REDIS_PORT` (6379), `RATE_LIMIT_PUBLIC_BURST` (600), `RATE_LIMIT_PUBLIC_PER_HOUR` (36000), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local),
+`REDIS_PORT` (6379), `RATE_LIMIT_PUBLIC_BURST` (600), `RATE_LIMIT_PUBLIC_PER_HOUR` (36000), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local), `APP_REVISION` (none; the image has it), `HOSTNAME` (the heartbeat's instance; Docker sets it),
 `RUST_LOG` (info), `RELEASE_NOTES_FILE` (none: no changelog). The outbox (ARCHITECTURE.md §8): `OUTBOX_POLL_MS` (5000), `OUTBOX_BATCH`
 (50), `OUTBOX_LEASE_SECS` (60), `OUTBOX_MAX_ATTEMPTS` (10), `OUTBOX_RETENTION_HOURS` (168),
 `OUTBOX_CLEANUP_INTERVAL_SECS` (3600); realtime: `APP_REALTIME_REDIS_CHANNEL` (vclubroom:rt).
@@ -96,6 +96,11 @@ scripts/contract-harness.sh down
 
 A port is done when its area's scenarios pass in both. CI runs both in the images job.
 
+The status page's states on that stack (ARCHITECTURE.md §15), for screenshots and checks by hand:
+`scripts/status-states.sh working | updating | sp2b | partly | slow-update | down | previous | show`. Each puts
+everything back running first; give a change 20 s to show (a 10 s check, then nginx's 10 s cache). `previous` adds an
+older api instance to Admin > Platform > Health for 2 minutes ("Previous version").
+
 ## The schema belongs to Flyway
 
 Until Java is switched off (E61-S12), the Java backend's Flyway migrations (`backend/src/main/resources/db/migration`)
@@ -133,6 +138,8 @@ the schema fails the build, not production. The macros need a database at compil
 
 ## Deploying
 
-`compose.prod.yaml` runs one `backend-rs` container next to the Java backends, from the image the release workflow
-builds for each tag (`ghcr.io/ft-unix/vclubroom-backend-rs:vX.Y.Z`). The proxy starts only once it's healthy, so a
-release whose Rust service doesn't come up fails the deploy, and `deploy/deploy.sh` puts the previous version back.
+`compose.prod.yaml` runs one container per role (`backend-rs-api`, `backend-rs-public`, `backend-rs-worker`) next to
+the Java backends, from the image the release workflow builds for each tag
+(`ghcr.io/ft-unix/vclubroom-backend-rs:vX.Y.Z`, with `APP_REVISION`, the commit, built in). The proxy starts only once
+api and public are healthy, and `deploy/deploy.sh` waits for every one, so a release whose Rust services don't come
+up fails the deploy and the previous version goes back.
