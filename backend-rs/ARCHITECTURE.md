@@ -47,16 +47,16 @@ Each crate is one cohesive part of the product:
 | `posts` | threads and comments: community posts and the forum | community (posts), forum |
 | `messages` | real-time conversation: club chat, direct messages, community rooms | chat, conversation, community (rooms) |
 | `moderation` | reports, community rules, moderators' actions on content | report, community (moderation) |
-| `emoji` | the custom emoji catalogue (the token syntax itself is in `domain`) | emoji |
+| `emoji` | the custom emoji catalogue (the token syntax itself is in `domain`); moved in S06 | emoji |
 | `calendar` | events and the iCal feeds | calendar |
 | `goals` | goals and their calendar | goals |
 | `discovery` | the public directory, landing page and club cards | discovery |
 | `history` | the timeline | history |
-| `media` | uploads, object storage, cleanup jobs | media |
+| `media` | uploads, object storage, cleanup jobs (from S06: attaching an upload and public files' addresses over Java's table, until the area moves) | media |
 | `notify` | notifications and email | notification |
 | `realtime` | the WebSocket gateway | realtime |
 | `ops` | the public status page, the changelog, the operators' report | ops |
-| `admin` | the admin console, support tickets, the audit log, account merging | admin parts of several, support, audit |
+| `admin` | the admin console, support tickets, the audit log, account merging (from S06: writing audit entries) | admin parts of several, support, audit |
 
 A crate splits when:
 - its incremental rebuild passes ~15 s;
