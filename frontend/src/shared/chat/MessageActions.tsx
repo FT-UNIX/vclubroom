@@ -58,6 +58,17 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
   const fired = useRef(false);
   const row = useRef<HTMLLIElement | null>(null);
   const [long, setLong] = useState(false);
+  // PT-2 (E58-S13 design review): closing the sheet gives focus back to the message, not to the page. To what opened
+  // it if that was in the message (the toolbar's More), else to the message's tab stop (a long press focuses nothing).
+  const opener = useRef<HTMLElement | null>(null);
+  const openSheet = () => { opener.current = document.activeElement as HTMLElement | null; setSheet(true); };
+  const returnFocus = () => {
+    const before = opener.current;
+    if (before?.isConnected && row.current?.contains(before)) return before;
+    // with a mouse the toolbar's current button; on touch, where the toolbar isn't rendered, the button that opens the sheet
+    const stops = [...(row.current?.querySelectorAll<HTMLElement>('[data-tool][tabindex="0"], [data-sheet-opener]') ?? [])];
+    return stops.find((stop) => stop.getClientRects().length > 0) ?? stops[0] ?? null;
+  };
 
   // The sheet says which message it's for: the row stays lit above the dim, scrolled clear of the sheet. A message
   // too tall for that gets a one-line quote at the top of the sheet instead.
@@ -128,7 +139,7 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
         unswallow.current = swallowNextClick();
         start.current = null;
         navigator.vibrate?.(10);
-        setSheet(true);
+        openSheet();
       }, LONG_PRESS_MS);
     },
     onPointerMove: (event: ReactPointerEvent) => {
@@ -146,8 +157,8 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
     rowProps,
     /** The sheet is open for this row: draw it above the dim. */
     lit: sheet && !long,
-    toolbar: spec ? <MessageToolbar spec={spec} name={name} onOpenSheet={() => setSheet(true)} /> : null,
-    sheet: spec ? <MessageSheet spec={spec} name={name} open={sheet} onOpenChange={setSheet} quote={long} /> : null,
+    toolbar: spec ? <MessageToolbar spec={spec} name={name} onOpenSheet={openSheet} /> : null,
+    sheet: spec ? <MessageSheet spec={spec} name={name} open={sheet} onOpenChange={setSheet} quote={long} finalFocus={returnFocus} /> : null,
   };
 }
 
@@ -233,7 +244,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
           </DropdownMenu>
         )}
       </div>
-      <button type="button" onClick={onOpenSheet}
+      <button type="button" onClick={onOpenSheet} data-sheet-opener=""
               className="sr-only pointer-fine:hidden focus-visible:not-sr-only focus-visible:absolute focus-visible:top-1 focus-visible:right-2 focus-visible:rounded-md focus-visible:bg-card focus-visible:px-3 focus-visible:py-2 focus-visible:text-sm">
         {name}
       </button>
@@ -244,8 +255,10 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
 const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
 
 /** Touch: quick reactions on top (the full picker one tap further), then 48 px rows. Delete is last, in red. */
-function MessageSheet({ spec, name, open, onOpenChange, quote }: {
+function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
   spec: MessageActionSpec; name: string; open: boolean; onOpenChange: (open: boolean) => void;
+  /** Where focus goes when it closes (PT-2). */
+  finalFocus: () => HTMLElement | null;
   /** The message is too tall to show lit above the sheet: quote it in one line. */
   quote: boolean;
 }) {
@@ -254,7 +267,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote }: {
   const then = (action?: () => void) => () => { close(); action?.(); };
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-      <DialogContent showCloseButton={false} data-message-sheet=""
+      <DialogContent showCloseButton={false} data-message-sheet="" finalFocus={finalFocus}
                      // dimmed, not blurred: the pressed message stays readable above it (mockup screen 3)
                      overlayClassName="bg-[rgb(5_6_14/0.55)] supports-backdrop-filter:backdrop-blur-none"
                      className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageRow } from "./ChatView";
@@ -49,13 +49,16 @@ describe("message actions (E58-S03)", () => {
     expect(onReply).toHaveBeenCalledOnce();
   });
 
-  it("has a visible Close button in the sheet (E58-S13, PT-6)", () => {
+  it("has a visible Close button in the sheet, and gives focus back to the message (E58-S13, PT-6)", async () => {
     render(<Row actions={{ label: "Message from Carol Silva", onReply: () => {} }} />);
     longPress(screen.getByText("the heredoc case passes now"));
     const close = within(screen.getByRole("dialog")).getByRole("button", { name: "Close" });
     expect(close.className).toContain("size-11");                       // 44 px
     fireEvent.click(close);
     expect(screen.queryByRole("dialog")).toBeNull();
+    // PT-2: focus goes back to the message (its toolbar's tab stop), not to the page
+    await waitFor(() => expect(document.activeElement?.closest("li")).toBeTruthy());
+    expect(document.activeElement?.tagName).toBe("BUTTON");
   });
 
   it("doesn't open on a mouse, on a press that scrolls, or on a link", () => {
