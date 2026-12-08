@@ -1,0 +1,83 @@
+package pt.vclubroom.identity.infrastructure.security;
+
+import io.swagger.v3.oas.annotations.Hidden;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import java.util.Optional;
+import java.util.TreeSet;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import pt.vclubroom.identity.application.AuthenticatedToken;
+import pt.vclubroom.identity.application.BearerTokens;
+import pt.vclubroom.shared.security.AuthenticatedUser;
+
+/**
+ * Who a request is from, for the Rust backend (E61-S02). nginx asks this with auth_request before it sends a request
+ * to the Rust service, forwarding the visitor's cookies and Authorization header, and copies these headers onto that
+ * request. It always answers 200: nginx would replace a 401 or 403 with its own bodiless page, so the verdict goes in
+ * X-Vc-Auth and the Rust service gives the API's own errors.
+ *
+ * <ul>
+ *   <li>{@code anonymous}: no session and no token.</li>
+ *   <li>{@code session}: a signed-in session. X-Vc-Admin is false for an administrator held back until their second
+ *       factor is set up (AdminSecondFactorFilter), and X-Vc-Admin-Held-Back says so.</li>
+ *   <li>{@code second-factor-pending}: a session waiting for its second factor (SecondFactorPending).</li>
+ *   <li>{@code token}: a valid personal access token or app token, with X-Vc-Token-Id and X-Vc-Scopes.</li>
+ *   <li>{@code invalid-token}: an Authorization: Bearer header that isn't a valid token now.</li>
+ * </ul>
+ *
+ * The request runs through the session chain like any other, so Spring Session refreshes the session. It isn't under
+ * /api, so no rate limit counts it, and nginx never proxies /internal from outside.
+ */
+@Hidden
+@RestController
+class WhoAmIController {
+
+    static final String PATH = "/internal/whoami";
+
+    private final List<BearerTokens> tokens;
+
+    WhoAmIController(List<BearerTokens> tokens) {
+        this.tokens = tokens;
+    }
+
+    @GetMapping(PATH)
+    ResponseEntity<Void> whoami(HttpServletRequest request) {
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {   // as SecurityConfig.BEARER
+            Optional<AuthenticatedToken> token = tokens.stream()
+                .flatMap(t -> t.authenticate(authorization.substring(7).trim()).stream())
+                .findFirst();
+            if (token.isEmpty()) {
+                return answer("invalid-token").build();
+            }
+            AuthenticatedToken t = token.get();
+            return answer("token").header("X-Vc-User-Id", t.userId().toString()).header("X-Vc-Admin", "false")
+                .header("X-Vc-Token-Id", t.tokenId().toString())
+                .header("X-Vc-Scopes", String.join(" ", new TreeSet<>(t.scopes())))
+                .build();
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth instanceof SecondFactorPending pending) {
+            return answer("second-factor-pending").header("X-Vc-User-Id", pending.userId().toString()).build();
+        }
+        if (auth == null || auth instanceof AnonymousAuthenticationToken || !auth.isAuthenticated()
+            || !(auth.getPrincipal() instanceof AuthenticatedUser user)) {
+            return answer("anonymous").build();
+        }
+        boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;
+        return answer("session").header("X-Vc-User-Id", user.userId().toString())
+            .header("X-Vc-Admin", Boolean.toString(user.admin()))
+            .header("X-Vc-Admin-Held-Back", Boolean.toString(heldBack))
+            .build();
+    }
+
+    private static ResponseEntity.BodyBuilder answer(String verdict) {
+        return ResponseEntity.ok().header("X-Vc-Auth", verdict).header(HttpHeaders.CACHE_CONTROL, "no-store");
+    }
+}

@@ -15,7 +15,10 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -26,8 +29,22 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.config.Customizer;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.OAuth2TokenIntrospectionClaimNames;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.server.authorization.oidc.authentication.OidcUserInfoAuthenticationContext;
+import org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider;
+import org.springframework.security.oauth2.server.resource.introspection.BadOpaqueTokenException;
+import org.springframework.security.oauth2.server.resource.introspection.OAuth2IntrospectionAuthenticatedPrincipal;
+import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.jackson.SecurityJacksonModules;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -191,7 +208,8 @@ class OAuthServerConfig {
     @Bean
     @Order(0)
     SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, SecurityContextRepository sessions, ObjectMapper json,
-                                                       OidcSigningKeys keys, Clock clock) throws Exception {
+                                                       OidcSigningKeys keys, Clock clock, OAuthAccessTokens appTokens,
+                                                       AuthorizationServerSettings settings) throws Exception {
         OAuth2AuthorizationServerConfigurer server = new OAuth2AuthorizationServerConfigurer();
         http
             .securityMatcher(server.getEndpointsMatcher())
@@ -203,7 +221,7 @@ class OAuthServerConfig {
                         }
                     })));
                 if (keys.enabled()) {
-                    s.oidc(Customizer.withDefaults());                   // E28-S01
+                    s.oidc(oidc -> oidc.userInfoEndpoint(info -> info.userInfoMapper(OAuthServerConfig::userInfo)));  // E28-S01
                 }
             })
             .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
@@ -212,9 +230,67 @@ class OAuthServerConfig {
             .addFilterAfter(new ConsentAnswerFilter(json), SecurityContextHolderFilter.class)
             .addFilterAfter(new ReauthenticationFilter(clock), ConsentAnswerFilter.class)       // E28-S04
             .cors(cors -> cors.configurationSource(endpointCors()))
-            .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(OAuthServerConfig::toLogin,
-                new MediaTypeRequestMatcher(MediaType.TEXT_HTML)));
+            .exceptionHandling(ex -> {
+                if (keys.enabled()) {                    // #603: apps call /userinfo, not browsers: 401, never the login page
+                    ex.defaultAuthenticationEntryPointFor(new BearerTokenAuthenticationEntryPoint(),
+                        PathPatternRequestMatcher.withDefaults().matcher(settings.getOidcUserInfoEndpoint()));
+                }
+                ex.defaultAuthenticationEntryPointFor(OAuthServerConfig::toLogin, new MediaTypeRequestMatcher(MediaType.TEXT_HTML));
+            });
+        if (keys.enabled()) {
+            // #603: apps' access tokens are opaque (revocable), so /userinfo looks them up in the store instead of decoding
+            // a JWT. The OIDC configurer turns on oauth2ResourceServer().jwt() itself, and Spring Security refuses jwt() and
+            // opaqueToken() together, so the opaque-token authentication goes in as the jwt() configurer's own manager:
+            // no JwtDecoder is used. It gives a BearerTokenAuthentication carrying the raw token, which the UserInfo
+            // provider looks up again by value.
+            AuthenticationManager opaque = new ProviderManager(new OpaqueTokenAuthenticationProvider(accessTokens(appTokens)));
+            http.oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.authenticationManager(opaque)));
+        }
         return http.build();
+    }
+
+    /** Claims of the ID token that describe the token or the sign-in, not the person: left out of /userinfo. */
+    private static final Set<String> TOKEN_CLAIMS = Set.of("iss", "aud", "exp", "iat", "nbf", "jti", "nonce", "azp", "at_hash",
+        "c_hash", "sid", "auth_time", "amr", "acr");
+
+    /**
+     * /userinfo (#603) answers with the person's claims from the ID token issued with this access token: the same ones
+     * the app got at sign-in (sub, preferred_username, name; the 42 details and clubs only with the consent they need).
+     * Spring Authorization Server's default would keep only the standard "profile" scope's claims, which apps can't ask
+     * for here, so they would get sub alone.
+     */
+    static OidcUserInfo userInfo(OidcUserInfoAuthenticationContext context) {
+        OAuth2Authorization.Token<OidcIdToken> idToken = context.getAuthorization().getToken(OidcIdToken.class);
+        Map<String, Object> claims = new LinkedHashMap<>(idToken.getToken().getClaims());
+        claims.keySet().removeAll(TOKEN_CLAIMS);
+        return new OidcUserInfo(claims);
+    }
+
+    /**
+     * Apps' opaque access tokens (#603), by the same rule as on /api (OAuthAccessTokens): in the authorization server's
+     * store, an access token neither expired nor revoked, of a person whose account is still active. Its principal is
+     * the person (sub) with the token's scopes as SCOPE_ authorities.
+     */
+    static OpaqueTokenIntrospector accessTokens(OAuthAccessTokens appTokens) {
+        return token -> {
+            OAuth2Authorization authorization = appTokens.usableAuthorization(token)
+                .orElseThrow(() -> new BadOpaqueTokenException("The access token is unknown, expired or revoked, or its account inactive"));
+            OAuth2AccessToken accessToken = authorization.getAccessToken().getToken();
+            Map<String, Object> attributes = new LinkedHashMap<>();
+            attributes.put(OAuth2TokenIntrospectionClaimNames.ACTIVE, true);
+            attributes.put(OAuth2TokenIntrospectionClaimNames.SUB, authorization.getPrincipalName());
+            attributes.put(OAuth2TokenIntrospectionClaimNames.CLIENT_ID, authorization.getRegisteredClientId());
+            attributes.put(OAuth2TokenIntrospectionClaimNames.SCOPE, new ArrayList<>(accessToken.getScopes()));
+            if (accessToken.getIssuedAt() != null) {
+                attributes.put(OAuth2TokenIntrospectionClaimNames.IAT, accessToken.getIssuedAt());
+            }
+            if (accessToken.getExpiresAt() != null) {
+                attributes.put(OAuth2TokenIntrospectionClaimNames.EXP, accessToken.getExpiresAt());
+            }
+            List<GrantedAuthority> authorities = accessToken.getScopes().stream()
+                .<GrantedAuthority>map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope)).toList();
+            return new OAuth2IntrospectionAuthenticatedPrincipal(authorization.getPrincipalName(), attributes, authorities);
+        };
     }
 
     /**

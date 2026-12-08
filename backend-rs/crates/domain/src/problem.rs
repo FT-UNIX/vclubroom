@@ -1,7 +1,7 @@
 //! The error body every API route returns: an RFC 9457 problem details object with a stable machine-readable `code`,
 //! the same shape the Java backend produces (`GlobalExceptionHandler`), so clients don't change when a route moves.
 
-use alloc::string::String;
+use std::collections::BTreeMap;
 
 /// An RFC 9457 problem details body, plus the API's `code` extension.
 ///
@@ -19,6 +19,9 @@ pub struct Problem {
     #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Option::is_none"))]
     pub instance: Option<String>,
     pub code: String,
+    /// Further members, such as `scope` on `INSUFFICIENT_SCOPE`: written at the top level, next to `code`.
+    #[cfg_attr(feature = "serde", serde(flatten, default))]
+    pub extensions: BTreeMap<String, String>,
 }
 
 impl Problem {
@@ -33,7 +36,15 @@ impl Problem {
             detail: if detail.is_empty() { None } else { Some(detail) },
             instance: None,
             code: code.into(),
+            extensions: BTreeMap::new(),
         }
+    }
+
+    /// Adds a member next to `code`.
+    #[must_use]
+    pub fn with(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.extensions.insert(name.into(), value.into());
+        self
     }
 
     #[must_use]
@@ -81,6 +92,15 @@ mod tests {
                 "code": "NOT_FOUND"
             })
         );
+    }
+
+    #[test]
+    fn extensions_sit_next_to_code() {
+        let p = Problem::new(403, "INSUFFICIENT_SCOPE", "This token lacks the scope clubs:write.")
+            .with("scope", "clubs:write");
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["scope"], "clubs:write");
+        assert_eq!(serde_json::from_value::<Problem>(v).unwrap(), p);
     }
 
     #[test]

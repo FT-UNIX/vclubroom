@@ -1,0 +1,653 @@
+# backend-rs architecture
+
+How the Rust backend is built. It replaces the Java/Spring backend (E61), but it is **not a port of it**: the only
+thing kept from Java is the public HTTP contract (paths, JSON, status codes, problem `code`s), so the frontend and the
+apps don't change. Everything behind that contract is designed for Rust.
+
+**Where the code is today:** S01 shipped `domain`, `db` and `server`. S02 turns `db` into `platform` (§1), adds the
+HTTP edge, and adds the first area crate when S05 starts.
+
+Each area moves by reading what the Java code *does* (its behaviour, rules, edge cases and tests) and writing that
+the Rust way. Never translate it line by line. When Java behaviour looks like a bug or a debt rather than a rule, raise
+it with the coordinator before deciding whether to keep it.
+
+## 1. Crates: by area, wide and shallow
+
+```
+                 domain              (no I/O; shared with the apps' Rust core)
+                   │
+                platform             (AppState, config, db plumbing, seams, the HTTP edge: errors, auth, layers)
+      ┌──────┬─────┼──────┬──────────┬─────────┐
+   identity  clubs  posts  messages  notify  …  (one crate per area: its types, rules, queries, routes)
+      └──────┴─────┼──────┴──────────┴─────────┘
+                 server              (main: config → AppState → router; nothing else)
+```
+
+- **`domain`**: the vocabulary the backend and the apps share. It holds the ID newtypes, the validated value types
+  (usernames, club slugs and the like), the Markdown, mention and emoji token rules, and the problem body. It uses std (the apps' targets
+  and wasm32 all have it) but does **no I/O**: no tokio, no sqlx, no HTTP. `serde` and `sqlx` support are optional
+  features: the backend turns them on, the apps don't.
+- **`platform`**: what every area needs and nothing area-specific. It holds `AppState`, `Config`, the pool and
+  transaction helpers, the seams (§3), and the HTTP edge: `ApiError` and problem mapping, the `Caller` extractor, scopes,
+  and the tower layers.
+- **Area crates** (`crates/areas/<area>`): each owns one product area end to end. That covers its types and rules, its SQL
+  (against the PostgreSQL schemas it owns), its handlers and its `Router`. The area exposes
+  `pub fn routes() -> ApiRoutes`, which server merges.
+- **`server`**: the binary. It reads `Config`, builds `AppState`, merges the area routes, adds the layers and serves.
+  It holds no business code.
+
+Areas are **not one crate per Java module, and not one per port story** either: a story may touch several crates.
+Each crate is one cohesive part of the product:
+
+| Crate | What it owns | From the Java modules |
+|---|---|---|
+| `identity` | accounts, sign-in (42, password), sessions, tokens, two-factor, OAuth for apps | identity |
+| `clubs` | clubs, spaces, membership, groups, roles | club, space, membership, group |
+| `social` | people to people: presence and status, profile look and links (with their icons), friends, follows, blocks, the activity feed | social |
+| `posts` | threads and comments: community posts and the forum | community (posts), forum |
+| `messages` | real-time conversation: club chat, direct messages, community rooms | chat, conversation, community (rooms) |
+| `moderation` | reports, community rules, moderators' actions on content | report, community (moderation) |
+| `emoji` | the custom emoji catalogue (the token syntax itself is in `domain`) | emoji |
+| `calendar` | events and the iCal feeds | calendar |
+| `goals` | goals and their calendar | goals |
+| `discovery` | the public directory, landing page and club cards | discovery |
+| `history` | the timeline | history |
+| `media` | uploads, object storage, cleanup jobs | media |
+| `notify` | notifications and email | notification |
+| `realtime` | the WebSocket gateway | realtime |
+| `ops` | the public status page, the changelog, the operators' report | ops |
+| `admin` | the admin console, support tickets, the audit log, account merging | admin parts of several, support, audit |
+
+A crate splits when:
+- its incremental rebuild passes ~15 s;
+- two teams own parts of it;
+- or a part is needed by another area without the rest.
+
+Rules for the graph:
+- Areas depend on `platform` and `domain`. An area may depend on another area **only along the edges below**. A new
+  edge is added here in the same PR, with its reason. A cycle means the shared piece belongs in `domain`, or the
+  orchestration belongs in the caller.
+
+  | Area | May call | Why |
+  |---|---|---|
+  | every area | `identity` | account lookups (names, avatars, existence) |
+  | `posts`, `messages`, `calendar`, `goals`, `moderation`, `discovery` | `clubs` | membership and role checks |
+  | `posts`, `messages`, `social` | `media`, `emoji` | attachments, emoji in text |
+  | `moderation` | `posts`, `messages` | removing reported content |
+  | `admin` | any area | it administers them, and runs account merging by calling each area's `merge_accounts(tx, from, into)` |
+
+  `notify`, `realtime`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
+  edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `notify` or
+  `realtime`. The outbox payload types live in `platform::outbox`.
+- No area crate depends on `server`. Area crates compile in parallel.
+- Inside a crate, modules are cut by concept (`invites.rs`, `roles.rs`), not by layer. There is no
+  `controller/`, `service/`, `repository/` or `dto/` tree and no `application/domain/infrastructure` packages. A small area
+  is a single `lib.rs`. One convention: the wire types and the Java-compatibility quirks of an area live in its
+  `http.rs` (§9), so the rest of the crate never sees them.
+
+## 2. State, not a container
+
+```rust
+#[derive(Clone)]
+pub struct AppState(Arc<Inner>);
+pub struct Inner {
+    pub db: PgPool,
+    pub config: Config,
+    pub clock: Arc<dyn Clock>,
+    pub mail: Arc<dyn Mailer>,
+    pub storage: Arc<dyn ObjectStore>,
+    pub realtime: Arc<dyn Publisher>,
+}
+```
+
+Handlers take `State<AppState>` and call plain functions. Nothing is registered, injected, scanned or proxied, and
+there are no service objects whose only job is to hold dependencies. A function that needs the database takes a
+connection, and one that needs the time takes `&dyn Clock` or a `now: OffsetDateTime`.
+
+## 3. Traits only at real seams
+
+The traits are `Clock`, `Mailer`, `ObjectStore` (SeaweedFS/S3) and `Publisher` (the Redis realtime channel), plus later
+the 42 OAuth client and the ticket tracker. Each has a production implementation and an in-memory fake for tests. There
+is no trait per service or per repository: a function is called directly. A new trait needs a second implementation
+that exists today, not one that might exist later.
+
+## 4. Data: functions and checked SQL
+
+```rust
+pub async fn club_by_slug(conn: &mut PgConnection, slug: &ClubSlug) -> sqlx::Result<Option<Club>> {
+    sqlx::query_as!(Club, r#"SELECT id AS "id: ClubId", name, … FROM club.clubs WHERE slug = $1"#, slug.as_str())
+        .fetch_optional(conn).await
+}
+```
+
+- Free functions take `&mut PgConnection`, so the same function works on a pool connection or inside a transaction
+  (`&mut *tx`). A handler that writes opens one transaction and passes it down. That transaction is the unit of work.
+- SQL is checked at compile time (`query!`, `query_as!`) against the committed offline cache (README, "Queries and the
+  .sqlx cache"). There is no ORM, no entity classes, no repositories and no lazy loading.
+- Rows map straight into the area's types (`query_as!(Club, …)`, with `AS "x: Type"` overrides for newtypes and
+  fieldless enums). **The one standard exception:** a type holding an enum with data (§5) can't be built by
+  `query_as!`, so it always goes through a private row struct with the table's columns and a `TryFrom<Row>` that
+  checks the combination. A row that doesn't convert is an internal error. Otherwise a separate row struct exists
+  only when the table shape really differs from the type. There is no DTO → entity → DTO
+  chain: the wire type in `http.rs` is built from the area type in one `From`.
+- Schemas: an area writes only to the PostgreSQL schemas it owns (the Java module schemas: `club`, `membership`, …),
+  always schema-qualified. Reading another area's schema in a join is allowed for list queries, to avoid N+1, with
+  a comment naming the owner. Writes to another area go through that area's functions.
+- The schema stays Flyway's until S12. Constraints live in the database: a rule Java enforced only in an entity
+  annotation gets a migration that adds the matching `CHECK` or `UNIQUE`, raised with the coordinator when found.
+
+## 5. Types: make invalid states unrepresentable
+
+- **IDs** are newtypes in `domain::ids` (`UserId(Uuid)`, `ClubId(Uuid)`; nearly every key in the schema is a UUID). They
+  are `serde(transparent)` and `sqlx(transparent)`, so a `ClubId` can't be passed where a `UserId` is wanted.
+- **States** are enums with data, not a status string plus nullable columns: `enum Membership { Invited { by: UserId,
+  at: OffsetDateTime }, Member { role: Role }, Banned { until: Option<OffsetDateTime> } }`. The SQL layer converts at
+  the boundary, and a row that can't convert is an internal error, not a silent default.
+- **Parse at the edge, once.** Request bodies deserialize into wire types, then `TryFrom` into validated types
+  (`Username`, `ClubSlug`, `MessageBody`). After that, the code never re-validates. Rules the apps also apply (lengths,
+  allowed characters, token syntax) live in `domain`, so client and server agree by construction. The database
+  constraint is the backstop, not a second copy of the rules.
+- No getters and setters: fields are `pub` where the type has no invariant, and private behind a constructor where it
+  has one.
+
+## 6. Errors: typed per area, mapped once
+
+- Each area has `thiserror` enums for what can go wrong in its operations (`enum JoinError { ClubFull, Banned { until },
+  AlreadyMember, … }`). Variants are the API's cases, not exception classes.
+- `platform` defines `ApiError` and one `impl IntoResponse` for it. Each area error implements `ToProblem` (status,
+  `code`, detail) in its `http.rs`, the only place that decides what a client sees. `sqlx::Error` and the other
+  unexpected errors become `500 INTERNAL_ERROR`, logged with the request ID and never shown to the client.
+- `?` carries errors up. There is no `anyhow` in library code (only in `main` and test helpers), no panics for control
+  flow, and no catch-all handler that guesses.
+
+## 7. Cross-cutting concerns: layers and extractors
+
+| Concern | How |
+|---|---|
+| Request ID, tracing, timing | `tower-http` `TraceLayer` with a request-ID layer, JSON logs |
+| Body size, timeouts | `tower-http` limit and timeout layers, per route group where they differ |
+| Who is calling | the `Caller` extractor: from nginx's trusted headers in S02, and from Rust's own sessions in S11 |
+| CSRF | a layer that compares the `XSRF-TOKEN` cookie with the `X-XSRF-TOKEN` header on unsafe methods, same as the Java contract (§9) |
+| Rate limits | a layer keyed by caller or IP, with limits declared next to the route |
+| Scopes | declared per route in `ApiRoutes` (below) |
+
+**Scopes can't be forgotten.** Areas don't build an `axum::Router` directly. They build `ApiRoutes`, whose only way to
+add a route takes a scope:
+
+```rust
+ApiRoutes::new()
+    .get("/api/clubs/{slug}", Scope::ClubsRead, club)
+    .post("/api/clubs/{slug}/join", Scope::ClubsWrite, join)
+    .public_get("/api/changelog", changelog)          // public routes say so by name
+```
+
+A route without a scope doesn't compile. The scope layer checks the caller's scopes before the handler runs, and a test
+walks every registered route to compare it with the OpenAPI document (a route that is in one but not the other fails).
+This replaces Java's `EveryEndpointHasAScope` test with a type.
+
+**The sign-in bridge (S02).** nginx asks Java's `/internal/whoami` before each authenticated Rust route and passes
+the verdict in `X-Vc-*` headers, proven by `X-Vc-Proxy-Secret`. Public routes skip the question, so Java being down
+never breaks them. Because they never learn who is calling, they differ from Java in two small ways, both on purpose:
+
+- an invalid `Bearer` token on a public route is ignored, where Java answers 401 `TOKEN_INVALID`;
+- under `/api/public/`, signed-in people and tokens count against the per-address bucket too, where Java counts only
+  anonymous visitors there. A campus puts hundreds of people behind one NAT, so two things keep that from producing
+  429s:
+  - that bucket is sized for a NAT: `public-ip:<address>`, 10× Java's anonymous limit (600, then 36000 an hour), set
+    by `RATE_LIMIT_PUBLIC_BURST` and `RATE_LIMIT_PUBLIC_PER_HOUR`. It has its own key, because sharing Java's
+    smaller `ip:` bucket would cap it at Java's burst.
+  - nginx micro-caches public GETs and HEADs for 10 s (`snippets/backend-rs-public.conf`). The key leaves out cookies
+    and credentials, `proxy_cache_lock` sends one request to refresh an entry, and Set-Cookie is never passed on. A
+    burst never reaches the limiter or the database. This is only safe because public answers don't vary by caller
+    (rule (c)). A public route that must not be cached says `Cache-Control: no-store`.
+
+The order of checks is Java's. CSRF and token CORS come first, before a method is picked, in the edge layer. Then each
+route's guard checks for a bad token, takes from the rate-limit buckets (the same Redis keys and script as Java, so
+both backends share them) and applies the route's access rule.
+
+## 8. Events and background work: no event bus
+
+Java has 72 event listeners, most of them `@ApplicationModuleListener`s over Spring Modulith's event registry. Every
+one of those already runs **after commit, asynchronously, in its own transaction**. Rust has no bus. What each listener
+does becomes one of three things (Appendix A.2 lists all 72):
+
+1. **A direct call in the same transaction**, when producer and consumer are in the same crate (an approved club gets
+   its owner membership and default spaces). The caller calls the function with the same `&mut tx`. 8 listeners
+   become this. It is stronger than Java, where these could half-happen, and the PR that ports each one says so.
+2. **An outbox consumer** (`platform::outbox`, S03), when the consumer is in another crate, or the effect leaves the
+   database. This covers notifications, the timeline, club cards, activity, email, realtime fan-out on `vclubroom:rt`,
+   and events for the Java side while it still runs. The producer writes a typed row in its transaction and never
+   depends on the consumer. A tokio task delivers the row after commit, woken by `LISTEN/NOTIFY` with a polling
+   fallback, at least once. That is Java's semantics today, made explicit. 59 listeners become this. Each consumer
+   crate has a `match` on the kinds it handles, and `server` wires them: there are no registrations and no
+   reflection.
+3. **A tokio task**, for periodic work (media cleanup, digests). It runs under a PostgreSQL advisory lock so only one
+   instance runs it, with its interval in `Config`.
+
+There are no listener registrations, no publish/subscribe indirection inside the process, and no retries hidden in a
+framework: each outbox kind has an explicit handler, retry policy and dead-letter state.
+
+**Every outbox handler is idempotent, keyed by the outbox row's id.** Delivery is at least once, so a crash between
+sending and marking a row done sends it again. `platform::outbox` makes this part of the handler's contract, not a
+promise left to each port:
+- the handler receives the row id with the payload;
+- email records the id it sent, so a repeat is a no-op;
+- realtime envelopes carry the id, so clients drop a repeat;
+- rows written to the database (a notification, a timeline entry) use the id as their key or a unique column, with
+  `ON CONFLICT DO NOTHING`.
+
+A test helper delivers each new kind twice and checks the result is the same as delivering it once.
+
+## 9. The HTTP contract and Java's warts
+
+The contract is Java's: paths, JSON field names and shapes, status codes, problem `code`s, cookie and header names.
+
+**Additive changes are allowed; nothing else is.** A body or a `code` where Java sent none, or an extra field, is
+allowed. Changing or removing an existing field, status or code is not. The frontend parses any JSON error body as a
+problem and branches only on the status, so an added problem body is strictly better for it. The harness (S04) asserts
+status and `code`, not body bytes, for the cases fixed this way.
+
+Where the contract has quirks, they live in each area's `http.rs` (wire types, serde attributes, small
+adapters), never in the area's own types or SQL. Each one is listed here with a note for an API v2. Adding a quirk to
+an area means adding it to this list.
+
+**Kept for compatibility** (each with its API v2 note). They come from a survey of the Java backend on 2026-12-08;
+every port re-checks the ones it touches against the harness (S04).
+
+| # | Quirk the contract has | Where it lives in Rust | API v2 |
+|---|---|---|---|
+| W1 | Problem bodies `{type,title,status,detail,instance,code}`, plus `errors:[{field,message}]` on `VALIDATION_FAILED` and `scope` on `INSUFFICIENT_SCOPE`. Token errors leave out `instance`. | `platform::http::problem` | always `instance` |
+| W5 | `TWO_FACTOR_REQUIRED` is 401 for a pending session and 403 for an admin who hasn't set up a second factor. | identity's `http.rs` | two codes |
+| W6 | Cookies `SESSION` and `XSRF-TOKEN` (readable by JS, rewritten on every response). The CSRF header is `X-XSRF-TOKEN`, carrying the cookie's value as it is (Spring accepts a masked token only in a `_csrf` form field, which no API route takes, so Rust doesn't). `Authorization: Bearer` (any case) is the only CSRF exemption. Java issues the cookie; Rust only checks it until S11. `GET /api/auth/csrf` answers 204. | the CSRF layer | — (sound, keep) |
+| W7 | Rate limits: the draft `RateLimit-Limit/-Remaining/-Reset` headers, and on a 429 `Retry-After` plus a `RATE_LIMITED` problem whose detail repeats the seconds. If Redis is down the limiter **fails open** and leaves the headers out. | the rate-limit layer | the RFC's final header names |
+| W8 | Four pagination shapes: `{items,page,size,totalElements}` with `page`/`size`; `{items,nextCursor}` with `cursor`/`limit`; `{items,nextBefore}` with `before`, where `nextBefore` is a number (chat, rooms) or a timestamp (feed, community, audit); and follow lists `{items,nextBefore:string,total}`. Defaults and maxima vary per route. | `platform::http::page` (one wire type per shape) | one envelope, opaque cursors |
+| W9 | Chat, DM and room message ids are JSON **numbers** (`bigint`); every other id is a UUID string. | `domain::ids::MessageId(i64)` | string ids |
+| W10 | `null` or a missing number/boolean in a request body reads as `0`/`false` (Jackson 3's `fail-on-null-for-primitives: false`). | `#[serde(default)]` on those wire fields, never on the domain types | strict: a missing required field is a 400 |
+| W11 | Nulls are written out, not left out. `Instant`s are ISO-8601 UTC with `Z` and **as many fractional digits as the value has**. Enums are UPPER_CASE. | serde attributes on wire types, and a `time` format helper | fixed precision |
+| W12 | Query parameter casing is mixed (`status=ACTIVE` but `sort=active`), and an unknown `sort` silently falls back to the default. | discovery's `http.rs` | one casing, 400 on an unknown value |
+| W13 | Joining a club answers 201 when joined and 202 when requested, with the same body. A JSON consent answers 200 `{"redirectUri"}` instead of a 302. Some bodies are ad-hoc maps (`{"ticket"}`, `{"redirect"}`). | the owning areas' `http.rs` | — (keep, document) |
+| W15 | A trailing slash is a 404, not a redirect. | axum's default (nothing to do) | — |
+
+**Fixed additively** (same status, a problem body added, so clients see a `detail` and a `code` where Java sent none):
+
+| # | What Java does | What Rust does |
+|---|---|---|
+| W2 | Errors Spring builds itself (unknown path, 405, 415, malformed JSON, a bad query parameter) have no `code`. | the same status with `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `MALFORMED_REQUEST`, `INVALID_PARAMETER` (proposed names, settled with the harness in S04) |
+| W3 | A signed-out 401 on `/api/**` and `/ws` has no body. | 401 problem `UNAUTHENTICATED`. A session waiting for its second factor still gets `TWO_FACTOR_REQUIRED`. |
+| W4 | A missing role and a CSRF failure give a 403 in Spring Boot's `/error` JSON `{timestamp,status,error,path}`, and so do uncaught 500s. | 403 problem `FORBIDDEN` or `CSRF_FAILED`, and 500 `INTERNAL_ERROR` |
+| W14 | `/ical/feeds/{token}.ics` and `/api/link-icons/...` answer 404 with an empty body. | 404 problem `NOT_FOUND` (same rule; not in the coordinator's list, so flagged for review) |
+
+**Java bugs, not to copy** (to raise with the coordinator when their area is ported):
+- `RevivalService`: `size <= 0` or a negative `page` throws inside `PageRequest`, which gives a 500. Rust clamps or returns 400.
+- `MemberQueryService`: `page * size` is computed in `int` and can overflow.
+- Some `PageResponse`s repeat the requested `size` instead of the clamped one.
+- An `IntegrityViolation` that isn't a unique violation becomes a 500 `INTERNAL_ERROR`. Rust maps the constraints it expects
+  to their own codes.
+
+Each Java bug fixed in a port is raised with the coordinator when its area is ported, and listed in that PR's
+description, so the owner sees deliberate behaviour changes.
+
+**Not carried over** (they only exist because of Java or Spring, or they are debts):
+- Java-serialized Spring sessions: bridged in S02 and replaced in S11.
+- Getter/setter models, entity classes, DTO mapping layers and MapStruct-style converters.
+- Validation repeated across bean validation, the service and the entity: here it's one parse at the edge, plus a database
+  constraint.
+- Spring Modulith's event publication table: the outbox replaces it once Java is off, and `public.event_publication`
+  is dropped in S12.
+- Profile-layered YAML configuration.
+- Open-session-in-view, lazy-loading workarounds, `@Transactional` proxies: transactions here are explicit values.
+
+## 10. Configuration
+
+One `Config` struct, read from the environment at start-up by `Config::from_env()`. It reports **every** missing or
+invalid setting at once and exits non-zero before binding the port. Defaults are in code, next to the field. There
+are no profiles and no layered files: compose sets the environment and tests build a `Config` value directly. Secrets
+use a `Secret<String>` type whose `Debug` prints `<redacted>`.
+
+## 11. Tests: fast as they grow
+
+| Kind | Where | What |
+|---|---|---|
+| Unit | `#[cfg(test)]` next to the code | rules, parsing, state transitions, error mapping. Most tests are these. |
+| Database | `#[sqlx::test]` in the area crate | a fresh database per test, migrated from the Flyway SQL files (below). Queries and transactions. |
+| Handler | `tower::ServiceExt::oneshot` on the area's routes | extractors, status codes and JSON, with fakes for the seams |
+| Contract | the black-box harness (S04) | the same HTTP scenarios against Java and Rust, the safety net for every port |
+
+- There are no full-application boots per test class (Java has 94 `@SpringBootTest` classes). Building a router is a
+  function call, and a test builds only the routes it needs.
+- **The Flyway schema in tests:** the 91 files under `backend/src/main/resources/db/migration/**/V<version>__<name>.sql`
+  are plain SQL, with no placeholders and no Java migrations, and their versions are timestamps that are unique across
+  modules. `platform::testing` turns them into an sqlx `Migrator` in version order, and `#[sqlx::test]` applies it to
+  each fresh database. If sqlx's attribute can't take a migrator built at run time, a build script copies the files
+  into sqlx's `<version>_<name>.sql` naming instead. sqlx creates the databases in parallel on one PostgreSQL server
+  (Docker in CI).
+- Test time is tracked in CI (the job summary). A test that needs more than a second explains why.
+
+## 12. OpenAPI
+
+The OpenAPI document is generated from the Rust types with `utoipa`. Wire types derive `ToSchema`, and handlers are
+annotated through `ApiRoutes`, which also feeds the scope test (§7). While both backends run, the published
+`/v3/api-docs` is Java's with the Rust paths merged in. Once an area moves, the frontend's `schema.d.ts` is generated
+from the Rust document, and a CI diff against the committed file catches an accidental contract change.
+
+## 13. Nothing gets lost: the route inventory
+
+Every route Java serves is accounted for before Java is switched off.
+- **The inventory:** `backend-rs/routes.toml` has one entry per method and path. The entries come from Java's OpenAPI
+  document, plus the routes it leaves out (`/ws`, `/ical/…`, `/oauth2/…`, `/login/oauth2/…`, `/.well-known/…`).
+  Each entry is `java` (still served by Java), `rust` (ported) or `removed`. A `removed` entry must name the owner's
+  approval and its date; so far no entry is removed.
+- **The snapshot:** Java's OpenAPI document is committed as `backend-rs/routes/java-openapi.json`. A Java test fails
+  when the live document differs from it, so a route added to Java can't miss the inventory.
+- **The CI check** (a Rust test, so it runs in the existing job) fails when:
+  - an operation in the snapshot or the extra list has no entry;
+  - an entry marked `rust` isn't registered in `ApiRoutes`, or a registered route isn't marked `rust`;
+  - an entry marked `rust` has no nginx `location` sending it to `backend_rs`;
+  - an entry is `removed` without an approval.
+  The job summary shows the counts: ported, still on Java, removed.
+- **It lands with the harness (S04).** S12's done-when becomes: zero routes still on Java, and zero removed without
+  approval.
+
+## 14. Compile-time hygiene
+
+- Versions, features and lints are declared once in the workspace `Cargo.toml`. Crates set `default-features = false`
+  and list what they use.
+- The proc-macro budget is serde, sqlx, thiserror, tokio's macros and utoipa. A new proc-macro crate needs a reason in
+  its PR.
+- Generics stay at the edge. Inner functions take concrete types, so they aren't monomorphized into every caller.
+- `cargo build --timings` is run when a crate is added or split, and the incremental rebuild time of a touched area
+  is reported in its PR. The dev profile keeps line tables only. CI uses sccache.
+- Adding a crate is cheap; adding an edge in the crate graph is not. Keep the graph wide.
+
+## 15. Roles: one binary, several processes (E61-S13)
+
+One modular core for everything that belongs together. Every part that can run on its own, without turning a function
+call into a network call, gets its own process. It is still one binary and one image: `backend-rs serve --role <role>`,
+one compose service per role. `--role all` runs everything in one process, for development and tests.
+
+| Role | Runs | Why it's separate |
+|---|---|---|
+| `api` | every request/response route not listed for `public`, and the same-transaction calls inside them | the modular core |
+| `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections |
+| `worker` | the outbox consumers (§8) and the periodic tasks, each under a PostgreSQL advisory lock | background work never competes with requests |
+| `media` | the link-icon fetch, orphan media cleanup, and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) |
+| `public` | unauthenticated, cacheable reads: the iCal feeds, link icon serving, the public status page, the changelog, the public directory and landing page | calendar polling and scrapers can't starve signed-in people |
+
+Appendix A gives the role of every Java entry point.
+
+**Roles talk only through PostgreSQL (rows, the outbox, `LISTEN/NOTIFY`) and Redis, never HTTP to each other.** Every
+role links all the crates. A role is only a choice of which routes, consumers and tasks `server` starts. When the
+gateway checks whether someone may subscribe to a club's channel, it calls `clubs` directly on its own connection: the
+code is shared, there is no network hop. The pieces that make this work without any per-process state:
+- the S02 `Caller` and the CSRF check are decided per request, from headers and cookies;
+- sessions (Java's until S11), rate-limit buckets and presence heartbeats are in Redis, so `api` and `public` share them;
+- outbox rows are claimed with `FOR UPDATE SKIP LOCKED`, so any number of workers is safe, and periodic tasks take an
+  advisory lock;
+- realtime envelopes go to the Redis channel `vclubroom:rt`, whichever role writes them.
+
+**Routing:**
+- nginx sends `/ws` to `gateway` and the public paths to `public`;
+- if `public` is down, those requests fall back to `api` (`error_page 502 503 504 = @api`);
+- everything else goes to `api`;
+- the route inventory (§13) gets a role column.
+
+**Egress:**
+- `media` has general egress;
+- `api` reaches only 42's API (sign-in and profile sync) and internal object storage;
+- `worker` reaches only SMTP and the ticket tracker;
+- `gateway` and `public` have none.
+
+**Where the split meets the line the owner drew** (no same-transaction call becomes cross-process):
+- **The 8 same-transaction calls** (§8) all run inside `api` request handling, in `clubs` and `social`. None crosses a
+  role.
+- **Media completion:** `POST /api/media/{id}/complete` does a metadata `HEAD` against internal storage and answers
+  `READY` or `MEDIA_REJECTED` in the same request. That stays in `api`, and it touches no uploaded bytes.
+  Inspecting the bytes later (type sniffing, EXIF stripping, thumbnails) would belong in `media`, which makes
+  completion asynchronous. That needs an additive `PROCESSING` state and the frontend's agreement, and must be
+  decided before such a check is added. It must never be done inside `api` to keep the request synchronous.
+- **Public routes must not depend on the caller.** A `public` route that would vary by session (for example, showing
+  "joined" in the directory) stays in `api`. Each port checks this when it marks a route `public`.
+- **The status page** keeps Java's behaviour when `ops` moves (one checker, a 10 s cache) and runs in `public`, so it
+  survives an `api` outage. If `public` ever runs more than one replica, the checker takes an advisory lock.
+
+**Open decision: byte checks on uploads** (agreed 2026-12-08, not decided yet). Inspecting uploaded bytes never goes in
+`api`. Before any such check is added, an additive `PROCESSING` state for media must be agreed with the frontend,
+because completion then becomes asynchronous and runs in `media`.
+
+**Other candidates under the same rule**, not split yet:
+- the bulk 42 campus sync, if it becomes periodic: `worker`, not `api`;
+- OAuth for apps and OIDC (`/oauth2/…`, `/.well-known/…`): they are tied to sessions and consent, so they stay in `api`;
+- iCal generation is already in `public`.
+
+No sixth role is proposed now.
+
+**Heartbeats for the status page (planned with S13, built in S14 #601):**
+- **Table:** `ops.process_heartbeats (instance_id uuid PRIMARY KEY, role text, version text, started_at timestamptz,
+  beat_at timestamptz, stopping boolean, signals jsonb)`, in a new `ops` schema created by a Flyway migration. The
+  DML role covers it through its default privileges.
+- **Beats:** each process upserts its row every 10 s, and once more on SIGTERM with `stopping = true`.
+- **Signals per role:**
+  - `api`: pool connections in use and requests in flight;
+  - `gateway`: open sockets and the Redis subscription;
+  - `worker`: the oldest pending outbox row's age, and each task's last run;
+  - `media`: queued fetches and the last fetch result;
+  - `public`: the checker's last result.
+- **States per role, derived by `public`:**
+  - `UP`: a fresh beat with signals within limits;
+  - `DEGRADED`: a fresh beat with a signal past its limit;
+  - `DOWN`: no beat for 30 s;
+  - `UPDATING`: every instance is `stopping`, or started under 60 s ago, for at most 2 minutes. This needs no
+    change to deploy.sh.
+- **Output:** the entries are added to `/api/public/status` `services` (an additive change), with names chosen by the
+  design lead.
+- **Fallback:** nginx falls back from `public` to `api`, then to a static answer.
+
+## Appendix A. Coverage map: every Java entry point and its Rust home
+
+Generated on 2026-12-08 from `origin/main` (08a56bd1). It lists every controller, every scheduled job, and every event
+listener, including the 14 classes whose names don't end in Controller, Job, Listener or Scheduler. Routes are counted
+separately by the route inventory (§13). A port updates the rows it moves. A row with no Rust home is a bug in this
+document.
+
+### A.0 `shared/` and the cross-cutting pieces
+
+Everything here is linked into every role, except TypingThrottle (`gateway`) and the demo seeding (a one-off command).
+
+| Java | Rust home | Note |
+|---|---|---|
+| shared/config: ClockConfig | `platform` `Clock` seam (§3) | |
+| shared/config: OpenApiConfig | `platform` OpenAPI (§12) | utoipa document, merged with Java's while both run |
+| shared/config: EventPublicationMaintenance | dropped | Spring Modulith's registry; the outbox retries (§8) |
+| shared/error: GlobalExceptionHandler and the exception types | `platform::http` `ApiError`, plus per-area error enums (§6) | W1, W2, W4 |
+| shared/merge: AccountMergeStep, MergeSql, MergeCount, and the 18 `*MergeStep`s | each area's `merge_accounts(tx, from, into) -> MergeCount`; SQL helpers in `platform::merge`; orchestration in `admin` | one transaction for the whole merge |
+| shared/realtime: TypingThrottle | `realtime` | |
+| shared/security: Actor, AuthenticatedUser | `platform` `Caller` (§7) | |
+| shared/security: ApiScopes, ApiArea | `platform` `Scope` and `ApiRoutes` (§7) | replaces EveryEndpointHasAScope |
+| shared/security: RateLimitProperties | `Config` and the rate-limit layer | W7 |
+| shared/text: Emoji (the emoji token) | `domain::text` | |
+| conversation/Mentions (the `<@uuid>` mention token) | `domain::text` | the token rule is shared with the apps, so it moves out of the area |
+| Markdown | — | the backend has none: the frontend renders it. `domain` gets it only if the apps' core needs it |
+| shared/web: PageResponse, CursorPage, TimeCursor | `platform::http::page` | W8 |
+| shared/web: AppLinks | `platform` (public URLs from `Config`) | |
+| shared/demo: DemoData and the 9 `*DemoSeeder`/`*Demo*` classes | `backend-rs seed-demo`: an idempotent subcommand. `server` runs each area's `demo::seed(tx)` in Java's order, and delivers the outbox between steps instead of polling for 30 s | Java seeds while it owns the areas; the command takes over area by area, and entirely in S12 |
+| identity: the 42 profile sync, campus groups | sync in `identity`; groups in `clubs` (a consumer of `UserProfileSynced`) | campus groups are platform-wide groups of the same type as club groups, used as audiences of space rules, so they stay with groups |
+
+### A.1 Controllers (76)
+
+| Java | Rust crate | Role | Note |
+|---|---|---|---|
+| audit/AuditController | `admin` | api |  |
+| calendar/CalendarController | `calendar` | api |  |
+| calendar/ClubEventController | `calendar` | api |  |
+| calendar/FeedTokenController | `calendar` | api |  |
+| calendar/IcalFeedController | `calendar` | public | W14 fixed additively |
+| calendar/RsvpController | `calendar` | api |  |
+| chat/ChatMessageController | `messages` | api |  |
+| chat/ChatReadController | `messages` | api |  |
+| club/ClubAdminController | `clubs` | api | an area's admin routes live in the area, with an admin scope |
+| club/ClubController | `clubs` | api |  |
+| club/RevivalController | `clubs` | api |  |
+| community/CommunityController | `posts` | api |  |
+| community/ModerationController | `moderation` | api |  |
+| community/RoomController | `messages` | api |  |
+| community/TopicAdminController | `messages` | api |  |
+| conversation/ConversationController | `messages` | api |  |
+| discovery/PublicDirectoryController | `discovery` | public |  |
+| emoji/EmojiController | `emoji` | api |  |
+| forum/CommentController | `posts` | api |  |
+| forum/FeedController | `posts` | api |  |
+| forum/ForumReadController | `posts` | api |  |
+| forum/PostController | `posts` | api |  |
+| forum/ReactionController | `posts` | api |  |
+| goals/GoalBadgeController | `goals` | api |  |
+| goals/GoalCalendarController | `goals` | api |  |
+| goals/GoalController | `goals` | api |  |
+| group/AdminCampusGroupController | `clubs` | api | campus groups are platform-wide groups, the same type as club groups (audiences of space rules) |
+| group/CampusGroupController | `clubs` | api | see AdminCampusGroupController |
+| group/ClubGroupController | `clubs` | api |  |
+| history/TimelineController | `history` | api |  |
+| identity/SignInLinkController | `identity` | api |  |
+| identity/AdminAccountMergeController | `admin` | api | runs each area's `merge_accounts` (§1) |
+| identity/AdminAppController | `identity` | api |  |
+| identity/AdminPlatformSettingsController | `identity` | api | 42 sign-in setting, with sign-in |
+| identity/AdminUserController | `identity` | api |  |
+| identity/AuthController | `identity` | api |  |
+| identity/AuthorizedAppController | `identity` | api |  |
+| identity/BlockController | `social` | api | blocks are people-to-people, with the rest of `social` |
+| identity/ClubroomNameController | `identity` | api |  |
+| identity/MeController | `identity` | api |  |
+| identity/OAuthAppController | `identity` | api |  |
+| identity/OAuthConsentController | `identity` | api |  |
+| identity/PasswordResetController | `identity` | api |  |
+| identity/ProfilePictureController | `identity` | api |  |
+| identity/SignInMethodsController | `identity` | api |  |
+| identity/TokenController | `identity` | api |  |
+| identity/TwoFactorController | `identity` | api |  |
+| identity/UserController | `identity` | api |  |
+| media/MediaController | `media` | api |  |
+| membership/AdminOwnershipController | `clubs` | api |  |
+| membership/InviteLinkController | `clubs` | api |  |
+| membership/JoinRequestController | `clubs` | api |  |
+| membership/MemberController | `clubs` | api |  |
+| membership/MembershipController | `clubs` | api |  |
+| membership/OwnershipController | `clubs` | api |  |
+| membership/ProfileController | `social` | api | a member's public profile page; `social` reads `clubs` membership through a join (§4) |
+| membership/RoleController | `clubs` | api |  |
+| notification/NotificationController | `notify` | api |  |
+| notification/PreferenceController | `notify` | api |  |
+| ops/ChangelogController | `ops` | public |  |
+| ops/OpsController | `ops` | api | admin scope |
+| ops/PublicStatusController | `ops` | public |  |
+| report/CommunityRulesController | `moderation` | api |  |
+| report/ReportController | `moderation` | api |  |
+| social/ActivitySharingController | `social` | api |  |
+| social/FollowController | `social` | api |  |
+| social/FollowListController | `social` | api |  |
+| social/FriendController | `social` | api |  |
+| social/LinkIconController | `social` | public | W14 fixed additively |
+| social/MyFeedController | `social` | api |  |
+| social/PresenceController | `social` | api |  |
+| social/ProfileLookController | `social` | api |  |
+| space/ChannelController | `clubs` | api |  |
+| space/SpaceController | `clubs` | api |  |
+| support/CantLogInController | `admin` | api | public, rate-limited by IP |
+| support/SupportController | `admin` | api |  |
+
+### A.2 Listeners (72)
+
+The §8 column: **same tx** (a direct call in the producer's transaction: producer and consumer share a crate), **outbox** (a consumer of the producer's outbox row, after commit: what Java does today for every listener), or a non-event hook. Role: a same-tx call runs in the request's process (api); outbox consumers run in worker.
+
+| Java listener | Event | Rust crate | §8 | Role |
+|---|---|---|---|---|
+| calendar/ClubArchivedListener.on | ClubArchived (`clubs`) | `calendar` | outbox | worker |
+| calendar/MemberLeftListener.on | MemberLeft (`clubs`) | `calendar` | outbox | worker |
+| chat/GoalChatAnnouncements.on | GoalFinished (`goals`) | `messages` | outbox | worker |
+| discovery/ClubCardProjector.on | ClubProfileUpdated (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | ClubApproved (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | MemberJoined (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | MemberLeft (`clubs`) | `discovery` | outbox | worker |
+| discovery/ClubCardProjector.on | PostPublished (`posts`) | `discovery` | outbox | worker |
+| forum/GoalThreadMarkers.on | GoalMilestoneReached (`goals`) | `posts` | outbox | worker |
+| goals/GoalsMemberLeftListener.on | MemberLeft (`clubs`) | `goals` | outbox | worker |
+| group/CampusGroupSyncListener.on | UserProfileSynced (`identity`) | `clubs` | outbox | worker |
+| group/MembershipEndedListener.on | MemberLeft (`clubs`) | `clubs` | same tx | api |
+| history/TimelineProjector.on | ClubCreationRequested (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | ClubApproved (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | ClubArchived (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | ClubRevived (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | OwnerAdded (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | OwnerSteppedDown (`clubs`) | `history` | outbox | worker |
+| history/TimelineProjector.on | OwnerRemoved (`clubs`) | `history` | outbox | worker |
+| identity/FirstPartyClients.register | — | `identity` | start-up step: registers the first-party OAuth clients when the app starts: a function `server` calls at start-up | api |
+| membership/ClubLifecycleListener.on | ClubApproved (`clubs`) | `clubs` | same tx | api |
+| membership/ClubLifecycleListener.on | ClubArchived (`clubs`) | `clubs` | same tx | api |
+| membership/ClubLifecycleListener.on | ClubRevived (`clubs`) | `clubs` | same tx | api |
+| membership/ClubLifecycleListener.on | ClubProfileUpdated (`clubs`) | `clubs` | same tx | api |
+| notification/CalendarNotificationListener.on | EventScheduled (`calendar`) | `notify` | outbox | worker |
+| notification/CalendarNotificationListener.on | EventUpdated (`calendar`) | `notify` | outbox | worker |
+| notification/CalendarNotificationListener.on | EventReminderDue (`calendar`) | `notify` | outbox | worker |
+| notification/CalendarNotificationListener.on | EventCancelled (`calendar`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubCreationRequested (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubApproved (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubRejected (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubArchived (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubRevivalRequested (`clubs`) | `notify` | outbox | worker |
+| notification/ClubNotificationListener.on | ClubRevived (`clubs`) | `notify` | outbox | worker |
+| notification/CommunityNotificationListener.on | CommunityContentRemoved (`moderation`) | `notify` | outbox | worker |
+| notification/DirectMessageNotificationListener.on | DirectMessageSent (`messages`) | `notify` | outbox | worker |
+| notification/ForumNotificationListener.on | PostPublished (`posts`) | `notify` | outbox | worker |
+| notification/ForumNotificationListener.on | CommentAdded (`posts`) | `notify` | outbox | worker |
+| notification/FriendNotificationListener.on | FriendRequestSent (`social`) | `notify` | outbox | worker |
+| notification/FriendNotificationListener.on | FriendRequestAccepted (`social`) | `notify` | outbox | worker |
+| notification/GoalNotificationListener.on | GoalItemDueSoon (`goals`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | AccessTokenExpiring (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | TwoFactorReset (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | AccessRestored (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | AccountMerged (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | PasswordResetRequested (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | SignInMethodChanged (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | ClubroomNameNotice (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | ProfilePictureRemovedByAdmin (`identity`) | `notify` | outbox | worker |
+| notification/IdentityNotificationListener.on | TwoFactorLockedOutRepeatedly (`identity`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | JoinRequested (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | JoinRequestDecided (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | OwnershipInvitationSent (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | OwnerAdded (`clubs`) | `notify` | outbox | worker |
+| notification/MembershipNotificationListener.on | OwnerRemoved (`clubs`) | `notify` | outbox | worker |
+| notification/ReportNotificationListener.on | CommunityRulesPublished (`moderation`) | `notify` | outbox | worker |
+| notification/ReportNotificationListener.on | ReportFiled (`moderation`) | `notify` | outbox | worker |
+| notification/ReportNotificationListener.on | ReportHandled (`moderation`) | `notify` | outbox | worker |
+| notification/SupportNotificationListener.on | TicketSubmitted (`admin`) | `notify` | outbox | worker |
+| notification/SupportNotificationListener.on | TicketReplied (`admin`) | `notify` | outbox | worker |
+| notification/SupportNotificationListener.on | TicketStatusChanged (`admin`) | `notify` | outbox | worker |
+| realtime/LiveAccessInterceptor.connected | — | `realtime` | gateway code: WebSocket connect hook, not a domain event: part of the gateway's connection handling | gateway |
+| realtime/LiveAccessInterceptor.disconnected | — | `realtime` | gateway code: WebSocket disconnect hook | gateway |
+| realtime/LiveConnectionLog.opened | — | `realtime` | gateway code: connection log | gateway |
+| realtime/LiveConnectionLog.closed | — | `realtime` | gateway code: connection log | gateway |
+| social/ActivityRecorder.on | MemberJoined (`clubs`) | `social` | outbox | worker |
+| social/ActivityRecorder.on | PostPublished (`posts`) | `social` | outbox | worker |
+| social/ActivityRecorder.on | EventScheduled (`calendar`) | `social` | outbox | worker |
+| social/ActivityRecorder.on | ClubApproved (`clubs`) | `social` | outbox | worker |
+| social/BlockListener.on | UserBlocked (`social`) | `social` | same tx | api |
+| space/DefaultSpaceProvisioner.on | ClubApproved (`clubs`) | `clubs` | same tx | api |
+| space/GroupDeletedListener.on | GroupDeleted (`clubs`) | `clubs` | same tx | api |
+
+### A.3 Scheduled jobs (15)
+
+| Java job | Rust crate | Becomes | Role | Note |
+|---|---|---|---|---|
+| audit/AuditService.prune | `admin` | periodic task | worker | audit retention |
+| calendar/ReminderScheduler.sendDueReminders | `calendar` | periodic task | worker | writes `EventReminderDue` outbox rows |
+| goals/GoalCalendar.remindDueTomorrow | `goals` | periodic task | worker | writes `GoalItemDueSoon` outbox rows |
+| identity/TokenExpiryReminderJob.remind | `identity` | periodic task | worker | writes `AccessTokenExpiring` outbox rows |
+| media/OrphanMediaCleanupJob.cleanUp | `media` | periodic task | media | removes uploads never attached |
+| membership/InvitationExpiryJob.expire | `clubs` | periodic task | worker | expires ownership invitations |
+| notification/EmailDispatchJob.sendPendingEmails | `notify` | outbox delivery | worker | the email table is already an outbox: it becomes the `email` outbox kind's handler (§8) |
+| shared/EventPublicationMaintenance.resubmitStuckPublications | `—` | dropped | — | Spring Modulith's registry: the outbox's own retry replaces it |
+| shared/EventPublicationMaintenance.purgeCompletedPublications | `—` | dropped | — | same; `public.event_publication` goes in S12 |
+| social/ActivityRecorder.prune | `social` | periodic task | worker | activity retention |
+| social/LinkIcons.fetchDue | `social` | periodic task | media | fetches profile links' icons |
+| social/LinkIcons.prune | `social` | periodic task | media | icon retention |
+| support/TrackerSyncJob.sendTickets | `admin` | periodic task | worker | support tickets to the tracker (Forgejo) |
+| support/TrackerSyncJob.sendReplies | `admin` | periodic task | worker | support replies to the tracker |
+| support/TrackerSyncJob.readTrackerChanges | `admin` | periodic task | worker | tracker changes back into tickets |
