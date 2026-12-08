@@ -11,3 +11,7 @@ f0c7c6d1442be9695e40edb5cf8c26e15dd8951f:backend/src/test/resources/application.
 3e2f570454015f63b282618f91203786a88bb42d:backend/src/main/java/pt/vclubroom/identity/infrastructure/oauth/OidcSigningKeys.java:private-key:70
 # 2026-12-04: a fake temporary password in a mocked response (E37-S06 test), replaced by temp-pass-1 in the next commit
 047c1a8826d74ef6791f104177a433d7a93fee3c:frontend/src/features/admin/UsersPage.test.tsx:generic-api-key:95
+# 2026-12-08: E61-S02 test values in their original commits, marked gitleaks:allow inline since: the CI placeholder
+# proxy secret in the nginx -t step, and a UUID token id in a unit test.
+6fe422e0ce792ca03c307c707dd58bfaa9caa4d7:.github/workflows/ci.yml:generic-api-key:137
+d7b301df766a00e9b0d9f398b65fb802ad8251c2:backend-rs/crates/platform/src/http/routes.rs:generic-api-key:288

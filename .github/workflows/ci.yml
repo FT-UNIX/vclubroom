@@ -133,10 +133,12 @@ jobs:
           status=0; docker run --rm vclubroom-backend-rs:ci unknown-command || status=$?
           [ "$status" -eq 2 ] || { echo "::error::expected the usage exit code 2, got $status"; exit 1; }
       - name: The proxy's nginx config is valid, with the Rust backend's secret filled in (E61-S02)
+        env:
+          PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
         run: |
-          docker run --rm -e BACKEND_RS_PROXY_SECRET=ci-secret-0123456789abcdef \
+          docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e PROXY_SECRET \
             --add-host backend:127.0.0.1 --add-host backend-rs:127.0.0.1 --add-host seaweedfs:127.0.0.1 \
-            vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -q "ci-secret-0123456789abcdef" /etc/nginx/conf.d/backend-rs.conf'
+            vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -qF "$PROXY_SECRET" /etc/nginx/conf.d/backend-rs.conf'
       - name: Validate the compose files with the example environment
         run: |
           cp .env.example .env
