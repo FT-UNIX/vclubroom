@@ -3,15 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
-import { type FollowEntry, useFollow, useFollowList, useRemoveFollower } from "@/features/friends";
+import { FollowButton, type FollowEntry, useFollowList, useRemoveFollower } from "@/features/friends";
+import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
 import { csrfHeader } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { useDebounce } from "@/shared/lib/useDebounce";
 import { cn } from "@/shared/lib/utils";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { PersonRow } from "@/shared/ui/PersonRow";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Input } from "@/shared/ui/input";
@@ -87,6 +89,7 @@ export function FollowList({ person, kind, isMine, me }: {
   const hidden = list.error instanceof ApiError && list.error.status === 403;
   const items = (list.data?.pages.flatMap((p) => p?.items ?? []) ?? []).filter((e) => !removed.has(e.person?.id ?? ""));
   const total = list.data?.pages[0]?.total ?? 0;
+  const { data: presence } = usePresence(items.map((e) => e.person?.id).filter((id): id is string => !!id));
 
   function removeFollower(entry: FollowEntry) {
     const id = entry.person?.id ?? "";
@@ -118,7 +121,7 @@ export function FollowList({ person, kind, isMine, me }: {
       ) : (
         <ul aria-label={kind === "followers" ? "Followers" : "Following"} className="divide-y rounded-xl border bg-card">
           {items.map((entry) => (
-            <Row key={entry.person?.id} entry={entry} me={me}
+            <Row key={entry.person?.id} entry={entry} me={me} presence={presence?.get(entry.person?.id ?? "")}
                  onRemove={isMine && kind === "followers" ? () => removeFollower(entry) : undefined} />
           ))}
         </ul>
@@ -142,54 +145,28 @@ function emptyHint(kind: "followers" | "following"): string {
   return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in Discover.";
 }
 
-/** One person: picture, name, @handle, label, "Follows you", and Follow/Following (or "You"); my followers also get "…". */
-function Row({ entry, me, onRemove }: { entry: FollowEntry; me?: string; onRemove?: () => void }) {
+/** One person: the shared row with presence, label and "Follows you", Follow/Following (or "You"); my followers also get "…". */
+function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: string; presence?: Presence; onRemove?: () => void }) {
   const p = entry.person ?? {};
   const name = p.displayName ?? p.login ?? "";
   return (
-    <li className="flex items-center gap-3 px-3 py-2">
-      <ClubAvatar name={name} url={p.avatarUrl} />
-      <div className="min-w-0 flex-1">
-        <Link to={`/u/${p.login}`} className="block truncate text-sm font-medium hover:underline">
-          {name}<AccountLabel label={p.label} className="ml-1.5" />
-        </Link>
-        <p className="truncate text-xs text-muted-foreground">
-          <span className="font-mono">@{p.login}</span>
-          {entry.followsMe && p.id !== me && <span className="ml-2 rounded-sm bg-muted px-1.5 py-0.5">Follows you</span>}
-        </p>
-      </div>
-      {p.id === me ? <span className="text-sm text-muted-foreground">You</span>
-        : p.id && <FollowToggle userId={p.id} name={name} initial={!!entry.followedByMe} />}
-      {onRemove && (
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label={`More for ${name}`} className={buttonVariants({ variant: "ghost", size: "icon" })}>
-            <MoreHorizontalIcon aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={onRemove}>Remove follower</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </li>
-  );
-}
-
-/** Follow, or Following (Unfollow on hover or focus), with Undo after unfollowing. */
-function FollowToggle({ userId, name, initial }: { userId: string; name: string; initial: boolean }) {
-  const follow = useFollow(userId);
-  const [following, setFollowing] = useState(initial);
-  const change = (next: boolean, undo = true) => follow.mutate(next, {
-    onSuccess: () => {
-      setFollowing(next);
-      if (!next && undo) toast(`Unfollowed ${name}.`, { duration: 5000, action: { label: "Undo", onClick: () => change(true, false) } });
-    },
-    onError: (e) => toast.error(e.message),
-  });
-  return (
-    <Button size="sm" variant={following ? "outline" : "default"} disabled={follow.isPending} className="group min-w-24"
-            aria-label={following ? `Unfollow ${name}` : `Follow ${name}`} onClick={() => change(!following)}>
-      {following ? <><span className="group-hover:hidden group-focus-visible:hidden">Following</span><span className="hidden group-hover:inline group-focus-visible:inline">Unfollow</span></> : "Follow"}
-    </Button>
+    <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} />} name={name} login={p.login ?? undefined}
+               tags={<AccountLabel label={p.label} className="ml-0" />} hint={entry.followsMe && p.id !== me ? "Follows you" : undefined}
+               line={presenceLine(presence)}
+               actions={<>
+                 {p.id === me ? <span className="min-w-28 text-center text-sm text-muted-foreground">You</span>
+                   : p.id && <FollowButton userId={p.id} name={name} following={!!entry.followedByMe} />}
+                 {onRemove && (
+                   <DropdownMenu>
+                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${name}`} className="size-9 pointer-coarse:size-11" />}>
+                       <MoreHorizontalIcon aria-hidden="true" />
+                     </DropdownMenuTrigger>
+                     <DropdownMenuContent align="end">
+                       <DropdownMenuItem onClick={onRemove}>Remove follower</DropdownMenuItem>
+                     </DropdownMenuContent>
+                   </DropdownMenu>
+                 )}
+               </>} />
   );
 }
 

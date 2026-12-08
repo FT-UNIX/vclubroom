@@ -106,7 +106,7 @@ describe("People: following, followers and Discover (E59-S02)", () => {
     renderAt("/people/following");
     const following = await screen.findByRole("list", { name: "Following" });
     expect(within(following).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(following).getByText("Follows you")).toBeTruthy();
+    expect(within(following).getAllByText("Follows you").length).toBeGreaterThan(0);     // twice in the DOM: line 1 from sm up, line 2 on phones
     const tabs = screen.getByRole("navigation", { name: "People" });
     expect(within(tabs).getByRole("link", { name: /^Following/ }).textContent).toBe("Following2");
     expect(within(tabs).getByRole("link", { name: /^Following/ }).getAttribute("aria-current")).toBe("page");
@@ -119,10 +119,13 @@ describe("People: following, followers and Discover (E59-S02)", () => {
   });
 
   it("finds people in Discover: who's around now, and a search", async () => {
-    backend({ ...base, "/api/presence/active": [{ person: carol, presence: { userId: "u-carol", state: "ONLINE" } }] });
+    backend({ ...base, "/api/presence/active": [{ person: carol, presence: { userId: "u-carol", state: "ONLINE" } }],
+              "/api/users/{userId}/follow": { followers: 0, following: 1, followedByMe: true } });
     renderAt("/people/discover");
     const active = await screen.findByRole("list", { name: "Active now" });
     expect(within(active).getByText("Carol Silva")).toBeTruthy();
+    expect(within(active).getByText("Online")).toBeTruthy();                                // presence on line 2
+    expect(await within(active).findByRole("button", { name: "Unfollow Carol Silva" })).toBeTruthy();   // I follow her: Following
     expect(screen.getByRole("textbox", { name: "Find people" })).toBeTruthy();
     expect(document.title).toContain("Discover");
   });

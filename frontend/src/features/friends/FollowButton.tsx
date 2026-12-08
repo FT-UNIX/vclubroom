@@ -1,18 +1,40 @@
+import { CheckIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { useFollow, useFollowStats } from "./api";
 
-/** Follow or unfollow someone (E32-S07); friends are separate. */
-export function FollowButton({ userId, name }: { userId: string; name: string }) {
-  const { data } = useFollowStats(userId);
+/**
+ * Follow or unfollow someone (E32-S07); friends are separate. The two states read apart at a glance (E59-S02 design
+ * review): Follow is outline with a plus; Following is a muted fill with a check, and turns into "Unfollow" in
+ * destructive ink on hover or focus with a mouse. Unfollowing offers Undo. One width for both, so a list's column
+ * lines up. `following` is the state when the list already knows it; otherwise it's asked for.
+ */
+export function FollowButton({ userId, name, following: known }: { userId: string; name: string; following?: boolean }) {
+  const { data } = useFollowStats(known === undefined ? userId : undefined);
   const follow = useFollow(userId);
-  const following = !!data?.followedByMe;
+  const [mine, setMine] = useState<boolean | undefined>(known);
+  const following = mine ?? !!data?.followedByMe;
+  const ready = mine !== undefined || !!data;
+  const change = (next: boolean, offerUndo = true) => follow.mutate(next, {
+    onSuccess: () => {
+      setMine(next);
+      if (!next && offerUndo) toast(`Unfollowed ${name}.`, { duration: 5000, action: { label: "Undo", onClick: () => change(true, false) } });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const swap = "pointer-fine:group-hover/follow:hidden pointer-fine:group-focus-visible/follow:hidden";
   return (
-    <Button size="sm" variant="outline" disabled={!data || follow.isPending}
-            aria-label={following ? `Unfollow ${name}` : `Follow ${name}`}
-            onClick={() => follow.mutate(!following, { onError: (e) => toast.error(e.message) })}>
-      {following ? "Following" : "Follow"}
+    <Button size="sm" variant={following ? "secondary" : "outline"} disabled={!ready || follow.isPending} className="group/follow min-w-28"
+            aria-label={following ? `Unfollow ${name}` : `Follow ${name}`} onClick={() => change(!following)}>
+      {following ? (
+        <>
+          <CheckIcon aria-hidden="true" className={swap} />
+          <span className={swap}>Following</span>
+          <span className="hidden text-destructive pointer-fine:group-hover/follow:inline pointer-fine:group-focus-visible/follow:inline">Unfollow</span>
+        </>
+      ) : <><PlusIcon aria-hidden="true" />Follow</>}
     </Button>
   );
 }

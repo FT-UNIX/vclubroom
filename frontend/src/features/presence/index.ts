@@ -5,3 +5,4 @@ export { PresenceHeartbeat } from "./PresenceHeartbeat";
 export { CustomStatusDialog, StatusMenuItems } from "./StatusMenuItems";
 export { BusyBanner } from "./BusyBanner";
 export { MyPresenceBadge, MyStatusLive, useMyPresence } from "./MyPresence";
+export { PresenceAvatar, presenceLine } from "./PresenceAvatar";

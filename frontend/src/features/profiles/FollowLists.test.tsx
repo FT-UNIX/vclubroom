@@ -48,7 +48,7 @@ describe("follower lists (E42-S07, E42-S08)", () => {
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
     renderFollowers();
     const list = await screen.findByRole("list", { name: "Followers" });
-    expect(within(list).getAllByText("Follows you")).toHaveLength(2);
+    expect(within(list).getAllByText("Follows you")).toHaveLength(4);                         // 2 people; line 1 from sm up, line 2 on phones
     expect(within(list).getByRole("button", { name: "Follow Rui Costa" })).toBeTruthy();
     expect(within(list).getByRole("button", { name: "Unfollow Vera" })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Search this list" })).toBeNull();             // 2 people: no search

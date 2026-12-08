@@ -33,18 +33,18 @@ describe("PeopleView (E32-S05)", () => {
   it("shows who's around, with presence, status and ways to connect", async () => {
     renderView();
     const active = await screen.findByRole("list", { name: "Active now" });
-    expect(within(active).getByRole("link", { name: "Profile of Ana" }).getAttribute("href")).toBe("/u/ana");
+    expect(within(active).getByRole("link", { name: "Ana" }).getAttribute("href")).toBe("/u/ana");
     expect(within(active).getByRole("img", { name: "Busy" })).toBeTruthy();
     expect(within(active).getByText("📚 Exams")).toBeTruthy();
     expect(within(active).getByRole("button", { name: "Add Ana" })).toBeTruthy();
-    expect(within(active).getByRole("button", { name: "Message" })).toBeTruthy();
+    expect(within(active).getAllByRole("button", { name: "Message" })).toHaveLength(2);           // full, and the icon for phones
     expect(within(active).getByRole("button", { name: "Follow Ana" })).toBeTruthy();
   });
 
   it("finds people by name or login, without buttons for myself", async () => {
     renderView();
     fireEvent.change(screen.getByRole("textbox", { name: "Find people" }), { target: { value: "ru" } });
-    expect(await screen.findByRole("link", { name: "Profile of Rui" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Rui" })).toBeTruthy();
     const found = screen.getByRole("list", { name: "People found" });
     expect(await within(found).findByRole("img", { name: "Away" })).toBeTruthy();
     expect(within(found).getAllByRole("button", { name: /Add/ })).toHaveLength(1);              // not for me
