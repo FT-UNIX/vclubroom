@@ -8,7 +8,8 @@ import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
-import { ChatLayoutProvider } from "@/shared/chat";
+// its own module, not the barrel: the chat views and the composer load with their routes (size budget)
+import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
 import { buttonVariants } from "@/shared/ui/button";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
