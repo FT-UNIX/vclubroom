@@ -19,7 +19,8 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 @RestController
 class RoomController {
 
-    record NewRoomMessage(String body) { }
+    /** clientNonce (E58, optional): the app's id for a new message, the same on every retry of it. */
+    record NewRoomMessage(String body, java.util.UUID clientNonce) { }
 
     private final RoomService rooms;
 
@@ -37,7 +38,7 @@ class RoomController {
     @ResponseStatus(HttpStatus.CREATED)
     RoomMessageView sendRoomMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("slug") String slug,
                                     @RequestBody NewRoomMessage request) {
-        return rooms.send(me.userId(), slug, request.body());
+        return rooms.send(me.userId(), slug, request.body(), request.clientNonce());
     }
 
     @DeleteMapping("/api/community/messages/{messageId}")

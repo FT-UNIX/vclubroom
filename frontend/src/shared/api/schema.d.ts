@@ -4040,6 +4040,8 @@ export interface components {
             createdAt?: string;
             deleted?: boolean;
             hidden?: boolean;
+            /** Format: uuid */
+            clientNonce?: string;
         };
         RoomPage: {
             items?: components["schemas"]["RoomMessageView"][];
@@ -4048,6 +4050,8 @@ export interface components {
         };
         NewRoomMessage: {
             body?: string;
+            /** Format: uuid */
+            clientNonce?: string;
         };
         ModeratorView: {
             person?: components["schemas"]["UserSummary"];

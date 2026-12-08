@@ -114,4 +114,30 @@ class RoomIntegrationTests {
         org.assertj.core.api.Assertions.assertThat(rooms.canSubscribe(new Actor(UUID.randomUUID(), false), destination)).isTrue();
         org.assertj.core.api.Assertions.assertThat(rooms.supports("/topic/community/x/messages")).isFalse();
     }
+
+    /** E58: a retried send with the same clientNonce answers the message it created, pushed once; the nonce comes back. */
+    @Test
+    void aRetriedSendWithTheSameNonceIsTheSameMessage() throws Exception {
+        User ana = person("Ana Nonce");
+        User rui = person("Rui Nonce");
+        UUID nonce = UUID.randomUUID();
+        String text = "only once " + TestRequests.suffix();
+        String body = "{\"body\":\"" + text + "\",\"clientNonce\":\"" + nonce + "\"}";
+
+        String sent = as(ana, post("/api/community/topics/{slug}/messages", "help"), body).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.clientNonce").value(nonce.toString())).andReturn().getResponse().getContentAsString();
+        Number id = JsonPath.read(sent, "$.id");
+        as(ana, post("/api/community/topics/{slug}/messages", "help"), body).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(id)).andExpect(jsonPath("$.clientNonce").value(nonce.toString()));
+        as(rui, post("/api/community/topics/{slug}/messages", "help"), "{\"body\":\"mine\",\"clientNonce\":\"" + nonce + "\"}")
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(not(id)));
+        as(ana, post("/api/community/topics/{slug}/messages", "help"), "{\"body\":\"" + text + "\"}").andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id").value(not(id))).andExpect(jsonPath("$.clientNonce").value(org.hamcrest.Matchers.nullValue()));
+
+        mvc.perform(get("/api/community/topics/{slug}/messages", "help").with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.body == '" + text + "')]", org.hamcrest.Matchers.hasSize(2)));
+        verify(realtime, org.mockito.Mockito.times(1)).toTopic(any(), eq("message.created"),
+            org.mockito.ArgumentMatchers.argThat(m -> m instanceof pt.vclubroom.community.application.RoomMessageView v
+                && v.id() == id.longValue()));
+    }
 }

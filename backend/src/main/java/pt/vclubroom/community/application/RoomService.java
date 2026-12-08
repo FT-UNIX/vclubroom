@@ -13,7 +13,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.api.Blocks;
@@ -53,12 +52,13 @@ public class RoomService {
         return "/topic/community/" + topicId + "/messages";
     }
 
-    private record Row(long id, UUID topicId, UUID authorId, String body, Instant createdAt, boolean deleted, boolean hidden) { }
+    private record Row(long id, UUID topicId, UUID authorId, String body, Instant createdAt, boolean deleted, boolean hidden,
+                       UUID clientNonce) { }
 
     private static Row row(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Row(rs.getLong("id"), rs.getObject("topic_id", UUID.class), rs.getObject("author_id", UUID.class),
             rs.getString("body"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("deleted_at") != null,
-            rs.getTimestamp("hidden_at") != null);
+            rs.getTimestamp("hidden_at") != null, rs.getObject("client_nonce", UUID.class));
     }
 
     @Transactional(readOnly = true)
@@ -81,7 +81,20 @@ public class RoomService {
 
     @Transactional
     public RoomMessageView send(UUID me, String topicSlug, String body) {
+        return send(me, topicSlug, body, null);
+    }
+
+    /**
+     * E58: clientNonce, made by the app before sending and the same on every retry (null: none, as from older clients);
+     * a retry answers the message it already created, without pushing it again.
+     */
+    @Transactional
+    public RoomMessageView send(UUID me, String topicSlug, String body, UUID clientNonce) {
         UUID topicId = topicId(topicSlug, true);
+        var existing = byNonce(topicId, me, clientNonce);
+        if (existing.isPresent()) {
+            return views(List.of(existing.get())).getFirst();               // a retry: the same message, not a new one
+        }
         String text = body == null ? "" : body.strip();
         if (text.isEmpty()) {
             throw new InvalidRequestException("ROOM_MESSAGE_EMPTY", "Write something.");
@@ -90,11 +103,17 @@ public class RoomService {
             throw new InvalidRequestException("ROOM_MESSAGE_TOO_LONG", "A message can have up to " + MAX_LENGTH + " characters.");
         }
         Instant now = clock.instant();
-        var key = new GeneratedKeyHolder();
-        jdbc.update("insert into community.room_messages (topic_id, author_id, body, created_at) values (:topic, :author, :body, :at)",
-            new MapSqlParameterSource("topic", topicId).addValue("author", me).addValue("body", text).addValue("at", Timestamp.from(now)),
-            key, new String[] {"id"});
-        RoomMessageView view = views(List.of(new Row(key.getKey().longValue(), topicId, me, text, now, false, false))).getFirst();
+        Long id = jdbc.query("""
+                insert into community.room_messages (topic_id, author_id, body, created_at, client_nonce)
+                values (:topic, :author, :body, :at, :nonce)
+                on conflict (topic_id, author_id, client_nonce) where client_nonce is not null do nothing returning id""",
+            new MapSqlParameterSource("topic", topicId).addValue("author", me).addValue("body", text).addValue("at", Timestamp.from(now))
+                .addValue("nonce", clientNonce),
+            (rs, n) -> rs.getLong(1)).stream().findFirst().orElse(null);
+        if (id == null) {                                                   // the same retry, at the same moment
+            return views(List.of(byNonce(topicId, me, clientNonce).orElseThrow())).getFirst();
+        }
+        RoomMessageView view = views(List.of(new Row(id, topicId, me, text, now, false, false, clientNonce))).getFirst();
         realtime.toTopic(topic(topicId), "message.created", view);
         return view;
     }
@@ -114,7 +133,16 @@ public class RoomService {
         jdbc.update("update community.room_messages set deleted_at = :at where id = :id",
             new MapSqlParameterSource("at", Timestamp.from(clock.instant())).addValue("id", messageId));
         realtime.toTopic(topic(row.topicId()), "message.deleted",
-            views(List.of(new Row(row.id(), row.topicId(), row.authorId(), null, row.createdAt(), true, false))).getFirst());
+            views(List.of(new Row(row.id(), row.topicId(), row.authorId(), null, row.createdAt(), true, false, row.clientNonce()))).getFirst());
+    }
+
+    private java.util.Optional<Row> byNonce(UUID topicId, UUID authorId, UUID clientNonce) {
+        if (clientNonce == null) {
+            return java.util.Optional.empty();
+        }
+        return jdbc.query("select * from community.room_messages where topic_id = :topic and author_id = :author and client_nonce = :nonce",
+            new MapSqlParameterSource("topic", topicId).addValue("author", authorId).addValue("nonce", clientNonce), (rs, n) -> row(rs))
+            .stream().findFirst();
     }
 
     /** The topic behind a slug; sending needs it not archived. */
@@ -127,6 +155,6 @@ public class RoomService {
     private List<RoomMessageView> views(List<Row> rows) {
         Map<UUID, UserSummary> people = rows.isEmpty() ? Map.of() : users.findByIds(rows.stream().map(Row::authorId).collect(Collectors.toSet()));
         return rows.stream().map(r -> new RoomMessageView(r.id(), r.topicId(), people.get(r.authorId()),
-            r.deleted() || r.hidden() ? null : r.body(), r.createdAt(), r.deleted() || r.hidden(), r.hidden())).toList();
+            r.deleted() || r.hidden() ? null : r.body(), r.createdAt(), r.deleted() || r.hidden(), r.hidden(), r.clientNonce())).toList();
     }
 }

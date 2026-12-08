@@ -24,6 +24,7 @@ class CommunityMergeStep implements AccountMergeStep {
         int posts = m.moveDistinct("community.posts", "author_id", "{t}.repost_of is not null and {t}.deleted_at is null", "repost_of");
         posts += m.move("community.posts", "author_id");
         m.move("community.posts", "hidden_by");
+        jdbc.update("update community.room_messages set client_nonce = null where author_id = ?", from);   // E58: retries are long over
         int room = m.move("community.room_messages", "author_id");
         m.move("community.room_messages", "hidden_by");
         m.moveDistinct("community.reactions", "user_id", null, "post_id", "emoji");
