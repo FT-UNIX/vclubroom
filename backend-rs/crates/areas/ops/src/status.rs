@@ -373,6 +373,28 @@ pub fn derive(snapshot: &Snapshot, last: &mut LastKnown) -> (State, Vec<Found>) 
     (summary, rows)
 }
 
+/// The rows that are Clubroom itself: when one is down, Clubroom isn't working; any other row down is only part of it.
+const CORE: [&str; 2] = ["signing-in", "clubs"];
+
+/// The summary in a sentence (the design lead's status-page.md, SP-2), so every client says the same: the web app,
+/// and native apps without the rule. `rows` are in [`ROWS`]' order.
+#[must_use]
+pub fn sentence(summary: State, rows: &[Found]) -> &'static str {
+    match summary {
+        State::Operational => "Everything is working.",
+        State::Updating => "We're updating Clubroom. Some things may pause for a minute.",
+        State::Degraded => "Some things are slow or not working. Everything else works.",
+        State::Down => {
+            let core_down = ROWS.iter().zip(rows).any(|(row, f)| CORE.contains(&row.id) && f.state == State::Down);
+            if core_down {
+                "Clubroom isn't working right now. The team is on it."
+            } else {
+                "Some things aren't working. Everything else works."
+            }
+        }
+    }
+}
+
 /// The entries the status had before S14 (E19-S02), with Java's rules, kept for whoever reads them; `tickets` is
 /// one of the rows now. Deprecated: removing them needs the owner (routes.toml).
 #[must_use]
@@ -411,6 +433,44 @@ pub fn instance_state(beat: &Beat, now: OffsetDateTime) -> State {
         State::Degraded
     } else {
         State::Down
+    }
+}
+
+#[cfg(test)]
+mod sentence_tests {
+    use super::*;
+
+    fn rows(down: &[&str]) -> Vec<Found> {
+        ROWS.iter()
+            .map(|r| Found {
+                state: if down.contains(&r.id) { State::Down } else { State::Operational },
+                reason: None,
+                checked_at: None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_summary_is_the_design_lead_s_sentence() {
+        assert_eq!(sentence(State::Operational, &rows(&[])), "Everything is working.");
+        assert_eq!(
+            sentence(State::Updating, &rows(&[])),
+            "We're updating Clubroom. Some things may pause for a minute."
+        );
+        assert_eq!(
+            sentence(State::Degraded, &rows(&[])),
+            "Some things are slow or not working. Everything else works."
+        );
+    }
+
+    #[test]
+    fn down_is_all_of_clubroom_only_when_signing_in_or_clubs_is() {
+        let whole = "Clubroom isn't working right now. The team is on it.";
+        let part = "Some things aren't working. Everything else works.";
+        assert_eq!(sentence(State::Down, &rows(&["signing-in"])), whole);
+        assert_eq!(sentence(State::Down, &rows(&["clubs", "tickets"])), whole);
+        assert_eq!(sentence(State::Down, &rows(&["notifications"])), part);
+        assert_eq!(sentence(State::Down, &rows(&["live-updates", "pictures"])), part);
     }
 }
 

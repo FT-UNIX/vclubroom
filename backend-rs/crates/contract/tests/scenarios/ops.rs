@@ -72,6 +72,16 @@ fn the_status_page_is_public() {
             assert_eq!(row["status"], "OPERATIONAL", "the stack is running: {row}");
             assert!(row["checkedAt"].is_string(), "{row}");
         }
+        // The summary in the design lead's words (status-page.md SP-2), for clients without the rule. The core rows
+        // are working, so a DOWN can only be part of Clubroom.
+        let expected = match status.body["status"].as_str() {
+            Some("OPERATIONAL") => "Everything is working.",
+            Some("UPDATING") => "We're updating Clubroom. Some things may pause for a minute.",
+            Some("DEGRADED") => "Some things are slow or not working. Everything else works.",
+            Some("DOWN") => "Some things aren't working. Everything else works.",
+            other => panic!("not a status: {other:?}"),
+        };
+        assert_eq!(status.body["summary"], expected, "{}", status.body);
         let text = String::from_utf8_lossy(&status.bytes);
         for internal in ["\"java\"", "worker", "instance", "version"] {
             assert!(!text.contains(internal), "the public answer says {internal}: {text}");

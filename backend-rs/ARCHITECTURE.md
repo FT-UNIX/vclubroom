@@ -538,9 +538,12 @@ tasks). The pieces that make this work without any per-process state:
 - **Served by `public`**, with `api` as its fallback, and a static 503 problem (`STATUS_UNAVAILABLE`) from nginx when
   neither answers. At most one check per 10 s per process (one checker, the others get the last answer: Java's
   rule), and nginx's 10 s micro-cache on top.
-- **The answers.** `GET /api/public/status`: `{status, services: [{id, name, group, status, reason, checkedAt}],
-  checkedAt}`, the 7 rows first (group `clubroom` or `outside`), then the entries from before (group null,
-  deprecated: removing them needs the owner). Nothing internal. `GET /api/admin/platform/health` (admins, the `api`
+- **The answers.** `GET /api/public/status`: `{status, summary, services: [{id, name, group, status, reason,
+  checkedAt}], checkedAt}`, the 7 rows first (group `clubroom` or `outside`), then the entries from before (group null,
+  deprecated: removing them needs the owner). Nothing internal. `summary` is `status` in the design lead's sentence
+  (status-page.md SP-2), so native apps needn't copy the rule: a DOWN is "Clubroom isn't working right now. The team
+  is on it." only when Signing in or Clubs is down, otherwise "Some things aren't working. Everything else works."
+  Rust's addition; Java's answer never had it. `GET /api/admin/platform/health` (admins, the `api`
   role): per row its instances (roles, version, revision, start, last beat, state, memory, `previousVersion` when
   another instance runs a newer version), `newestVersion` and its numbers (`openConnections`; `backlog`,
   `oldestSeconds`, `failedLastHour`, `emailsGivenUp`; `storageReachable`, `oldestPendingUploadSeconds`), then the
