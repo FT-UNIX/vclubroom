@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE discovery.club_cards SET last_activity_at = greatest(coalesce(last_activity_at, $2), $2)\n         WHERE club_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "79babd91cdad23eb90d929f1370c8a354d763c2650d544467313a96d560daf7d"
+}

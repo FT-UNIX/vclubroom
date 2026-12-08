@@ -68,9 +68,10 @@ class CalendarBridgeIntegrationTests {
         tx.executeWithoutResult(s -> events.publishEvent(new ClubArchived(club, "Chess", 1, UUID.randomUUID(), null, Instant.now())));
         Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
             List<String> rows = jdbc.queryForList("""
-                select payload->>'clubId' from outbox.messages where target = 'rust' and kind = :kind and payload->>'clubId' = :club""",
+                select (payload->>'endedEra') || ' ' || (payload->>'name') from outbox.messages
+                where target = 'rust' and kind = :kind and payload->>'clubId' = :club""",
                 new MapSqlParameterSource("kind", CalendarBridge.CLUB_ARCHIVED).addValue("club", club.toString()), String.class);
-            assertThat(rows).containsExactly(club.toString());
+            assertThat(rows).as("the whole record: history reads it too").containsExactly("1 Chess");
         });
     }
 }

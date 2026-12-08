@@ -119,8 +119,9 @@ pub fn routes() -> ApiRoutes<AppState> {
         .delete("/api/me/calendar-feed", EventsWrite, drop_feed)
 }
 
-/// The `public` role's: the feed itself, whose secret is in its path. The same for everyone who has the URL, so
-/// nginx keeps it a few seconds like the other public answers.
+/// The `public` role's: the feed itself, whose secret is in its path. Unlike the other public answers, nginx never
+/// keeps it: the feed says `private` and its 404 `no-store`, so a replaced or revoked secret stops at once
+/// (ARCHITECTURE.md §7).
 pub fn public_routes() -> ApiRoutes<AppState> {
     ApiRoutes::new().public_file("/ical/feeds/{file}", "/ical/feeds/{token}.ics", feed)
 }

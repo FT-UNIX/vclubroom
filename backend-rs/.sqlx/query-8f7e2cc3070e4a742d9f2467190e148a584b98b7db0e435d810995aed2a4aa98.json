@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT category AS \"category!\", count(*) AS \"clubs!\" FROM discovery.club_cards\n           WHERE status = 'ACTIVE' AND category IS NOT NULL GROUP BY category",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "discovery.club_cards",
+            "name": "category"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "clubs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "8f7e2cc3070e4a742d9f2467190e148a584b98b7db0e435d810995aed2a4aa98"
+}

@@ -17,9 +17,11 @@ server = { path = "crates/server" }
 # Areas (ARCHITECTURE.md §1)
 admin = { path = "crates/areas/admin" }
 calendar = { path = "crates/areas/calendar" }
+discovery = { path = "crates/areas/discovery" }
 clubs = { path = "crates/areas/clubs" }
 emoji = { path = "crates/areas/emoji" }
 goals = { path = "crates/areas/goals" }
+history = { path = "crates/areas/history" }
 identity = { path = "crates/areas/identity" }
 media = { path = "crates/areas/media" }
 moderation = { path = "crates/areas/moderation" }

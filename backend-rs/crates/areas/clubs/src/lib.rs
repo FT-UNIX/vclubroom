@@ -72,6 +72,24 @@ pub async fn find_many(db: impl PgExecutor<'_>, ids: &[Uuid]) -> Result<HashMap<
     Ok(clubs.into_iter().map(|c| (c.id, c)).collect())
 }
 
+/// A club's era now: 1 from its approval, one more at each revival (Java's `ClubSnapshot.currentEra`).
+pub async fn current_era(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar!("SELECT current_era FROM club.clubs WHERE id = $1", id).fetch_optional(db).await
+}
+
+/// The club at an address: its slug now, or one it had (E04-S05), as Java's `ClubCatalog.findBySlug`.
+pub async fn id_by_slug(db: impl PgExecutor<'_>, slug: &str) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM club.clubs WHERE slug = $1
+           UNION ALL
+           SELECT club_id FROM club.slug_aliases WHERE slug = $1
+           LIMIT 1"#,
+        slug
+    )
+    .fetch_optional(db)
+    .await
+}
+
 pub async fn is_active_member(db: impl PgExecutor<'_>, club: Uuid, user: Uuid) -> Result<bool, sqlx::Error> {
     let found = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM membership.memberships WHERE club_id = $1 AND user_id = $2 AND status = 'ACTIVE')

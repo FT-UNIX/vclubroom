@@ -283,6 +283,10 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
+            ("GET", "/api/public/categories", Access::Public), // discovery (E61-S07)
+            ("GET", "/api/public/landing", Access::Public),
+            ("GET", "/api/public/clubs", Access::Public),
+            ("GET", "/api/public/clubs/{slug}", Access::Public),
             ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -342,6 +346,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/calendar-feed", events_read),
             ("POST", "/api/me/calendar-feed", events_write),
             ("DELETE", "/api/me/calendar-feed", events_write),
+            ("GET", "/api/clubs/{clubId}/timeline", read), // history (E61-S07)
         ]
     );
 }

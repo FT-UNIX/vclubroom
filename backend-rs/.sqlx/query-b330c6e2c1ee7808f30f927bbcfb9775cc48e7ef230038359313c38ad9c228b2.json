@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT current_era FROM club.clubs WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "current_era",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "club.clubs",
+            "name": "current_era"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b330c6e2c1ee7808f30f927bbcfb9775cc48e7ef230038359313c38ad9c228b2"
+}

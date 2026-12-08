@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id!\" FROM club.clubs WHERE slug = $1\n           UNION ALL\n           SELECT club_id FROM club.slug_aliases WHERE slug = $1\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b2cefdf597a73f016149c6aff512060ab9c5a1c0466ab58ba6aba98adba27512"
+}

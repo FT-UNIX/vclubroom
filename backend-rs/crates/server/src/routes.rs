@@ -21,6 +21,7 @@ pub fn public() -> ApiRoutes<AppState> {
         .merge(ops::public_routes())
         .merge(moderation::public_routes())
         .merge(calendar::public_routes())
+        .merge(discovery::public_routes())
 }
 
 /// The `api` role's routes: every API route this service serves, the public ones included (nginx's fallback).
@@ -35,6 +36,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(moderation::routes())
         .merge(ops::routes())
         .merge(calendar::routes())
+        .merge(history::routes())
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or

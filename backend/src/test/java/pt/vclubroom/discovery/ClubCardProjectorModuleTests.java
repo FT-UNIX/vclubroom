@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.modulith.events.CompletedEventPublications;
+import org.springframework.modulith.events.core.TargetEventPublication;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -69,9 +70,14 @@ class ClubCardProjectorModuleTests {
         return cards.findById(clubId);
     }
 
-    /** How many events of this club the projector finished handling (the event publication registry). */
+    /**
+     * How many events of this club the projector finished handling (the event publication registry). Only the
+     * projector's: the same events also reach DiscoveryBridge (E61-S07), each listener with a publication of its own.
+     */
     private long handled() {
-        return completed.findAll().stream().filter(p -> switch (p.getEvent()) {
+        return completed.findAll().stream()
+            .filter(p -> p instanceof TargetEventPublication t && t.getTargetIdentifier().getValue().contains("ClubCardProjector"))
+            .filter(p -> switch (p.getEvent()) {
             case ClubProfileUpdated e -> e.clubId().equals(clubId);
             case ClubApproved e -> e.clubId().equals(clubId);
             case MemberJoined e -> e.clubId().equals(clubId);
