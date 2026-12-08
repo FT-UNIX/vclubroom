@@ -106,6 +106,8 @@ services:
     environment:
       # Filled into the nginx config at start-up (frontend/nginx/templates): the secret the Rust backend trusts.
       BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
+      # CI only: 1 sends the Rust backend's routes to Java, for the contract harness's Java-only run (E61-S04).
+      BACKEND_RS_ROUTE_ALL_TO_JAVA: ${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}
     ports:
       # Private interface only (R-26): 127.0.0.1 if cloudflared runs on this host, the LAN IP if it runs on another machine.
       - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
