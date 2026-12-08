@@ -2013,6 +2013,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["archivedNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/busy": {
         parameters: {
             query?: never;
@@ -3912,6 +3928,14 @@ export interface components {
         PasswordChange: {
             currentPassword?: string;
             newPassword?: string;
+        };
+        ArchivedChannelNotice: {
+            name?: string;
+            /** @enum {string} */
+            type?: "FORUM" | "CHAT";
+            spaceName?: string;
+            /** Format: date-time */
+            archivedAt?: string;
         };
         BusyChannel: {
             /** Format: uuid */
@@ -6460,6 +6484,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
+    archivedNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+                spaceSlug: string;
+                channelSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ArchivedChannelNotice"];
                 };
             };
         };

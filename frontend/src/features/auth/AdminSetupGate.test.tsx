@@ -1,6 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
+
+/** A data router, like the app's (the recovery codes block leaving, E47-S07). */
+const at = (element: React.ReactNode) => <RouterProvider router={createMemoryRouter([{ path: "*", element }])} />;
 import { afterEach, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { RequireAuth } from "./RequireAuth";
@@ -21,7 +24,7 @@ it("keeps an admin's new recovery codes on screen when 'me' is refetched before 
     return Promise.resolve({ data: { recoveryCodes: ["abcde-fghjk", "mnpqr-stuvw"] } });
   }) as never);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><MemoryRouter><RequireAuth>admin console</RequireAuth></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client}>{at(<RequireAuth>admin console</RequireAuth>)}</QueryClientProvider>);
 
   fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "secret" } });   // #376
   fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
@@ -48,7 +51,7 @@ it("moves on after 'I've saved them' even while 'me' still says a setup is neede
   vi.mocked(api.POST).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/two-factor"
     ? { otpauthUri: "otpauth://totp/x", secret: "JBSWY3DPEHPK3PXP" } : { recoveryCodes: ["abcde-fghjk"] } })) as never);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><MemoryRouter><RequireAuth>the consent page</RequireAuth></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client}>{at(<RequireAuth>the consent page</RequireAuth>)}</QueryClientProvider>);
 
   fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "secret" } });
   fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));

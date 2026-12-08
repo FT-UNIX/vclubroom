@@ -11,6 +11,11 @@ import { logout } from "./logout";
 const MIN = 10;
 const KEY = ["sign-in-methods"] as const;
 
+/** My sign-in methods: 42 linked, a password set (E37-S01). Two-factor setup asks for the password when there is one. */
+export function useSignInMethods() {
+  return useQuery({ queryKey: KEY, queryFn: async () => (await api.GET("/api/me/sign-in-methods")).data as Methods });
+}
+
 type Methods = { fortyTwoLinked?: boolean; fortyTwoLogin?: string; passwordSet?: boolean; canUnlinkFortyTwo?: boolean; canRemovePassword?: boolean };
 type Action = "link" | "unlink" | "remove" | "set";
 
@@ -30,7 +35,7 @@ async function call(action: Action, password: string | undefined, newPassword?: 
 export function SignInMethodsCard() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const { data: methods } = useQuery({ queryKey: KEY, queryFn: async () => (await api.GET("/api/me/sign-in-methods")).data as Methods });
+  const { data: methods } = useSignInMethods();
   const [pending, setPending] = useState<Action | null>(null);         // asking for the password before this
   const [password, setPassword] = useState("");
   const [next, setNext] = useState("");
