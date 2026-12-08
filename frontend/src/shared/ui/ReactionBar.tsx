@@ -2,6 +2,7 @@ import { SmilePlusIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "./ClubAvatar";
+import { HIT_AREA_44 } from "./hitArea";
 import { type CustomEmojiItem, type CustomEmojiSet, EmojiGlyph, isEmojiToken, recentEmoji, rememberEmoji, useCustomEmoji } from "./customEmoji";
 
 /** The full picker is big: it loads the first time someone opens it. */
@@ -56,13 +57,13 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
 
   if (readOnly && used.length === 0) return null;
   return (
-    <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1">
+    <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1 pointer-coarse:gap-3 pointer-coarse:py-2">
       {used.map(([emoji, n]) => (
         <button key={emoji} type="button" aria-pressed={myEmoji.has(emoji)} aria-label={`${emoji} ${n}`} disabled={readOnly}
                 title={isEmojiToken(emoji) ? emoji : undefined}
                 onClick={() => onToggle(emoji, !myEmoji.has(emoji))}
                 className={cn(
-                  "inline-flex h-7 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                  HIT_AREA_44, "inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
                   myEmoji.has(emoji) && "border-primary/50 bg-primary/10",
                 )}>
           {itemFor(emoji) ? <EmojiGlyph item={itemFor(emoji)!} className="size-4" />
@@ -72,7 +73,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
       {!readOnly && (
         <div ref={panel} className="relative">
           <button type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-                  className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                  className={cn(HIT_AREA_44, "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>
             <SmilePlusIcon aria-hidden="true" className="size-4" />
           </button>
           {open && (

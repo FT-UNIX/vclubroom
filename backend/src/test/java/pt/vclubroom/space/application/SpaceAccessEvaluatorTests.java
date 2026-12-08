@@ -130,6 +130,23 @@ class SpaceAccessEvaluatorTests {
     }
 
     @Test
+    void archivedContentIsReadOnlyByOwnersSpaceManagersAndAdmins() {          // E47-S03
+        Space general = space(AccessRule.publicRule(), AccessRule.clubMembers());
+        Channel posts = general.addChannel(ChannelType.FORUM, "Posts", NOW);
+        given(channels.findById(posts.id())).willReturn(Optional.of(posts));
+        posts.archive(NOW);
+        assertThat(evaluator.forChannel(posts.id(), member).canRead()).isFalse();
+        assertThat(evaluator.forChannel(posts.id(), owner).canRead()).isTrue();
+        assertThat(evaluator.forChannel(posts.id(), admin).canRead()).isTrue();
+
+        general.archive(NOW);
+        assertThat(access(general, member).canRead()).isFalse();
+        assertThat(access(general, stranger).canRead()).isFalse();
+        assertThat(access(general, owner).canRead()).isTrue();
+        assertThat(access(general, admin).canRead()).isTrue();
+    }
+
+    @Test
     void channelsInheritTheSpaceRulesAndAnArchivedChannelIsReadOnly() {
         Space general = space(AccessRule.publicRule(), AccessRule.clubMembers());
         Channel posts = general.addChannel(ChannelType.FORUM, "Posts", NOW);
@@ -142,7 +159,8 @@ class SpaceAccessEvaluatorTests {
 
         posts.archive(NOW);
         assertThat(evaluator.forChannel(posts.id(), moderator).canWrite()).isFalse();
-        assertThat(evaluator.forChannel(posts.id(), moderator).canRead()).isTrue();
+        assertThat(evaluator.forChannel(posts.id(), owner).canRead()).isTrue();
+        assertThat(evaluator.forChannel(posts.id(), owner).canWrite()).isFalse();
     }
 
     @Test

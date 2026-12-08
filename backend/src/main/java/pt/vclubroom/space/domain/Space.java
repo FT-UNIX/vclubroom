@@ -130,6 +130,8 @@ public class Space {
     }
 
     public boolean isArchived() { return archivedAt != null; }
+
+    public Instant archivedAt() { return archivedAt; }
     public UUID id() { return id; }
     public UUID clubId() { return clubId; }
     public String name() { return name; }

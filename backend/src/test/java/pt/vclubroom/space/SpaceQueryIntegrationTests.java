@@ -121,4 +121,22 @@ class SpaceQueryIntegrationTests {
             .andExpect(jsonPath("$[1].archived").value(true))
             .andExpect(jsonPath("$[1].canWrite").value(false));
     }
+
+    @Test
+    void othersGetANoticeForAnArchivedChannelButNotItsContent() throws Exception {      // E47-S03
+        tx.executeWithoutResult(status -> spaces.findById(lounge.id()).orElseThrow().archive(Instant.now()));
+        String slug = lounge.slug();
+
+        mvc.perform(get("/api/clubs/{id}/spaces", clubId).param("includeArchived", "true").with(user(stranger, false)))
+            .andExpect(jsonPath("$[*].name", contains("General")));                                   // asking isn't enough
+        mvc.perform(get("/api/channels/{id}", lounge.channels().getFirst().id()).with(user(founder, false)))
+            .andExpect(status().isOk());                                                              // the owner reads it
+        mvc.perform(get("/api/clubs/{id}/archived-channels/{space}/{channel}", clubId, slug, "chat").with(user(founder, false)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Chat"))
+            .andExpect(jsonPath("$.spaceName").value("Members lounge")).andExpect(jsonPath("$.archivedAt").exists());
+        mvc.perform(get("/api/clubs/{id}/archived-channels/{space}/{channel}", clubId, slug, "chat").with(user(stranger, false)))
+            .andExpect(status().isNotFound());                                                        // couldn't read it before either
+        mvc.perform(get("/api/clubs/{id}/archived-channels/{space}/{channel}", clubId, "general", "posts").with(user(founder, false)))
+            .andExpect(status().isNotFound());                                                        // not archived
+    }
 }

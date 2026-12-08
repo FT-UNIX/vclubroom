@@ -23,6 +23,8 @@ import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPic
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
+import { cn } from "@/shared/lib/utils";
+import { STICKY_COMPOSER } from "@/shared/ui/stickyComposer";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -112,7 +114,7 @@ export function ConversationPage() {
       )}
       <div ref={bottom} />
       {conversation.canWrite ? (
-        <>
+        <div className={cn(STICKY_COMPOSER, "space-y-2 py-2")}>
           <TypingLine names={typing.names} />
           {replyingTo && (
             <div className="flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
@@ -132,7 +134,7 @@ export function ConversationPage() {
                       send.mutate({ body, replyToId: replyingTo?.id, mediaIds }, { onError: (e) => toast.error(e.message) });
                       setReplyingTo(null);
                     }} />
-        </>
+        </div>
       ) : (
         <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
           You can't send messages here anymore. You can still read the conversation and remove your own messages.
