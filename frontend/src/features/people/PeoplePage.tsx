@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
@@ -21,6 +21,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
 
 type Person = NonNullable<Friend["person"]>;
@@ -50,7 +51,6 @@ export function PeoplePage() {
   const received = (Array.isArray(requests.data?.received) ? requests.data.received : []).filter((r) => !undo.isHidden(r.id ?? ""));
   const friendCount = Array.isArray(friends.data) ? friends.data.length : 0;
   usePageTitle(TITLES[tab], "People");
-  const fade = useEdgeFade<HTMLElement>();
   const count = (n: number | null | undefined) => (n ? <small className="text-xs font-normal text-muted-foreground tabular-nums">{n}</small> : null);
   const tabs = [
     { path: "", id: "friends", label: "Friends", extra: count(friendCount) },
@@ -67,22 +67,18 @@ export function PeoplePage() {
         <h1 className="text-2xl font-semibold tracking-tight"><span className="sm:hidden">Community</span><span className="max-sm:hidden">People</span></h1>
         <p className="text-sm text-muted-foreground"><span className="max-sm:hidden">Your friends, requests and the people you follow.</span></p>
       </div></div>
-      <div className="mb-3 empty:hidden sm:hidden"><CommunitySections current="people" /></div>
-      <nav ref={fade.ref} onScroll={fade.update} aria-label="People" style={fade.style}
-           className="-mx-4 mb-4 overflow-x-auto border-b px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-        <ul className="flex gap-1">
-          {tabs.map((t) => (
-            <li key={t.id}>
-              <Link to={t.path ? `/people/${t.path}` : "/people"} aria-current={tab === t.id ? "page" : undefined}
-                    aria-label={t.id === "requests" && received.length > 0 ? `Requests, ${received.length} for you` : undefined}
-                    className={cn("relative flex min-h-11 items-center gap-1.5 px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                                  tab === t.id ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary" : "text-muted-foreground hover:text-foreground")}>
-                {t.label}{t.extra}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <div className="mb-4 empty:hidden sm:hidden"><CommunitySections current="people" /></div>
+      <TabRow label="People" className="mb-4">
+        {tabs.map((t) => (
+          <li key={t.id}>
+            <Link to={t.path ? `/people/${t.path}` : "/people"} aria-current={tab === t.id ? "page" : undefined}
+                  aria-label={t.id === "requests" && received.length > 0 ? `Requests, ${received.length} for you` : undefined}
+                  className={tabClass(tab === t.id)}>
+              {t.label}{t.extra}
+            </Link>
+          </li>
+        ))}
+      </TabRow>
       {tab === "requests" ? <RequestsTab requests={requests} received={received} undo={undo} />
         : tab === "following" || tab === "followers" ? (
           <div className="max-w-2xl">
@@ -281,31 +277,4 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
       )}
     </div>
   );
-}
-
-/**
- * A 24 px fade on whichever edge of a sideways-scrolling row has more to see (E59-S03 design review): on a phone the
- * tab row is wider than the screen, and the fade says so. Nothing when it all fits.
- */
-function useEdgeFade<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [edges, setEdges] = useState({ start: false, end: false });
-  const update = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const start = el.scrollLeft > 1, end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
-  }, []);
-  useEffect(() => {
-    update();
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [update]);
-  const mask = edges.start || edges.end
-    ? `linear-gradient(to right, ${edges.start ? "transparent, black 24px" : "black"}, ${edges.end ? "black calc(100% - 24px), transparent" : "black"})`
-    : undefined;
-  return { ref, update, style: mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined };
 }
