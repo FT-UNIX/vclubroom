@@ -1,65 +1,255 @@
-//! The service's routes, without a database: the pool points at a closed port.
+//! The service's routes through the whole edge, without a database (the pool points at a closed port) and without
+//! Redis (the rate limiter is off; platform's tests cover it).
 
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use platform::http::{Edge, ProxySecret};
+use platform::rate_limit::RateLimiter;
 use server::{AppState, router};
 use tower::ServiceExt;
 
+const SECRET: &str = "test-proxy-secret-0123456789";
+const USER: &str = "8a7f8f62-0d3c-4bb2-9a3c-2f9c3ad1e0aa";
+const TOKEN: &str = "0b5b8c1e-3f2a-4d7e-9c1b-6a2d4e8f0c11";
+
 fn app() -> axum::Router {
-    let config = db::DbConfig::from_vars(|k| match k {
+    let config = platform::db::DbConfig::from_vars(|k| match k {
         "DB_PASSWORD" => Some("unused".into()),
         "DB_HOST" => Some("127.0.0.1".into()),
         "DB_PORT" => Some("1".into()),
+        "DB_ACQUIRE_TIMEOUT_MS" => Some("200".into()),
         _ => None,
     })
     .unwrap();
-    router(AppState { pool: db::connect_lazy(&config), version: "v9.9.9".into() })
+    router(AppState {
+        pool: platform::db::connect_lazy(&config),
+        version: "v9.9.9".into(),
+        edge: Edge { secret: ProxySecret::new(SECRET).unwrap(), limiter: RateLimiter::off() },
+    })
 }
 
-async fn get(path: &str) -> (StatusCode, Option<String>, serde_json::Value) {
-    let response = app().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+struct Answer {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: serde_json::Value,
+}
+
+async fn send(request: Request<Body>) -> Answer {
+    let response = app().oneshot(request).await.unwrap();
     let status = response.status();
-    let content_type = response.headers().get("content-type").map(|v| v.to_str().unwrap().to_owned());
+    let headers = response.headers().clone();
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    (status, content_type, serde_json::from_slice(&bytes).unwrap())
+    let body = if bytes.is_empty() {
+        serde_json::Value::Null
+    } else {
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| serde_json::Value::String(String::from_utf8_lossy(&bytes).into()))
+    };
+    Answer { status, headers, body }
+}
+
+async fn get(path: &str) -> Answer {
+    send(Request::get(path).body(Body::empty()).unwrap()).await
+}
+
+/// A request as nginx passes it on after asking Java: the secret and these `X-Vc-*` headers.
+fn via_nginx(method: &str, path: &str, verdict: &[(&str, &str)]) -> axum::http::request::Builder {
+    let mut request = Request::builder().method(method).uri(path).header("x-vc-proxy-secret", SECRET);
+    for (k, v) in verdict {
+        request = request.header(*k, *v);
+    }
+    request
+}
+
+fn session(admin: bool) -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("x-vc-auth", "session"),
+        ("x-vc-user-id", USER),
+        ("x-vc-admin", if admin { "true" } else { "false" }),
+        ("x-vc-admin-held-back", "false"),
+    ]
+}
+
+fn token(scopes: &'static str) -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("x-vc-auth", "token"),
+        ("x-vc-user-id", USER),
+        ("x-vc-admin", "false"),
+        ("x-vc-token-id", TOKEN),
+        ("x-vc-scopes", scopes),
+    ]
 }
 
 #[tokio::test]
 async fn health_answers_without_the_database() {
-    let (status, _, body) = get("/health").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, serde_json::json!({ "status": "UP" }));
+    let a = get("/health").await;
+    assert_eq!(a.status, StatusCode::OK);
+    assert_eq!(a.body, serde_json::json!({ "status": "UP" }));
 }
 
 #[tokio::test]
 async fn readiness_reports_a_missing_database() {
-    let (status, _, body) = get("/health/ready").await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(body, serde_json::json!({ "status": "DOWN" }));
+    let a = get("/health/ready").await;
+    assert_eq!(a.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(a.body, serde_json::json!({ "status": "DOWN" }));
 }
 
 #[tokio::test]
-async fn the_probe_names_the_service_and_its_version() {
-    let (status, _, body) = get("/api/v2-probe").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, serde_json::json!({ "service": "backend-rs", "version": "v9.9.9" }));
+async fn the_public_probe_needs_nobody() {
+    let a = get("/api/v2-probe").await;
+    assert_eq!(a.status, StatusCode::OK);
+    assert_eq!(a.body, serde_json::json!({ "service": "backend-rs", "version": "v9.9.9" }));
 }
 
 #[tokio::test]
-async fn unknown_paths_get_a_problem_like_the_java_backend() {
-    let (status, content_type, body) = get("/api/nope").await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(content_type.as_deref(), Some("application/problem+json"));
+async fn a_session_reaches_the_caller_probe() {
+    let a = send(via_nginx("GET", "/api/v2-probe/caller", &session(true)).body(Body::empty()).unwrap()).await;
+    assert_eq!(a.status, StatusCode::OK);
+    assert_eq!(a.body, serde_json::json!({ "kind": "session", "userId": USER, "admin": true }));
+}
+
+#[tokio::test]
+async fn a_token_needs_the_routes_scope() {
+    let ok =
+        send(via_nginx("GET", "/api/v2-probe/caller", &token("profile:read clubs:write")).body(Body::empty()).unwrap())
+            .await;
+    assert_eq!(ok.status, StatusCode::OK);
     assert_eq!(
-        body,
+        ok.body,
+        serde_json::json!({ "kind": "token", "userId": USER, "admin": false, "scopes": ["profile:read", "clubs:write"] })
+    );
+    let refused =
+        send(via_nginx("GET", "/api/v2-probe/caller", &token("clubs:read")).body(Body::empty()).unwrap()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(refused.body["code"], "INSUFFICIENT_SCOPE");
+    assert_eq!(refused.body["scope"], "profile:read");
+    assert_eq!(refused.headers["www-authenticate"], "Bearer error=\"insufficient_scope\", scope=\"profile:read\"");
+}
+
+#[tokio::test]
+async fn signed_out_pending_and_bad_tokens_get_the_apis_errors() {
+    let anonymous =
+        send(via_nginx("GET", "/api/v2-probe/caller", &[("x-vc-auth", "anonymous")]).body(Body::empty()).unwrap())
+            .await;
+    assert_eq!(
+        (anonymous.status, anonymous.body["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED"))
+    );
+    assert_eq!(anonymous.headers["content-type"], "application/problem+json");
+
+    let pending = [("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)];
+    let pending = send(via_nginx("GET", "/api/v2-probe/caller", &pending).body(Body::empty()).unwrap()).await;
+    assert_eq!(
+        (pending.status, pending.body["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("TWO_FACTOR_REQUIRED"))
+    );
+
+    let bad =
+        send(via_nginx("GET", "/api/v2-probe/caller", &[("x-vc-auth", "invalid-token")]).body(Body::empty()).unwrap())
+            .await;
+    assert_eq!((bad.status, bad.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("TOKEN_INVALID")));
+    assert_eq!(bad.headers["www-authenticate"], "Bearer error=\"invalid_token\"");
+}
+
+#[tokio::test]
+async fn without_the_secret_nobody_can_claim_to_be_someone() {
+    let forged = Request::get("/api/v2-probe/caller").header("x-vc-proxy-secret", "guess-guess-guess-guess");
+    let forged = session(true).into_iter().fold(forged, |r, (k, v)| r.header(k, v));
+    let a = send(forged.body(Body::empty()).unwrap()).await;
+    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED")));
+
+    let none = session(true).into_iter().fold(Request::get("/api/v2-probe/caller"), |r, (k, v)| r.header(k, v));
+    let a = send(none.body(Body::empty()).unwrap()).await;
+    assert_eq!(a.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_broken_bridge_is_a_500_not_a_guess() {
+    let a = send(via_nginx("GET", "/api/v2-probe/caller", &[("x-vc-auth", "root")]).body(Body::empty()).unwrap()).await;
+    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::INTERNAL_SERVER_ERROR, Some("INTERNAL_ERROR")));
+    // A public route doesn't look at the caller, so it still answers.
+    let a = send(via_nginx("GET", "/api/v2-probe", &[("x-vc-auth", "root")]).body(Body::empty()).unwrap()).await;
+    assert_eq!(a.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn changes_need_the_csrf_token_unless_a_bearer_token_is_the_credential() {
+    // The probe takes no POST, so a passing request ends in 405: what matters is that CSRF let it through.
+    let without = send(via_nginx("POST", "/api/v2-probe/caller", &session(false)).body(Body::empty()).unwrap()).await;
+    assert_eq!((without.status, without.body["code"].as_str()), (StatusCode::FORBIDDEN, Some("CSRF_FAILED")));
+
+    let with = via_nginx("POST", "/api/v2-probe/caller", &session(false))
+        .header("cookie", "SESSION=s; XSRF-TOKEN=t-1")
+        .header("x-xsrf-token", "t-1");
+    assert_eq!(send(with.body(Body::empty()).unwrap()).await.status, StatusCode::METHOD_NOT_ALLOWED);
+
+    let bearer =
+        via_nginx("POST", "/api/v2-probe/caller", &token("profile:read")).header("authorization", "bearer vcr_pat_x");
+    assert_eq!(send(bearer.body(Body::empty()).unwrap()).await.status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn token_requests_get_cors_and_session_requests_dont() {
+    let preflight = Request::builder()
+        .method("OPTIONS")
+        .uri("/api/v2-probe/caller")
+        .header("origin", "https://app.example")
+        .header("access-control-request-method", "GET")
+        .header("access-control-request-headers", "authorization")
+        .body(Body::empty())
+        .unwrap();
+    let a = send(preflight).await;
+    assert_eq!(a.status, StatusCode::OK);
+    assert_eq!(a.headers["access-control-allow-origin"], "https://app.example");
+    assert_eq!(a.headers["access-control-allow-headers"], "authorization");
+    assert_eq!(a.headers["access-control-max-age"], "3600");
+    assert!(a.headers.get("access-control-allow-credentials").is_none());
+
+    let bad = Request::builder()
+        .method("OPTIONS")
+        .uri("/api/v2-probe/caller")
+        .header("origin", "https://app.example")
+        .header("access-control-request-method", "GET")
+        .header("access-control-request-headers", "authorization, x-xsrf-token")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(bad).await.status, StatusCode::FORBIDDEN);
+
+    let actual = via_nginx("GET", "/api/v2-probe/caller", &token("profile:read"))
+        .header("authorization", "Bearer vcr_pat_x")
+        .header("origin", "https://app.example");
+    let a = send(actual.body(Body::empty()).unwrap()).await;
+    assert_eq!(a.headers["access-control-allow-origin"], "https://app.example");
+    assert!(a.headers["access-control-expose-headers"].to_str().unwrap().contains("RateLimit-Remaining"));
+
+    let browser = via_nginx("GET", "/api/v2-probe/caller", &session(false)).header("origin", "https://evil.example");
+    assert!(send(browser.body(Body::empty()).unwrap()).await.headers.get("access-control-allow-origin").is_none());
+}
+
+#[tokio::test]
+async fn unknown_paths_and_methods_are_problems() {
+    let a = get("/api/nope").await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND);
+    assert_eq!(a.headers["content-type"], "application/problem+json");
+    assert_eq!(
+        a.body,
         serde_json::json!({
             "type": "about:blank", "title": "Not Found", "status": 404,
             "detail": "No such resource.", "instance": "/api/nope", "code": "NOT_FOUND"
         })
     );
+    let m = send(Request::delete("/health").body(Body::empty()).unwrap()).await;
+    assert_eq!((m.status, m.body["code"].as_str()), (StatusCode::METHOD_NOT_ALLOWED, Some("METHOD_NOT_ALLOWED")));
+}
+
+#[tokio::test]
+async fn every_api_route_declares_its_access() {
+    let routes = server::api();
+    let listed: Vec<_> = routes.routes().iter().map(|r| (r.method.as_str(), r.path)).collect();
+    assert_eq!(listed, [("GET", "/api/v2-probe"), ("GET", "/api/v2-probe/caller")]);
 }
 
 #[tokio::test]

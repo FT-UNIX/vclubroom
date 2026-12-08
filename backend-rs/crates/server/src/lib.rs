@@ -2,8 +2,6 @@
 //! (frontend/nginx/default.conf, `upstream backend_rs`); everything else still goes to Java.
 
 pub mod healthcheck;
-mod problem;
 mod routes;
 
-pub use problem::ApiProblem;
-pub use routes::{AppState, router};
+pub use routes::{AppState, api, router};

@@ -1,27 +1,39 @@
 use axum::extract::State;
 use axum::http::{StatusCode, Uri};
+use axum::middleware::from_fn_with_state;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use db::PgPool;
 use domain::problem::Problem;
+use platform::db::PgPool;
+use platform::http::{ApiProblem, ApiRoutes, Caller, Edge, Scope, edge};
 use serde::Serialize;
-
-use crate::ApiProblem;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
     /// The release this runs (`APP_VERSION`, set by compose: `v1.2.0`, or `local` for a build from a checkout).
     pub version: String,
+    pub edge: Edge,
+}
+
+/// Every API route this service serves. nginx sends exactly these here (frontend/nginx/default.conf).
+pub fn api() -> ApiRoutes<AppState> {
+    ApiRoutes::new().public_get("/api/v2-probe", probe).get("/api/v2-probe/caller", Scope::ProfileRead, probe_caller)
 }
 
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(live))
         .route("/health/ready", get(ready))
-        .route("/api/v2-probe", get(probe))
+        .merge(
+            api()
+                .into_router()
+                .method_not_allowed_fallback(method_not_allowed)
+                .layer(from_fn_with_state(state.edge.clone(), edge::layer)),
+        )
         .fallback(not_found)
+        .method_not_allowed_fallback(method_not_allowed)
         .with_state(state)
 }
 
@@ -37,7 +49,7 @@ async fn live() -> Json<Health> {
 
 /// Readiness: the database answers. Docker's health check (backend-rs/Dockerfile) asks this.
 async fn ready(State(state): State<AppState>) -> impl IntoResponse {
-    match db::ping(&state.pool).await {
+    match platform::db::ping(&state.pool).await {
         Ok(()) => (StatusCode::OK, Json(Health { status: "UP" })),
         Err(error) => {
             tracing::warn!(%error, "readiness: the database doesn't answer");
@@ -57,6 +69,38 @@ async fn probe(State(state): State<AppState>) -> Json<Probe> {
     Json(Probe { service: "backend-rs", version: state.version })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProbeCaller {
+    kind: &'static str,
+    user_id: Option<String>,
+    admin: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scopes: Option<Vec<&'static str>>,
+}
+
+/// The sign-in bridge's smoke route (E61-S02): who the Rust service thinks you are, as nginx and Java told it.
+async fn probe_caller(caller: Caller) -> Json<ProbeCaller> {
+    let user_id = caller.user().map(|u| u.to_string());
+    Json(match caller {
+        Caller::Session { admin, .. } => ProbeCaller { kind: "session", user_id, admin, scopes: None },
+        Caller::Token { scopes, .. } => ProbeCaller {
+            kind: "token",
+            user_id,
+            admin: false,
+            scopes: Some(scopes.iter().map(Scope::as_str).collect()),
+        },
+        // The guard lets nobody else through.
+        _ => ProbeCaller { kind: "other", user_id, admin: false, scopes: None },
+    })
+}
+
 async fn not_found(uri: Uri) -> ApiProblem {
     ApiProblem(Problem::new(404, "NOT_FOUND", "No such resource.").with_instance(uri.path()))
+}
+
+async fn method_not_allowed(uri: Uri) -> ApiProblem {
+    ApiProblem(
+        Problem::new(405, "METHOD_NOT_ALLOWED", "This resource doesn't take that method.").with_instance(uri.path()),
+    )
 }

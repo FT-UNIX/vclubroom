@@ -11,10 +11,11 @@ publish.workspace = true
 # (CI checks `--no-default-features --target wasm32-unknown-unknown`).
 [features]
 default = ["serde"]
-serde = ["dep:serde"]
+serde = ["dep:serde", "uuid/serde"]
 
 [dependencies]
 serde = { workspace = true, optional = true }
+uuid = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 serde_json.workspace = true
