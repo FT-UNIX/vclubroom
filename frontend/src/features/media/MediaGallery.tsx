@@ -21,21 +21,41 @@ export const toViewerItem = (m: MediaItem): ViewerItem => ({ ...m, alt: altFor(m
 export function useMediaViewer(items: ViewerItem[]) {
   const [index, setIndex] = useState<number | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const open = useCallback((i: number) => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setIndex(i);
-  }, []);
-  const close = useCallback(() => {
+  // MV-3: Back closes the viewer instead of leaving the page. Opening adds a history entry (same address, the router's
+  // own state kept) and closing takes it away again; the Back button or gesture lands here as a popstate.
+  const pushed = useRef(false);
+  const finish = useCallback(() => {
+    pushed.current = false;
     setIndex(null);
     // back to the tile it opened from (MV-2), after the dialog has gone
     requestAnimationFrame(() => opener.current?.focus());
   }, []);
+  const open = useCallback((i: number) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setIndex(i);
+    if (!pushed.current) {
+      window.history.pushState({ ...window.history.state, mediaViewer: true }, "");
+      pushed.current = true;
+    }
+  }, []);
+  const close = useCallback(() => {
+    if (pushed.current && window.history.state?.mediaViewer) window.history.back();   // finishes on popstate
+    else finish();
+  }, [finish]);
+  const showing = index !== null;
+  useEffect(() => {
+    if (!showing) return;
+    window.addEventListener("popstate", finish);
+    return () => window.removeEventListener("popstate", finish);
+  }, [showing, finish]);
   // MV-4: the post was deleted while the viewer was open. Its card drops the gallery, so this unmounts on the same
   // page; leaving the page (another path) closes it quietly.
   const openAt = useRef<string | null>(null);
   useEffect(() => { openAt.current = index !== null ? window.location.pathname : null; }, [index]);
   useEffect(() => () => {
-    if (openAt.current !== null && openAt.current === window.location.pathname) toast("This post was deleted.");
+    if (openAt.current === null || openAt.current !== window.location.pathname) return;
+    toast("This post was deleted.");
+    if (pushed.current && window.history.state?.mediaViewer) window.history.back();   // its history entry goes too
   }, []);
   const element = index !== null && items.length > 0 ? (
     <Suspense fallback={null}>

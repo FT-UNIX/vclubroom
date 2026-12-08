@@ -64,6 +64,28 @@ describe("MediaGallery (E62-S01)", () => {
     expect(within(viewer).getByRole("img", { name: "photo 1" })).toBeTruthy();
   });
 
+  it("closes on Back instead of leaving the page, and takes its history entry away when closed (E62-S02)", async () => {
+    // earlier tests unmount with the viewer open, which pops its entry asynchronously: let that settle first
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    window.history.replaceState(null, "");
+    render(<MediaGallery media={[1, 2].map(pic)} />);
+    const first = screen.getByRole("button", { name: "Open picture 1 of 2: photo 1" });
+    first.focus();
+    fireEvent.click(first);
+    await screen.findByRole("dialog", { name: "Picture viewer" });
+    expect(window.history.state?.mediaViewer).toBe(true);
+    window.history.back();                                                   // the Back button or gesture
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    expect(window.history.state?.mediaViewer).toBeFalsy();
+    // closing it another way (Esc) pops the entry too, so Back afterwards leaves the page as usual
+    fireEvent.click(first);
+    const viewer = await screen.findByRole("dialog");
+    fireEvent.keyDown(viewer, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(window.history.state?.mediaViewer).toBeFalsy());
+  });
+
   it("writes a video's length as a clock", () => {
     expect(clock(42)).toBe("0:42");
     expect(clock(725)).toBe("12:05");
