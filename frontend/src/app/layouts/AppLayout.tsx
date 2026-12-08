@@ -39,7 +39,7 @@ export function AppLayout() {
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-4 sm:gap-2">
             <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
-              <img src="/logo.svg" alt="" className="size-8 rounded-[6px] [image-rendering:pixelated] dark:ring-1 dark:ring-input" />
+              <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />
               <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
             </Link>
             {me ? (
