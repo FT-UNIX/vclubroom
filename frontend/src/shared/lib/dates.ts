@@ -88,3 +88,17 @@ export function formatDayLabel(value: DateInput, now: Date = new Date()): string
   if (day === new Date(Date.UTC(y!, m! - 1, d! - 1)).toISOString().slice(0, 10)) return "Yesterday";
   return (day.slice(0, 4) === today.slice(0, 4) ? dayLabelFormat : dayLabelYearFormat).format(toDate(value)).replace(",", "");
 }
+
+const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: "short", timeZone: TIME_ZONE });
+const shortDayFormat = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", timeZone: TIME_ZONE });
+const shortDayYearFormat = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: TIME_ZONE });
+
+/** E58-S06, a list's time: "22:19" today, "Yesterday", "Mon" within the week, then "3 Dec" ("3 Dec 2025" another year). */
+export function formatListTime(value: DateInput, now: Date = new Date()): string {
+  const label = formatDayLabel(value, now);
+  if (label === "Today") return formatTime(value);
+  if (label === "Yesterday") return label;
+  const days = (Date.parse(lisbonDay(now)) - Date.parse(lisbonDay(value))) / 86_400_000;
+  if (days > 0 && days < 7) return weekdayFormat.format(toDate(value));
+  return (lisbonDay(value).slice(0, 4) === lisbonDay(now).slice(0, 4) ? shortDayFormat : shortDayYearFormat).format(toDate(value));
+}

@@ -1,21 +1,26 @@
-import { MessagesSquareIcon } from "lucide-react";
-import { Link } from "react-router";
-import { formatDateTime } from "@/shared/lib/dates";
-import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Badge } from "@/shared/ui/badge";
-import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { EmptyState } from "@/shared/ui/EmptyState";
-import { PageHeader } from "@/shared/ui/PageHeader";
-import { Skeleton } from "@/shared/ui/skeleton";
+import { MessagesSquareIcon, SearchIcon } from "lucide-react";
+import { useState } from "react";
+import { Link, Outlet, useParams } from "react-router";
 import { useMe } from "@/features/auth";
-import { type DirectMessage, useConversations } from "./api";
-import { plainText } from "@/shared/chat";
-import { conversationName } from "./names";
-import { NewMessageButton } from "./NewMessageButton";
+import { usePresence } from "@/features/presence";
+import { FILL, plainText, useChatLayout } from "@/shared/chat";
+import { formatDateTime, formatListTime } from "@/shared/lib/dates";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { cn } from "@/shared/lib/utils";
+import { CountBadge } from "@/shared/ui/CountBadge";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { type Conversation, type DirectMessage, useConversations } from "./api";
+import { ConversationAvatar } from "./ConversationAvatar";
+import { conversationName, othersIn } from "./names";
+import { NewMessageButton } from "./NewMessageButton";
 
-/** The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review). */
-export function preview(message: DirectMessage, myId: string | undefined): string {
+/**
+ * The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review), and
+ * in a group who said it, "Dave: …" (E58-S06).
+ */
+export function preview(message: DirectMessage, myId: string | undefined, group = false): string {
   const mine = !!myId && message.author?.id === myId;
   let text = plainText(message.body, message.mentions);
   if (!text) {
@@ -28,48 +33,120 @@ export function preview(message: DirectMessage, myId: string | undefined): strin
       : n === 1 ? "a photo" : `${n} photos`;
     text = `Sent ${what}`;
   }
-  return mine ? `You: ${text}` : text;
+  if (mine) return `You: ${text}`;
+  const who = (message.author?.displayName ?? message.author?.login ?? "").split(" ")[0];
+  return group && who ? `${who}: ${text}` : text;
 }
 
-/** /messages (E27-S02): my conversations, the most recently active first, each with what I haven't read. */
+/** Search shows from this many conversations up (E58-S06). */
+const SEARCH_FROM = 8;
+
+/**
+ * /messages (E27-S02, E58-S06): from 1024 px, two panes, the list (320 px) and the open conversation, or "Pick a
+ * conversation". Below that, two screens: the list, then a conversation on its own. The page doesn't scroll; the list
+ * and the messages do.
+ */
 export function MessagesPage() {
-  usePageTitle("Messages");
+  const { id } = useParams();
+  useChatLayout();
+  return (
+    <div className={cn(FILL, "lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4")}>
+      <div className={cn("min-h-0 flex-col", id ? "hidden lg:flex" : FILL)}>
+        <ConversationList selectedId={id} />
+      </div>
+      <div className={cn("min-h-0 flex-col", id ? FILL : "hidden lg:flex")}>
+        <Outlet />
+      </div>
+    </div>
+  );
+}
+
+/** The right pane with nothing open yet (laptops only). */
+export function PickConversation() {
+  return (
+    <div className="flex flex-1 items-center justify-center rounded-xl border bg-card">
+      <EmptyState icon={MessagesSquareIcon} title="Pick a conversation" description="Or start one with New message." />
+    </div>
+  );
+}
+
+function ConversationList({ selectedId }: { selectedId?: string }) {
+  usePageTitle(selectedId ? null : "Messages");
   const { data, isPending, isError, refetch, isRefetching } = useConversations();
   const { data: me } = useMe();
+  const [query, setQuery] = useState("");
   const conversations = Array.isArray(data) ? data : [];
+  // presence for the 1:1s: the dot on their avatar
+  const { data: presence } = usePresence(conversations.filter((c) => c.kind !== "GROUP").map((c) => othersIn(c, me?.id)[0]?.id));
+  const q = query.trim().toLowerCase();
+  const shown = q ? conversations.filter((c) => matches(c, q, me?.id)) : conversations;
+
   return (
-    <>
-      <PageHeader title="Messages" actions={<NewMessageButton />} />
-      {isPending ? <Skeleton className="h-40 max-w-2xl" /> : isError && !data ? (
-        <ErrorState what="your conversations" onRetry={refetch} retrying={isRefetching} />
-      ) : conversations.length === 0 ? (
-        <EmptyState icon={MessagesSquareIcon} title="No messages yet"
-                    description="Message a friend from here or from their profile. Members of your clubs can message you too if you allow it in Settings." />
-      ) : (
-        <ul aria-label="Conversations" className="max-w-2xl divide-y rounded-xl border">
-          {conversations.map((c) => {
-            const name = conversationName(c);
-            const last = c.lastMessage;
-            return (
-              <li key={c.id}>
-                <Link to={`/messages/${c.id}`} className="flex items-center gap-3 p-3 hover:bg-accent">
-                  <ClubAvatar name={name} url={c.picture?.url ?? c.people?.[0]?.avatarUrl} size="sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{name}</span>
-                    <span className="block truncate text-sm text-muted-foreground">
-                      {last ? (last.deleted ? "Message removed" : preview(last, me?.id)) : "No messages yet"}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1">
-                    {c.lastMessageAt && <span className="text-xs text-muted-foreground">{formatDateTime(c.lastMessageAt)}</span>}
-                    {(c.unread ?? 0) > 0 && <Badge aria-label={`${c.unread} unread`}>{(c.unread ?? 0) >= 100 ? "99+" : c.unread}</Badge>}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+    <section aria-labelledby="messages-title" className="-mx-4 flex min-h-0 flex-1 flex-col bg-card sm:mx-0 sm:rounded-xl sm:border">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2">
+        <h1 id="messages-title" className="text-lg font-semibold">Messages</h1>
+        <NewMessageButton />
+      </div>
+      {conversations.length >= SEARCH_FROM && (
+        <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring">
+          <SearchIcon aria-hidden="true" className="size-4" />
+          <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={(e) => setQuery(e.target.value)}
+                 className="min-w-0 flex-1 bg-transparent text-foreground outline-none" />
+        </label>
       )}
-    </>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+        {isPending ? <Skeleton className="mx-3 h-40" /> : isError && !data ? (
+          <ErrorState what="your conversations" onRetry={refetch} retrying={isRefetching} />
+        ) : conversations.length === 0 ? (
+          <EmptyState icon={MessagesSquareIcon} title="No messages yet"
+                      description="Message a friend from here or from their profile. Members of your clubs can message you too if you allow it in Settings." />
+        ) : shown.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-muted-foreground">No conversation matches “{query.trim()}”.</p>
+        ) : (
+          <ul aria-label="Conversations" className="px-1.5">
+            {shown.map((c) => {
+              const name = conversationName(c, me?.id);
+              const last = c.lastMessage;
+              const unread = c.unread ?? 0;
+              const selected = c.id === selectedId;
+              return (
+                <li key={c.id}>
+                  <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
+                        className={cn("group/conv flex items-center gap-3 rounded-lg px-2.5 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                                      selected && "bg-muted")}>
+                    {/* one 54 px column (a group's pair), so every name starts on the same line (design review) */}
+                    <span className="flex w-[54px] shrink-0">
+                      <ConversationAvatar conversation={c} meId={me?.id} presence={presence} size={40}
+                                          ring={selected ? "ring-muted" : "ring-card group-hover/conv:ring-muted"} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate", unread > 0 ? "font-semibold text-foreground" : "font-medium")}>{name}</span>
+                      <span className={cn("block truncate text-sm", unread > 0 ? "text-foreground" : "text-muted-foreground")}>
+                        {last && !last.deleted ? preview(last, me?.id, c.kind === "GROUP") : "No messages yet"}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 flex-col items-end gap-1 self-start pt-0.5">
+                      {c.lastMessageAt && (
+                        <time dateTime={c.lastMessageAt} title={formatDateTime(c.lastMessageAt)}
+                              className={cn("text-xs tabular-nums", unread > 0 ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                          {formatListTime(c.lastMessageAt)}
+                        </time>
+                      )}
+                      <CountBadge count={unread} label={`${unread} unread`} />
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
   );
+}
+
+/** By its title or anyone's name or login in it. */
+function matches(c: Conversation, q: string, meId?: string) {
+  return conversationName(c, meId).toLowerCase().includes(q)
+    || othersIn(c, meId).some((p) => `${p.displayName ?? ""} ${p.login ?? ""}`.toLowerCase().includes(q));
 }

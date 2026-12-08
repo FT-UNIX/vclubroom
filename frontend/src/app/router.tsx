@@ -75,8 +75,15 @@ export const routes: RouteObject[] = [
               // Feed became the For you part of Home, and its Community tab a main tab (U-07): old links still land right
               { path: "feed", element: <FeedRedirect /> },
               { path: "community", lazy: () => import("@/features/home/pages").then((m) => ({ Component: m.CommunityPage })) },
-              { path: "messages", lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.MessagesPage })) },
-              { path: "messages/:id", lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.ConversationPage })) },
+              {
+                // E58-S06: two panes from 1024 px, the list and the open conversation
+                path: "messages",
+                lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.MessagesPage })),
+                children: [
+                  { index: true, lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.PickConversation })) },
+                  { path: ":id", lazy: () => import("@/features/conversations/pages").then((m) => ({ Component: m.ConversationPage })) },
+                ],
+              },
               { path: "u/:login", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.ProfilePage })) },
               { path: "u/:login/followers", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowersPage })) },   // E42-S07
               { path: "u/:login/following", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowingPage })) },

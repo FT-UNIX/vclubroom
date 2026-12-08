@@ -30,7 +30,9 @@ export function NewMessageButton() {
   };
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}><PenSquareIcon aria-hidden="true" /> New message</Button>
+      {/* E58-S06 (design review): an outline icon, so Send stays the one primary on screen */}
+      <Button variant="outline" size="icon" aria-label="New message" title="New message" onClick={() => setOpen(true)}
+              className="size-9 pointer-coarse:size-11"><PenSquareIcon aria-hidden="true" /></Button>
       <Dialog open={open} onOpenChange={close}>
         <DialogContent>
           <DialogHeader>

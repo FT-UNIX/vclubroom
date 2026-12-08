@@ -26,3 +26,15 @@ describe("dates (Europe/Lisbon)", () => {
     expect(fromLisbonInput("2026-10-25T03:00")).toBe("2026-10-25T03:00:00.000Z");      // just after the change
   });
 });
+
+describe("formatListTime (E58-S06)", () => {
+  const now = new Date("2026-12-08T22:30:00Z");                           // a Tuesday
+  it("is short: the time today, then Yesterday, the weekday, the date", async () => {
+    const { formatListTime } = await import("./dates");
+    expect(formatListTime("2026-12-08T22:19:00Z", now)).toBe("22:19");
+    expect(formatListTime("2026-12-07T09:00:00Z", now)).toBe("Yesterday");
+    expect(formatListTime("2026-12-05T09:00:00Z", now)).toBe("Sat");
+    expect(formatListTime("2026-12-01T09:00:00Z", now)).toBe("1 Dec");
+    expect(formatListTime("2025-12-01T09:00:00Z", now)).toBe("1 Dec 2025");
+  });
+});

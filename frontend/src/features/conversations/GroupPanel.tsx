@@ -1,5 +1,5 @@
 import { UsersIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useFriends } from "@/features/friends";
@@ -18,7 +18,11 @@ import { type Conversation, useGroupAction } from "./api";
  * E38-S04: anyone sets its picture and description (each change is a line in the conversation).
  * The server checks each of these too.
  */
-export function GroupPanel({ conversation, meId }: { conversation: Conversation; meId?: string }) {
+export function GroupPanel({ conversation, meId, trigger }: {
+  conversation: Conversation; meId?: string;
+  /** E58-S06: what opens the panel (the header's stacked avatars); a "People (n)" button by default. */
+  trigger?: (open: () => void) => ReactNode;
+}) {
   const id = conversation.id ?? "";
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -37,7 +41,8 @@ export function GroupPanel({ conversation, meId }: { conversation: Conversation;
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}><UsersIcon aria-hidden="true" /> People ({people.length + 1})</Button>
+      {trigger ? trigger(() => setOpen(true))
+        : <Button variant="outline" size="sm" onClick={() => setOpen(true)}><UsersIcon aria-hidden="true" /> People ({people.length + 1})</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
