@@ -18,6 +18,7 @@ domain = { workspace = true, features = ["serde"] }
 mimalloc.workspace = true
 emoji.workspace = true
 goals.workspace = true
+moderation.workspace = true
 ops.workspace = true
 platform.workspace = true
 serde.workspace = true

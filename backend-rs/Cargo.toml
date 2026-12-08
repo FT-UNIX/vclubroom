@@ -21,6 +21,7 @@ emoji = { path = "crates/areas/emoji" }
 goals = { path = "crates/areas/goals" }
 identity = { path = "crates/areas/identity" }
 media = { path = "crates/areas/media" }
+moderation = { path = "crates/areas/moderation" }
 ops = { path = "crates/areas/ops" }
 social = { path = "crates/areas/social" }
 

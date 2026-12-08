@@ -117,6 +117,25 @@ pub async fn summaries(db: impl PgExecutor<'_>, ids: &[Uuid]) -> Result<HashMap<
         .collect())
 }
 
+/// Someone by their Clubroom name, else by the login they sign in with, any case (Java's `UserDirectory.findByLogin`).
+///
+/// # Errors
+/// The database's.
+pub async fn find_by_login(db: &mut sqlx::PgConnection, login: &str) -> Result<Option<UserSummary>, sqlx::Error> {
+    let id = sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM (
+             (SELECT id, 0 AS rank FROM identity.users WHERE lower(handle) = lower($1) LIMIT 1)
+             UNION ALL
+             (SELECT id, 1 AS rank FROM identity.users WHERE lower(login) = lower($1) LIMIT 1)
+           ) found ORDER BY rank LIMIT 1"#,
+        login
+    )
+    .fetch_optional(&mut *db)
+    .await?;
+    let Some(id) = id else { return Ok(None) };
+    Ok(summaries(&mut *db, &[id]).await?.remove(&id))
+}
+
 /// Everyone across a block from `me`, either way: those I blocked and those who blocked me. Nothing about them shows.
 pub async fn blocked_either_way(db: impl PgExecutor<'_>, me: Uuid) -> Result<HashSet<Uuid>, sqlx::Error> {
     let rows = sqlx::query_scalar!(
