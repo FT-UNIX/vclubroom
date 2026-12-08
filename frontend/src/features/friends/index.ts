@@ -2,6 +2,6 @@
 export { FriendButton } from "./FriendButton";
 export { FollowButton, FollowCounts } from "./FollowButton";
 export { FriendsPanel } from "./FriendsPanel";
-export { useFriends } from "./api";
+export { type Friend, type FriendRequests, useFriendAction, useFriendRequests, useFriends } from "./api";
 export { FollowPrivacyForm } from "./FollowPrivacyForm";
 export { type FollowEntry, useFollow, useFollowList, useFollowStats, useRemoveFollower } from "./api";

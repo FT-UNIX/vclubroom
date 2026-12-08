@@ -4,7 +4,7 @@ export { ClubroomNameForm } from "./ClubroomNameForm";
 export { ProfileLookForm } from "./ProfileLookForm";
 export { BlockedContent } from "./BlockedContent";
 export { BlockedPeople } from "./BlockedPeople";
-export { useBlocks } from "./api";
+export { useBlock, useBlocks, useProfile } from "./api";
 
 export { ProfilePictureForm } from "./ProfilePictureForm";
 export { ProfileLinksEditor } from "./ProfileLinksEditor";
