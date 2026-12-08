@@ -195,6 +195,11 @@ app:
     region: us-east-1
     access-key: ${S3_ACCESS_KEY:vclubroom}
     secret-key: ${S3_SECRET_KEY:vclubroom-secret}
+  outbox:                              # E61-S03: events from the Rust backend (shared/outbox/OutboxPoller)
+    consumer-enabled: true             # the worker role's, once E61-S13 splits the roles
+    poll-interval: PT1S
+    batch: 50
+    max-attempts: 10
   realtime:
     allowed-origins: ${app.public-url}
     redis-channel: vclubroom:rt
