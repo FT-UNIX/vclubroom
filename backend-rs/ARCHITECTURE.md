@@ -46,7 +46,7 @@ Each crate is one cohesive part of the product:
 | `social` | people to people: presence and status, profile look and links (with their icons), friends, follows, blocks, the activity feed | social |
 | `posts` | threads and comments: community posts and the forum | community (posts), forum |
 | `messages` | real-time conversation: club chat, direct messages, community rooms | chat, conversation, community (rooms) |
-| `moderation` | reports, community rules, moderators' actions on content | report, community (moderation) |
+| `moderation` | reports, community rules, moderators' actions on content (from S06: the community rules and appointing the community's moderators; reports and removing content move with posts, messages and profile) | report, community (moderation) |
 | `emoji` | the custom emoji catalogue (the token syntax itself is in `domain`); moved in S06 | emoji |
 | `calendar` | events and the iCal feeds | calendar |
 | `goals` | goals and their calendar | goals |
@@ -290,7 +290,8 @@ event the moved area needs (`MemberLeft`) and writes a row for Rust (`membership
 listener moves.
 
 Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
-announcement), `goals.item_due_soon` (notification's reminder); taken: `membership.member_left`.
+announcement), `goals.item_due_soon` (notification's reminder); taken: `membership.member_left`. Moderation's
+(S06): `moderation.community_rules_published` (notification's notice to everyone, when the admin asks for one).
 
 **Periodic jobs Java also runs.** Goals' 18:00 reminder runs in the worker (`goals::calendar::remind_periodically`)
 without a lock, like Java's job ran on every Java replica: notification's dedup key (`GOAL_DUE_SOON:<item>`, unique
