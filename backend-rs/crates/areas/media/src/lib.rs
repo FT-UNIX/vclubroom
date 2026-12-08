@@ -4,6 +4,8 @@
 
 pub mod uploads;
 
+pub mod dimensions;
+
 use std::collections::HashMap;
 
 use axum::Json;
