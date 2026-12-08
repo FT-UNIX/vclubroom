@@ -1,0 +1,6 @@
+# The secret nginx proves itself to the Rust backend with (E61-S02). The image's entrypoint writes this file into
+# conf.d with BACKEND_RS_PROXY_SECRET filled in (NGINX_ENVSUBST_FILTER keeps every other $ as it is), and
+# deploy/deploy.sh generates the value. Without it, nginx refuses to start rather than run without the secret.
+map $host $backend_rs_proxy_secret {
+    default "${BACKEND_RS_PROXY_SECRET}";
+}
