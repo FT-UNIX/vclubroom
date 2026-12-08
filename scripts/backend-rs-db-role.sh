@@ -3,9 +3,8 @@
 # which can read and write rows but never change the schema. The Flyway migration
 # V202612081300__rust_backend_dml_role.sql gives vclubroom_dml its grants.
 #
-# Run it on the server BEFORE deploying the first release whose compose file gives backend-rs this login, while the
-# current release runs: then the login exists when the new backend-rs starts, and Java's migration grants the rights
-# in that same deploy. Run it again after changing BACKEND_RS_DB_PASSWORD.
+# deploy/deploy.sh runs it on every deploy, after starting PostgreSQL and before the other services: the login exists
+# when backend-rs starts, and Java's migration grants the rights in that same deploy. Nobody needs to run it by hand.
 #
 #   scripts/backend-rs-db-role.sh            the demo stack (project vclubroom-demo)
 #   BACKUP_PROJECT=vclubroom scripts/backend-rs-db-role.sh   another compose project

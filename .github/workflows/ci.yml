@@ -129,6 +129,7 @@ jobs:
       - name: Validate the compose files with the example environment
         run: |
           cp .env.example .env
+          printf 'BACKEND_RS_DB_PASSWORD=ci\nBACKEND_RS_PROXY_SECRET=ci\n' >> .env   # deploy.sh generates these on a server
           docker compose -f compose.yaml config -q
           docker compose -f compose.yaml -f compose.prod.yaml config -q
 
