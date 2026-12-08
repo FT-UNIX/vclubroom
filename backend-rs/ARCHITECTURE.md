@@ -191,7 +191,15 @@ never breaks them. Because they never learn who is calling, they differ from Jav
 
 - an invalid `Bearer` token on a public route is ignored, where Java answers 401 `TOKEN_INVALID`;
 - under `/api/public/`, signed-in people and tokens count against the per-address bucket too, where Java counts only
-  anonymous visitors there.
+  anonymous visitors there. A campus puts hundreds of people behind one NAT, so two things keep that from producing
+  429s:
+  - that bucket is sized for a NAT: `public-ip:<address>`, 10× Java's anonymous limit (600, then 36000 an hour), set
+    by `RATE_LIMIT_PUBLIC_BURST` and `RATE_LIMIT_PUBLIC_PER_HOUR`. It has its own key, because sharing Java's
+    smaller `ip:` bucket would cap it at Java's burst.
+  - nginx micro-caches public GETs and HEADs for 10 s (`snippets/backend-rs-public.conf`). The key leaves out cookies
+    and credentials, `proxy_cache_lock` sends one request to refresh an entry, and Set-Cookie is never passed on. A
+    burst never reaches the limiter or the database. This is only safe because public answers don't vary by caller
+    (rule (c)). A public route that must not be cached says `Cache-Control: no-store`.
 
 The order of checks is Java's. CSRF and token CORS come first, before a method is picked, in the edge layer. Then each
 route's guard checks for a bad token, takes from the rate-limit buckets (the same Redis keys and script as Java, so
