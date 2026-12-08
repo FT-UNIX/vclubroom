@@ -146,6 +146,30 @@ wait_healthy() {
   fi
 }
 
+# Secrets only machines use (E61-S02: the Rust backend's database login and the proxy's secret for it): generated
+# once, the first time a deploy needs them, appended to .env and never printed. Nobody has to know or type them.
+ensure_secret() {
+  local name=$1 value
+  grep -q "^$name=." .env && return 0
+  sed -i "/^$name=\$/d" .env                    # an empty assignment would shadow nothing and confuse readers
+  value=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  [ ${#value} -eq 64 ] || { say "Couldn't generate $name."; return 1; }
+  printf '%s=%s\n' "$name" "$value" >> .env
+  chmod 600 .env
+  say "Generated $name in .env."
+}
+
+# The Rust backend's database login (E61-S02), before the services start: PostgreSQL first, then the idempotent
+# script, so the login exists when backend-rs starts and Java's migration grants its rights in the same deploy. A
+# release from before the script (a rollback) has neither, and skips this.
+prepare_database() {
+  [ -x scripts/backend-rs-db-role.sh ] || return 0
+  ensure_secret BACKEND_RS_DB_PASSWORD || return 1
+  ensure_secret BACKEND_RS_PROXY_SECRET || return 1
+  step up -d --no-build --wait postgres || return 1
+  BACKUP_PROJECT=$PROJECT scripts/backend-rs-db-role.sh 2>&1 || return 1
+}
+
 # The changelog page's data (E19-S03): the releases up to the checked-out version, and what's unreleased, computed
 # from the history. Not worth stopping a deploy for. git-cliff's messages are progress (stdout), and the file must be
 # readable by the backend, which reads it through a mount as another user.
@@ -182,9 +206,11 @@ switch_to() {
     say "Pulling the $target images…"
     local -a services; read -ra services <<< "$(backends)"
     step pull -q "${services[@]}" proxy || { say "Couldn't pull the $target images: did the release workflow finish? (If the packages are private: docker login ghcr.io)"; return 1; }
+    prepare_database || return 1
     step up -d --no-build --remove-orphans || return 1
   else
     unset APP_VERSION                          # → the :local tag, built from this checkout
+    prepare_database || return 1
     step up -d --build --remove-orphans || return 1
   fi
   step restart proxy || return 1            # nginx re-resolves the backend replicas
