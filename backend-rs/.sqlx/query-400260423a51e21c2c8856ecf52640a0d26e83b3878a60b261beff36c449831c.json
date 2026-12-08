@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*)::int AS \"n!\" FROM goals.checkins c\n                   JOIN goals.joins j ON j.goal_id = c.goal_id AND j.user_id = c.user_id\n                   WHERE c.goal_id = $1 AND c.period = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "400260423a51e21c2c8856ecf52640a0d26e83b3878a60b261beff36c449831c"
+}

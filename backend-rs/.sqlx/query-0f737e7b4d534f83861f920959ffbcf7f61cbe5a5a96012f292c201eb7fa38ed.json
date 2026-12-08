@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM goals.progress WHERE user_id = $2 AND item_id IN (SELECT id FROM goals.items WHERE goal_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f737e7b4d534f83861f920959ffbcf7f61cbe5a5a96012f292c201eb7fa38ed"
+}

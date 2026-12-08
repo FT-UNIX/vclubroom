@@ -1,6 +1,7 @@
 //! What this service does with the outbox rows addressed to it (ARCHITECTURE.md §8): one `match` on the kind, no
 //! registrations. Each area adds its kinds here as it moves.
 
+use platform::db::PgPool;
 use platform::kv::ConnectionManager;
 use platform::outbox::{Delivery, Failure};
 use platform::realtime::{self, Push};
@@ -18,6 +19,7 @@ pub const PROBE_TOPIC: &str = "/topic/probe";
 /// The consumer's handler.
 #[derive(Clone)]
 pub struct Handlers {
+    pub pool: PgPool,
     pub redis: ConnectionManager,
     pub channel: String,
 }
@@ -34,6 +36,11 @@ impl Handlers {
                 realtime::publish(&mut redis, &self.channel, &push, delivery.id)
                     .await
                     .map_err(|e| Failure::Retry(format!("Redis: {e}")))
+            }
+            goals::events::MEMBER_LEFT => {
+                let left = serde_json::from_value(delivery.payload.clone())
+                    .map_err(|e| Failure::Dead(format!("not a member_left: {e}")))?;
+                goals::events::member_left(&self.pool, left).await.map_err(|e| Failure::Retry(format!("database: {e}")))
             }
             other => Err(Failure::Dead(format!("no handler for {other}"))),
         }
@@ -56,7 +63,11 @@ mod tests {
 
     fn handlers() -> Handlers {
         let unreachable = RedisConfig { host: "127.0.0.1".to_owned(), port: 1 };
-        Handlers { redis: connect_lazy(&unreachable, Duration::from_millis(100)).unwrap(), channel: "c".to_owned() }
+        Handlers {
+            pool: platform::db::PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap(),
+            redis: connect_lazy(&unreachable, Duration::from_millis(100)).unwrap(),
+            channel: "c".to_owned(),
+        }
     }
 
     fn delivery(kind: &str, payload: serde_json::Value) -> Delivery {
@@ -72,5 +83,7 @@ mod tests {
         );
         assert!(matches!(h.dispatch(delivery(PROBE_PONG, json!({"x": 1}))).await, Err(Failure::Dead(_))));
         assert!(matches!(h.dispatch(delivery(PROBE_PONG, json!({"nonce": "n"}))).await, Err(Failure::Retry(_))));
+        let left = goals::events::MEMBER_LEFT;
+        assert!(matches!(h.dispatch(delivery(left, json!({"clubId": "x"}))).await, Err(Failure::Dead(_))));
     }
 }

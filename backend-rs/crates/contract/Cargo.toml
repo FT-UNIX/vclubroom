@@ -19,6 +19,8 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 
 [dev-dependencies]
 base64.workspace = true
+# nginx's regex locations, for the inventory's check (PCRE's subset these use: classes, groups, anchors).
+regex = { version = "1.13", default-features = false, features = ["std", "unicode-perl"] }
 serde = { workspace = true }
 server.workspace = true
 sha2.workspace = true

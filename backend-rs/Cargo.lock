@@ -249,6 +249,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "clubs"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "platform",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -281,6 +292,7 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "jsonschema",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",
@@ -698,6 +710,25 @@ dependencies = [
  "r-efi 7.2.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "goals"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clubs",
+ "domain",
+ "identity",
+ "jiff",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -1765,6 +1796,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "domain",
+ "goals",
  "http-body-util",
  "mimalloc",
  "ops",

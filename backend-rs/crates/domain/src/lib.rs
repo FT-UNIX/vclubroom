@@ -10,3 +10,4 @@
 pub mod emoji;
 pub mod ids;
 pub mod problem;
+pub mod text;

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE goals.joins SET hide_from_leaderboard = $3 WHERE goal_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21fca00b945d3ed8669083c242c0eda433ffa9fae7237a86ba7c4808bb29e38d"
+}

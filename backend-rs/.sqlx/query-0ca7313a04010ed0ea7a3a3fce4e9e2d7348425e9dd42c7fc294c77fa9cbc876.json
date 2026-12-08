@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT goal_id, period FROM goals.checkins WHERE goal_id = ANY($1) AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "goal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.checkins",
+            "name": "goal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "period",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "goals.checkins",
+            "name": "period"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0ca7313a04010ed0ea7a3a3fce4e9e2d7348425e9dd42c7fc294c77fa9cbc876"
+}

@@ -357,6 +357,12 @@ pub async fn cast() -> &'static Cast {
 
 const PASSWORD: &str = "harness-password-1";
 
+/// A new person, created by the run's admin and signed in: for an area's scenarios that would otherwise spend the
+/// shared people's rate limits (60 browser changes each, refilled 20 a minute).
+pub async fn person(name: &str) -> Person {
+    create(&cast().await.admin, name).await
+}
+
 async fn create(admin: &Client, name: &str) -> Person {
     let username = format!("h{}{name}", *RUN);
     let created = admin

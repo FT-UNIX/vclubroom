@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO goals.badge_settings (user_id, shown) VALUES ($1, $2)\n         ON CONFLICT (user_id) DO UPDATE SET shown = excluded.shown",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1d16e690e12272625fcc18f5fa105fb8774204599f0af08334a3da23e11aa24"
+}

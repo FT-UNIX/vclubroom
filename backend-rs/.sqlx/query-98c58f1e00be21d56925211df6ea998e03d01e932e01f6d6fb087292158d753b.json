@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE goals.items SET done_at = coalesce(done_at, $2), done_by = coalesce(done_by, $3) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "98c58f1e00be21d56925211df6ea998e03d01e932e01f6d6fb087292158d753b"
+}

@@ -149,16 +149,19 @@ enum Target {
     RustApi,
 }
 
-/// nginx's locations in default.conf: exact (`=`) and prefix ones, and where each goes.
+/// nginx's locations in default.conf, and where each goes: exact (`=`), prefix (`^~` stops the regex search), and
+/// regex (`~`, in the file's order).
 struct Locations {
     exact: BTreeMap<String, Target>,
-    prefix: Vec<(String, Target)>,
+    prefix: Vec<(String, bool, Target)>,
+    regex: Vec<(regex::Regex, Target)>,
 }
 
 impl Locations {
     fn parse(conf: &str) -> Self {
         let mut exact = BTreeMap::new();
         let mut prefix = Vec::new();
+        let mut regex = Vec::new();
         let mut rest_of_file = conf;
         while let Some(at) = rest_of_file.find("location ") {
             let line_start = rest_of_file[..at].rfind('\n').map_or(0, |i| i + 1);
@@ -197,35 +200,60 @@ impl Locations {
                 ["=", path] => {
                     exact.insert((*path).to_owned(), target);
                 }
-                ["^~", path] | [path] if path.starts_with('/') => prefix.push(((*path).to_owned(), target)),
+                ["^~", path] => prefix.push(((*path).to_owned(), true, target)),
+                [path] if path.starts_with('/') => prefix.push(((*path).to_owned(), false, target)),
+                ["~", pattern] => {
+                    let pattern = regex::Regex::new(pattern).unwrap_or_else(|e| panic!("{line}: {e}"));
+                    regex.push((pattern, target));
+                }
                 [modifier, ..] if modifier.starts_with('~') => {
                     assert_eq!(
                         target,
                         Target::Elsewhere,
-                        "regex locations to the Rust backend aren't supported by this check yet: {line}"
+                        "only case-sensitive regex locations (`~`) go to Rust: {line}"
                     );
                 }
                 _ => {}
             }
         }
-        Self { exact, prefix }
+        Self { exact, prefix, regex }
     }
 
-    /// Where a request for this path goes: an exact location wins, else the longest prefix.
+    /// Where a request for this path goes, as nginx decides: an exact location; else the longest prefix if it's
+    /// `^~`; else the first regex that matches; else that longest prefix.
     fn target(&self, path: &str) -> Target {
         if let Some(target) = self.exact.get(path) {
             return *target;
         }
-        self.prefix
+        let longest =
+            self.prefix.iter().filter(|(p, _, _)| path.starts_with(p.as_str())).max_by_key(|(p, _, _)| p.len());
+        if let Some((_, true, target)) = longest {
+            return *target;
+        }
+        self.regex
             .iter()
-            .filter(|(p, _)| path.starts_with(p.as_str()))
-            .max_by_key(|(p, _)| p.len())
-            .map_or(Target::Elsewhere, |(_, t)| *t)
+            .find(|(r, _)| r.is_match(path))
+            .map(|(_, t)| *t)
+            .or(longest.map(|(_, _, t)| *t))
+            .unwrap_or(Target::Elsewhere)
     }
 
     fn to_rust(&self, path: &str) -> bool {
         self.target(path) != Target::Elsewhere
     }
+}
+
+#[test]
+fn locations_are_chosen_in_nginx_s_order() {
+    let conf = "location /api/ { proxy_pass http://backend; }\n\
+        location ^~ /api/stop/ { proxy_pass http://backend; }\n\
+        location = /api/exact { include /etc/nginx/snippets/backend-rs-auth.conf; }\n\
+        location ~ ^/api/(stop/)?[^/]+/goals$ { include /etc/nginx/snippets/backend-rs-auth.conf; }\n";
+    let nginx = Locations::parse(conf);
+    assert_eq!(nginx.target("/api/exact"), Target::RustApi);
+    assert_eq!(nginx.target("/api/c1/goals"), Target::RustApi, "a regex beats a plain prefix");
+    assert_eq!(nginx.target("/api/c1/goals/x"), Target::Elsewhere);
+    assert_eq!(nginx.target("/api/stop/c1/goals"), Target::Elsewhere, "^~ stops the regex search");
 }
 
 /// A concrete path for a template: each `{name}` becomes a sample segment.

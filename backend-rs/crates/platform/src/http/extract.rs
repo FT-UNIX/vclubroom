@@ -1,6 +1,7 @@
 //! Request bodies and query strings, with the API's problems when they don't parse (ARCHITECTURE.md W2: Java's
 //! answers have the same status and no `code`).
 
+use axum::extract::Path;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::request::Parts;
@@ -54,6 +55,26 @@ fn invalid_parameter(rejection: &QueryRejection) -> ApiProblem {
         "INVALID_PARAMETER",
         format!("A query parameter is wrong: {}", rejection.body_text()),
     ))
+}
+
+/// A path's parameters (`axum::extract::Path`): 400 `INVALID_PARAMETER` when one doesn't parse into `T`, a malformed
+/// id say (Java's answer is Spring's 400 with no `code`, W2).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PathParam<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for PathParam<T> {
+    type Rejection = ApiProblem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        match Path::<T>::from_request_parts(parts, state).await {
+            Ok(Path(value)) => Ok(Self(value)),
+            Err(rejection) => Err(ApiProblem::from(Problem::new(
+                400,
+                "INVALID_PARAMETER",
+                format!("A path parameter is wrong: {}", rejection.body_text()),
+            ))),
+        }
+    }
 }
 
 /// 400 `INVALID_PARAMETER`, for a parameter a handler reads itself.

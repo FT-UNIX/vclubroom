@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM goals.joins WHERE goal_id = $1 AND user_id = $2) AS \"joined!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "joined!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "afd1da75710e6c30c6e635b32c94e2651f1cf297f99ccf0f32d5cb043fb47c0e"
+}

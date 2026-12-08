@@ -1,0 +1,226 @@
+//! Clubs, memberships and club roles (ARCHITECTURE.md §1). For now only what other areas ask of them, read-only over
+//! Java's `club` and `membership` tables: Java keeps every write until this area moves (its catalog, `ClubAuthorization`).
+
+use std::collections::{HashMap, HashSet};
+
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use platform::http::{Caller, EdgeError};
+use sqlx::PgExecutor;
+use uuid::Uuid;
+
+/// Who acts, as Java's `Actor`: a person, and whether they're an administrator now (a token never is, nor an
+/// administrator held back until their second factor is set up).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Actor {
+    pub user: Uuid,
+    pub admin: bool,
+}
+
+impl Actor {
+    #[must_use]
+    pub fn of(caller: &Caller) -> Option<Self> {
+        match caller {
+            Caller::Session { user, admin, .. } => Some(Self { user: user.0, admin: *admin }),
+            Caller::Token { user, .. } => Some(Self { user: user.0, admin: false }),
+            _ => None,
+        }
+    }
+}
+
+/// For handlers of routes whose guard needs a person.
+impl<S: Send + Sync> FromRequestParts<S> for Actor {
+    type Rejection = EdgeError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        Self::of(&Caller::from_request_parts(parts, state).await?).ok_or(EdgeError::Unauthenticated)
+    }
+}
+
+/// What other areas need of a club (Java's `ClubSnapshot`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Club {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    /// `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `ARCHIVED`…
+    pub status: String,
+}
+
+impl Club {
+    /// Only an active club changes: archived ones are read-only.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.status == "ACTIVE"
+    }
+}
+
+pub async fn find(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Club>, sqlx::Error> {
+    sqlx::query_as!(Club, "SELECT id, slug, name, status FROM club.clubs WHERE id = $1", id).fetch_optional(db).await
+}
+
+pub async fn find_many(db: impl PgExecutor<'_>, ids: &[Uuid]) -> Result<HashMap<Uuid, Club>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let clubs = sqlx::query_as!(Club, "SELECT id, slug, name, status FROM club.clubs WHERE id = ANY($1)", ids)
+        .fetch_all(db)
+        .await?;
+    Ok(clubs.into_iter().map(|c| (c.id, c)).collect())
+}
+
+pub async fn is_active_member(db: impl PgExecutor<'_>, club: Uuid, user: Uuid) -> Result<bool, sqlx::Error> {
+    let found = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM membership.memberships WHERE club_id = $1 AND user_id = $2 AND status = 'ACTIVE')
+           AS "found!""#,
+        club,
+        user
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(found)
+}
+
+/// The clubs someone is an active member of.
+pub async fn club_ids_of(db: impl PgExecutor<'_>, user: Uuid) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let ids = sqlx::query_scalar!(
+        "SELECT club_id FROM membership.memberships WHERE user_id = $1 AND status = 'ACTIVE'",
+        user
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// A club's active members.
+pub async fn active_member_ids(db: impl PgExecutor<'_>, club: Uuid) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let ids = sqlx::query_scalar!(
+        "SELECT user_id FROM membership.memberships WHERE club_id = $1 AND status = 'ACTIVE'",
+        club
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// The club permissions other areas check (Java's `ClubPermission`; the stored names).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Permission {
+    GoalsManage,
+    EmojiManage,
+    ContentModerate,
+}
+
+impl Permission {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::GoalsManage => "GOALS_MANAGE",
+            Self::EmojiManage => "EMOJI_MANAGE",
+            Self::ContentModerate => "CONTENT_MODERATE",
+        }
+    }
+}
+
+/// Whether someone holds a permission in a club, as Java decides: administrators hold every permission, without the
+/// club even being looked up (Java's break-glass, R-08); anyone else through a role of an active membership, the
+/// owner role holding them all.
+pub async fn has_permission(
+    db: impl PgExecutor<'_>,
+    club: Uuid,
+    actor: Actor,
+    permission: Permission,
+) -> Result<bool, sqlx::Error> {
+    if actor.admin {
+        return Ok(true);
+    }
+    let held = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+             SELECT 1 FROM membership.memberships m
+             JOIN membership.membership_roles mr ON mr.membership_id = m.id
+             JOIN membership.club_roles r ON r.id = mr.role_id
+             WHERE m.club_id = $1 AND m.user_id = $2 AND m.status = 'ACTIVE'
+               AND (r.system_role = 'OWNER' OR $3 = ANY(r.permissions))) AS "held!""#,
+        club,
+        actor.user,
+        permission.as_str()
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(held)
+}
+
+/// For tests in other areas: an active club, its owner (holding the owner role) and members, written straight into
+/// Java's tables.
+#[cfg(any(test, feature = "testing"))]
+pub mod testing {
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    /// A new active club owned by `owner`, with `members` as plain members. Its id.
+    ///
+    /// # Panics
+    /// When an insert fails: a test can't go on without its club.
+    pub async fn club(pool: &PgPool, owner: Uuid, members: &[Uuid]) -> Uuid {
+        let id = Uuid::now_v7();
+        let slug = format!("c{}", id.simple());
+        sqlx::query(
+            "INSERT INTO club.clubs (id, slug, name, category, tags, status, join_policy, founder_id, current_era,
+                                     created_at, updated_at)
+             VALUES ($1, $2, $2, 'Culture', '{}', 'ACTIVE', 'OPEN', $3, 1, now(), now())",
+        )
+        .bind(id)
+        .bind(&slug)
+        .bind(owner)
+        .execute(pool)
+        .await
+        .expect("a club");
+        let owner_role = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO membership.club_roles (id, club_id, name, color, system_role, permissions, position, created_at)
+             VALUES ($1, $2, 'Owner', '#000000', 'OWNER', '{}', 0, now())",
+        )
+        .bind(owner_role)
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("the owner role");
+        for (user, role) in std::iter::once((owner, Some(owner_role))).chain(members.iter().map(|m| (*m, None))) {
+            let membership = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at)
+                 VALUES ($1, $2, $3, 'ACTIVE', now())",
+            )
+            .bind(membership)
+            .bind(id)
+            .bind(user)
+            .execute(pool)
+            .await
+            .expect("a membership");
+            if let Some(role) = role {
+                sqlx::query("INSERT INTO membership.membership_roles (membership_id, role_id) VALUES ($1, $2)")
+                    .bind(membership)
+                    .bind(role)
+                    .execute(pool)
+                    .await
+                    .expect("the owner's role");
+            }
+        }
+        id
+    }
+
+    /// Ends someone's membership, as leaving does.
+    ///
+    /// # Panics
+    /// When the update fails.
+    pub async fn leave(pool: &PgPool, club: Uuid, user: Uuid) {
+        sqlx::query(
+            "UPDATE membership.memberships SET status = 'LEFT', ended_at = now() WHERE club_id = $1 AND user_id = $2",
+        )
+        .bind(club)
+        .bind(user)
+        .execute(pool)
+        .await
+        .expect("leaving");
+    }
+}

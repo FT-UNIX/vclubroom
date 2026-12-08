@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.item_id, p.user_id FROM goals.progress p JOIN goals.items i ON i.id = p.item_id\n             JOIN goals.joins j ON j.goal_id = i.goal_id AND j.user_id = p.user_id\n             WHERE p.item_id = ANY($1) ORDER BY p.done_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.progress",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "goals.progress",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d82914cc3f25c317eb7d3ace92b2d42db50d768ebb92a2081d00f86cdc80de5f"
+}

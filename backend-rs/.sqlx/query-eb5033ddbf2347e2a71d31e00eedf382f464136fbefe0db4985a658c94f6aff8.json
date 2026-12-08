@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE goals.goals SET featured = false WHERE club_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb5033ddbf2347e2a71d31e00eedf382f464136fbefe0db4985a658c94f6aff8"
+}

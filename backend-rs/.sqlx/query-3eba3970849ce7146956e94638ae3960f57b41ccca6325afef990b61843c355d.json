@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM goals.joins WHERE user_id = $2 AND goal_id IN (SELECT id FROM goals.goals WHERE club_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3eba3970849ce7146956e94638ae3960f57b41ccca6325afef990b61843c355d"
+}

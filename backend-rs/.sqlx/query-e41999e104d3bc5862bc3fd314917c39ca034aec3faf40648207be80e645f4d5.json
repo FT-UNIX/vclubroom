@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n             SELECT 1 FROM membership.memberships m\n             JOIN membership.membership_roles mr ON mr.membership_id = m.id\n             JOIN membership.club_roles r ON r.id = mr.role_id\n             WHERE m.club_id = $1 AND m.user_id = $2 AND m.status = 'ACTIVE'\n               AND (r.system_role = 'OWNER' OR $3 = ANY(r.permissions))) AS \"held!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "held!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e41999e104d3bc5862bc3fd314917c39ca034aec3faf40648207be80e645f4d5"
+}

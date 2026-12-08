@@ -6,7 +6,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use platform::http::{Access, Edge, ProxySecret};
+use platform::http::{Access, Edge, ProxySecret, Scope};
 use platform::rate_limit::RateLimiter;
 use server::roles::{Role, Roles};
 use server::{AppState, router};
@@ -259,6 +259,8 @@ async fn every_api_route_declares_its_access() {
     let routes = server::api();
     let listed: Vec<_> = routes.routes().iter().map(|r| (r.method.as_str(), r.path, r.rule.access)).collect();
     let session = Access::SessionOnly;
+    let (read, write) = (Access::Scope(Scope::ClubsRead), Access::Scope(Scope::ClubsWrite));
+    let profile = Access::Scope(Scope::ProfileRead);
     assert_eq!(
         listed,
         [
@@ -266,7 +268,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/v2-probe", Access::Public),
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
-            ("GET", "/api/v2-probe/caller", Access::Scope(platform::http::Scope::ProfileRead)),
+            ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
             ("PUT", "/api/me/presence", session),
@@ -277,6 +279,26 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/presence", session),
             ("GET", "/api/presence/active", session),
             ("GET", "/api/link-icons/{host}", session),
+            // goals (E61-S06): the clubs area for tokens; someone's badges in the profile area (Java's first match)
+            ("GET", "/api/clubs/{clubId}/goals", read),
+            ("POST", "/api/clubs/{clubId}/goals", write),
+            ("GET", "/api/goals/{goalId}", read),
+            ("PATCH", "/api/goals/{goalId}", write),
+            ("DELETE", "/api/goals/{goalId}", write),
+            ("GET", "/api/goals/{goalId}/leaderboard", read),
+            ("PUT", "/api/goals/{goalId}/leaderboard/hidden", write),
+            ("DELETE", "/api/goals/{goalId}/leaderboard/hidden", write),
+            ("PUT", "/api/goals/{goalId}/checkin", write),
+            ("DELETE", "/api/goals/{goalId}/checkin", write),
+            ("PUT", "/api/goals/{goalId}/join", write),
+            ("DELETE", "/api/goals/{goalId}/join", write),
+            ("PUT", "/api/goal-items/{itemId}/done", write),
+            ("DELETE", "/api/goal-items/{itemId}/done", write),
+            ("GET", "/api/clubs/{clubId}/goal-deadlines", read),
+            ("GET", "/api/me/goal-deadlines", read),
+            ("GET", "/api/me/goals/today", read),
+            ("GET", "/api/users/{userId}/badges", profile),
+            ("PUT", "/api/me/badges/settings", write),
             ("GET", "/api/admin/platform/health", Access::Admin), // ops (E61-S14)
         ]
     );

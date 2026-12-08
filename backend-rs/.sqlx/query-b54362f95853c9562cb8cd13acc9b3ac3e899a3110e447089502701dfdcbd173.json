@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM goals.progress WHERE user_id = $2 AND item_id IN\n           (SELECT i.id FROM goals.items i JOIN goals.goals g ON g.id = i.goal_id WHERE g.club_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b54362f95853c9562cb8cd13acc9b3ac3e899a3110e447089502701dfdcbd173"
+}
