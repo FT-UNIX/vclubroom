@@ -34,26 +34,26 @@ class HistoryBridge {
 
     @ApplicationModuleListener
     void on(ClubCreationRequested e) {
-        outbox.forRust(CREATION_REQUESTED, e);
+        outbox.write(OutboxWriter.Target.RUST, CREATION_REQUESTED, e);
     }
 
     @ApplicationModuleListener
     void on(ClubRevived e) {
-        outbox.forRust(REVIVED, e);
+        outbox.write(OutboxWriter.Target.RUST, REVIVED, e);
     }
 
     @ApplicationModuleListener
     void on(OwnerAdded e) {
-        outbox.forRust(OWNER_ADDED, e);
+        outbox.write(OutboxWriter.Target.RUST, OWNER_ADDED, e);
     }
 
     @ApplicationModuleListener
     void on(OwnerSteppedDown e) {
-        outbox.forRust(OWNER_STEPPED_DOWN, e);
+        outbox.write(OutboxWriter.Target.RUST, OWNER_STEPPED_DOWN, e);
     }
 
     @ApplicationModuleListener
     void on(OwnerRemoved e) {
-        outbox.forRust(OWNER_REMOVED, e);
+        outbox.write(OutboxWriter.Target.RUST, OWNER_REMOVED, e);
     }
 }

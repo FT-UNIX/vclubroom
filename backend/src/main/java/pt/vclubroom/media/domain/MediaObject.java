@@ -41,6 +41,14 @@ public class MediaObject {
     @Column(name = "size_bytes", nullable = false)
     private long sizeBytes;
 
+    // Measured by the Rust backend's media role after completion (E62-S03): read here, never written, so saving this
+    // entity can't put back an older value.
+    @Column(insertable = false, updatable = false)
+    private Integer width;
+
+    @Column(insertable = false, updatable = false)
+    private Integer height;
+
     @Column(name = "original_filename")
     private String originalFilename;
 
@@ -119,6 +127,8 @@ public class MediaObject {
     public MediaKind kind() { return kind; }
     public String contentType() { return contentType; }
     public long sizeBytes() { return sizeBytes; }
+    public Integer width() { return width; }
+    public Integer height() { return height; }
     public String bucket() { return bucket; }
     public String storageKey() { return storageKey; }
     public MediaStatus status() { return status; }

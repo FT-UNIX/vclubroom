@@ -5,6 +5,7 @@
 pub mod uploads;
 
 pub mod dimensions;
+pub mod sizes;
 
 use std::collections::HashMap;
 
@@ -172,6 +173,9 @@ pub struct View {
     pub kind: String,
     pub content_type: String,
     pub size_bytes: i64,
+    /// As displayed, once measured (E62-S03); null before, and for audio or a header that couldn't be read.
+    pub width: Option<i32>,
+    pub height: Option<i32>,
     pub url: String,
     /// Only private attachments carry their file's name; never these.
     pub name: Option<String>,
@@ -191,7 +195,7 @@ pub async fn public_views(
         return Ok(HashMap::new());
     }
     let rows = sqlx::query!(
-        "SELECT id, kind, content_type, size_bytes, bucket, storage_key, purpose FROM media.media_objects
+        "SELECT id, kind, content_type, size_bytes, width, height, bucket, storage_key, purpose FROM media.media_objects
          WHERE id = ANY($1) AND status <> 'DELETED'",
         ids
     )
@@ -209,6 +213,8 @@ pub async fn public_views(
                     kind: r.kind,
                     content_type: r.content_type,
                     size_bytes: r.size_bytes,
+                    width: r.width,
+                    height: r.height,
                     url,
                     name: None,
                 },

@@ -24,12 +24,27 @@ public class OutboxWriter {
         this.json = json;
     }
 
+    /** Which Rust consumer delivers the row. */
+    public enum Target {
+        /** The worker role's. */
+        RUST("rust"),
+        /** The media role's (E62-S03): measuring uploads, which reads storage. */
+        RUST_MEDIA("rust_media");
+
+        private final String column;
+
+        Target(String column) {
+            this.column = column;
+        }
+    }
+
     /** The row's id, which the Rust handler receives. Only inside a transaction: an event without its change is a bug. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public UUID forRust(String kind, Object payload) {
+    public UUID write(Target target, String kind, Object payload) {
         UUID id = UUID.randomUUID();
-        jdbc.update("insert into outbox.messages (id, target, kind, payload) values (:id, 'rust', :kind, cast(:payload as jsonb))",
-            new MapSqlParameterSource("id", id).addValue("kind", kind).addValue("payload", json.writeValueAsString(payload)));
+        jdbc.update("insert into outbox.messages (id, target, kind, payload) values (:id, :target, :kind, cast(:payload as jsonb))",
+            new MapSqlParameterSource("id", id).addValue("target", target.column).addValue("kind", kind)
+                .addValue("payload", json.writeValueAsString(payload)));
         return id;
     }
 }

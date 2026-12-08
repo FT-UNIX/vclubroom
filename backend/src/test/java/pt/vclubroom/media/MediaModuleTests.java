@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import pt.vclubroom.TestcontainersConfiguration;
@@ -50,6 +51,9 @@ class MediaModuleTests {
 
     @Autowired
     MediaObjectRepository media;
+
+    @Autowired
+    NamedParameterJdbcTemplate jdbc;
 
     @BeforeEach
     void signing() {
@@ -106,6 +110,32 @@ class MediaModuleTests {
         assertCode(() -> uploads.complete(owner, id), "MEDIA_REJECTED");
         verify(storage).delete(eq("media-private"), anyString());
         assertThat(media.findById(id).orElseThrow().status()).isEqualTo(MediaStatus.DELETED);   // committed despite the 422
+    }
+
+    private List<String> mediaReadyFor(UUID id) {
+        return jdbc.queryForList("select target from outbox.messages where kind = 'media.ready' and payload->>'mediaId' = :id",
+            Map.of("id", id.toString()), String.class);
+    }
+
+    @Test
+    void completingAnImageAsksTheRustMediaRoleToMeasureItAndItsSizeShows() {
+        Actor owner = new Actor(UUID.randomUUID(), false);
+        UUID photo = readyPhoto(owner, MediaPurpose.POST_ATTACHMENT);
+        assertThat(mediaReadyFor(photo)).containsExactly("rust_media");
+        UUID song = uploads.createSlot(owner, MediaPurpose.POST_ATTACHMENT, "song.mp3", "audio/mpeg", 1000).mediaId();
+        given(storage.head(anyString(), anyString())).willReturn(Optional.of(new StoredObject(900, "audio/mpeg")));
+        uploads.complete(owner, song);
+        assertThat(mediaReadyFor(song)).isEmpty();
+
+        // What the media role stores (E62-S03); attaching saves the entity, which must leave it as it is.
+        jdbc.update("update media.media_objects set width = 1200, height = 800, measured_at = now() where id = :id", Map.of("id", photo));
+        List<MediaView> attached = catalog.attach(List.of(photo), owner.userId(), MediaPurpose.POST_ATTACHMENT);
+        assertThat(attached).singleElement().satisfies(view -> {
+            assertThat(view.width()).isEqualTo(1200);
+            assertThat(view.height()).isEqualTo(800);
+        });
+        assertThat(jdbc.queryForObject("select width from media.media_objects where id = :id", Map.of("id", photo), Integer.class))
+            .isEqualTo(1200);
     }
 
     @Test

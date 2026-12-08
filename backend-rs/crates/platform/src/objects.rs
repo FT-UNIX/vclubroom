@@ -4,6 +4,7 @@
 //! signed for. Path-style URLs, as Java's `forcePathStyle`.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::time::Duration;
 
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
@@ -48,6 +49,8 @@ pub enum StorageError {
     Status(u16),
     #[error("storage address: {0}")]
     Address(String),
+    #[error("storage: the file ended before the part asked for")]
+    Short,
 }
 
 impl ObjectStore {
@@ -148,6 +151,37 @@ impl ObjectStore {
             }
             s => Err(StorageError::Status(s)),
         }
+    }
+
+    /// The bytes of `range` under `key` (E62-S03: an upload's header). Never more than the range, even from a store
+    /// that ignores it.
+    ///
+    /// # Errors
+    /// Storage can't be reached, or answers anything but the part asked for: 404 when the file is gone,
+    /// [`StorageError::Short`] when it ends before the range does.
+    pub async fn read_range(&self, bucket: &str, key: &str, range: Range<u64>) -> Result<Vec<u8>, StorageError> {
+        let want = usize::try_from(range.end.saturating_sub(range.start)).map_err(|_| StorageError::Short)?;
+        if want == 0 {
+            return Ok(Vec::new());
+        }
+        let bucket = self.bucket(&self.internal, bucket)?;
+        let url = bucket.get_object(Some(&self.credentials), key).sign(Duration::from_secs(60));
+        let mut answer =
+            self.http.get(url).header("range", format!("bytes={}-{}", range.start, range.end - 1)).send().await?;
+        match answer.status().as_u16() {
+            206 => {}
+            200 if range.start == 0 => {} // the whole file: its first bytes are the range's
+            s => return Err(StorageError::Status(s)),
+        }
+        let mut bytes = Vec::with_capacity(want);
+        while bytes.len() < want {
+            let Some(chunk) = answer.chunk().await? else { break };
+            bytes.extend_from_slice(&chunk[..chunk.len().min(want - bytes.len())]);
+        }
+        if bytes.len() < want {
+            return Err(StorageError::Short);
+        }
+        Ok(bytes)
     }
 
     /// Removes `key` (gone already is fine).

@@ -56,6 +56,6 @@ class CalendarBridge {
 
     @ApplicationModuleListener
     void on(ClubArchived archived) {
-        outbox.forRust(CLUB_ARCHIVED, archived);   // the whole record: history reads it too
+        outbox.write(OutboxWriter.Target.RUST, CLUB_ARCHIVED, archived);   // the whole record: history reads it too
     }
 }
