@@ -98,31 +98,18 @@ fn an_app_signs_someone_in_and_reads_userinfo() {
         assert!(tokens.body["id_token"].is_string(), "openid gives an ID token: {}", tokens.body);
 
         let me = Client::token(&access).get("/userinfo").await;
-        if me.status.as_u16() == 200 {
-            assert_eq!(me.body["sub"], c.rui.id.as_str(), "{}", me.body);
-            assert_eq!(me.body["preferred_username"], c.rui.username.as_str());
-            assert_eq!(me.body["name"], format!("Harness rui {}", *RUN));
-            for first_party_only in ["status", "ft_linked", "ft_active", "login"] {
-                assert!(
-                    me.body.get(first_party_only).is_none(),
-                    "{first_party_only} is for first-party apps: {}",
-                    me.body
-                );
-            }
-        } else {
-            // Known Java bug (found here, 2026-12-08): apps get opaque access tokens (OAuth2TokenFormat.REFERENCE),
-            // and Spring Authorization Server's /userinfo decodes the bearer as a JWT, so it refuses its own tokens.
-            // Until that's fixed this checks only that /userinfo reaches the authorization server (#602), not the
-            // web app; once Java answers 200 the branch above checks the claims, and this one should go.
-            me.status(401);
-            let challenge = me.header("www-authenticate").unwrap_or("");
-            assert!(
-                challenge.starts_with("Bearer error=\"invalid_token\""),
-                "the authorization server's answer: {challenge:?}"
-            );
+        me.status(200);
+        assert_eq!(me.body["sub"], c.rui.id.as_str(), "{}", me.body);
+        assert_eq!(me.body["preferred_username"], c.rui.username.as_str());
+        assert_eq!(me.body["name"], format!("Harness rui {}", *RUN));
+        for first_party_only in ["status", "ft_linked", "ft_active", "login"] {
+            assert!(me.body.get(first_party_only).is_none(), "{first_party_only} is for first-party apps: {}", me.body);
         }
-        // Without a token, Java sends the caller to sign in (303); a 401 would do as well.
+
+        // Without a token, a bearer challenge, not a redirect to sign in (#603).
         let nobody = Client::anonymous().get("/userinfo").await;
-        assert!(matches!(nobody.status.as_u16(), 303 | 401), "GET /userinfo without a token: {}", nobody.status);
+        nobody.status(401);
+        let challenge = nobody.header("www-authenticate").unwrap_or("");
+        assert!(challenge.starts_with("Bearer"), "GET /userinfo without a token: {challenge:?}");
     });
 }
