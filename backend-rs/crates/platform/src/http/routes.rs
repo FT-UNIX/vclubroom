@@ -20,7 +20,8 @@ use crate::rate_limit::Bucket;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     /// Anyone, and the answer doesn't depend on who (nginx doesn't ask Java for these, so they work while Java is
-    /// down). Under `/api/public/` each address has a rate limit.
+    /// down, and caches their GETs for a few seconds). Under `/api/public/` each address has a rate limit sized for
+    /// a campus NAT (`Limits::public`).
     Public,
     /// A signed-in session, or a token with this scope.
     Scope(Scope),
@@ -215,7 +216,7 @@ impl Guard {
         match caller {
             None if self.per_address && !context.client_ip.is_loopback() => {
                 let ip = context.client_ip;
-                let mut b = vec![bucket(format!("ip:{ip}"), limits.anonymous)];
+                let mut b = vec![bucket(format!("public-ip:{ip}"), limits.public)];
                 if extra(ExtraLimit::PasswordResets) {
                     b.push(bucket(format!("password-resets:{ip}"), limits.password_resets));
                 }
@@ -315,6 +316,44 @@ mod tests {
         for (access, caller, expected) in cases {
             assert_eq!(access.allows(&caller), expected, "{access:?} for {caller:?}");
         }
+    }
+
+    fn context(ip: &str) -> RequestContext {
+        RequestContext {
+            caller: Ok(Caller::Anonymous),
+            client_ip: ip.parse().unwrap(),
+            bearer: false,
+            limiter: crate::rate_limit::RateLimiter::off(),
+        }
+    }
+
+    #[test]
+    fn public_routes_count_per_address_in_their_own_campus_sized_bucket() {
+        let limits = crate::rate_limit::Limits::default();
+        let guard = |path: &str, extra| Guard {
+            rule: Rule { access: Access::Public, extra },
+            per_address: path.starts_with("/api/public/"),
+            sign_in: false,
+        };
+        let keys = |g: Guard, ip: &str| -> Vec<(String, crate::rate_limit::Limit)> {
+            g.buckets(None, &context(ip), false).into_iter().map(|b| (b.key, b.limit)).collect()
+        };
+        assert_eq!(
+            keys(guard("/api/public/clubs", None), "203.0.113.9"),
+            [("public-ip:203.0.113.9".into(), limits.public)]
+        );
+        assert_eq!(
+            keys(guard("/api/public/password-reset", Some(ExtraLimit::PasswordResets)), "203.0.113.9"),
+            [
+                ("public-ip:203.0.113.9".into(), limits.public),
+                ("password-resets:203.0.113.9".into(), limits.password_resets)
+            ]
+        );
+        assert!(
+            keys(guard("/api/v2-probe", None), "203.0.113.9").is_empty(),
+            "outside /api/public/: no limit, as in Java"
+        );
+        assert!(keys(guard("/api/public/clubs", None), "127.0.0.1").is_empty(), "this machine: none, as in Java");
     }
 
     #[test]

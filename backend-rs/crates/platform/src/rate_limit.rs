@@ -8,6 +8,7 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::config::{ConfigError, number};
 use crate::kv::ConnectionManager;
 
 /// KEYS: the buckets. ARGV: burst and per-second refill of each. Returns allowed, limit, remaining, reset, retry.
@@ -68,8 +69,10 @@ pub struct Limits {
     pub chat_messages: Limit,
     /// Reports, on top of `session_writes`.
     pub reports: Limit,
-    /// "Forgot password?" and support requests without signing in, per IP, on top of `anonymous`.
+    /// "Forgot password?" and support requests without signing in, per IP, on top of the address's own bucket.
     pub password_resets: Limit,
+    /// The Rust backend's public routes under `/api/public/`, per IP (not Java's: see [`Limits::from_vars`]).
+    pub public: Limit,
 }
 
 impl Default for Limits {
@@ -84,7 +87,26 @@ impl Default for Limits {
             chat_messages: l(30, 600),
             reports: l(5, 20),
             password_resets: l(5, 20),
+            public: l(600, 36_000),
         }
+    }
+}
+
+impl Limits {
+    /// Java's limits, plus the public routes' per-address limit from `RATE_LIMIT_PUBLIC_BURST` (600) and
+    /// `RATE_LIMIT_PUBLIC_PER_HOUR` (36000): ten times Java's anonymous one. A public route can't tell who is
+    /// calling, so everyone behind one address shares it, signed in or not, and a campus puts hundreds of people
+    /// behind one NAT. It has its own key (`public-ip:<address>`), because a bucket shared with Java's smaller
+    /// `ip:` one would be capped at Java's burst. nginx's micro-cache keeps most bursts from reaching it at all.
+    pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let defaults = Self::default();
+        Ok(Self {
+            public: Limit {
+                burst: number(&var, "RATE_LIMIT_PUBLIC_BURST", defaults.public.burst)?,
+                per_hour: number(&var, "RATE_LIMIT_PUBLIC_PER_HOUR", defaults.public.per_hour)?,
+            },
+            ..defaults
+        })
     }
 }
 
@@ -271,6 +293,15 @@ mod tests {
         let refusals: Option<u64> =
             redis::cmd("GET").arg(format!("ratelimit:refused:{minute}")).query_async(&mut redis).await.unwrap();
         assert!(refusals.unwrap_or(0) >= 1, "the refusal is counted for the health card");
+    }
+
+    #[test]
+    fn the_public_limit_is_configurable_and_ten_times_javas_anonymous_one() {
+        let l = Limits::from_vars(crate::config::vars(&[])).unwrap();
+        assert_eq!(l.public, Limit { burst: l.anonymous.burst * 10, per_hour: l.anonymous.per_hour * 10 });
+        let l = Limits::from_vars(crate::config::vars(&[("RATE_LIMIT_PUBLIC_BURST", "900")])).unwrap();
+        assert_eq!(l.public.burst, 900);
+        assert!(Limits::from_vars(crate::config::vars(&[("RATE_LIMIT_PUBLIC_PER_HOUR", "lots")])).is_err());
     }
 
     #[tokio::test]

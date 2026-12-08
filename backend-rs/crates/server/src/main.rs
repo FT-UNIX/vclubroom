@@ -71,7 +71,10 @@ async fn run() -> Result<(), String> {
         version: std::env::var("APP_VERSION").unwrap_or_else(|_| "local".to_owned()),
         edge: platform::http::Edge {
             secret,
-            limiter: platform::rate_limit::RateLimiter::new(redis, platform::rate_limit::Limits::default()),
+            limiter: platform::rate_limit::RateLimiter::new(
+                redis,
+                platform::rate_limit::Limits::from_vars(var).map_err(|e| e.to_string())?,
+            ),
         },
     };
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))

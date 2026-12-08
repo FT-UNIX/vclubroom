@@ -27,7 +27,7 @@ curl localhost:8081/api/v2-probe
 
 Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclubroom), `DB_USER` (vclubroom),
 `DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `DB_ACQUIRE_TIMEOUT_MS` (3000), `REDIS_HOST` (localhost),
-`REDIS_PORT` (6379), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local),
+`REDIS_PORT` (6379), `RATE_LIMIT_PUBLIC_BURST` (600), `RATE_LIMIT_PUBLIC_PER_HOUR` (36000), `BACKEND_RS_PROXY_SECRET` (required, 16+ characters), `PORT` (8080), `APP_VERSION` (local),
 `RUST_LOG` (info).
 
 **Who is calling (E61-S02).** Until this service has its own sessions, nginx asks Java's `/internal/whoami` before an
