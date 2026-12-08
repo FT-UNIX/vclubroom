@@ -100,7 +100,7 @@ describe("ConversationPage (E27-S02)", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
     // E58-S01: the divider is a separator of its own, right above the first unread message (11)
     const divider = within(list).getByRole("separator", { name: "New messages" });
-    expect(divider.nextElementSibling?.id).toBe("dm-11");
+    expect(divider.nextElementSibling?.id).toBe("message-11");
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
       { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
 
@@ -117,7 +117,7 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
     const third = within(list).getAllByRole("listitem")[2]!;
-    expect(within(third).getByRole("button", { name: /Ada: hi Bob/ })).toBeTruthy();               // the quote
+    expect(within(third).getByRole("button", { name: /You: hi Bob/ })).toBeTruthy();               // the quote; mine reads "You"
     const lost = [{ ...messages[2], replyTo: { id: 1, author: me, body: "long ago", deleted: false } }];
     cleanup();
     backend({ ...answers, "/api/conversations/{conversationId}/messages": lost });
@@ -232,8 +232,8 @@ describe("groups (E27-S03)", () => {
       "/api/me": me, "/api/me/friends": [{ person: guest }] });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    expect(within(list).getByTitle("Older message, scroll up to find it").textContent).toContain("Cy, Staff: ready?");   // the quote
-    expect(within(list).getByRole("link", { name: "Profile of Cy" }).parentElement!.textContent).toContain("@cy, Staff");
+    expect(within(list).getByTitle("Older message, scroll up to find it").textContent).toContain("Cy: ready?");   // the quote, without the label (findings S3)
+    expect(within(list).getByRole("link", { name: "Profile of Cy" }).parentElement!.textContent).toBe("ask @cy");       // a mention is just "@cy"
     const box = screen.getByRole("combobox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
     expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");

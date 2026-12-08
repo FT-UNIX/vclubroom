@@ -70,7 +70,7 @@ describe("ChatRoom", () => {
     expect(bodies()).toEqual(["second", "third", "hello"]);
   });
 
-  it("appends other people's messages and shows deletions", async () => {
+  it("appends other people's messages, and a deleted one leaves no trace (DA-1)", async () => {
     backend();
     renderRoom();
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
@@ -79,7 +79,8 @@ describe("ChatRoom", () => {
     push("message.created", message(5, "from Bob"));                                     // a repeat changes nothing
     await waitFor(() => expect(bodies()).toEqual(["second", "third", "from Bob"]));
     push("message.deleted", { ...message(3, ""), body: null, deleted: true });
-    await waitFor(() => expect(screen.getByText("Message deleted.")).toBeTruthy());
+    await waitFor(() => expect(bodies()).toEqual(["second", "from Bob"]));
+    expect(screen.queryByText("Message deleted.")).toBeNull();
   });
 
   it("offers a retry with the same nonce when sending fails", async () => {

@@ -5,3 +5,4 @@ export { COMPOSER_FIELD, ComposerFrame, type EmojiInsert, insertAtCaret, isPlain
 export { type MessageActionSpec, useMessageActions } from "./MessageActions";
 export { NewMessagesPill, OlderMessages, useChatScroll } from "./useChatScroll";
 export { type PendingSend, usePendingSends } from "./usePendingSends";
+export { type Mentionable, MentionOptions, MessageText, plainText, useMentionPicker, withTokens } from "./mentions";

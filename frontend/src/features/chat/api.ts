@@ -66,7 +66,7 @@ export function useChatLive(channelId: string, onCreated?: (message: ChatMessage
 export function useSendMessage(channelId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (message: { body: string; mediaIds: string[]; clientNonce: string }) =>
+    mutationFn: async (message: { body: string; mediaIds: string[]; clientNonce: string; replyToId?: number }) =>
       (await api.POST("/api/channels/{channelId}/messages", { params: { path: { channelId } }, body: message })).data as ChatMessage,
     onSuccess: (message) => addMessage(queryClient, channelId, message),
   });
@@ -89,6 +89,19 @@ export function useDeleteMessage(channelId: string) {
     mutationFn: async (messageId: number) =>
       (await api.DELETE("/api/messages/{messageId}", { params: { path: { messageId } } })).data as ChatMessage,
     onSuccess: (message) => replaceMessage(queryClient, channelId, message),
+  });
+}
+
+/** E58-S05 (U-32): club chat has reactions too; mine added or taken back, the message comes back as I see it. */
+export function useReactToChatMessage(channelId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ messageId, emoji, add }: { messageId: number; emoji: string; add: boolean }) => {
+      const params = { params: { path: { messageId, emoji } } };
+      return (add ? await api.PUT("/api/messages/{messageId}/reactions/{emoji}", params)
+                  : await api.DELETE("/api/messages/{messageId}/reactions/{emoji}", params)).data as ChatMessage | undefined;
+    },
+    onSuccess: (message) => { if (message) replaceMessage(queryClient, channelId, message); },
   });
 }
 

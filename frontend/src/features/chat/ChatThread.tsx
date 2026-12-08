@@ -1,0 +1,309 @@
+import { CornerUpLeftIcon, XIcon } from "lucide-react";
+import { type HTMLAttributes, type ReactNode, useRef, useState } from "react";
+import { toast } from "sonner";
+import { type MediaItem, MediaView } from "@/features/media";
+import { BlockedContent } from "@/features/profiles";
+import { ReportDialog, type ReportTarget } from "@/features/reports";
+import {
+  ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
+  plainText, useChatScroll, usePendingSends, withTokens, EditedMark, messageKeys,
+} from "@/shared/chat";
+import { TypingLine } from "@/shared/realtime/typing";
+import { Button } from "@/shared/ui/button";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { ReactionBar } from "@/shared/ui/ReactionBar";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { Textarea } from "@/shared/ui/textarea";
+import { useUndoable } from "@/shared/ui/useUndoable";
+import { MessageComposer } from "./MessageComposer";
+
+type Person = Mentionable & { avatarUrl?: string };
+
+/** What the thread needs of a message, whichever chat it comes from (club chat, a Community room, a DM). */
+export type ThreadMessage = {
+  id?: number;
+  clientNonce?: string;
+  author?: Person;
+  body?: string;
+  createdAt?: string;
+  editedAt?: string;
+  deleted?: boolean;
+  /** A room message a moderator removed. */
+  hidden?: boolean;
+  media?: MediaItem[];
+  replyTo?: { id?: number; author?: Person; body?: string; deleted?: boolean };
+  reactionCounts?: Record<string, number>;
+  myReactions?: string[];
+  /** The people a DM's mention tokens name. */
+  mentions?: Mentionable[];
+};
+
+/** What I send: the reply travels with it, so the pending row shows its quote. */
+export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessage };
+
+/**
+ * E58-S05 (AUDIT P-3): the one chat for club chat, Community rooms and DMs. Each place hands over its messages and what
+ * it can do with them; the thread does the rest the same way everywhere: grouping, the "New" divider, sending at once
+ * with Retry, sticking to the bottom, the hover toolbar and the long-press sheet, replies with their quote, reactions,
+ * editing with the composer's keys, deleting your own with Undo, a moderator's removal after a confirm, reporting, and
+ * the composer with its paperclip.
+ *
+ * Deleted messages leave no trace (DA-1, U-42): no row, for anyone, the author included; a reply to one keeps its quote
+ * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
+ */
+export function ChatThread<M extends ThreadMessage>({
+  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, empty,
+  hideTabsOnPhone, scrollProps, announce,
+}: {
+  label: string;
+  header?: ReactNode;
+  me?: Person & { id?: string };
+  /** Oldest first. System rows (joined, renamed, a goal reached) come through `system`. */
+  messages: M[];
+  loading?: boolean;
+  older: { has: boolean; loading: boolean; load: () => unknown };
+  /** A new place starts from its own scroll state. */
+  resetKey: string;
+  firstNewId?: number;
+  /** A platform row instead of a message, or null for a message. */
+  system?: (message: M) => ReactNode | null;
+  /** Writing; leave out (or give `note`) where I can't. */
+  write?: {
+    /** Errors show on the row as "Not sent", with Retry. The row goes once a message with its nonce is in `messages`. */
+    send: (outgoing: Outgoing, clientNonce: string) => Promise<unknown>;
+    placeholder?: string;
+    maxLength?: number;
+    /** Replies (U-32: everywhere now). */
+    replies?: boolean;
+    /** The paperclip (U-44: rooms too). */
+    attachments?: boolean;
+    /** A group DM's people, for @mentions. */
+    people?: Mentionable[];
+    onTyping?: () => void;
+  } | { note: ReactNode };
+  edit?: { can: (message: M) => boolean; save: (message: M, body: string) => Promise<unknown> };
+  react?: (message: M, emoji: string, add: boolean) => Promise<unknown>;
+  /** My own message: it goes at once, with Undo (P-4, DA-1). */
+  remove?: { can: (message: M) => boolean; run: (message: M) => Promise<unknown> };
+  /** Someone else's, by a moderator: asked first, then gone for everyone. */
+  moderate?: { can: (message: M) => boolean; run: (message: M) => Promise<unknown> };
+  report?: ReportTarget;
+  typing?: { names: string[] };
+  /** No messages yet. */
+  empty: ReactNode;
+  hideTabsOnPhone?: boolean;
+  scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
+  /** For screen readers, other people's new messages (a live region). */
+  announce?: string;
+}) {
+  const undo = useUndoable();
+  const [replyingTo, setReplyingTo] = useState<M | null>(null);
+  const [reporting, setReporting] = useState<M | null>(null);
+  const [removing, setRemoving] = useState<M | null>(null);
+  const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
+  const writing = write && "send" in write ? write : undefined;
+  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce), (nonce) => known.has(nonce));
+
+  type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
+  const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
+  const rows: Row[] = [
+    ...shown.map((message) => ({ kind: "message" as const, message })),
+    ...outbox.waiting.map((item) => ({ kind: "pending" as const, item })),
+  ];
+  const keyOf = (row: Row) => (row.kind === "message" ? row.message.id ?? 0 : row.item.nonce);
+  const loaded = new Set(shown.map((m) => m.id));
+  const scroll = useChatScroll({
+    oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
+    hasOlder: older.has, loadingOlder: older.loading, loadOlder: older.load, resetKey, pendingKey: outbox.settlingKey,
+  });
+  const placed = placeMessages(rows, (row) => row.kind === "message"
+    ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: !!system?.(row.message), reply: !!row.message.replyTo }
+    : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt, reply: !!row.item.payload.replyTo },
+  { firstNewId: shown.some((m) => m.id === firstNewId) ? firstNewId : undefined });
+
+  const isMine = (m: ThreadMessage) => !!me?.id && m.author?.id === me.id;
+  const nameOf = (m: ThreadMessage) => (isMine(m) ? "You" : m.author?.displayName ?? m.author?.login ?? "Someone");
+  const quote = (m: ThreadMessage) => m.replyTo && (
+    <ReplyQuote reply={m.replyTo} you={!!me?.id && m.replyTo.author?.id === me.id} loaded={loaded.has(m.replyTo.id)}
+                gone={!!m.replyTo.deleted || messages.some((x) => x.id === m.replyTo?.id && (x.deleted || x.hidden || undo.isHidden(String(x.id))))} />
+  );
+
+  const footer = writing ? (
+    <>
+      <TypingLine names={typing?.names ?? []} />
+      <MessageComposer placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
+                       onTyping={writing.onTyping}
+                       above={replyingTo && (
+                         <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
+                           <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                           <span className="min-w-0 flex-1 truncate">
+                             Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}
+                           </span>
+                           <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
+                             <XIcon />
+                           </Button>
+                         </div>
+                       )}
+                       onSend={(body, mediaIds) => {
+                         scroll.stickToBottom();
+                         outbox.send({ body, mediaIds, replyTo: replyingTo ?? undefined });
+                         setReplyingTo(null);
+                       }} />
+    </>
+  ) : write && "note" in write ? (
+    <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{write.note}</p>
+  ) : null;
+
+  return (
+    <ChatView label={label} header={header} footer={footer} hideTabsOnPhone={hideTabsOnPhone}
+              scrollRef={scroll.scrollRef} scrollProps={{ ...scrollProps, onScroll: scroll.onScroll }}
+              overlay={<>
+                <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
+                {report && reporting && (
+                  <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
+                )}
+                {moderate && (
+                  <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
+                                 confirmLabel="Remove message" busyLabel="Removing…"
+                                 description="It disappears for everyone, including them."
+                                 onConfirm={() => moderate.run(removing!)} />
+                )}
+              </>}>
+      {announce !== undefined && <p aria-live="polite" className="sr-only">{announce}</p>}
+      <OlderMessages topRef={scroll.topRef} hasOlder={older.has} loading={older.loading} onLoad={() => void older.load()} />
+      {loading ? (
+        <Skeleton className="h-16" aria-hidden="true" />
+      ) : rows.length === 0 ? (
+        <div className="py-8 text-center text-sm text-muted-foreground">{empty}</div>
+      ) : (
+        <ChatMessages placed={placed} keyOf={keyOf}>
+          {({ item: row, first }) => {
+            if (row.kind === "pending") {
+              const { item } = row;
+              return (
+                <MessageRow author={me} createdAt={item.createdAt} first={first} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
+                            status={item.error === undefined ? { sending: true }
+                              : { error: item.error, onRetry: () => outbox.retry(item.nonce), onDiscard: () => outbox.discard(item.nonce) }}>
+                  {item.payload.body && <p className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
+                  {item.payload.mediaIds.length > 0 && (
+                    <p className="text-xs text-muted-foreground">{item.payload.mediaIds.length === 1 ? "1 attachment" : `${item.payload.mediaIds.length} attachments`}</p>
+                  )}
+                </MessageRow>
+              );
+            }
+            const { message } = row;
+            const platform = system?.(message);
+            if (platform) return platform;
+            const mine = isMine(message);
+            return (
+              <ThreadItem message={message} first={first} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
+                          canEdit={!!edit?.can(message)} save={edit ? (body) => edit.save(message, body) : undefined}
+                          react={react && ((emoji, add) => react(message, emoji, add))}
+                          onReply={writing?.replies ? () => setReplyingTo(message) : undefined}
+                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), {
+                            message: "Message deleted.", keepHidden: true, commit: () => remove.run(message),
+                          }) : moderate?.can(message) ? () => setRemoving(message) : undefined}
+                          deleteLabel={remove?.can(message) ? "Delete" : "Remove as moderator"}
+                          onReport={report && !mine ? () => setReporting(message) : undefined} />
+            );
+          }}
+        </ChatMessages>
+      )}
+    </ChatView>
+  );
+}
+
+/** What a reply answers; a click jumps to it when it's loaded, and flashes it. Mine reads "You". */
+function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMessage["replyTo"]>; you: boolean; loaded: boolean; gone: boolean }) {
+  const look = "block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground";
+  if (gone) {                                               // DA-1: the hint lives in the reply, never as a row of its own
+    return <p className={look}><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">Original message deleted</span></p>;
+  }
+  const text = (
+    <>
+      <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
+      <span className="font-medium">{you ? "You" : reply.author?.displayName ?? "Someone"}</span>
+      {": "}{plainText(reply.body, undefined)}
+    </>
+  );
+  if (!loaded) return <p className={look} title="Older message, scroll up to find it">{text}</p>;   // not a dead button
+  const jump = () => {
+    const target = document.getElementById(`message-${reply.id}`);
+    if (!target) return;
+    target.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    target.classList.add("bg-primary/10");
+    setTimeout(() => target.classList.remove("bg-primary/10"), 1500);
+  };
+  return <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>;
+}
+
+function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, react, onReply, onDelete, deleteLabel, onReport }: {
+  message: ThreadMessage; first: boolean; mine: boolean; author: string; myId?: string; above?: ReactNode;
+  canEdit: boolean; save?: (body: string) => Promise<unknown>;
+  react?: (emoji: string, add: boolean) => Promise<unknown>;
+  onReply?: () => void; onDelete?: () => void; deleteLabel: string; onReport?: () => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);                  // null: not editing
+  const [saving, setSaving] = useState(false);
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(draft ?? "", setDraft);
+  const busy = useRef(false);
+  const text = message.body ? plainText(message.body, message.mentions) : undefined;
+
+  function commit() {
+    const body = draft?.trim();
+    if (!body || busy.current || !save) return;
+    busy.current = true;
+    setSaving(true);
+    save(withTokens(body, message.mentions ?? []))
+      .then(() => setDraft(null), (error: Error) => toast.error(error.message))
+      .finally(() => { busy.current = false; setSaving(false); });
+  }
+  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(error.message)); });
+
+  return (
+    <BlockedContent authorId={message.author?.id} kind="message" listItem>
+      <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine} above={above}
+                  actions={draft === null ? {
+                    label: `Message from ${mine ? "you" : author}`, author,
+                    react: toggle && { mine: message.myReactions, onToggle: toggle },
+                    onReply,
+                    onEdit: canEdit ? () => setDraft(text ?? "") : undefined,
+                    copyText: text,
+                    onDelete, deleteLabel,
+                    onReport,
+                  } : undefined}>
+        {draft !== null ? (
+          <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); commit(); }}>
+            <div className="space-y-1">
+              {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
+              <Textarea {...emoji.fieldProps} aria-label="Edit your message" rows={2} autoFocus value={draft}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: () => setDraft(null) }); }} />
+              {emoji.list}
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>Cancel</Button>
+              <Button type="submit" size="sm" disabled={!draft.trim() || saving}>Save</Button>
+            </div>
+          </form>
+        ) : (
+          <div className="space-y-1">
+            {message.body && (
+              <p className="break-words whitespace-pre-wrap">
+                <MessageText body={message.body} mentions={message.mentions} myId={myId} />
+                {message.editedAt && <EditedMark at={message.editedAt} />}
+              </p>
+            )}
+            {!!message.media?.length && (
+              <div className="grid max-w-md gap-2">
+                {message.media.map((media, i) => <MediaView key={media.url ?? i} media={media} />)}
+              </div>
+            )}
+          </div>
+        )}
+        {toggle && draft === null && <ReactionBar counts={message.reactionCounts} mine={message.myReactions} onToggle={toggle} addButton={false} />}
+      </MessageRow>
+    </BlockedContent>
+  );
+}

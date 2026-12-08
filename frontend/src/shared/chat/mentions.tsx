@@ -1,7 +1,8 @@
-import { Fragment, type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { AccountLabel, type AccountLabelValue } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { cn } from "@/shared/lib/utils";
+import { LinkedText } from "@/shared/ui/LinkedText";
 
 /** E38-S03: a mention travels as <@user-id>, so it always shows the person's current name. */
 const TOKEN = /<@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/g;
@@ -19,18 +20,22 @@ export function withTokens(text: string, people: Mentionable[]): string {
     : out.replace(new RegExp(`(^|\\s)@${p.login.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s.,!?;:])`, "g"), `$1<@${p.id}>`), text);
 }
 
-/** A message's text with mentions highlighted and linked to profiles; mine stand out more. */
+/**
+ * A message's text: mentions highlighted and linked to profiles (mine stand out more), links, and the place's own
+ * emoji. E58-S05: the one renderer for all three chats; a mention shows just "@dave", without the account label
+ * (that's for the header and hover cards: findings S3).
+ */
 export function MessageText({ body, mentions, myId }: { body: string; mentions?: Mentionable[]; myId?: string }) {
   const parts = body.split(TOKEN);                     // even: text, odd: a user id
   return (
     <>
       {parts.map((part, i) => {
-        if (i % 2 === 0) return <Fragment key={i}>{part}</Fragment>;
+        if (i % 2 === 0) return part && <LinkedText key={i}>{part}</LinkedText>;
         const who = mentions?.find((p) => p.id === part);
         // The link role (AA in both themes; mentions are links to profiles): mine stronger (design review).
         const look = cn("rounded px-0.5 text-link", part === myId ? "bg-link/20 font-semibold" : "bg-link/10 font-medium");
         return who
-          ? <Fragment key={i}><PersonLink login={who.login} name={who.displayName ?? who.login} className={look}>@{who.login}</PersonLink><AccountLabel label={who.label} className="ml-1 leading-4" /></Fragment>
+          ? <PersonLink key={i} login={who.login} name={who.displayName ?? who.login} className={look}>@{who.login}</PersonLink>
           : <span key={i} className={look}>@someone</span>;
       })}
     </>
