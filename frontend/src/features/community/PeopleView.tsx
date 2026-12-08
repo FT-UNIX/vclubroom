@@ -4,17 +4,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useMe } from "@/features/auth";
 import { MessageButton } from "@/features/conversations";
 import { FollowButton, FriendButton } from "@/features/friends";
-import { CustomStatus, type Presence, PresenceDot, presenceLabel, useActiveNow, usePresence } from "@/features/presence";
+import { type Presence, PresenceAvatar, presenceLine, useActiveNow, usePresence } from "@/features/presence";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
-import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
-import { PersonLink } from "@/shared/ui/PersonLink";
+import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
-type Person = components["schemas"]["UserSummary"];
+type PersonSummary = components["schemas"]["UserSummary"];
 
 function useUserSearch(query: string) {
   const q = query.trim();
@@ -25,27 +25,17 @@ function useUserSearch(query: string) {
   });
 }
 
-function PersonRow({ person, presence, me }: { person: Person; presence?: Presence; me?: string }) {
+function Person({ person, presence, me }: { person: PersonSummary; presence?: Presence; me?: string }) {
   const name = person.displayName ?? person.login ?? "";
   return (
-    <li className="flex flex-wrap items-center gap-3 p-3">
-      <span className="relative shrink-0">
-        <ClubAvatar name={name} url={person.avatarUrl} />
-        <PresenceDot presence={presence} className="absolute -right-0.5 -bottom-0.5" />
-      </span>
-      <div className="min-w-0 flex-1 text-sm">
-        <PersonLink login={person.login} name={name} className="font-medium" />
-        <span className="ml-1.5 text-muted-foreground">@{person.login} · {presenceLabel(presence)}</span>
-        <CustomStatus presence={presence} className="block truncate text-xs" />
-      </div>
-      {person.id && person.id !== me && (
-        <div className="flex gap-1.5">
-          <FollowButton userId={person.id} name={name} />
-          <FriendButton userId={person.id} name={name} />
-          <MessageButton userId={person.id} />
-        </div>
-      )}
-    </li>
+    <PersonRow avatar={<PresenceAvatar name={name} url={person.avatarUrl} presence={presence} />} name={name} login={person.login}
+               tags={<AccountLabel label={person.label} className="ml-0" />} line={presenceLine(presence)}
+               actionsBelow actions={person.id && person.id !== me && <>
+                 <FollowButton userId={person.id} name={name} />
+                 <FriendButton userId={person.id} name={name} inList />
+                 <MessageButton userId={person.id} name={name} className="max-sm:hidden" />
+                 <MessageButton userId={person.id} iconOnly name={name} className="sm:hidden" />
+               </>} />
   );
 }
 
@@ -70,8 +60,8 @@ export function PeopleView() {
         searchFailed && found.length === 0 ? <ErrorState compact what="the people found" onRetry={retrySearch} /> :
         found.length === 0 ? (isFetching ? <Skeleton className="h-16" />
           : <p className="text-sm text-muted-foreground">Nobody matches “{deferred.trim()}”.</p>) : (
-          <ul aria-label="People found" className="divide-y rounded-xl border">
-            {found.map((p) => <PersonRow key={p.id} person={p} presence={foundPresence?.get(p.id ?? "")} me={me?.id} />)}
+          <ul aria-label="People found" className="divide-y rounded-xl border bg-card">
+            {found.map((p) => <Person key={p.id} person={p} presence={foundPresence?.get(p.id ?? "")} me={me?.id} />)}
           </ul>
         )
       ) : (
@@ -82,8 +72,8 @@ export function PeopleView() {
           ) : active.length === 0 ? (
             <EmptyState icon={UsersRoundIcon} title="It's quiet right now" description="Search for someone above, or post in the Community and see who answers." />
           ) : (
-            <ul aria-label="Active now" className="divide-y rounded-xl border">
-              {active.map((a) => a.person && <PersonRow key={a.person.id} person={a.person} presence={a.presence} me={me?.id} />)}
+            <ul aria-label="Active now" className="divide-y rounded-xl border bg-card">
+              {active.map((a) => a.person && <Person key={a.person.id} person={a.person} presence={a.presence} me={me?.id} />)}
             </ul>
           )}
         </section>

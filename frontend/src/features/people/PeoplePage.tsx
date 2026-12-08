@@ -7,20 +7,20 @@ import { useMe } from "@/features/auth";
 import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
 import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
-import { CustomStatus, type Presence, PresenceDot, presenceLabel, usePresence } from "@/features/presence";
+import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
 import { FollowList, useBlock, useProfile } from "@/features/profiles";
 import { formatRelative } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { PageHeader } from "@/shared/ui/PageHeader";
+import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useUndoable } from "@/shared/ui/useUndoable";
 
@@ -144,12 +144,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
 }
 
 function PersonAvatar({ person, presence, size = 40 }: { person?: Person; presence?: Presence; size?: number }) {
-  return (
-    <span style={{ width: size, height: size }} className="relative inline-flex shrink-0 [&>[data-slot=avatar]]:size-full">
-      <ClubAvatar name={person?.displayName ?? person?.login ?? "?"} url={person?.avatarUrl} />
-      {presence && <PresenceDot presence={presence} className="absolute -right-0.5 -bottom-0.5 size-3" />}
-    </span>
-  );
+  return <PresenceAvatar name={person?.displayName ?? person?.login ?? "?"} url={person?.avatarUrl} presence={presence} size={size} />;
 }
 
 /** Name, @login and a line under: one person at the start of a row, linking to their profile. `wrap` lets the line take
@@ -174,11 +169,9 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
   const act = useFriendAction();
   const block = useBlock();
   const queryClient = useQueryClient();
-  const status = presence?.text || presence?.emoji ? <CustomStatus presence={presence} className="text-sm" /> : presenceLabel(presence);
   return (
-    <li className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
-      <PersonAvatar person={person} presence={presence} />
-      <Who person={person} line={status} />
+    <PersonRow avatar={<PersonAvatar person={person} presence={presence} />} name={name} login={person.login} line={presenceLine(presence)}
+               tags={<AccountLabel label={person.label} className="ml-0" />} actions={<>
       <MessageButton userId={person.id!} friend name={name} className="max-sm:hidden" />
       <MessageButton userId={person.id!} friend iconOnly name={name} className="sm:hidden" />
       <DropdownMenu>
@@ -201,7 +194,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
                        void queryClient.invalidateQueries({ queryKey: ["friends"] });
                        toast.success(`${name} is blocked.`);
                      })} />
-    </li>
+    </>} />
   );
 }
 
@@ -267,15 +260,14 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
           <h2 id="requests-sent" className="text-sm font-semibold text-muted-foreground">You sent · {sent.length}</h2>
           <ul className="divide-y rounded-xl border bg-card">
             {sent.map((r) => (
-              <li key={r.id} className="flex items-center gap-3 px-3 py-3 sm:px-4">
-                <PersonAvatar person={r.person} size={44} />
-                <Who person={r.person} line={r.sentAt ? `Sent ${formatRelative(r.sentAt)}` : "Sent"} />
+              <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={r.person?.displayName ?? r.person?.login ?? "Someone"} login={r.person?.login}
+                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? `Sent ${formatRelative(r.sentAt)}` : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },
                                                   { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toast.error(e.message) })}>
                   Cancel
                 </Button>
-              </li>
+              </>} />
             ))}
           </ul>
         </section>

@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { FollowButton, FollowCounts } from "./FollowButton";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 
 afterEach(() => {
   cleanup();
@@ -23,5 +24,22 @@ describe("FollowButton (E32-S07)", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/users/{userId}/follow", { params: { path: { userId: "u1" } } }));
     expect(await screen.findByRole("button", { name: "Unfollow Ana" })).toBeTruthy();
     expect(screen.getByText(/followers/).textContent).toContain("2 followers");
+  });
+
+  it("reads apart from Follow when following, and unfollowing offers Undo (E59-S02)", async () => {
+    vi.mocked(api.DELETE).mockResolvedValue({ data: { followers: 0, following: 0, followedByMe: false } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { followers: 1, following: 0, followedByMe: true } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FollowButton userId="u1" name="Ana" following /></MemoryRouter></QueryClientProvider>);
+    const button = screen.getByRole("button", { name: "Unfollow Ana" });                 // known by the list: nothing fetched
+    expect(api.GET).not.toHaveBeenCalled();
+    expect(button.textContent).toContain("Following");
+    expect(button.className).toContain("min-w-28");
+    fireEvent.click(button);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Unfollowed Ana.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+    const follow = await screen.findByRole("button", { name: "Follow Ana" });
+    expect(follow.className).toContain("min-w-28");
+    (vi.mocked(toast).mock.calls[0]![1]!.action as unknown as { onClick: () => void }).onClick();   // Undo follows again
+    await waitFor(() => expect(api.PUT).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "Unfollow Ana" })).toBeTruthy();
   });
 });

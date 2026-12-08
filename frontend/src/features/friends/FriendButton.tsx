@@ -6,7 +6,9 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useFriendAction, useFriendship } from "./api";
 
 /** On someone's profile (E26-S01): Add friend, Requested (Cancel), Accept and Decline, or Friends (Unfriend). */
-export function FriendButton({ userId, name }: { userId: string; name: string }) {
+/** `inList`: a row in a list of people, where every action is outline (P-4: one primary per view). */
+export function FriendButton({ userId, name, inList = false }: { userId: string; name: string; inList?: boolean }) {
+  const primary = inList ? "outline" : "default";
   const { data } = useFriendship(userId);
   const act = useFriendAction();
   const [confirming, setConfirming] = useState(false);
@@ -16,7 +18,7 @@ export function FriendButton({ userId, name }: { userId: string; name: string })
   switch (data?.status) {
     case "NONE":
       return (
-        <Button size="sm" disabled={act.isPending} onClick={() => run({ kind: "send", userId }, `Friend request sent to ${name}.`)}>
+        <Button variant={primary} size="sm" disabled={act.isPending} onClick={() => run({ kind: "send", userId }, `Friend request sent to ${name}.`)}>
           <UserPlusIcon aria-hidden="true" /> Add friend
         </Button>
       );
@@ -30,7 +32,7 @@ export function FriendButton({ userId, name }: { userId: string; name: string })
     case "RECEIVED":
       return (
         <span className="flex gap-2">
-          <Button size="sm" disabled={act.isPending}
+          <Button variant={primary} size="sm" disabled={act.isPending}
                   onClick={() => run({ kind: "accept", requestId: data.requestId ?? "" }, `You and ${name} are friends.`)}>Accept</Button>
           <Button variant="outline" size="sm" disabled={act.isPending}
                   onClick={() => run({ kind: "decline", requestId: data.requestId ?? "" }, "Friend request declined.")}>Decline</Button>
