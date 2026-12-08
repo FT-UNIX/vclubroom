@@ -86,7 +86,7 @@ class FirstPartyClientIntegrationTests {
         mvc.perform(get("/api/oauth/consent").param("client_id", "uc-os").param("scope", "openid uc-os:connect").with(user(ada.id(), false)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.name").value("UC.OS"))
-            .andExpect(jsonPath("$.ownerName").value("Virtual Clubroom"))
+            .andExpect(jsonPath("$.ownerName").value("Clubroom"))
             .andExpect(jsonPath("$.scopes").value(contains("uc-os:connect")));
 
         String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", "uc-os").param("state", query(consentPage, "state"))

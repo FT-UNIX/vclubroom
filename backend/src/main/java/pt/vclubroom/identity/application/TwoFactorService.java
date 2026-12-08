@@ -41,7 +41,7 @@ import pt.vclubroom.shared.security.Actor;
 public class TwoFactorService {
 
     private static final Logger log = LoggerFactory.getLogger(TwoFactorService.class);
-    static final String ISSUER = "Virtual Clubroom";
+    static final String ISSUER = "Clubroom";   // new setups only: existing authenticator entries keep their name
 
     private final TwoFactorRepository twoFactors;
     private final RecoveryCodeRepository recoveryCodes;

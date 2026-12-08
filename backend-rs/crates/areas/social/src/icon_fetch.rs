@@ -17,7 +17,7 @@ pub const MAX_PAGE: usize = 512 * 1024;
 pub const MAX_ICON: usize = 256 * 1024;
 pub const DEADLINE: Duration = Duration::from_secs(8);
 /// What the requests say they are.
-pub const USER_AGENT: &str = "VirtualClubroom-LinkIcons/1.0";
+pub const USER_AGENT: &str = "Clubroom-LinkIcons/1.0";
 
 /// The icon's bytes from a `data:` URL (base64 only), or None.
 #[must_use]

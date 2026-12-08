@@ -33,7 +33,7 @@ class PublicApiDocsIntegrationTests {
         Map<String, Object> paths = JsonPath.read(docs, "$.paths");
         assertThat(paths).containsKeys("/api/clubs", "/api/support/tickets", "/api/public/landing");
         assertThat(paths.keySet()).noneMatch(path -> path.startsWith("/api/admin"));
-        assertThat(JsonPath.<String>read(docs, "$.info.title")).isEqualTo("Virtual Clubroom API");
+        assertThat(JsonPath.<String>read(docs, "$.info.title")).isEqualTo("Clubroom App API");
         assertThat(JsonPath.<Map<String, Object>>read(docs, "$.components.securitySchemes")).containsKeys("session", "csrf", "bearer");
         assertThat(JsonPath.<List<String>>read(docs, "$.paths['/api/me'].get.security[1].bearer")).containsExactly("profile:read");
         assertThat(JsonPath.<String>read(docs, "$.paths['/api/clubs'].post.description")).contains("Token scope: `clubs:write`.");

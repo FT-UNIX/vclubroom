@@ -57,8 +57,8 @@ class EmailDispatchJob {
             }
             try {
                 emailSender.send(n.type().support()
-                    ? new OutgoingEmail(contact.email(), "[Virtual Clubroom Support] " + n.title(), supportText(n), supportFrom)
-                    : new OutgoingEmail(contact.email(), "[Virtual Clubroom] " + n.title(), text(n)));
+                    ? new OutgoingEmail(contact.email(), "[Clubroom Support] " + n.title(), supportText(n), supportFrom)
+                    : new OutgoingEmail(contact.email(), "[Clubroom] " + n.title(), text(n)));
                 n.emailSent(now);
             } catch (EmailDeliveryException e) {
                 log.warn("Email for notification {} failed (attempt {}): {}", n.id(), n.emailAttempts() + 1, e.getMessage());
@@ -75,7 +75,7 @@ class EmailDispatchJob {
     }
 
     private String supportText(Notification n) {
-        StringBuilder text = new StringBuilder("Virtual Clubroom Support\n========================\n\n");
+        StringBuilder text = new StringBuilder("Clubroom Support\n================\n\n");
         if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
         if (n.link() != null) text.append("Your ticket: ").append(publicUrl).append(n.link()).append("\n\n");
         return text.append("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n")

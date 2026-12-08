@@ -87,7 +87,7 @@ pub async fn ics(
     let mut ics = Ics::default();
     ics.line("BEGIN", "VCALENDAR");
     ics.line("VERSION", "2.0");
-    ics.text("PRODID", "-//Virtual Clubroom//vclubroom//EN");
+    ics.text("PRODID", "-//Clubroom//Clubroom App//EN");
     for e in candidates.iter().filter(|e| readable.contains(&e.space_id)) {
         let summary = match names.get(&e.club_id) {
             Some(club) => format!("[{}] {}", club.name, e.title),

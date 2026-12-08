@@ -63,7 +63,7 @@ public class IcalFeedService {
         Map<UUID, ClubSnapshot> clubById = clubs.findByIds(clubIds);
 
         ICalendar ical = new ICalendar();
-        ical.setProductId("-//Virtual Clubroom//vclubroom//EN");
+        ical.setProductId("-//Clubroom//Clubroom App//EN");
         for (ClubEvent e : candidates) {
             if (!readable.contains(e.spaceId())) {
                 continue;

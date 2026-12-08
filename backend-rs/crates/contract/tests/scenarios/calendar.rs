@@ -359,7 +359,7 @@ fn a_personal_feed_lists_my_clubs_events_until_it_is_replaced_or_dropped() {
         for line in [
             "BEGIN:VCALENDAR".to_owned(),
             "VERSION:2.0".to_owned(),
-            "PRODID:-//Virtual Clubroom//vclubroom//EN".to_owned(),
+            "PRODID:-//Clubroom//Clubroom App//EN".to_owned(),
             "BEGIN:VEVENT".to_owned(),
             format!("UID:{b}@vclubroom"),
             format!("SUMMARY:{}", escaped(&format!("[{club_name}] Picnic"))),

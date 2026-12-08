@@ -47,7 +47,7 @@ import pt.vclubroom.identity.infrastructure.security.LocalPrincipal;
 import pt.vclubroom.identity.persistence.UserRepository;
 
 /**
- * Signing in to an app with Virtual Clubroom (E20-S05): authorization code with PKCE, consent on the SPA's page, opaque
+ * Signing in to an app with Clubroom (E20-S05): authorization code with PKCE, consent on the SPA's page, opaque
  * access tokens within the consented scopes, refresh tokens replaced at each use, and access taken back.
  */
 @SpringBootTest

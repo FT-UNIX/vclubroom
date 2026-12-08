@@ -133,7 +133,7 @@ public class LinkIconFetcher implements LinkIcons.Fetcher {
             }
             try {
                 HttpRequest request = HttpRequest.newBuilder(current).timeout(Duration.ofSeconds(6))
-                    .header("User-Agent", "VirtualClubroom-LinkIcons/1.0").header("Accept", accept).GET().build();
+                    .header("User-Agent", "Clubroom-LinkIcons/1.0").header("Accept", accept).GET().build();
                 Optional<HttpResponse<byte[]>> response = send(http, request, maxBytes, deadline);
                 if (response.isEmpty()) {
                     return Optional.empty();

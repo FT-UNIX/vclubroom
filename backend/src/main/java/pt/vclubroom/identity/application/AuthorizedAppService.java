@@ -14,7 +14,7 @@ import pt.vclubroom.shared.security.ApiScopes;
 /**
  * The apps people let in (E20-S05): what an app asks for at consent, the apps someone authorized, and taking that back.
  * Reads the authorization server's tables, where principal_name is the user's id. First-party platforms (E28-S03, e.g.
- * UC.OS) have no row in identity.oauth_apps: they're shown as made by Virtual Clubroom, with their sign-in scope.
+ * UC.OS) have no row in identity.oauth_apps: they're shown as made by Clubroom, with their sign-in scope.
  */
 @Service
 public class AuthorizedAppService {
@@ -50,7 +50,7 @@ public class AuthorizedAppService {
         }
         return jdbc.query("""
                 select rc.id, rc.client_id, rc.client_name, a.description, a.homepage_url,
-                       coalesce(u.display_name, 'Virtual Clubroom') as display_name,
+                       coalesce(u.display_name, 'Clubroom') as display_name,
                        coalesce(a.trusted, true) as verified,
                        (select me.ft_login from identity.users me where me.id = cast(? as uuid)) as ft_login,
                        (select c.authorities from public.oauth2_authorization_consent c

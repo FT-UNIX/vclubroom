@@ -40,20 +40,20 @@ class SmtpEmailSenderTests {
         JavaMailSenderImpl mail = new JavaMailSenderImpl();
         mail.setHost(mailpit.getHost());
         mail.setPort(port);
-        return new SmtpEmailSender(mail, new AppMailProperties("smtp", "Virtual Clubroom <no-reply@clubroom.test>", replyTo));
+        return new SmtpEmailSender(mail, new AppMailProperties("smtp", "Clubroom <no-reply@clubroom.test>", replyTo));
     }
 
     @Test
     void sendsPlainTextFromTheConfiguredAddress() throws Exception {
         sender(mailpit.getMappedPort(1025), "team@clubroom.test")
-            .send(new OutgoingEmail("ada@example.test", "[Virtual Clubroom] Échecs is approved", "Open: http://localhost/c/echecs"));
+            .send(new OutgoingEmail("ada@example.test", "[Clubroom] Échecs is approved", "Open: http://localhost/c/echecs"));
 
         String list = get("/api/v1/messages");
-        assertThat(JsonPath.<List<String>>read(list, "$.messages[*].Subject")).contains("[Virtual Clubroom] Échecs is approved");
+        assertThat(JsonPath.<List<String>>read(list, "$.messages[*].Subject")).contains("[Clubroom] Échecs is approved");
         String id = JsonPath.read(list, "$.messages[0].ID");
         String message = get("/api/v1/message/" + id);
         assertThat(JsonPath.<String>read(message, "$.From.Address")).isEqualTo("no-reply@clubroom.test");
-        assertThat(JsonPath.<String>read(message, "$.From.Name")).isEqualTo("Virtual Clubroom");
+        assertThat(JsonPath.<String>read(message, "$.From.Name")).isEqualTo("Clubroom");
         assertThat(JsonPath.<String>read(message, "$.To[0].Address")).isEqualTo("ada@example.test");
         assertThat(JsonPath.<String>read(message, "$.ReplyTo[0].Address")).isEqualTo("team@clubroom.test");
         assertThat(JsonPath.<String>read(message, "$.Text")).contains("Open: http://localhost/c/echecs");
@@ -61,14 +61,14 @@ class SmtpEmailSenderTests {
 
     @Test
     void anEmailCanComeFromItsOwnAddress() throws Exception {
-        sender(mailpit.getMappedPort(1025), null).send(new OutgoingEmail("bob@example.test", "[Virtual Clubroom Support] T-17",
-            "Thanks", "Virtual Clubroom Support <support@clubroom.test>"));
+        sender(mailpit.getMappedPort(1025), null).send(new OutgoingEmail("bob@example.test", "[Clubroom Support] T-17",
+            "Thanks", "Clubroom Support <support@clubroom.test>"));
 
         String list = get("/api/v1/search?query=" + URLEncoder.encode("to:bob@example.test", StandardCharsets.UTF_8));
         String id = JsonPath.read(list, "$.messages[0].ID");
         String message = get("/api/v1/message/" + id);
         assertThat(JsonPath.<String>read(message, "$.From.Address")).isEqualTo("support@clubroom.test");
-        assertThat(JsonPath.<String>read(message, "$.From.Name")).isEqualTo("Virtual Clubroom Support");
+        assertThat(JsonPath.<String>read(message, "$.From.Name")).isEqualTo("Clubroom Support");
     }
 
     @Test
