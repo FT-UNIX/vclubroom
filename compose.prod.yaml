@@ -82,8 +82,10 @@ services:
       APP_VERSION: ${APP_VERSION:-local}
       DB_HOST: postgres
       DB_NAME: ${DB_NAME:-vclubroom}
-      DB_USER: ${DB_USER:-vclubroom}
-      DB_PASSWORD: ${DB_PASSWORD}
+      # Its own login, which can read and write rows but never change the schema (E61-S02): create it with
+      # scripts/backend-rs-db-role.sh BEFORE deploying a release that has this, or backend-rs can't sign in.
+      DB_USER: vclubroom_rs
+      DB_PASSWORD: ${BACKEND_RS_DB_PASSWORD:?Set BACKEND_RS_DB_PASSWORD in .env, then run scripts/backend-rs-db-role.sh}
       RUST_LOG: ${BACKEND_RS_LOG:-info}
     depends_on:
       postgres: { condition: service_healthy }
