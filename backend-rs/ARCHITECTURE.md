@@ -486,8 +486,10 @@ tasks). The pieces that make this work without any per-process state:
   `public` itself is passed on. `api` serves the same public routes with the same answers, so the micro-cache entry,
   under the same key, is the same whichever served it;
 - a stopped container's address drops connections rather than refusing them, so the public snippet stops trying
-  after 1 s (`proxy_connect_timeout`). nginx never marks a group's only primary server down, so while `public` is
-  down each public request takes up to 1 s more, and still gets its answer (measured on the harness stack, S13);
+  after 1 s (`proxy_connect_timeout`). After that failure nginx skips `public` for 30 s (`max_fails=1
+  fail_timeout=30s`), with the count shared by every worker process (`zone`; without it each worker keeps its own
+  and pays once). While `public` is down, only the first public request in 30 s takes 1 s more (measured on the
+  harness stack, S14: 1.0 s, then 1–2 ms for the next nine);
 - `/ws` goes to `gateway` from S10; until then it's Java's;
 - everything not ported goes to Java.
 
