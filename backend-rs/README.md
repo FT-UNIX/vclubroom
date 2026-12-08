@@ -1,0 +1,76 @@
+# backend-rs: the Rust backend
+
+The backend is moving from Java/Spring (`backend/`) to Rust, one area at a time, with no downtime (epic E61). Both run
+in production on the same PostgreSQL; nginx sends each area's paths to this service once it's ported
+(`frontend/nginx/default.conf`, `upstream backend_rs`), and everything else still goes to Java.
+
+## Crates
+
+| Crate | What it holds | May depend on |
+|---|---|---|
+| `crates/domain` | Types, validation, the Markdown, mention and emoji token rules, the API's problem body | `serde` (optional) only |
+| `crates/db` | The connection pool and the queries (sqlx, PostgreSQL) | `domain`, sqlx |
+| `crates/server` | The HTTP service (axum, tokio), the `backend-rs` binary | everything |
+
+`domain` is `no_std` + `alloc`, with no I/O, no async runtime and no database, so that the native apps' Rust core
+(E49, E50) can use it. CI checks that it builds with `--no-default-features --target wasm32-unknown-unknown`. The
+global allocator (mimalloc: musl's own is slow under tokio) is set in `server` only.
+
+## Running it
+
+```sh
+cd backend-rs
+docker compose -f ../compose.yaml -f ../compose.dev.yaml up -d postgres   # or the whole dev stack
+DB_PASSWORD=<from ../.env> PORT=8081 cargo run    # 8081: the Java backend has 8080 in development
+curl localhost:8081/api/v2-probe
+```
+
+Settings (environment): `DB_HOST` (localhost), `DB_PORT` (5432), `DB_NAME` (vclubroom), `DB_USER` (vclubroom),
+`DB_PASSWORD` (required), `DB_MAX_CONNECTIONS` (5), `PORT` (8080), `APP_VERSION` (local), `RUST_LOG` (info).
+
+Routes: `/health` (the process answers), `/health/ready` (the database answers; Docker's health check, through
+`backend-rs healthcheck`), `/api/v2-probe` (the smoke route). Errors are RFC 9457 problem details with a `code`, the same
+shape as the Java backend's, from `domain::problem::Problem`.
+
+## Checks
+
+On this machine, build through the shared queue:
+
+```sh
+job -- cargo fmt --all --check
+job -- cargo clippy --workspace --all-targets -- -D warnings
+job -- cargo test --workspace
+job -- cargo check -p domain --no-default-features --target wasm32-unknown-unknown
+```
+
+`rust-toolchain.toml` pins the toolchain; the Docker build uses the matching `rust` image. The dev profile keeps only
+line tables as debug info, to save build memory and disk.
+
+## The schema belongs to Flyway
+
+Until Java is switched off (E61-S12), the Java backend's Flyway migrations (`backend/src/main/resources/db/migration`)
+own the schema. This service never runs DDL: `db` has no sqlx `migrate` feature and no migrations directory. A port that
+needs a schema change adds a Flyway migration on the Java side, with the usual expand-then-contract rule, so that the
+previous release still runs after a rollback.
+
+## Queries and the `.sqlx` cache
+
+Ports write queries with sqlx's checked macros (`query!`, `query_as!`, `query_scalar!`), so a query that doesn't match
+the schema fails the build, not production. The macros need a database at compile time, or the offline cache:
+
+- `backend-rs/.sqlx/` is committed, and CI and the Docker build compile with `SQLX_OFFLINE=true` against it. Neither
+  ever needs a database to build.
+- After adding or changing a query, regenerate it against a database migrated by the current Flyway migrations (start
+  the Java backend once on the dev database, or run its tests' container), then commit the result with the change:
+  `DATABASE_URL=postgres://vclubroom:…@localhost/vclubroom cargo sqlx prepare --workspace`
+- A pull request that changes a query without its `.sqlx` file fails CI (`cargo sqlx prepare --check` once the first
+  query lands, E61-S05).
+- The plain `sqlx::query(...)` (unchecked) is for queries the macros can't express (dynamic filters), each with a test
+  against a real database.
+- Schema-qualified names, always (`identity.users`, not `users`): every module has its own PostgreSQL schema.
+
+## Deploying
+
+`compose.prod.yaml` runs one `backend-rs` container next to the Java backends, from the image the release workflow
+builds for each tag (`ghcr.io/ft-unix/vclubroom-backend-rs:vX.Y.Z`). The proxy starts only once it's healthy, so a
+release whose Rust service doesn't come up fails the deploy, and `deploy/deploy.sh` puts the previous version back.

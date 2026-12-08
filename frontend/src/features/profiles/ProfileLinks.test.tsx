@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
-import { ProfileLinks } from "./ProfileLinks";
+import { ProfileLinks, withScheme } from "./ProfileLinks";
 import { ProfileLinksEditor } from "./ProfileLinksEditor";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
@@ -52,6 +52,33 @@ describe("profile links (E42-S03)", () => {
     expect(container.querySelectorAll("img")).toHaveLength(1);
   });
 
+  it("asks again a few times while a new site's icon is being fetched, then gives up (E42-S04)", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<ProfileLinks links={[{ url: "https://new.example/x" }]} />);
+      fireEvent.error(container.querySelector("img")!);
+      expect(container.querySelector("img")).toBeNull();
+      act(() => { vi.advanceTimersByTime(2_000); });
+      expect(container.querySelector("img")!.getAttribute("src")).toBe("/api/link-icons/new.example?try=1");
+      expect(container.querySelector("img")!.getAttribute("srcset")).toBe("/api/link-icons/new.example?size=64&try=1 2x");
+      fireEvent.error(container.querySelector("img")!);
+      act(() => { vi.advanceTimersByTime(5_000); });
+      fireEvent.error(container.querySelector("img")!);
+      act(() => { vi.advanceTimersByTime(15_000); });
+      fireEvent.load(container.querySelector("img")!);                                                     // third retry: it's there
+      expect(container.querySelector("img")!.parentElement!.className).toContain("bg-white");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("an address typed without a scheme is https", () => {
+    expect(withScheme(" github.com/ensui-dev ")).toBe("https://github.com/ensui-dev");
+    expect(withScheme("https://a.example")).toBe("https://a.example");
+    expect(withScheme("github.com:443/you")).toBe("https://github.com:443/you");
+    expect(withScheme("http://a.example")).toBe("http://a.example");                                      // the server says no
+  });
+
   it("saved links are locked rows; editing one opens a form that Esc cancels", async () => {
     renderEditor();
     await screen.findByRole("button", { name: "Edit GitHub" });
@@ -84,7 +111,7 @@ describe("profile links (E42-S03)", () => {
     expect(vi.mocked(api.PUT).mock.calls[0]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }] } });
 
     fireEvent.click(screen.getByRole("button", { name: /Add link/ }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Address" }), { target: { value: "https://ana.social/@ana" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Address" }), { target: { value: "ana.social/@ana" } });
     fireEvent.submit(screen.getByRole("textbox", { name: "Address" }).closest("form")!);
     await waitFor(() => expect(vi.mocked(api.PUT).mock.calls[1]![1]).toMatchObject({ body: { links: [{ url: "https://www.ana.dev/blog" }, { url: "https://ana.social/@ana" }] } }));
     await waitFor(() => expect(screen.getByRole("button", { name: /Add link/ })).toBe(document.activeElement));   // back where they were

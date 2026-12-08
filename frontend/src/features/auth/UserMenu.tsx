@@ -3,7 +3,7 @@ import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserI
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { CustomStatusDialog, StatusMenuItems } from "@/features/presence";
+import { CustomStatusDialog, MyPresenceBadge, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
@@ -22,6 +22,7 @@ export function UserMenu({ me }: { me: Me }) {
   const name = me.displayName || me.login || "Me";
   const [editingStatus, setEditingStatus] = useState(false);
   const canInstall = useCanInstall();                  // E42-S05: only when the browser offers it
+  const presence = useMyPresence();                     // E44-S01: my status on my avatar
 
   async function onLogout() {
     try {
@@ -39,12 +40,15 @@ export function UserMenu({ me }: { me: Me }) {
     <>
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Account menu"
+        aria-label={`Account menu, ${presence.label}`}
         // the avatar is the visible target; on touch its hit area is 44 px (E57-S04), centred on it
         className={`rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${HIT_AREA_44}`}
       >
         {/* badges (presence, E44-S01) belong to the avatar: they're placed inside this span, not on the 44 px box */}
-        <span className="relative inline-flex"><ClubAvatar name={name} url={me.avatarUrl} /></span>
+        <span className="relative inline-flex">
+          <ClubAvatar name={name} url={me.avatarUrl} />
+          <MyPresenceBadge className="absolute -right-0.5 -bottom-0.5 size-3" />
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>

@@ -2,4 +2,4 @@
 export { type Emoji, useEmojiSet } from "./api";
 export { CustomEmojiProvider } from "./CustomEmojiProvider";
 export { EmojiImage } from "./EmojiImage";
-export { ClubEmojiSettings, CommunityEmojiSettings, EmojiSettings } from "./EmojiSettings";
+export { EmojiSettings } from "./EmojiSettings";

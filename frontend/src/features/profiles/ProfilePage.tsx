@@ -65,7 +65,7 @@ export function ProfilePage() {
         </div>
       )}
       <header className="flex flex-wrap items-center gap-4">
-        <div className={cn(person.active && "-mt-14 w-full")}><span className="relative inline-block rounded-xl bg-background p-1">
+        <div className={cn(person.active && "-mt-14 w-full")}><span className="relative inline-block rounded-full bg-background p-1">
           <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
           {person.active && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
         </span></div>

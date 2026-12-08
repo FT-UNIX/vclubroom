@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
-import { busyUntilText, useMyStatus, useMyStatusLive, useSaveStatus } from "./api";
+import { busyUntilText, useMyStatus, useSaveStatus } from "./api";
 
 /**
  * While I'm Busy, where notifications live (Notifications, Settings › Notifications): what Busy does to email, and a
@@ -8,7 +8,7 @@ import { busyUntilText, useMyStatus, useMyStatusLive, useSaveStatus } from "./ap
  */
 export function BusyBanner() {
   const { data: status } = useMyStatus();
-  useMyStatusLive();   // disappears by itself when Busy runs out
+                       // disappears by itself when Busy runs out: MyStatusLive is in the app shell (E44-S01)
   const save = useSaveStatus();
   if (status?.mode !== "BUSY") return null;
   return (

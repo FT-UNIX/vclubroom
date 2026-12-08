@@ -5,7 +5,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
-import { hostOf, LinkIcon, type LinkStyle, ProfileLinks } from "./ProfileLinks";
+import { hostOf, LinkIcon, type LinkStyle, ProfileLinks, withScheme } from "./ProfileLinks";
 
 const MAX_LINKS = 5;
 const STYLES: { value: LinkStyle; label: string }[] = [
@@ -114,11 +114,11 @@ function LinkForm({ initial, saving, onSave, onCancel }: { initial?: Link; savin
   const [url, setUrl] = useState(initial?.url ?? "");
   return (
     <form noValidate className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => { e.preventDefault(); if (url.trim()) onSave({ label: label.trim() || undefined, url: url.trim() }); }}
+          onSubmit={(e) => { e.preventDefault(); if (url.trim()) onSave({ label: label.trim() || undefined, url: withScheme(url) }); }}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }}>
       <Input aria-label="Label" placeholder="Label (GitHub, website…)" maxLength={30} value={label} autoFocus
              className="w-40" onChange={(e) => setLabel(e.target.value)} />
-      <Input aria-label="Address" type="url" placeholder="https://" value={url} className="min-w-48 flex-1"
+      <Input aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
              onChange={(e) => setUrl(e.target.value)} />
       <Button type="submit" size="sm" disabled={!url.trim() || saving}>Save</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>

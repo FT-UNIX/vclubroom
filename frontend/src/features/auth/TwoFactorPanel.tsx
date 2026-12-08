@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -99,7 +98,8 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    QRCode.toDataURL(setup.otpauthUri ?? "", { margin: 1, width: 192 })
+    import("qrcode")                                         // E21-S01-T2: loaded only while setting up, not with the shell
+      .then(({ default: QRCode }) => QRCode.toDataURL(setup.otpauthUri ?? "", { margin: 1, width: 192 }))
       .then((url) => { if (current) setQr(url); })
       .catch(() => { if (current) setQr(null); });
     return () => { current = false; };

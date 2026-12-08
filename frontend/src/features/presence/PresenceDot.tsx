@@ -1,19 +1,42 @@
 import { cn } from "@/shared/lib/utils";
 import type { Presence } from "./api";
 
-const LOOK = {
-  ONLINE: { label: "Online", className: "bg-emerald-500" },
-  AWAY: { label: "Away", className: "bg-amber-400" },
-  BUSY: { label: "Busy", className: "bg-rose-500" },
-  OFFLINE: { label: "Offline", className: "bg-muted-foreground/40" },
-} as const;
+type State = NonNullable<Presence["state"]> | "INVISIBLE";
 
-/** A coloured dot for someone's presence (E32-S06), with its name for screen readers and on hover. */
-export function PresenceDot({ presence, className }: { presence?: Presence; className?: string }) {
-  const look = LOOK[presence?.state ?? "OFFLINE"];
+const LOOK: Record<State, { label: string; colour: string }> = {
+  ONLINE: { label: "Online", colour: "fill-emerald-500" },
+  AWAY: { label: "Away", colour: "fill-amber-400" },
+  BUSY: { label: "Busy", colour: "fill-rose-500" },
+  OFFLINE: { label: "Offline", colour: "fill-muted-foreground/60" },
+  INVISIBLE: { label: "Invisible", colour: "fill-muted-foreground/60" },
+};
+
+/**
+ * Someone's presence (E32-S06) as a dot, in shapes as well as colours so it reads without colour (E44-S01, ST-2):
+ * Online a filled dot, Away a crescent, Busy a dot with a bar, Offline (or my own Invisible) a hollow ring. Named for
+ * screen readers and on hover; label overrides the name (my own badge says "Busy until 16:00").
+ */
+export function PresenceDot({ presence, state, label, className }: {
+  presence?: Presence; state?: State; label?: string; className?: string;
+}) {
+  const s: State = state ?? presence?.state ?? "OFFLINE";
+  const look = LOOK[s];
+  const name = label ?? look.label;
   return (
-    <span role="img" aria-label={look.label} title={look.label}
-          className={cn("inline-block size-2.5 shrink-0 rounded-full ring-2 ring-background", look.className, className)} />
+    <span role="img" aria-label={name} title={name} data-state={s}
+          className={cn("inline-block size-2.5 shrink-0 rounded-full bg-background ring-2 ring-background", className)}>
+      <svg viewBox="0 0 10 10" aria-hidden="true" className="block size-full">
+        {s === "OFFLINE" || s === "INVISIBLE" ? (
+          <circle cx="5" cy="5" r="3.6" className={cn("fill-none stroke-muted-foreground/70")} strokeWidth="2.2" />
+        ) : (
+          <>
+            <circle cx="5" cy="5" r="5" className={look.colour} />
+            {s === "AWAY" && <circle cx="2.6" cy="2.6" r="3.2" className="fill-background" />}
+            {s === "BUSY" && <rect x="2" y="4" width="6" height="2" rx="1" className="fill-background" />}
+          </>
+        )}
+      </svg>
+    </span>
   );
 }
 

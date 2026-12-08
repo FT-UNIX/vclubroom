@@ -21,7 +21,7 @@ function renderMenu(me: Me) {
 }
 
 async function openMenu() {
-  const trigger = screen.getByRole("button", { name: "Account menu" });
+  const trigger = screen.getByRole("button", { name: /^Account menu/ });
   fireEvent.click(trigger);
   return screen.findByRole("menuitem", { name: "Settings" });
 }

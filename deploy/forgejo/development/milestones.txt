@@ -3,3 +3,6 @@
 v1.0.0|closed|The hackathon release: 52 stories, submitted on 2026-10-19
 v1.1.0|closed|Support tickets, development tracked in Forgejo, the developer portal, apps on the API and release images (E17–E20, E22-S02), tagged on 2026-11-28
 v1.2.0|closed|Two-factor sign-in, invite links, the social layer (profiles to direct messages) and OpenID Connect for first-party platforms (E07-S05, E23–E28), tagged on 2026-12-01
+v1.3.0|closed|Account linking and recovery, richer group conversations, custom emoji per club and typing indicators (E37–E40), tagged on 2026-12-04
+v1.4.0|closed|Profile pictures, profile links, followers, an installable app and community rules admins can edit (E42), with the framework upgrades (E29), tagged on 2026-12-07
+v1.5.0|open|Frontend performance: pages load with their route, a cached vendor file and a size budget in CI (E21)
