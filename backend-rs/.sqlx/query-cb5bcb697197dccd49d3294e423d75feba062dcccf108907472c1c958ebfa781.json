@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM calendar.event_reminders WHERE event_id = $1 AND sent_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cb5bcb697197dccd49d3294e423d75feba062dcccf108907472c1c958ebfa781"
+}

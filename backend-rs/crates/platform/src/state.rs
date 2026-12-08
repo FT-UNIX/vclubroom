@@ -19,4 +19,26 @@ pub struct AppState {
     pub release_notes: Option<PathBuf>,
     /// Where browsers fetch public files: emoji images.
     pub public_files: PublicFiles,
+    /// The app's address, without a trailing slash (`APP_PUBLIC_URL`, as Java's `app.public-url`): for links made
+    /// here, such as a calendar feed's.
+    pub public_url: String,
+}
+
+/// `APP_PUBLIC_URL` without trailing slashes, or Java's default.
+#[must_use]
+pub fn public_url(var: impl Fn(&str) -> Option<String>) -> String {
+    var("APP_PUBLIC_URL")
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| "http://localhost:5173".to_owned())
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_public_url_has_no_trailing_slash() {
+        assert_eq!(super::public_url(|_| Some("https://club.example//".into())), "https://club.example");
+        assert_eq!(super::public_url(|_| None), "http://localhost:5173");
+    }
 }

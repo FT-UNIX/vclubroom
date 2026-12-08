@@ -16,6 +16,7 @@ platform = { path = "crates/platform" }
 server = { path = "crates/server" }
 # Areas (ARCHITECTURE.md §1)
 admin = { path = "crates/areas/admin" }
+calendar = { path = "crates/areas/calendar" }
 clubs = { path = "crates/areas/clubs" }
 emoji = { path = "crates/areas/emoji" }
 goals = { path = "crates/areas/goals" }
@@ -27,6 +28,8 @@ social = { path = "crates/areas/social" }
 
 axum = { version = "0.8.9", default-features = false }
 base64 = "0.22"
+# A calendar feed's secret (32 random bytes, E61-S07); already in the build through uuid.
+getrandom = "0.4"
 sha2 = "0.11"
 mimalloc = "0.1.52"
 serde = { version = "1.0.229", features = ["derive"] }

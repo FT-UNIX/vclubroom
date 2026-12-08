@@ -129,6 +129,31 @@ impl<S: Clone + Send + Sync + 'static> ApiRoutes<S> {
         self.add(Method::GET, path, Access::Public.into(), get(handler))
     }
 
+    /// A public GET for a file outside `/api/` whose name ends in an extension, such as a calendar feed: axum matches
+    /// whole segments only, so it's registered at `path` (`/ical/feeds/{file}`, the handler checks the extension),
+    /// and recorded for the route inventory at `java_path`, Java's (`/ical/feeds/{token}.ics`).
+    ///
+    /// # Panics
+    /// For a path under `/api/`, or a Java path in another directory: a mistake in the area's routes.
+    pub fn public_file<H, T>(mut self, path: &'static str, java_path: &'static str, handler: H) -> Self
+    where
+        H: Handler<T, S>,
+        T: 'static,
+    {
+        assert!(!path.starts_with("/api/"), "GET {path}: API routes take public_get");
+        assert!(
+            java_path.rsplit_once('/').map(|(dir, _)| dir) == path.rsplit_once('/').map(|(dir, _)| dir),
+            "GET {path}: {java_path} is another directory"
+        );
+        let rule = Rule::from(Access::Public);
+        let guard = Guard { rule, per_address: false, sign_in: false };
+        let route =
+            get(handler).layer(middleware::from_fn(move |request: Request, next: Next| guard.run(request, next)));
+        self.router = self.router.route(path, route);
+        self.routes.push(RouteInfo { method: Method::GET, path: java_path, rule });
+        self
+    }
+
     pub fn merge(mut self, other: Self) -> Self {
         self.router = self.router.merge(other.router);
         self.routes.extend(other.routes);

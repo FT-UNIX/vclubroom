@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO calendar.feed_tokens (user_id, token_hash, created_at) VALUES ($1, $2, $3)\n         ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = EXCLUDED.created_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bpchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe4ea841532a6854a1d68f67f76c6dc4cd83bca6a6b93bf7125760fc0560f1d3"
+}

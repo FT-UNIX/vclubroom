@@ -16,7 +16,11 @@ use serde::Serialize;
 /// The `public` role's routes: reads that need no session and are the same for everyone (ARCHITECTURE.md §15).
 /// nginx sends them to `public`, and to `api` when `public` doesn't answer.
 pub fn public() -> ApiRoutes<AppState> {
-    ApiRoutes::new().public_get("/api/v2-probe", probe).merge(ops::public_routes()).merge(moderation::public_routes())
+    ApiRoutes::new()
+        .public_get("/api/v2-probe", probe)
+        .merge(ops::public_routes())
+        .merge(moderation::public_routes())
+        .merge(calendar::public_routes())
 }
 
 /// The `api` role's routes: every API route this service serves, the public ones included (nginx's fallback).
@@ -30,6 +34,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(emoji::routes())
         .merge(moderation::routes())
         .merge(ops::routes())
+        .merge(calendar::routes())
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or

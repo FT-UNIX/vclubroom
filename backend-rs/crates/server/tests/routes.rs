@@ -38,6 +38,7 @@ fn state(pool: platform::db::PgPool) -> AppState {
         redis: platform::kv::connect_lazy(&nowhere, Duration::from_millis(200)).unwrap(),
         release_notes: None,
         public_files: platform::storage::PublicFiles::new("https://club.invalid"),
+        public_url: "https://club.invalid".into(),
     }
 }
 
@@ -240,6 +241,16 @@ async fn token_requests_get_cors_and_session_requests_dont() {
 }
 
 #[tokio::test]
+async fn a_calendar_feed_is_found_by_its_file_name() {
+    // No database here: an .ics file gets as far as looking its secret up (a 500), anything else is a 404 no cache keeps.
+    let feed = send(via_nginx("GET", "/ical/feeds/abc.ics", &[]).body(Body::empty()).unwrap()).await;
+    assert_eq!(feed.status, StatusCode::INTERNAL_SERVER_ERROR);
+    let other = send(via_nginx("GET", "/ical/feeds/abc.txt", &[]).body(Body::empty()).unwrap()).await;
+    assert_eq!((other.status, other.body["code"].as_str()), (StatusCode::NOT_FOUND, Some("NOT_FOUND")));
+    assert_eq!(other.headers["cache-control"], "no-store");
+}
+
+#[tokio::test]
 async fn unknown_paths_and_methods_are_problems() {
     let a = get("/api/nope").await;
     assert_eq!(a.status, StatusCode::NOT_FOUND);
@@ -262,6 +273,7 @@ async fn every_api_route_declares_its_access() {
     let session = Access::SessionOnly;
     let (read, write) = (Access::Scope(Scope::ClubsRead), Access::Scope(Scope::ClubsWrite));
     let profile = Access::Scope(Scope::ProfileRead);
+    let (events_read, events_write) = (Access::Scope(Scope::EventsRead), Access::Scope(Scope::EventsWrite));
     assert_eq!(
         listed,
         [
@@ -270,6 +282,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
+            ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
             ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -316,6 +329,19 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/admin/community/moderators/{login}", Access::Admin),
             ("DELETE", "/api/admin/community/moderators/{login}", Access::Admin), // Java's {userId}
             ("GET", "/api/admin/platform/health", Access::Admin),                 // ops (E61-S14)
+            // calendar (E61-S07): the events area for tokens
+            ("GET", "/api/calendar", events_read),
+            ("GET", "/api/clubs/{clubId}/events", events_read),
+            ("POST", "/api/clubs/{clubId}/events", events_write),
+            ("GET", "/api/events/{eventId}", events_read),
+            ("PATCH", "/api/events/{eventId}", events_write),
+            ("POST", "/api/events/{eventId}/cancel", events_write),
+            ("GET", "/api/events/{eventId}/attendees", events_read),
+            ("PUT", "/api/events/{eventId}/rsvp", events_write),
+            ("DELETE", "/api/events/{eventId}/rsvp", events_write),
+            ("GET", "/api/me/calendar-feed", events_read),
+            ("POST", "/api/me/calendar-feed", events_write),
+            ("DELETE", "/api/me/calendar-feed", events_write),
         ]
     );
 }
