@@ -13,6 +13,11 @@ updates:
       time: "06:00"
       timezone: Europe/Lisbon
     open-pull-requests-limit: 5
+    # E43-S09 (#707): TypeScript is 7 in frontend/ and web/ and pinned to 6 at the root for typescript-eslint, on purpose
+    # (package.json "//typescript"). Its majors move by hand, with that pin, once typescript-eslint supports them.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

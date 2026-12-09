@@ -4,5 +4,14 @@
   "workspaces": [
     "frontend",
     "web"
-  ]
+  ],
+  "//typescript": "E43-S09 (#707): frontend/ and web/ type-check and build with TypeScript 7 (their own devDependency). typescript-eslint still declares typescript <6.1, so the linter gets TypeScript 6 on purpose: this root pin plus the override below. scripts/lint-parser-check.mjs fails CI if the two drift. Drop both, and move typescript-eslint to 7, once it supports TypeScript 7.",
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "typescript-eslint": {
+      "typescript": "$typescript"
+    }
+  }
 }
