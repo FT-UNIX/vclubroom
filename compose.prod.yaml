@@ -46,8 +46,9 @@ x-backend-rs: &backend-rs
     redis: { condition: service_healthy }
   restart: unless-stopped
 
-# Email out, for the backend-rs mail role (E61-S08): Java's settings and defaults. A login (SMTP_AUTH) needs
-# SMTP_STARTTLS or SMTP_SSL, or the role refuses to start.
+# Email out, for the backend-rs mail role (E61-S08): Java's settings and defaults, nothing required. A login
+# (SMTP_AUTH) needs SMTP_STARTTLS or SMTP_SSL (not both); settings that aren't valid send nothing and log an error,
+# and media keeps running.
 x-mail: &mail
   SMTP_HOST: ${SMTP_HOST:-mailpit}
   SMTP_PORT: ${SMTP_PORT:-1025}
