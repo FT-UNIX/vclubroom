@@ -1,6 +1,8 @@
 /* FullCalendar 7's classic theme in the app's colours (08-frontend §10): its palette variables point at the theme
-   tokens, so dark mode follows the app instead of FullCalendar's own data-color-scheme switch. */
-.fc {
+   tokens, so dark mode follows the app instead of FullCalendar's own data-color-scheme switch. v7 renders no stable
+   class of its own (no .fc), so they sit on our wrapper (CalendarView) and reach the grid by inheritance (#726): the
+   grid's lines are the app's --border, 1 px, in both themes. */
+.calendar-grid {
   --fc-classic-button: var(--background);
   --fc-classic-button-border: var(--border);
   --fc-classic-button-strong: var(--muted);
@@ -31,5 +33,5 @@
   font-size: 0.875rem;
 }
 /* Event classes we set ourselves still apply in v7. */
-.fc .event-cancelled { text-decoration: line-through; opacity: 0.6; }
-.fc .event-going { font-weight: 600; }
+.calendar-grid .event-cancelled { text-decoration: line-through; opacity: 0.6; }
+.calendar-grid .event-going { font-weight: 600; }

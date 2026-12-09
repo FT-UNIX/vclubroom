@@ -36,22 +36,24 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [] }:
   })));
 
   return (
-    <FullCalendar
-      plugins={[dayGridPlugin, timeGridPlugin, listPlugin, classicThemePlugin]}
-      initialView={narrow ? "listMonth" : "dayGridMonth"}
-      headerToolbar={{ left: "prev,next today", center: "title", right: narrow ? "dayGridMonth,listMonth" : "dayGridMonth,timeGridWeek,listMonth" }}
-      buttons={{ today: { text: "Today" }, dayGridMonth: { text: "Month" }, timeGridWeek: { text: "Week" }, listMonth: { text: "List" } }}
-      timeZone="local"
-      firstDay={1}
-      height="auto"
-      eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
-      noEventsText="No events in this period."
-      events={events}
-      datesSet={(arg: DatesSetInfo) => onRangeChange({ from: arg.startStr, to: arg.endStr })}
-      eventClick={(arg: EventClickInfo) => {
-        const link = arg.event.extendedProps?.link as string | undefined;
-        void navigate(link ?? `/events/${arg.event.id}`);
-      }}
-    />
+    <div className="calendar-grid">
+      <FullCalendar
+        plugins={[dayGridPlugin, timeGridPlugin, listPlugin, classicThemePlugin]}
+        initialView={narrow ? "listMonth" : "dayGridMonth"}
+        headerToolbar={{ left: "prev,next today", center: "title", right: narrow ? "dayGridMonth,listMonth" : "dayGridMonth,timeGridWeek,listMonth" }}
+        buttons={{ today: { text: "Today" }, dayGridMonth: { text: "Month" }, timeGridWeek: { text: "Week" }, listMonth: { text: "List" } }}
+        timeZone="local"
+        firstDay={1}
+        height="auto"
+        eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
+        noEventsText="No events in this period."
+        events={events}
+        datesSet={(arg: DatesSetInfo) => onRangeChange({ from: arg.startStr, to: arg.endStr })}
+        eventClick={(arg: EventClickInfo) => {
+          const link = arg.event.extendedProps?.link as string | undefined;
+          void navigate(link ?? `/events/${arg.event.id}`);
+        }}
+      />
+    </div>
   );
 }
