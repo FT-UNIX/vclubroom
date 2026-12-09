@@ -1,13 +1,13 @@
 import { ScrollTextIcon } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useSearchParams } from "react-router";
+import { useSearchParams } from "@/shared/navigation";
 import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, useAuditLog, usePeopleNames } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 

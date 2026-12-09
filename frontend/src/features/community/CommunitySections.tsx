@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { usePendingFriendRequests } from "@/shared/api/friendRequests";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";

@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router";
+import { Link, useNavigate, useOutletContext, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";

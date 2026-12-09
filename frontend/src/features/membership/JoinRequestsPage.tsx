@@ -1,5 +1,5 @@
 import { InboxIcon, LockIcon } from "lucide-react";
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";

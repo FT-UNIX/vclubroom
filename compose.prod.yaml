@@ -205,6 +205,9 @@ services:
       BACKEND_RS_PROXY_SECRET: ${BACKEND_RS_PROXY_SECRET:?BACKEND_RS_PROXY_SECRET is missing from .env (deploy/deploy.sh generates it)}
       # CI only: 1 sends the Rust backend's routes to Java, for the contract harness's Java-only run (E61-S04).
       BACKEND_RS_ROUTE_ALL_TO_JAVA: ${BACKEND_RS_ROUTE_ALL_TO_JAVA:-}
+      # E43: 1 sends pages and /_next to the Next.js app (the frontend service, "next" profile) instead of the SPA
+      # built into this image (frontend/nginx/entrypoint/16-pages.envsh). Empty in production until E43-S08.
+      NEXT_PAGES: ${NEXT_PAGES:-}
     ports:
       # Private interface only (R-26): 127.0.0.1 if cloudflared runs on this host, the LAN IP if it runs on another machine.
       - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
@@ -215,6 +218,27 @@ services:
       # so the proxy doesn't wait for it, nor for media; deploy.sh does.
       backend-rs-api: { condition: service_healthy }
       backend-rs-public: { condition: service_healthy }
+      # Only when its profile is on: nginx resolves it at start-up when NEXT_PAGES=1
+      frontend: { condition: service_healthy, required: false }
+    restart: unless-stopped
+
+  # The Next.js app (E43): pages rendered on the server, next to the SPA until E43-S08 switches production over. Off
+  # unless COMPOSE_PROFILES includes "next"; with NEXT_PAGES=1 the proxy sends pages to it. Health: web/Dockerfile.
+  frontend:
+    image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-frontend:${APP_VERSION:-local}
+    build:
+      context: .                             # the root: the npm workspace's lockfile, and the frontend's shared code
+      dockerfile: web/Dockerfile
+    profiles: ["next"]
+    networks: [internal]                     # only the proxy talks to it, and it only talks to the proxy
+    environment:
+      API_ORIGIN: http://proxy               # D2: server-side API calls go through nginx, which picks Java or Rust per path
+    read_only: true
+    tmpfs: [/tmp]
+    deploy:
+      resources:
+        limits:
+          memory: 256m                       # D4: measured 93–137 MB at rest, 220 MB peak under 20 visitors (E43-S01)
     restart: unless-stopped
 
   forgejo:                                   # the ticket tracker (E17): the team on TICKETS_PUBLIC_URL, the backend on this network

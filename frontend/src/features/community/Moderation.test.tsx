@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { CommunityPostCard } from "./CommunityPostCard";
@@ -14,7 +14,7 @@ const post = { id: "p1", author: { id: "u1", login: "ana", displayName: "Ana" },
   createdAt: "2026-12-03T10:00:00Z", deleted: false, mine: false };
 
 function renderWith(node: React.ReactNode) {
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter>{node}</TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

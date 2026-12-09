@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { InviteLinksPage } from "./InviteLinksPage";
@@ -17,8 +17,7 @@ function renderPage() {
   vi.mocked(api.GET).mockResolvedValue({ data: links } as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { path: "/invite/tok123", details: links[0] } } as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
-  const router = createMemoryRouter([{ element: <Outlet context={{ id: "c1" }} />, children: [{ path: "/", element: <InviteLinksPage /> }] }]);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter path="/" outletContext={{ id: "c1" }}><InviteLinksPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

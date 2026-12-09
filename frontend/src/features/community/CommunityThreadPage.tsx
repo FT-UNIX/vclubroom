@@ -1,5 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useParams } from "@/shared/navigation";
 import { CustomEmojiProvider } from "@/features/emoji";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { EmptyState } from "@/shared/ui/EmptyState";

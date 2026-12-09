@@ -24,8 +24,8 @@ const csrfMiddleware: Middleware = {
   },
 };
 
-/** Turns RFC 9457 problem details into typed exceptions (TanStack Query surfaces them as `error`). */
-const errorMiddleware: Middleware = {
+/** Turns RFC 9457 problem details into typed exceptions (TanStack Query surfaces them as `error`). Also used by web/'s server client. */
+export const errorMiddleware: Middleware = {
   async onResponse({ response }) {
     if (response.ok) return response;
     const problem = (await response.clone().json().catch(() => null)) as ProblemDetail | null;

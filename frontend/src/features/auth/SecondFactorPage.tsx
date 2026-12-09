@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";

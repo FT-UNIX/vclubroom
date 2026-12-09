@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { StatusPage } from "./StatusPage";
@@ -11,7 +11,7 @@ let me: { admin?: boolean } | null = null;
 
 function renderPage(status: unknown) {
   vi.mocked(api.GET).mockResolvedValue({ data: status } as never);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><StatusPage /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><StatusPage /></TestRouter></QueryClientProvider>);
 }
 
 const at = "2026-12-08T22:19:00Z";
@@ -66,7 +66,7 @@ describe("StatusPage (E61-S14)", () => {
 
   it("says so when nothing answers", async () => {
     vi.mocked(api.GET).mockRejectedValue(new Error("Failed to fetch"));
-    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><StatusPage /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><StatusPage /></TestRouter></QueryClientProvider>);
     expect((await screen.findByRole("alert")).textContent).toContain("isn't answering");
   });
 });

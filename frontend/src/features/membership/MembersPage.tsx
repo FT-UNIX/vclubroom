@@ -1,6 +1,6 @@
 import { LockIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";

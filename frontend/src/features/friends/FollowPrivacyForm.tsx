@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { type FollowVisibility, useChooseFollowPrivacy, useFollowPrivacy } from "./api";

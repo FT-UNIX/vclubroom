@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { CustomEmojiContext, type CustomEmojiSet } from "@/shared/ui/customEmoji";
@@ -20,8 +20,7 @@ function renderRoom(channel: ChatChannel, emoji: CustomEmojiSet | null = null) {
   })) as never);
   vi.mocked(api.PATCH).mockResolvedValue({ data: { ...message(2, "mine, edited", "me"), editedAt: "2026-10-19T17:05:00Z" } } as never);
   vi.mocked(api.DELETE).mockResolvedValue({ data: { ...message(3, "", "bob"), body: null, deleted: true } } as never);
-  const router = createMemoryRouter([{ path: "/lounge", element: <ChatRoom channel={channel} /> }], { initialEntries: ["/lounge"] });
-  render(<QueryClientProvider client={new QueryClient()}><CustomEmojiContext value={emoji}><RouterProvider router={router} /></CustomEmojiContext></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><CustomEmojiContext value={emoji}><TestRouter url="/lounge" path="/lounge"><ChatRoom channel={channel} /></TestRouter></CustomEmojiContext></QueryClientProvider>);
 }
 
 const item = async (text: string) => (await screen.findByText(text, {}, { timeout: 3000 })).closest("li") as HTMLElement;

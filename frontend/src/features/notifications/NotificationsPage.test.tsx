@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { NotificationsPage } from "./NotificationsPage";
@@ -10,13 +10,13 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }))
 const unread = { id: "n1", type: "NEW_COMMENT", title: "New comment on your post", body: "See you there", link: "/posts/p1", read: false, createdAt: new Date().toISOString() };
 const read = { id: "n2", type: "CLUB_APPROVED", title: "Chess Club is approved", link: "/c/chess", read: true, createdAt: new Date().toISOString() };
 
-function renderPage() {
+function renderPage(count = 1) {
   vi.mocked(api.GET).mockImplementation(((path: string, init?: { params: { query: { unreadOnly?: boolean } } }) => Promise.resolve({
-    data: path === "/api/notifications/unread-count" ? { count: 1 }
-      : { items: init?.params.query.unreadOnly ? [unread] : [unread, read], nextCursor: null },
+    data: path === "/api/notifications/unread-count" ? { count }
+      : { items: count === 0 ? [read] : init?.params.query.unreadOnly ? [unread] : [unread, read], nextCursor: null },
   })) as never);
   vi.mocked(api.POST).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><NotificationsPage /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><NotificationsPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -34,5 +34,12 @@ describe("NotificationsPage", () => {
     await waitFor(() => expect(screen.queryByText("Chess Club is approved")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/notifications/read-all"));
+  });
+
+  it("offers Mark all as read only while something is unread (#712)", async () => {
+    renderPage(0);
+
+    expect(await screen.findByText("Chess Club is approved")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
   });
 });

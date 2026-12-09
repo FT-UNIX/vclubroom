@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useSearchParams } from "react-router";
+import { useSearchParams } from "@/shared/navigation";
 import { useCurrentClub } from "@/features/clubs";
 import { ClubFeed } from "@/features/forum";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";

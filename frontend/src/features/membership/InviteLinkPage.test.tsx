@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -13,11 +13,7 @@ function renderPage(preview: object | Error) {
   if (preview instanceof Error) vi.mocked(api.GET).mockRejectedValue(preview);
   else vi.mocked(api.GET).mockResolvedValue({ data: preview } as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { membershipId: "m1" } } as never);
-  const router = createMemoryRouter([
-    { path: "/invite/:token", element: <InviteLinkPage /> },
-    { path: "/c/:slug", element: <p>club home</p> },
-  ], { initialEntries: ["/invite/tok123"] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/invite/tok123" path="/invite/:token" routes={{ "/c/:slug": <p>club home</p> }}><InviteLinkPage /></TestRouter></QueryClientProvider>);
 }
 
 const base = { clubId: "c1", clubSlug: "go", clubName: "Go Club", expiresAt: "2026-12-05T10:00:00Z", alreadyMember: false };

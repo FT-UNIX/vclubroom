@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -23,7 +23,7 @@ const post = { id: "p1", topic: topics[1], author: ana, body: "How do I join a c
 
 function renderAt(path: string, element: React.ReactNode, route = path) {
   render(<QueryClientProvider client={new QueryClient()}>
-    <MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={element} /></Routes></MemoryRouter>
+    <TestRouter url={path} path={route}>{element}</TestRouter>
   </QueryClientProvider>);
 }
 

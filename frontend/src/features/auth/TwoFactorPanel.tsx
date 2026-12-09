@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useBlocker } from "react-router";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
+import { useLeaveGuard } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -144,12 +144,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   const text = codes.join("\n");
   // E47-S07: they're shown once, so leaving before "I've saved them" asks first (in the app, and on closing the tab)
   const saved = useRef(false);
-  const blocker = useBlocker(() => !saved.current);
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => { if (!saved.current) event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+  const blocker = useLeaveGuard(() => !saved.current);
   function download() {
     const url = URL.createObjectURL(new Blob([`Clubroom recovery codes\n\n${text}\n`], { type: "text/plain" }));
     const link = document.createElement("a");
@@ -172,15 +167,15 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         <Button variant="outline" onClick={download}>Download</Button>
         <Button onClick={() => { saved.current = true; onDone(); }}>I've saved them</Button>
       </div>
-      <Dialog open={blocker.state === "blocked"} onOpenChange={(open) => { if (!open) blocker.reset?.(); }}>
+      <Dialog open={blocker.blocked} onOpenChange={(open) => { if (!open) blocker.stay(); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Leave without saving your recovery codes?</DialogTitle>
             <DialogDescription>They won't be shown again. Without them, losing your phone can lock you out.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => blocker.proceed?.()}>Leave anyway</Button>
-            <Button onClick={() => blocker.reset?.()}>Stay</Button>
+            <Button variant="outline" onClick={() => blocker.proceed()}>Leave anyway</Button>
+            <Button onClick={() => blocker.stay()}>Stay</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

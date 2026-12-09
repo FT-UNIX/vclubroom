@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, useParams, useSearchParams } from "react-router";
+import { Navigate, useParams, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 

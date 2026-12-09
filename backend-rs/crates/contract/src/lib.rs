@@ -35,6 +35,7 @@ use tokio::sync::OnceCell;
 
 pub mod schema;
 pub mod stomp;
+pub mod two_factor;
 
 /// One runtime for the whole run: reqwest's connection pools belong to the runtime that made them, and the
 /// scenarios share signed-in people across tests.
@@ -65,6 +66,8 @@ pub struct Settings {
     pub admin_password: String,
     /// The app's public URL, sent as the WebSocket's `Origin` (`HARNESS_ORIGIN`, default the base URL).
     pub origin: String,
+    /// The admin's TOTP secret, for a stack with a two-factor key (`HARNESS_ADMIN_TOTP_SECRET`, [`two_factor`]).
+    pub admin_totp_secret: Option<String>,
     /// Mailpit's API, where the mail role's emails land (`HARNESS_MAILPIT_URL`; E61-S08). None: the email scenarios
     /// skip.
     pub mailpit: Option<Url>,
@@ -84,6 +87,7 @@ impl Settings {
             admin_username: var("HARNESS_ADMIN_USERNAME").unwrap_or_else(|| "admin".to_owned()),
             admin_password: var("HARNESS_ADMIN_PASSWORD").expect("HARNESS_ADMIN_PASSWORD (the bootstrap admin's)"),
             origin: var("HARNESS_ORIGIN").unwrap_or_else(|| base.trim_end_matches('/').to_owned()),
+            admin_totp_secret: var("HARNESS_ADMIN_TOTP_SECRET"),
             mailpit: var("HARNESS_MAILPIT_URL").map(|u| Url::parse(&u).expect("HARNESS_MAILPIT_URL is a URL")),
         }
     }
@@ -299,6 +303,13 @@ impl Client {
             let answer = browser.post("/api/auth/login", json!({ "username": username, "password": password })).await;
             match answer.status.as_u16() {
                 200..=299 => {
+                    browser.get("/api/auth/csrf").await;
+                    return browser;
+                }
+                // The admin on a stack with a two-factor key, once `up` has enrolled them (#708).
+                401 if answer.body["code"] == "TWO_FACTOR_REQUIRED" && username == SETTINGS.admin_username => {
+                    let secret = SETTINGS.admin_totp_secret.as_deref().expect("HARNESS_ADMIN_TOTP_SECRET (from up)");
+                    two_factor::second_step(&browser, secret).await;
                     browser.get("/api/auth/csrf").await;
                     return browser;
                 }

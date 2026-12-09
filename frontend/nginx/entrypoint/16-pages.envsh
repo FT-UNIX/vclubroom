@@ -1,0 +1,14 @@
+#!/bin/sh
+# E43: who serves pages. By default the SPA built into this image; with NEXT_PAGES=1 the Next.js app (the frontend
+# service, compose profile "next"), which also gets /_next/. E43-S08 turns it on in production; rolling back to a release
+# before that brings back an image that serves the SPA, whatever NEXT_PAGES says.
+if [ "${NEXT_PAGES:-}" = 1 ]; then
+  cp /etc/nginx/pages/next.conf /etc/nginx/snippets/pages.conf
+  cp /etc/nginx/pages/next-assets.conf /etc/nginx/snippets/next-assets.conf
+  cp /etc/nginx/pages/upstream.conf /etc/nginx/conf.d/next-upstream.conf
+  echo "16-pages.envsh: pages come from the Next.js app (NEXT_PAGES=1)"
+else
+  cp /etc/nginx/pages/spa.conf /etc/nginx/snippets/pages.conf
+  cp /etc/nginx/pages/next-assets-spa.conf /etc/nginx/snippets/next-assets.conf
+  rm -f /etc/nginx/conf.d/next-upstream.conf
+fi

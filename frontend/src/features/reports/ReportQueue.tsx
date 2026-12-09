@@ -1,5 +1,5 @@
 import { FlagIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";

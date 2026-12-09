@@ -1,6 +1,6 @@
 import { CalendarClockIcon, LinkIcon, LockIcon, MapPinIcon, SearchXIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { MediaView } from "@/features/media";
 import { ApiError } from "@/shared/api/errors";

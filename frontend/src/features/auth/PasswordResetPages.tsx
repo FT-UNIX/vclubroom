@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { Button, buttonVariants } from "@/shared/ui/button";

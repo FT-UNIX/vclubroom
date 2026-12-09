@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { MergeAccountsPage } from "./MergeAccountsPage";
@@ -25,12 +25,7 @@ function renderPage(preview: (mergeIn: string) => object) {
   vi.mocked(api.POST).mockResolvedValue({ data: { moved: [] } } as never);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={["/admin/people/u-keep/merge"]}>
-        <Routes>
-          <Route path="/admin/people/:id/merge" element={<MergeAccountsPage />} />
-          <Route path="/admin/people" element={<p>People list</p>} />
-        </Routes>
-      </MemoryRouter>
+      <TestRouter url="/admin/people/u-keep/merge" path="/admin/people/:id/merge" routes={{ "/admin/people": <p>People list</p> }}><MergeAccountsPage /></TestRouter>
     </QueryClientProvider>,
   );
 }

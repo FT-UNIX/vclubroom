@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { useLocation } from "@/shared/navigation";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { UserMenu } from "./UserMenu";
 import type { Me } from "./useMe";
@@ -12,10 +13,10 @@ function Where() {
 function renderMenu(me: Me) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={["/clubs"]}>
+      <TestRouter url="/clubs">
         <UserMenu me={me} />
-        <Routes><Route path="*" element={<Where />} /></Routes>
-      </MemoryRouter>
+        <Where />
+      </TestRouter>
     </QueryClientProvider>,
   );
 }

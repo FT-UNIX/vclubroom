@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -12,8 +12,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 function renderAt(login: string, answer: object | Error) {
   if (answer instanceof Error) vi.mocked(api.GET).mockRejectedValue(answer);
   else vi.mocked(api.GET).mockResolvedValue({ data: answer } as never);
-  const router = createMemoryRouter([{ path: "/u/:login", element: <ProfilePage /> }], { initialEntries: [`/u/${login}`] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url={`/u/${login}`} path="/u/:login"><ProfilePage /></TestRouter></QueryClientProvider>);
 }
 
 const ada = { id: "u1", login: "ada", displayName: "Ada Lopes", bio: "Chess and climbing.\nSee https://example.com", joinedAt: "2026-10-01T10:00:00Z", active: true };

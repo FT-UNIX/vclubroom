@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { BusyBanner } from "@/features/presence";
@@ -38,9 +38,12 @@ export function NotificationsPage() {
             <TabsTrigger value="unread">Unread{unread > 0 && ` (${unread})`}</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button variant="outline" size="sm" disabled={unread === 0 || markAllRead.isPending} onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
-          Mark all as read
-        </Button>
+        {/* #712: only while something is unread; a live notification brings it back with the count */}
+        {unread > 0 && (
+          <Button variant="outline" size="sm" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
+            Mark all as read
+          </Button>
+        )}
       </div>
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />

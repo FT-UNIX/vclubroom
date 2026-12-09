@@ -87,9 +87,11 @@ service_state() {
 # The backend services the checked-out compose files define: the Java backend, then the Rust one's (E61), sorted:
 # backend-rs alone in the releases that added it, one backend-rs-<role> per process role from E61-S13 on. A release
 # put back by a rollback is waited for and reported with the services it defines, so none, one or several.
+# The Next.js app (frontend, E43) counts too, but only where its compose profile is on (COMPOSE_PROFILES=next in .env):
+# `compose config --services` leaves out a service whose profile is off, so until E43-S08 nothing changes here.
 backends() {
   local rust
-  rust=$(compose config --services 2>/dev/null | grep -E '^backend-rs(-[a-z]+)?$' | sort | tr '\n' ' ')
+  rust=$(compose config --services 2>/dev/null | grep -E '^(backend-rs(-[a-z]+)?|frontend)$' | sort | tr '\n' ' ')
   printf 'backend%s' "${rust:+ ${rust% }}"
 }
 
@@ -174,14 +176,21 @@ ensure_secret() {
   say "Generated $name in .env."
 }
 
-# The Rust backend's database login (E61-S02), before the services start: PostgreSQL first, then the idempotent
-# script, so the login exists when backend-rs starts and Java's migration grants its rights in the same deploy. A
-# release from before the script (a rollback) has neither, and skips this.
-prepare_database() {
+# The secrets the checked-out release needs, right after the checkout and before anything reads the compose files:
+# compose refuses to read them while a required value is missing, so pulling or listing the services would fail first.
+# A release from before the Rust backend (a rollback) needs only the two-factor key.
+ensure_secrets() {
   ensure_secret APP_TWO_FACTOR_KEY base64 || return 1   # E23: without it, two-factor sign-in is unavailable
   [ -x scripts/backend-rs-db-role.sh ] || return 0
   ensure_secret BACKEND_RS_DB_PASSWORD || return 1
   ensure_secret BACKEND_RS_PROXY_SECRET || return 1
+}
+
+# The Rust backend's database login (E61-S02), before the services start: PostgreSQL first, then the idempotent
+# script, so the login exists when backend-rs starts and Java's migration grants its rights in the same deploy. A
+# release from before the script (a rollback) has neither, and skips this.
+prepare_database() {
+  [ -x scripts/backend-rs-db-role.sh ] || return 0
   step up -d --no-build --wait postgres || return 1
   BACKUP_PROJECT=$PROJECT scripts/backend-rs-db-role.sh 2>&1 || return 1
 }
@@ -227,6 +236,7 @@ switch_to() {
   # Halite's agent refuses a deploy.sh that others can write to. A checkout under umask 002 rewrites this file as
   # 775 when its content changes; git doesn't track that bit, so this leaves the tree clean.
   chmod go-w deploy/deploy.sh
+  ensure_secrets || return 1
   deploy/seaweedfs/render-s3-config.sh 2>&1 || return 1
   write_changelog
   if [[ $target =~ $VERSION_RE ]]; then

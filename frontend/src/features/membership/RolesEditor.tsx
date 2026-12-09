@@ -1,6 +1,6 @@
 import { CrownIcon, LockIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";

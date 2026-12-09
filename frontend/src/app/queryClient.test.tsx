@@ -1,6 +1,7 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { useLocation } from "@/shared/navigation";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { RequireAuth } from "@/features/auth";
 import type { Me } from "@/features/auth";
@@ -30,12 +31,7 @@ function renderPage(status: number) {
   client.setQueryData(["me"], student);                   // logged in when the page opened
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/clubs/new?draft=1"]}>
-        <Routes>
-          <Route path="/login" element={<LoginProbe />} />
-          <Route path="*" element={<RequireAuth><Page status={status} /></RequireAuth>} />
-        </Routes>
-      </MemoryRouter>
+      <TestRouter url="/clubs/new?draft=1" routes={{ "/login": <LoginProbe /> }}><RequireAuth><Page status={status} /></RequireAuth></TestRouter>
     </QueryClientProvider>,
   );
   return client;
@@ -55,12 +51,7 @@ describe("queryClient", () => {
     client.setQueryData(["me", "blocks"], [{ person: { id: "u-blocked", login: "someone" } }]);   // silent: private
     render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/clubs/new"]}>
-          <Routes>
-            <Route path="/login" element={<LoginProbe />} />
-            <Route path="*" element={<RequireAuth><Page status={401} /></RequireAuth>} />
-          </Routes>
-        </MemoryRouter>
+        <TestRouter url="/clubs/new" routes={{ "/login": <LoginProbe /> }}><RequireAuth><Page status={401} /></RequireAuth></TestRouter>
       </QueryClientProvider>,
     );
 

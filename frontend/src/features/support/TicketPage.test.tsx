@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TicketPage } from "./TicketPage";
@@ -24,9 +24,7 @@ const ticket = {
 function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={["/support/17"]}>
-        <Routes><Route path="/support/:number" element={<TicketPage />} /></Routes>
-      </MemoryRouter>
+      <TestRouter url="/support/17" path="/support/:number"><TicketPage /></TestRouter>
     </QueryClientProvider>,
   );
 }

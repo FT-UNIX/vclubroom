@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 function wrap(node: React.ReactNode, at = "/") {
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[at]}>{node}</MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url={at}>{node}</TestRouter></QueryClientProvider>);
 }
 
 describe("Forgot password (E37-S03)", () => {

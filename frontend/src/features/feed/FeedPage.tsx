@@ -1,5 +1,5 @@
 import { CalendarIcon, MessageSquareTextIcon, NewspaperIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { CommunityTab } from "@/features/community";
 import { CustomEmojiProvider } from "@/features/emoji";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";

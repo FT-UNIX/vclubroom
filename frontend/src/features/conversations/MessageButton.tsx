@@ -1,5 +1,5 @@
 import { MessageCircleIcon } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@/shared/navigation";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";

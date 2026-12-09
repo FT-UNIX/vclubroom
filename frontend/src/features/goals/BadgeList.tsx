@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { Switch } from "@/shared/ui/switch";
 import type { components } from "@/shared/api/schema";
 import earlyBird from "./badges/badge-early-bird.svg";

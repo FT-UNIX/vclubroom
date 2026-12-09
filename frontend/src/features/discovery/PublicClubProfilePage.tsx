@@ -1,5 +1,5 @@
 import { HistoryIcon, SearchXIcon, UsersIcon } from "lucide-react";
-import { Link, useParams, Navigate } from "react-router";
+import { Link, useParams, Navigate } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { useMyMembership } from "@/features/membership";
 import { ApiError } from "@/shared/api/errors";

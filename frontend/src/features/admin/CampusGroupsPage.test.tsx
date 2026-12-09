@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -23,7 +23,7 @@ function renderPage() {
   })) as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { id: "n1", name: "BDE" } } as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CampusGroupsPage /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusGroupsPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

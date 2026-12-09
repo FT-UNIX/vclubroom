@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { useChangelog } from "./api";
 import { appVersion } from "./appVersion";
 

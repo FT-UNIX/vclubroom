@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { CommunitySections, PeopleView } from "@/features/community";

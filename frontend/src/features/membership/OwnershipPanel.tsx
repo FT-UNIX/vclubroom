@@ -1,6 +1,6 @@
 import { CrownIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useOutletContext } from "react-router";
+import { useNavigate, useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { formatDate } from "@/shared/lib/dates";

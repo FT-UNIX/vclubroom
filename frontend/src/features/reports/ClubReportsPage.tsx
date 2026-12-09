@@ -1,4 +1,4 @@
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { useClubReports } from "./api";
 import { ReportQueue } from "./ReportQueue";
 

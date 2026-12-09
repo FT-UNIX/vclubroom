@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -25,8 +25,7 @@ function renderPage(event: object | ApiError) {
     ? (event instanceof ApiError ? Promise.reject(event) : Promise.resolve({ data: event }))
     : Promise.resolve({ data: path === "/api/events/{eventId}/attendees" ? attendees : [] })) as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { ...blitz, status: "CANCELLED", cancelReason: "Room taken", canManage: false } } as never);
-  const router = createMemoryRouter([{ path: "/events/:eventId", element: <EventPage /> }], { initialEntries: ["/events/e1"] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/events/e1" path="/events/:eventId"><EventPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

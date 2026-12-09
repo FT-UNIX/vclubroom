@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -21,13 +21,7 @@ function renderLogin(path = "/login", me: object | null = null, waiting = false)
   queryClient.setQueryData(["auth", "two-factor"], waiting);   // no sign-in waiting for a code
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/clubs/new" element={<p>club wizard</p>} />
-          <Route path="/login/two-factor" element={<p>code page</p>} />
-        </Routes>
-      </MemoryRouter>
+      <TestRouter url={path} path="/login" routes={{ "/clubs/new": <p>club wizard</p>, "/login/two-factor": <p>code page</p> }}><LoginPage /></TestRouter>
     </QueryClientProvider>,
   );
 }

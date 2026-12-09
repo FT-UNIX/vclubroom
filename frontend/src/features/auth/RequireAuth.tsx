@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, Suspense, useState } from "react";
-import { Navigate, useLocation } from "react-router";
+import { Navigate, useLocation } from "@/shared/navigation";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useMe } from "./useMe";
 

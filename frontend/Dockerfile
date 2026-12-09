@@ -19,5 +19,8 @@ COPY frontend/nginx/snippets/ /etc/nginx/snippets/
 COPY frontend/nginx/templates/ /etc/nginx/templates/
 ENV NGINX_ENVSUBST_FILTER=^BACKEND_RS_
 COPY frontend/nginx/entrypoint/15-backend-rs.envsh /docker-entrypoint.d/
+# E43: pages from the SPA below, or from the Next.js app with NEXT_PAGES=1 (16-pages.envsh picks the snippets)
+COPY frontend/nginx/pages/ /etc/nginx/pages/
+COPY frontend/nginx/entrypoint/16-pages.envsh /docker-entrypoint.d/
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 80

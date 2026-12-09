@@ -1,5 +1,5 @@
 import { UsersIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import type { ClubCardData } from "./api";

@@ -1,6 +1,6 @@
 import { InboxIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate } from "@/shared/lib/dates";
 import { UserPicker } from "@/features/membership";

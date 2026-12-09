@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { useLocation } from "@/shared/navigation";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { RequireAdmin } from "./RequireAdmin";
 import { RequireAuth } from "./RequireAuth";
@@ -19,12 +20,7 @@ function renderAt(path: string, me: Me | null, element: React.ReactNode) {
   queryClient.setQueryData(["me"], me);
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/login" element={<LoginProbe />} />
-          <Route path="*" element={element} />
-        </Routes>
-      </MemoryRouter>
+      <TestRouter url={path} routes={{ "/login": <LoginProbe /> }}>{element}</TestRouter>
     </QueryClientProvider>,
   );
 }

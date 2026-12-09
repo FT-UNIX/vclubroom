@@ -100,6 +100,10 @@ scripts/contract-harness.sh down
 
 A port is done when its area's scenarios pass in both. CI runs both in the images job.
 
+The stack has a two-factor key, as production does, so `up` enrolls the bootstrap admin once and keeps the TOTP
+secret in `.env` as `HARNESS_ADMIN_TOTP_SECRET` (#708). The harness's admin sign-in answers the second step with it;
+for the e2e suites on that stack, pass it as `E2E_ADMIN_TOTP_SECRET` (`frontend/e2e/two-factor.ts`).
+
 The status page's states on that stack (ARCHITECTURE.md §15), for screenshots and checks by hand:
 `scripts/status-states.sh working | updating | sp2b | partly | slow-update | down | previous | show`. Each puts
 everything back running first; give a change 20 s to show (a 10 s check, then nginx's 10 s cache). `previous` adds an

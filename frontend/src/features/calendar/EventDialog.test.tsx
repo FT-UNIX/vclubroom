@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import type { ClubEvent } from "./api";
 import { EventDialog } from "./EventDialog";
+
+let router: TestRouterHandle;
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -19,11 +21,7 @@ function renderDialog(event?: ClubEvent) {
   vi.mocked(api.GET).mockResolvedValue({ data: spaces } as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { id: "e1", title: "Blitz night" } } as never);
   vi.mocked(api.PATCH).mockResolvedValue({ data: { ...event, title: "Blitz night (moved)" } } as never);
-  const router = createMemoryRouter([
-    { path: "/c/chess/events", element: <EventDialog clubId="c1" event={event} open onOpenChange={() => {}} /> },
-    { path: "/events/:eventId", element: <p>event page</p> },
-  ], { initialEntries: ["/c/chess/events"] });
-  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/c/chess/events" path="/c/chess/events" routes={{ "/events/:eventId": <p>event page</p> }} onReady={(handle) => { router = handle; }}><EventDialog clubId="c1" event={event} open onOpenChange={() => {}} /></TestRouter></QueryClientProvider>);
   return router;
 }
 
@@ -54,7 +52,7 @@ describe("EventDialog", () => {
       params: { path: { clubId: "c1" } },
       body: { spaceId: "s1", title: "Blitz night", startsAt: "2026-10-23T17:00:00.000Z", endsAt: "2026-10-23T20:00:00.000Z" },
     }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/events/e1"));
+    await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
   }, SLOW);
 
   it("edits every field but the space", async () => {

@@ -23,7 +23,12 @@ export function altFor(media: MediaItem): string {
  * video whose size is known reserves its shape before it loads, so the page doesn't jump (E62-S11, MV-6).
  */
 export function MediaView({ media, alt, className }: { media: MediaItem; alt?: string; className?: string }) {
-  const size = media.width && media.height ? { width: media.width, height: media.height, style: { aspectRatio: `${media.width} / ${media.height}` } } : {};
+  const { width: w, height: h } = media;
+  // As wide as the shape allows at the 28rem cap, never wider than the file or the column (the gallery's Single does
+  // the same): a tall picture's box hugs it instead of spanning the column with empty space beside it
+  const size = w && h
+    ? { width: w, height: h, style: { aspectRatio: `${w} / ${h}`, width: `min(100%, ${w}px, calc(28rem * ${w} / ${h}))` } }
+    : {};
   if (media.kind === "VIDEO") {
     return <video controls preload="metadata" src={media.url} {...size} className={cn("max-h-[28rem] w-full rounded-lg bg-black", size.width && "h-auto object-contain", className)} />;
   }

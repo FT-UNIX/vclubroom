@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
 import { ApiError } from "@/shared/api/errors";

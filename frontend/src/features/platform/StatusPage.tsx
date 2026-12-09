@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";

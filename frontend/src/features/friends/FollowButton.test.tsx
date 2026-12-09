@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -18,7 +18,7 @@ describe("FollowButton (E32-S07)", () => {
   it("follows, then shows Following with the new count", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { followers: 1, following: 0, followedByMe: false } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { followers: 2, following: 0, followedByMe: true } } as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FollowButton userId="u1" name="Ana" /><FollowCounts userId="u1" login="ana" /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><FollowButton userId="u1" name="Ana" /><FollowCounts userId="u1" login="ana" /></TestRouter></QueryClientProvider>);
     expect((await screen.findByText(/follower/)).textContent).toContain("1 follower");
     fireEvent.click(await screen.findByRole("button", { name: "Follow Ana" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/users/{userId}/follow", { params: { path: { userId: "u1" } } }));
@@ -29,7 +29,7 @@ describe("FollowButton (E32-S07)", () => {
   it("reads apart from Follow when following, and unfollowing offers Undo (E59-S02)", async () => {
     vi.mocked(api.DELETE).mockResolvedValue({ data: { followers: 0, following: 0, followedByMe: false } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { followers: 1, following: 0, followedByMe: true } } as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FollowButton userId="u1" name="Ana" following /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><FollowButton userId="u1" name="Ana" following /></TestRouter></QueryClientProvider>);
     const button = screen.getByRole("button", { name: "Unfollow Ana" });                 // known by the list: nothing fetched
     expect(api.GET).not.toHaveBeenCalled();
     expect(button.textContent).toContain("Following");

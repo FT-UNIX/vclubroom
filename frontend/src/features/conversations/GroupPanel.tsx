@@ -1,6 +1,6 @@
 import { UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useFriends } from "@/features/friends";
 import { MediaPicker } from "@/features/media";

@@ -1,6 +1,6 @@
 import { CheckIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { useFollow, useFollowStats } from "./api";

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { UsersPage } from "./UsersPage";
@@ -21,7 +21,7 @@ function renderPage() {
   vi.mocked(api.POST).mockResolvedValue({ data: { ...users[1], id: "u-new", login: "omar", displayName: "Omar" } } as never);
   vi.mocked(api.PATCH).mockResolvedValue({ data: users[1] } as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><UsersPage /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><UsersPage /></TestRouter></QueryClientProvider>);
 }
 
 const row = async (name: string) => (await screen.findByText(name, {}, { timeout: 3000 })).closest("li") as HTMLElement;

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
@@ -13,10 +13,10 @@ const at = (minute: number) => `2026-12-08T10:${String(minute).padStart(2, "0")}
 
 function Thread({ messages, ...rest }: { messages: ThreadMessage[] } & Partial<Parameters<typeof ChatThread>[0]>) {
   return (
-    <MemoryRouter>
+    <TestRouter>
       <ChatThread label="Chat" me={me} messages={messages} resetKey="c" older={{ has: false, loading: false, load: () => {} }} empty="No messages yet."
                   {...rest} />
-    </MemoryRouter>
+    </TestRouter>
   );
 }
 

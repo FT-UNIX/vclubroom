@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MessageRow } from "./ChatView";
 import type { MessageActionSpec } from "./MessageActions";
@@ -8,11 +8,11 @@ const carol = { id: "u-carol", login: "carol", displayName: "Carol Silva" };
 
 function Row({ actions, sending }: { actions: MessageActionSpec; sending?: boolean }) {
   return (
-    <MemoryRouter><ul>
+    <TestRouter><ul>
       <MessageRow author={carol} createdAt="2026-12-08T10:00:00Z" first mine={false} actions={actions} status={sending ? { sending: true } : undefined}>
         <p>the heredoc case passes now</p>
       </MessageRow>
-    </ul></MemoryRouter>
+    </ul></TestRouter>
   );
 }
 
