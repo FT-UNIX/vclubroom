@@ -52,7 +52,7 @@ class OpsIntegrationTests {
         jdbc.update("""
             insert into notification.notifications (id, recipient_id, type, title, dedup_key, in_app, email_requested, email_attempts,
               email_next_attempt_at, email_last_error, created_at)
-            values (?, gen_random_uuid(), 'CLUB_APPROVED', 'Chess is approved', ?, true, true, 5, now(), 'SMTP delivery failed: 550 no such user', now())""",
+            values (?, gen_random_uuid(), 'CLUB_APPROVED', 'Chess is approved', ?, true, true, 8, now(), 'SMTP delivery failed: 550 no such user', now())""",
             failedEmail, "TEST:" + failedEmail);
 
         mvc.perform(get("/api/admin/ops").with(user(UUID.randomUUID(), true)))
