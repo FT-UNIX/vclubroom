@@ -511,6 +511,7 @@ compose service per role (`backend-rs-<role>`), each with its own memory limit, 
 | `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | from S10 |
 | `media` | the link-icon fetch, orphan media cleanup, measuring uploads (the `rust_media` outbox consumer, E62-S03), and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
 | `mail` | the email outbox (`notify::email`), over SMTP to the configured server only (`platform::mail`) | it needs a way out, and keeps the worker without one | in `backend-rs-media` (S08) |
+| `push` | the push outbox (`notify::push`), posted to browsers' push services only (`platform::egress::PushClient`) | the same as mail | in `backend-rs-media` (E46-S01) |
 
 A role without work has no service: an empty container would only add to what deploys wait for. Every role answers
 `/health` and `/health/ready` on its port, so each gets the same Docker health check, and deploy/deploy.sh waits for
@@ -591,7 +592,7 @@ tasks). The pieces that make this work without any per-process state:
 - `scripts/status-states.sh` puts the harness stack into each state, for screenshots.
 
 **Egress:**
-- `media` and `mail`, in one service, have general egress;
+- `media`, `mail` and `push`, in one service, have general egress;
 - `api` reaches only 42's API (sign-in and profile sync) and internal object storage;
 - `worker` reaches only the ticket tracker;
 - `gateway` and `public` have none.
@@ -610,7 +611,29 @@ way out, its plan decides where the call runs:
   lists both roles, so the status page sees mail on its own. `platform::mail` connects to `SMTP_HOST`:`SMTP_PORT`
   only, sends a login only over TLS, and gives each step 5 seconds. Settings that aren't valid send nothing and leave
   media running: the emails wait, and the status page says they're late.
+- **E46-S01 (push), decided:** the same answer: a `push` role in the media service
+  (`serve --role media --role mail --role push`). `platform::egress::PushClient` posts only (no redirects, 10 seconds
+  in all) over https on 443, through the public-only resolver, and only to the push services' hosts
+  (`push_allowed`: Google's, Mozilla's, Apple's and Microsoft's), which the subscription route checks too
+  (400 `PUSH_ENDPOINT_NOT_ALLOWED`), so a subscription can't make us POST anywhere else.
 - **Sign-in with 42 (identity):** the same question for `api`, which today has no way out.
+
+**Web Push's crypto (E46-S01).** Two pieces, `notify::webpush`:
+- *Encryption for the device* (RFC 8291, aes128gcm): `web-push-native` with its default features off, which is
+  the RFC on RustCrypto (`p256`, `hkdf`, and `ece-native` for RFC 8188's records) plus `http`'s types. We use only its `encrypt`. The `web-push`
+  crate was the other choice; it sends the request itself, with its own HTTP client, while ours must go through
+  `PushClient`'s guard. The test decrypts RFC 8291 appendix A's ciphertext with the RFC's user-agent key,
+  and round-trips our own.
+- *VAPID* (RFC 8292): an ES256 JWT signed here with `p256` (`aud` the push service's origin, `exp` 12 hours, `sub`
+  the `MAIL_FROM` address), a few lines rather than a JWT library. The key is `PUSH_VAPID_KEY` (32 bytes, hex),
+  generated once by deploy.sh's `ensure_secret` and never replaced: every browser's subscription is bound to its
+  public half, so a new key would silently stop every device. Without it, push is off (`GET /api/public/push/key`
+  is 404 `PUSH_UNAVAILABLE`); a key that isn't valid is logged by the push role, and push stays off.
+
+The api and public services get the key too, to serve its public half. Who's told what follows one rule for email and
+push (`dispatch::decide`, push.md PU-3); a signed-out browser's subscription goes (Java's logout and session
+revocations write `identity.signed_out` to the Rust outbox, with the SHA-256 of the session id the subscription
+kept).
 
 **Link icons, the media role's fetcher** (`social::icon_fetch`): https on 443 to a host name only (no IP literal, no
 user info); every address the name resolves to must be public (no loopback, private, link-local, shared, benchmark,

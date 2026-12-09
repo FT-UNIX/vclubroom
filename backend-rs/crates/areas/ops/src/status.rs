@@ -114,10 +114,10 @@ pub const ROWS: [Row; 7] = [
         id: "notifications",
         name: "Notifications and email",
         group: "outside",
-        // The worker tells people, the mail role emails them (E61-S08), and Java's listeners still decide who for
-        // most areas. Both outboxes keep what they couldn't send: the rows, and the emails (attempts aren't used up
+        // The worker tells people, the mail role emails them (E61-S08), the push role pushes to their devices
+        // (E46-S01), and Java's listeners still decide who for most areas. Both outboxes keep what they couldn't send: the rows, and the emails (attempts aren't used up
         // while nothing runs), so this is true.
-        needs: &[Process("worker"), Process("mail"), Process("java"), Database, Redis],
+        needs: &[Process("worker"), Process("mail"), Process("push"), Process("java"), Database, Redis],
         down: "No notifications or emails are going out right now. They'll be sent when this is fixed.",
     },
     Row {
@@ -158,6 +158,9 @@ pub struct DbSignals {
     /// a server refusing most addresses is a relay problem, not theirs (`notify::email::refusing_everyone`).
     pub emails_tried_last_hour: i64,
     pub emails_refused_last_hour: i64,
+    /// Device pushes (E46-S01) given up in the last hour (a 4xx other than gone, or the 8th attempt), and sent.
+    pub pushes_failed_last_hour: i64,
+    pub pushes_sent_last_hour: i64,
     /// The ticket sync (TrackerQueueQuery): the oldest ticket or reply the tracker doesn't have, and when its
     /// changes were last read.
     pub tracker_oldest_unsent: Option<OffsetDateTime>,
@@ -298,8 +301,12 @@ impl Snapshot {
         match row.id {
             "notifications" => {
                 let db = self.db.as_ref()?;
-                let failing = db.emails_failing_last_hour + db.outbox_dead_last_hour;
-                let tried = db.emails_requested_last_hour + db.outbox_delivered_last_hour + db.outbox_dead_last_hour;
+                let failing = db.emails_failing_last_hour + db.outbox_dead_last_hour + db.pushes_failed_last_hour;
+                let tried = db.emails_requested_last_hour
+                    + db.outbox_delivered_last_hour
+                    + db.outbox_dead_last_hour
+                    + db.pushes_sent_last_hour
+                    + db.pushes_failed_last_hour;
                 let refusing = notify::email::refusing_everyone(db.emails_tried_last_hour, db.emails_refused_last_hour);
                 Some(if refusing || (failing > 0 && failing * 10 > tried) {
                     Signal::Degraded(NOT_DELIVERED)
@@ -514,7 +521,7 @@ mod tests {
                 beat("a1", &["api"], 1),
                 beat("p1", &["public"], 3),
                 beat("w1", &["worker"], 4),
-                beat("m1", &["media", "mail"], 5),
+                beat("m1", &["media", "mail", "push"], 5),
             ]),
             deploy: None,
             database_up: true,
@@ -602,7 +609,7 @@ mod tests {
         let s = Snapshot {
             beats: Some(vec![
                 beat("j1", &["java"], 1),
-                beat("dev", &["api", "public", "worker", "gateway", "media", "mail"], 1),
+                beat("dev", &["api", "public", "worker", "gateway", "media", "mail", "push"], 1),
             ]),
             ..healthy()
         };

@@ -157,9 +157,10 @@ wait_healthy() {
 }
 
 # Secrets only machines use (E61-S02: the Rust backend's database login and the proxy's secret for it; E23: the
-# key that encrypts authenticator secrets): generated once, the first time a deploy needs them, appended to .env and
-# never printed. Nobody has to know or type them. An existing value is never replaced: a new two-factor key would make
-# every enrolled authenticator unreadable. 32 random bytes, as hex, or as base64 with "base64".
+# key that encrypts authenticator secrets; E46-S01: the push (VAPID) key): generated once, the first time a deploy
+# needs them, appended to .env and never printed. Nobody has to know or type them. An existing value is never
+# replaced: a new two-factor key would make every enrolled authenticator unreadable, and a new push key would silently
+# stop every subscribed device. 32 random bytes, as hex, or as base64 with "base64".
 ensure_secret() {
   local name=$1 format=${2:-hex} value
   grep -q "^$name=." .env && return 0
@@ -181,6 +182,7 @@ ensure_secret() {
 # A release from before the Rust backend (a rollback) needs only the two-factor key.
 ensure_secrets() {
   ensure_secret APP_TWO_FACTOR_KEY base64 || return 1   # E23: without it, two-factor sign-in is unavailable
+  ensure_secret PUSH_VAPID_KEY || return 1              # E46-S01: browsers' subscriptions are bound to it
   [ -x scripts/backend-rs-db-role.sh ] || return 0
   ensure_secret BACKEND_RS_DB_PASSWORD || return 1
   ensure_secret BACKEND_RS_PROXY_SECRET || return 1

@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT user_id, in_app, email FROM notification.preferences WHERE user_id = ANY($1) AND type = $2",
+  "query": "SELECT type, in_app, email, push FROM notification.preferences WHERE user_id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "user_id",
-        "type_info": "Uuid",
+        "name": "type",
+        "type_info": "Varchar",
         "origin": {
           "Table": {
             "table": "notification.preferences",
-            "name": "user_id"
+            "name": "type"
           }
         }
       },
@@ -35,19 +35,30 @@
             "name": "email"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "push",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification.preferences",
+            "name": "push"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "e12e3bda1dcf14e4db37257659ab00af02433dee018c0f5f54bc44dc98e2a011"
+  "hash": "6ad161d15d2df1d76a1b80c2118fd9b90dafd4b6b978a9280d4127930e644c55"
 }

@@ -22,6 +22,7 @@ pub fn public() -> ApiRoutes<AppState> {
         .merge(moderation::public_routes())
         .merge(calendar::public_routes())
         .merge(discovery::public_routes())
+        .merge(notify::public_routes())
 }
 
 /// The `api` role's routes: every API route this service serves, the public ones included (nginx's fallback).

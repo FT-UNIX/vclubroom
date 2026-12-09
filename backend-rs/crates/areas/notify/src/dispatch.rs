@@ -16,7 +16,8 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::preferences;
+use crate::preferences::{self, Channels};
+use crate::push;
 use crate::types::Type;
 
 /// The outbox kind: [`Request`]'s JSON.
@@ -91,8 +92,35 @@ pub struct View {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Told {
     pub inserted: usize,
+    /// Live pushes to open apps (the inbox's), not device pushes.
     pub pushed: usize,
     pub emails: usize,
+    /// Device pushes queued (one per device).
+    pub device_pushes: usize,
+}
+
+/// Whether Busy holds this kind back: everything but security notices (and the locked types), support, and what the
+/// sender says must get through (reminders and cancellations of events you're going to, U-19).
+#[must_use]
+pub fn held_by_busy(kind: Type, through_busy: bool) -> bool {
+    !through_busy && !kind.support() && !kind.security() && !kind.locked()
+}
+
+/// What reaches someone, from their choices (push.md PU-3's precedence, one rule for email and push):
+/// - security notices and the locked types ignore Busy, and locked types push whatever was stored;
+/// - Busy holds email and push back, never the inbox ([`held_by_busy`]); what's held isn't kept for later;
+/// - email-only types never push, and messages don't push from rows (PU-7, #711);
+/// - otherwise the person's choice, or the type's default.
+///
+/// Mute and mentions (CM-3, CM-7) come with S09, before this, through [`not_told`].
+#[must_use]
+pub fn decide(kind: Type, chosen: Channels, busy: bool, through_busy: bool) -> Channels {
+    let held = busy && held_by_busy(kind, through_busy);
+    Channels {
+        in_app: chosen.in_app,
+        email: chosen.email && !held,
+        push: kind.pushes_from_rows() && (chosen.push || kind.locked()) && !held,
+    }
 }
 
 /// Who isn't told at all, whatever their choices: whoever blocked the actor. Muting a conversation, channel or room
@@ -132,11 +160,8 @@ pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Re
         return Ok(Told::default());
     }
     let kind = request.draft.kind;
-    // Busy means no email meanwhile (E32-S06; design audit 2026-12-08, "Busy and push"). Security notices (and the
-    // locked types) and support get through, and so does what the sender says must: reminders and cancellations of
-    // events you're going to (U-19). The email isn't kept for later: Busy people chose not to get it.
-    let holds = !request.through_busy && !kind.support() && !kind.security() && !kind.locked();
-    let busy: HashSet<Uuid> = if holds {
+    // Busy (E32-S06; design audit 2026-12-08, "Busy and push"): looked up only when it could hold something back.
+    let busy: HashSet<Uuid> = if held_by_busy(kind, request.through_busy) {
         social::status::of_people(&mut *tx, &recipients, now)
             .await?
             .into_iter()
@@ -148,18 +173,20 @@ pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Re
     };
     let choices = preferences::effective(&mut tx, &recipients, kind).await?;
     let (mut ids, mut who, mut in_app, mut email) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut pushes: HashSet<Uuid> = HashSet::new();
     for recipient in &recipients {
-        let (app, mut mail) = choices.get(recipient).copied().unwrap_or(kind.defaults());
-        if busy.contains(recipient) {
-            mail = false;
+        let chosen = choices.get(recipient).copied().unwrap_or(Channels::defaults(kind));
+        let reach = decide(kind, chosen, busy.contains(recipient), request.through_busy);
+        if !reach.in_app && !reach.email && !reach.push {
+            continue; // this person muted the type (or Busy held back all of it)
         }
-        if !app && !mail {
-            continue; // this person muted the type
+        if reach.push {
+            pushes.insert(*recipient);
         }
         ids.push(Uuid::now_v7());
         who.push(*recipient);
-        in_app.push(app);
-        email.push(mail);
+        in_app.push(reach.in_app);
+        email.push(reach.email);
     }
     let draft = &request.draft;
     let rows = sqlx::query!(
@@ -203,6 +230,10 @@ pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Re
         told.pushed += 1;
     }
     told.emails = rows.iter().filter(|r| r.email_requested).count();
+    // Device pushes only for rows really inserted: a redelivery pushes nothing again.
+    let for_devices: Vec<(Uuid, Uuid)> =
+        rows.iter().filter(|r| pushes.contains(&r.recipient_id)).map(|r| (r.id, r.recipient_id)).collect();
+    told.device_pushes = push::queue(&mut tx, &for_devices, draft, request.actor_id, now).await?;
     if told.emails > 0 {
         sqlx::query!("SELECT pg_notify($1, '')", EMAIL_CHANNEL).execute(&mut *tx).await?;
     }

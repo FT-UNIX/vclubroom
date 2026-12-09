@@ -292,6 +292,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/public/landing", Access::Public),
             ("GET", "/api/public/clubs", Access::Public),
             ("GET", "/api/public/clubs/{slug}", Access::Public),
+            ("GET", "/api/public/push/key", Access::Public),
             ("GET", "/api/v2-probe/caller", profile),
             ("POST", "/api/v2-probe/events", Access::Admin),
             // social (E61-S05): the app's own sessions only, as Java's NOT_FOR_TOKENS
@@ -363,6 +364,12 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/notification-preferences", Access::Scope(Scope::NotificationsRead)),
             ("PUT", "/api/me/notification-preferences", Access::Scope(Scope::NotificationsWrite)),
             ("PUT", "/api/me/notification-preferences/groups/{group}", Access::Scope(Scope::NotificationsWrite)),
+            ("GET", "/api/me/notification-settings", Access::Scope(Scope::NotificationsRead)),
+            ("PUT", "/api/me/notification-settings", Access::Scope(Scope::NotificationsWrite)),
+            ("GET", "/api/me/push-subscriptions", Access::SessionOnly),
+            ("POST", "/api/me/push-subscriptions", Access::SessionOnly),
+            ("DELETE", "/api/me/push-subscriptions/{subscriptionId}", Access::SessionOnly),
+            ("POST", "/api/me/push-subscriptions/{subscriptionId}/test", Access::SessionOnly),
         ]
     );
 }

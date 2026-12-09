@@ -11,15 +11,20 @@ publish.workspace = true
 axum = { workspace = true, features = ["json", "query"] }
 base64.workspace = true
 domain.workspace = true
+# Web Push (E46-S01): RFC 8291 encryption on RustCrypto, without its JWT library (we sign VAPID with p256).
+p256 = { version = "0.14", features = ["ecdsa"] }
 platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 social.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time", "json"] }
 time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["time", "macros"] }
 tracing.workspace = true
+url.workspace = true
 uuid = { workspace = true, features = ["serde", "v7"] }
+web-push-native = { version = "0.6", default-features = false }
 
 [dev-dependencies]
 identity = { workspace = true, features = ["testing"] }

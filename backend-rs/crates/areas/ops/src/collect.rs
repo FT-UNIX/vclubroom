@@ -203,6 +203,10 @@ async fn signals(pool: &PgPool) -> Result<DbSignals, sqlx::Error> {
                 OR email_refused_at > now() - interval '1 hour') AS "emails_tried_last_hour!",
             (SELECT count(*) FROM notification.notifications WHERE email_refused_at > now() - interval '1 hour')
                 AS "emails_refused_last_hour!",
+            (SELECT count(*) FROM notification.push_deliveries WHERE failed_at > now() - interval '1 hour')
+                AS "pushes_failed_last_hour!",
+            (SELECT count(*) FROM notification.push_deliveries WHERE sent_at > now() - interval '1 hour')
+                AS "pushes_sent_last_hour!",
             (SELECT min(created_at) FROM (
                 SELECT created_at FROM support.tickets WHERE tracker_issue IS NULL
                 UNION ALL
@@ -233,6 +237,8 @@ async fn signals(pool: &PgPool) -> Result<DbSignals, sqlx::Error> {
         emails_failing_last_hour: r.emails_failing_last_hour,
         emails_tried_last_hour: r.emails_tried_last_hour,
         emails_refused_last_hour: r.emails_refused_last_hour,
+        pushes_failed_last_hour: r.pushes_failed_last_hour,
+        pushes_sent_last_hour: r.pushes_sent_last_hour,
         tracker_oldest_unsent: r.tracker_oldest_unsent,
         tracker_read_until: r.tracker_read_until,
         oldest_pending_upload_secs: r.oldest_pending_upload_secs,
@@ -289,8 +295,9 @@ fn row_signals(snapshot: &Snapshot, id: &str) -> serde_json::Value {
         "notifications" => json!({
             "backlog": db.map(|d| d.outbox_pending + d.emails_waiting + d.emails_retrying),
             "oldestSeconds": snapshot.oldest_waiting_secs(),
-            "failedLastHour": db.map(|d| d.emails_failing_last_hour + d.outbox_dead_last_hour),
+            "failedLastHour": db.map(|d| d.emails_failing_last_hour + d.outbox_dead_last_hour + d.pushes_failed_last_hour),
             "emailsGivenUp": db.map(|d| d.emails_given_up),
+            "pushesFailedLastHour": db.map(|d| d.pushes_failed_last_hour),
         }),
         "pictures" => json!({
             "storageReachable": snapshot.storage(),
@@ -385,7 +392,7 @@ mod tests {
                 beat("a-new", &["api"], "v1.9.1", 1),
                 beat("p1", &["public"], "v1.9.1", 1),
                 beat("w1", &["worker"], "v1.9.1", 1),
-                beat("m1", &["media", "mail"], "v1.9.1", 1),
+                beat("m1", &["media", "mail", "push"], "v1.9.1", 1),
             ]),
             deploy: None,
             database_up: true,
