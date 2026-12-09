@@ -110,6 +110,18 @@ test("every club route answers and renders without an error", async ({ browser }
   }
 });
 
+test("club settings open their first tab, mark the open one, and move between tabs", async ({ browser }) => {
+  const page = await signedIn(browser, ownerApi);
+  await page.goto(`/c/${club.slug}/settings`);
+  await expect(page).toHaveURL(new RegExp(`/c/${club.slug}/settings/profile$`));
+  const tabs = page.getByRole("navigation", { name: "Club settings" });
+  await expect(tabs.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+  await tabs.getByRole("link", { name: "Roles" }).click();
+  await expect(page).toHaveURL(new RegExp(`/c/${club.slug}/settings/roles$`));
+  await expect(tabs.getByRole("link", { name: "Roles" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Profile" })).not.toHaveAttribute("aria-current", "page");
+});
+
 test("a post's address opens it in its club, and a visitor is sent to log in", async ({ browser, baseURL }) => {
   test.skip(!postId, "no post from the first test");
   const page = await signedIn(browser, ownerApi);
