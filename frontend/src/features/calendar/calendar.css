@@ -17,7 +17,7 @@
   --fc-classic-background-event-opacity: 15%;
   --fc-classic-background-event-foreground-opacity: 50%;
   --fc-classic-highlight: color-mix(in oklch, var(--primary) 15%, transparent);
-  --fc-classic-today: color-mix(in oklch, var(--primary) 10%, transparent);
+  --fc-classic-today: transparent;                 /* today is the circle on its number (.today-number) */
   --fc-classic-now: var(--destructive);
   --fc-classic-small-dot-width: 8px;
   --fc-classic-large-dot-width: 10px;
@@ -35,3 +35,18 @@
 /* Event classes we set ourselves still apply in v7. */
 .calendar-grid .event-cancelled { text-decoration: line-through; opacity: 0.6; }
 .calendar-grid .event-going { font-weight: 600; }
+
+/* #726, PT-15: today's day number in a 24 px primary circle (the cell carries aria-current="date") */
+.calendar-grid .today-number {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; padding: 0 4px; border-radius: 9999px;
+  background: var(--primary); color: var(--primary-foreground); font-weight: 600;
+}
+/* Blocks (multi-day in Month, everything in Week): the club's hue mixed into the card, its hue as the border, and a
+   3 px bar on the left like the List's. FullCalendar puts each event's colour in --fc-event-color. */
+.calendar-grid .club-block {
+  background-color: color-mix(in oklch, var(--fc-event-color) 18%, var(--card));
+  border: 1px solid var(--fc-event-color);
+  border-left-width: 3px;
+  color: var(--foreground);
+}
