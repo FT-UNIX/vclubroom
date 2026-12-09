@@ -60,7 +60,18 @@ export function totp(base32: string, at = Date.now()): string {
  * The bootstrap admin, who needs a second factor where the stack has APP_TWO_FACTOR_KEY (E23-S03): given in
  * E2E_ADMIN_TOTP_SECRET, or set up here on a fresh stack, printing the secret for the next runs.
  */
-export async function adminSession(baseURL: string) {
+export function adminSession(baseURL: string): ReturnType<typeof signInAdmin> {
+  // One sign-in per worker, shared by the suites: the proxy allows 5 logins a minute (burst 5), and the sign-in suite's
+  // own logins in the browser must fit after the others' (E43-S06)
+  const cached = admins.get(baseURL) ?? signInAdmin(baseURL);
+  admins.set(baseURL, cached);
+  cached.catch(() => admins.delete(baseURL));
+  return cached;
+}
+
+const admins = new Map<string, ReturnType<typeof signInAdmin>>();
+
+async function signInAdmin(baseURL: string) {
   // Kept for the next run against the same stack (Playwright empties test-results/ at the start of each run)
   const SAVED_SECRET = path.join(tmpdir(), `clubroom-e2e-admin-totp-${new URL(baseURL).host.replace(/[^a-z0-9]/gi, "-")}`);
   const known = process.env.E2E_ADMIN_TOTP_SECRET ?? (existsSync(SAVED_SECRET) ? readFileSync(SAVED_SECRET, "utf8") : undefined);

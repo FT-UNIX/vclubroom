@@ -68,7 +68,7 @@ test("every people route answers and renders without an error", async ({ browser
   const problems = watch(page);
   for (const path of ["/community", `/community/posts/${postId}`, "/messages", `/messages/${conversationId}`, "/people",
     "/people/requests", `/u/${ben.username}`, `/u/${ben.username}/followers`, `/u/${ben.username}/following`]) {
-    const response = await page.goto(path);
+    const response = await page.goto(path, { waitUntil: "networkidle" });   // late hydration errors too
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("main"), path).not.toContainText("Something went wrong");
     expect(problems, path).toEqual([]);
@@ -79,11 +79,13 @@ test("a message arrives live in the other person's open conversation", async ({ 
   const text = `Live from the e2e test ${suffix}`;
   const reader = await signedIn(browser, benApi);
   const readerProblems = watch(reader);
-  await reader.goto(`/messages/${conversationId}`);
+  // Settled first, so a late hydration error is caught here (the shell's counts once made the list a skeleton on the
+  // server and a list in the browser, a #418; useHydrated)
+  await reader.goto(`/messages/${conversationId}`, { waitUntil: "networkidle" });
   await expect(reader.getByRole("textbox", { name: /message/i })).toBeVisible();
 
   const writer = await signedIn(browser, anaApi);
-  await writer.goto(`/messages/${conversationId}`);
+  await writer.goto(`/messages/${conversationId}`, { waitUntil: "networkidle" });   // typing before hydration is lost
   await writer.getByRole("textbox", { name: /message/i }).fill(text);
   await writer.getByRole("button", { name: "Send" }).click();
   await expect(writer.getByRole("list", { name: "Messages" }).getByText(text)).toBeVisible();
