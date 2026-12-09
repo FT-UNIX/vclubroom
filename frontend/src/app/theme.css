@@ -328,7 +328,8 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
    of a conversation that hides it (ChatView) */
 body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
 @media (max-width: 639.98px) {
-  [data-sonner-toaster][data-y-position="bottom"] {
+  /* :root outranks sonner's own [data-sonner-toaster][data-y-position=bottom], which it injects after this sheet */
+  :root [data-sonner-toaster][data-y-position="bottom"] {
     bottom: calc(var(--toast-bottom, 0px) + var(--sa-bottom) + 0.75rem);
   }
 }

@@ -67,7 +67,8 @@ function useToastsAbove(active: boolean) {
     const element = ref.current;
     if (!active || !element || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
-    const observer = new ResizeObserver(() => root.style.setProperty("--toast-bottom", `${element.offsetHeight}px`));
+    // Its height already holds the home indicator's padding, which the toast rule adds again
+    const observer = new ResizeObserver(() => root.style.setProperty("--toast-bottom", `calc(${element.offsetHeight}px - var(--sa-bottom))`));
     observer.observe(element);
     return () => {
       observer.disconnect();
