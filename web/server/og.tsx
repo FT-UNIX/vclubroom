@@ -14,23 +14,32 @@ export const OG_TYPE = "image/png";
 const NIGHT = "#0f1222";          // theme.css, dark --background
 const CARD = "#171b30";           // dark --card
 const INK = "#e6e8f2";            // dark --foreground
+const MUTED = "#959bb8";          // dark --muted-foreground
 const DUCK = "#ffd23f";           // --duck
 
 export const FONT_FILE = "../node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff";
+/** Figtree, the body font, for the club's category line: the static woff, the renderer can't read the variable woff2. */
+export const BODY_FONT_FILE = "../node_modules/@fontsource/figtree/files/figtree-latin-400-normal.woff";
 const LOGO_FILE = "public/logo.svg";
 
 async function assets() {
-  const [font, logo] = await Promise.all([
+  const [display, body, logo] = await Promise.all([
     readFile(path.join(process.cwd(), FONT_FILE)),
+    readFile(path.join(process.cwd(), BODY_FONT_FILE)),
     readFile(path.join(process.cwd(), LOGO_FILE)),
   ]);
-  return { font, duck: `data:image/svg+xml;base64,${logo.toString("base64")}` };
+  return { fonts: { display, body }, duck: `data:image/svg+xml;base64,${logo.toString("base64")}` };
 }
 
-function render(element: React.ReactElement, font: Buffer) {
+type Fonts = Awaited<ReturnType<typeof assets>>["fonts"];
+
+function render(element: React.ReactElement, fonts: Fonts) {
   return new ImageResponse(element, {
     ...OG_SIZE,
-    fonts: [{ name: "Jersey 10", data: font, weight: 400, style: "normal" }],
+    fonts: [
+      { name: "Jersey 10", data: fonts.display, weight: 400, style: "normal" },
+      { name: "Figtree", data: fonts.body, weight: 400, style: "normal" },
+    ],
   });
 }
 
@@ -46,19 +55,22 @@ function Wordmark({ duck, size }: { duck: string; size: number }) {
 
 /** The preview of every public page that has no own: the wordmark, large, on the night background. */
 export async function siteImage(): Promise<ImageResponse> {
-  const { font, duck } = await assets();
+  const { fonts, duck } = await assets();
   return render(
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: NIGHT, fontFamily: "Jersey 10" }}>
       <Wordmark duck={duck} size={168} />
       <div style={{ marginTop: 40, width: 160, height: 10, background: DUCK }} />
     </div>,
-    font,
+    fonts,
   );
 }
 
-/** A club's preview: its picture (the duck when it has none), its name, and the wordmark. */
-export async function clubImage(name: string, picture: string | null): Promise<ImageResponse> {
-  const { font, duck } = await assets();
+/**
+ * A club's preview: its picture (the duck when it has none), its name, a muted line under it ("Tech · 12 members"),
+ * and the wordmark. The name gets 2 lines and an ellipsis: an image can't wrap further or scroll.
+ */
+export async function clubImage(name: string, picture: string | null, details: string | null): Promise<ImageResponse> {
+  const { fonts, duck } = await assets();
   const size = name.length > 28 ? 76 : name.length > 16 ? 96 : 120;
   return render(
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72, background: NIGHT, fontFamily: "Jersey 10" }}>
@@ -66,14 +78,17 @@ export async function clubImage(name: string, picture: string | null): Promise<I
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 260, height: 260, flexShrink: 0, borderRadius: 58, background: CARD, overflow: "hidden" }}>
           <img src={picture ?? duck} width={picture ? 260 : 170} height={picture ? 260 : 170} alt="" style={{ objectFit: "cover" }} />
         </div>
-        <div style={{ display: "flex", fontSize: size, lineHeight: 1.05, color: INK, maxWidth: 740 }}>{name}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 24, maxWidth: 740 }}>
+          <div style={{ display: "block", fontSize: size, lineHeight: 1.05, color: INK, lineClamp: 2 }}>{name}</div>
+          {details && <div style={{ display: "flex", fontFamily: "Figtree", fontSize: 40, color: MUTED }}>{details}</div>}
+        </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Wordmark duck={duck} size={56} />
         <div style={{ width: 120, height: 8, background: DUCK }} />
       </div>
     </div>,
-    font,
+    fonts,
   );
 }
 
