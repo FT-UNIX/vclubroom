@@ -12,6 +12,7 @@ import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 // its own module, not the barrel: the chat views and the composer load with their routes (size budget)
 import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
 import { buttonVariants } from "@/shared/ui/button";
+import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 
@@ -34,6 +35,10 @@ export function AppLayout() {
       return (
       <div className={cn("flex flex-col bg-background", chat ? "h-dvh overflow-hidden" : "min-h-svh",
                          tabs && "pb-[calc(var(--bottom-tabs-height)+env(safe-area-inset-bottom))] sm:pb-0")}>
+        {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
+        <a href="#main" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md outline-none focus:not-sr-only focus:fixed focus:top-[calc(var(--sa-top,0px)+0.5rem)] focus:left-4 focus-visible:ring-3 focus-visible:ring-ring/50">
+          Skip to content
+        </a>
         <PostLoginRedirect />
         {me && <><PresenceHeartbeat /><MyStatusLive /></>}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 backdrop-blur">
@@ -68,10 +73,11 @@ export function AppLayout() {
               )}
             </div>
           </div>
+          <NavigationProgress />
         </header>
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-        <main className={cn("mx-auto w-full max-w-6xl flex-1 px-4", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
+        <main id="main" tabIndex={-1} className={cn("outline-none", "mx-auto w-full max-w-6xl flex-1 px-4", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           {me && <OwnershipInvitations />}
           <Outlet />
         </main>

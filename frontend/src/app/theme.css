@@ -321,3 +321,9 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
     bottom: calc(var(--bottom-tabs-height) + env(safe-area-inset-bottom) + 0.75rem);
   }
 }
+
+/* E57-S08: the loading bar (shared/ui/NavigationProgress.tsx) grows fast, then slows, never reaching the end on its own */
+@keyframes nav-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(0.9); }
+}

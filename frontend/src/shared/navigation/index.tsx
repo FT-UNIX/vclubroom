@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import {
   Link as RouterLink, NavLink as RouterNavLink, Navigate as RouterNavigate, Outlet as RouterOutlet, useBlocker,
   useLocation as useRouterLocation, useNavigate as useRouterNavigate, useOutletContext as useRouterOutletContext,
-  useParams as useRouterParams, useSearchParams as useRouterSearchParams,
+  useNavigation, useParams as useRouterParams, useSearchParams as useRouterSearchParams,
 } from "react-router";
 import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "./contract";
 
@@ -67,4 +67,9 @@ export function useLeaveGuard(when: (next?: Location) => boolean): LeaveGuard {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
   return { blocked: blocker.state === "blocked", proceed: () => blocker.proceed?.(), stay: () => blocker.reset?.() };
+}
+
+/** Whether a page is on its way: a route's code or data loading (E57-S08, the loading bar). */
+export function useNavigationPending(): boolean {
+  return useNavigation().state === "loading";
 }
