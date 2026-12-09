@@ -36,7 +36,7 @@ export function AppLayout() {
       <div className={cn("flex flex-col bg-background", chat ? "h-[var(--vv-height,100dvh)] overflow-hidden" : "min-h-svh",
                          tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] sm:pb-0")}>
         {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
-        <a href="#main" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md outline-none focus:not-sr-only focus:fixed focus:top-[calc(var(--sa-top,0px)+0.5rem)] focus:left-4 focus-visible:ring-3 focus-visible:ring-ring/50">
+        <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-background px-3 py-2 text-sm font-medium shadow-md outline-none transition-transform focus:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none">
           Skip to content
         </a>
         <PostLoginRedirect />
