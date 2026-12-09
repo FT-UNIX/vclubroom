@@ -15,7 +15,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
-import { EventDialog } from "./EventDialog";
+import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
@@ -80,7 +80,7 @@ export function EventPage() {
           <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>
         </div>
       )}
-      <EventDialog clubId={event.clubId ?? ""} event={event} open={editing} onOpenChange={setEditing} />
+      <LazyEventDialog clubId={event.clubId ?? ""} event={event} open={editing} onOpenChange={setEditing} />
       <CancelDialog event={event} open={cancelling} onClose={() => setCancelling(false)} />
     </article>
   );
