@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The admin's second factor (#708): TOTP as Java's (HMAC-SHA1).
+hmac = "0.13"
 jsonschema.workspace = true
 # Plain HTTP to the proxy on localhost: no TLS.
 reqwest = { workspace = true, features = ["json", "cookies", "form"] }
@@ -15,6 +17,7 @@ reqwest = { workspace = true, features = ["json", "cookies", "form"] }
 # no provider of its own, so building any client needs one installed, even for plain HTTP.
 rustls.workspace = true
 serde_json.workspace = true
+sha1 = { version = "0.11", default-features = false }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
 # Plain ws:// to the proxy on localhost, for the STOMP client (realtime scenarios).
 tokio-tungstenite = { workspace = true, features = ["connect", "handshake"] }
