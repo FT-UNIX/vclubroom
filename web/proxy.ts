@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { clubExists } from "./server/club-exists";
-import { REFUSED_MARK, refusedAdmin } from "./server/admin-check";
+import { refusedAdmin } from "./server/admin-check";
+import { clubExists, currentSlug, knownSlug } from "./server/club-exists";
+import { headFirst } from "./server/head-first";
 import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
 
 /*
@@ -22,6 +23,10 @@ export const PATH_HEADER = "x-clubroom-path";
 
 /** A club's public profile: answered 404 here when the club isn't public (server/club-exists.ts, NX-3). */
 export const CLUB_PROFILE = /^\/clubs\/([^/]+)\/about\/?$/;
+/** A club's pages, /c/:slug and below (app/(member)/c/[slug]). */
+const CLUB_PAGES = /^\/c\/([^/]+)(\/.*)?$/;
+/** A club id where an address goes: the club layout sends it on to the address (E04-S05). */
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The admin console (app/(member)/admin). */
 const ADMIN_PATH = /^\/admin(\/|$)/;
 /** No page lives here: Next answers it with the 404 page. */
@@ -45,15 +50,44 @@ export async function proxy(request: NextRequest) {
   // matches, which Next answers with app/not-found.tsx and a real 404; that page tells it was a club (PATH_HEADER)
   const club = CLUB_PROFILE.exec(pathname)?.[1];
   const document = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
+  // A club's old address: a real 308 to the one it has now (#821), which the layout's redirect can't send once the
+  // stream has started. The client router's own requests are left to ClubLayout, as before.
+  const moved = document ? await movedClub(pathname) : undefined;
+  if (moved) {
+    const to = request.nextUrl.clone();
+    to.pathname = moved;
+    return NextResponse.redirect(to, 308);
+  }
   const missing = club !== undefined && document && !(await clubExists(decodeURIComponent(club)));
   // A member on an admin page: the layout's forbidden() answers 403 only if the head waits for it (E43-S07, #715)
   const refused = !missing && document && ADMIN_PATH.test(pathname) && (await refusedAdmin(request.headers.get("cookie") ?? ""));
-  if (refused) headers.set("user-agent", `${request.headers.get("user-agent") ?? ""} ${REFUSED_MARK}`);
+  // A club id not known yet: the layout finds its address and redirects, with a 308 if the head waits for it
+  const clubId = document && ID.test(CLUB_PAGES.exec(pathname)?.[1] ?? "");
+  if (refused || clubId) headFirst(headers);
   const response = missing
     ? NextResponse.rewrite(new URL(MISSING_PATH, request.url), { request: { headers } })
     : NextResponse.next({ request: { headers } });
   response.headers.set("content-security-policy", csp);
   return response;
+}
+
+/**
+ * Where a club page moved, when it was asked by an old address (the public API knows a club's old ones) or by an id
+ * already known, keeping the rest of the path. Undefined when it hasn't moved, or nothing public is known here.
+ */
+async function movedClub(pathname: string): Promise<string | undefined> {
+  const pages = CLUB_PAGES.exec(pathname);
+  const page = pages ?? CLUB_PROFILE.exec(pathname);
+  if (!page) return undefined;
+  let asked: string;
+  try {
+    asked = decodeURIComponent(page[1]);
+  } catch {
+    return undefined;                                      // malformed: the page says not found
+  }
+  const now = ID.test(asked) ? knownSlug(asked) : await currentSlug(asked);
+  if (!now || now === asked) return undefined;
+  return pages ? `/c/${encodeURIComponent(now)}${pages[2] ?? ""}` : `/clubs/${encodeURIComponent(now)}/about`;
 }
 
 // Pages only: not Next's own files, the public folder's files, or the health check
