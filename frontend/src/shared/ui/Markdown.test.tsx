@@ -19,7 +19,7 @@ describe("Markdown", () => {
     const { container } = render(
       <Markdown>{'<script>alert(1)</script> <img src=x onerror="alert(1)"> [click](javascript:alert(1))'}</Markdown>,
     );
-    await waitFor(() => expect(container.querySelector(".whitespace-pre-wrap")).toBeNull());   // the renderer has replaced the raw text
+    await waitFor(() => expect(container.querySelector("p.whitespace-pre-wrap")).toBeNull());   // the renderer has replaced the raw text
 
     expect(container.querySelector("script, img")).toBeNull();
     expect(container.querySelector("a")?.getAttribute("href") ?? "").not.toContain("javascript");

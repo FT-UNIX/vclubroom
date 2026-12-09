@@ -25,4 +25,14 @@ describe("CountBadge (E57-S05)", () => {
     expect(badge.className).toContain("bg-duck");
     expect(badge.className).not.toMatch(/destructive|\bred-/);
   });
+
+  it("fades in when it appears, but not when it replaces one already shown (E43-S13), and the choice holds", () => {
+    const { container } = render(<CountBadge count={2} />);
+    expect(container.querySelector("[data-slot=count-badge]")!.className).toContain("fade-in");
+    cleanup();
+    const swapped = render(<CountBadge count={2} appear={false} />);
+    expect(swapped.container.querySelector("[data-slot=count-badge]")!.className).not.toContain("fade-in");
+    swapped.rerender(<CountBadge count={3} appear />);            // a re-render never starts the fade on a badge on screen
+    expect(swapped.container.querySelector("[data-slot=count-badge]")!.className).not.toContain("fade-in");
+  });
 });

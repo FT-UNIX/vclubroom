@@ -34,7 +34,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
         className={BELL_TRIGGER_CLASS}
       >
         <BellIcon className="size-4" />
-        <CountBadge count={unread} className="absolute -top-1 -right-1.5" />
+        <CountBadge count={unread} appear={false} className="absolute -top-1 -right-1.5" />{/* it replaces the light trigger's, already shown */}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuGroup>

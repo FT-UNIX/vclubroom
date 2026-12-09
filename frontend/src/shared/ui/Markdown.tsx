@@ -7,8 +7,18 @@ import { EmojiText } from "./customEmoji";
  * 30 KB, so it loads only for a body that uses Markdown at all (E43-S03b, #718): plain text, which most posts are,
  * renders here as the renderer would render it, one paragraph with the place's custom emoji drawn.
  */
-const Renderer = lazy(() => import("./MarkdownRenderer").then((m) => ({ default: m.Markdown })));
-const WordsRenderer = lazy(() => import("./MarkdownRenderer").then((m) => ({ default: m.MarkdownWords })));
+const load = () => import("./MarkdownRenderer");
+const Renderer = lazy(() => load().then((m) => ({ default: m.Markdown })));
+const WordsRenderer = lazy(() => load().then((m) => ({ default: m.MarkdownWords })));
+
+/**
+ * Starts loading the renderer as soon as data holding Markdown arrives (a feed page), before it renders, so the
+ * fallback below shows rarely, at most once a visit (design review of E43-S13). Plain text loads nothing. Not fetched
+ * in idle time on every visit: that alone would spend the 260 KB ratchet (web/scripts/size-budget.mjs).
+ */
+export function preloadMarkdown(texts: (string | null | undefined)[]) {
+  if (texts.some((text) => text && !isPlainText(text))) void load().catch(() => { /* the render retries */ });
+}
 
 /** The look of rendered Markdown, shared by the plain path and the renderer. */
 export const MARKDOWN_CLASS = cn(
@@ -73,8 +83,14 @@ export function Markdown({ children, className, onImage }: {
     const text = children.trim();
     return <div className={cn(MARKDOWN_CLASS, className)}>{text && <p><EmojiText>{text}</EmojiText></p>}</div>;
   }
+  // Until the renderer arrives: the text as written, in the same style and paragraphs, so only the syntax changes
+  const fallback = (
+    <div className={cn(MARKDOWN_CLASS, className)}>
+      {children.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} className="whitespace-pre-wrap">{paragraph}</p>)}
+    </div>
+  );
   return (
-    <Suspense fallback={<div className={cn(MARKDOWN_CLASS, "whitespace-pre-wrap", className)}>{children}</div>}>
+    <Suspense fallback={fallback}>
       <Renderer className={className} onImage={onImage}>{children}</Renderer>
     </Suspense>
   );

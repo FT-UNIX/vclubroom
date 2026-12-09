@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { preloadMarkdown } from "@/shared/ui/Markdown";
 
 export type FeedItem = components["schemas"]["FeedItem"];
 export type FeedPage = components["schemas"]["FeedPage"];
@@ -16,8 +17,11 @@ export function useFeed() {
   return useInfiniteQuery({
     queryKey: feedKeys.feed,
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }) =>
-      (await api.GET("/api/me/feed", { params: { query: pageParam ? { before: pageParam } : {} } })).data as FeedPage,
+    queryFn: async ({ pageParam }) => {
+      const page = (await api.GET("/api/me/feed", { params: { query: pageParam ? { before: pageParam } : {} } })).data as FeedPage;
+      preloadMarkdown(page?.items?.map((item) => item.excerpt) ?? []);   // E43-S13: the excerpts' renderer, if any need it
+      return page;
+    },
     getNextPageParam: (last) => last?.nextBefore ?? undefined,
   });
 }
