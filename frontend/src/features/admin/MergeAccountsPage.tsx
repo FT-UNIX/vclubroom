@@ -72,7 +72,7 @@ export function MergeAccountsPage() {
   const blockers = mergeInId ? preview?.blockers ?? [] : [];
 
   if (error instanceof ApiError && error.status === 404) {
-    return <p role="alert">There's no such account. <Link to="/admin/people" className="underline">Back to People</Link></p>;
+    return <p role="alert">There's no such account. <Link to="/admin/people" className="text-link underline underline-offset-4">Back to People</Link></p>;
   }
 
   async function confirm() {

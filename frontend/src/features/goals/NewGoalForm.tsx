@@ -6,6 +6,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreateGoal } from "./api";
 import { TemplatePicker } from "./TemplatePicker";
+import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
 
 /**
  * Managers start a goal (E36-S01): milestones (with due dates), a checklist or a challenge, personal or shared progress;
@@ -43,31 +44,19 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
       <Textarea aria-label="Description" placeholder="What is it, and why? (optional)" rows={2} maxLength={1000}
                 value={description} onChange={(e) => setDescription(e.target.value)} />
       <div className="flex flex-wrap gap-4 text-sm">
-        <fieldset className="flex gap-3"><legend className="sr-only">Kind</legend>
+        <RadioGroup aria-label="Kind" className="flex flex-wrap gap-x-3 gap-y-0" value={kind} onValueChange={(k) => setKind(k as typeof kind)}>
           {(["MILESTONES", "CHECKLIST", "CHALLENGE"] as const).map((k) => (
-            <label key={k} className="flex items-center gap-1.5">
-              <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
-              {k === "MILESTONES" ? "Milestones" : k === "CHECKLIST" ? "Checklist" : "Challenge"}
-            </label>
+            <RadioOption key={k} value={k} label={k === "MILESTONES" ? "Milestones" : k === "CHECKLIST" ? "Checklist" : "Challenge"} />
           ))}
-        </fieldset>
+        </RadioGroup>
         {challenge ? (
-          <fieldset className="flex gap-3"><legend className="sr-only">How often</legend>
-            {(["DAILY", "WEEKLY"] as const).map((c) => (
-              <label key={c} className="flex items-center gap-1.5">
-                <input type="radio" name="cadence" checked={cadence === c} onChange={() => setCadence(c)} /> {c === "DAILY" ? "Every day" : "Every week"}
-              </label>
-            ))}
-          </fieldset>
+          <RadioGroup aria-label="How often" className="flex flex-wrap gap-x-3 gap-y-0" value={cadence} onValueChange={(c) => setCadence(c as typeof cadence)}>
+            {(["DAILY", "WEEKLY"] as const).map((c) => <RadioOption key={c} value={c} label={c === "DAILY" ? "Every day" : "Every week"} />)}
+          </RadioGroup>
         ) : (
-        <fieldset className="flex gap-3"><legend className="sr-only">Progress</legend>
-          {(["PERSONAL", "SHARED"] as const).map((p) => (
-            <label key={p} className="flex items-center gap-1.5">
-              <input type="radio" name="progress" checked={progress === p} onChange={() => setProgress(p)} />
-              {p === "PERSONAL" ? "Each member's own" : "Shared by the club"}
-            </label>
-          ))}
-        </fieldset>
+        <RadioGroup aria-label="Progress" className="flex flex-wrap gap-x-3 gap-y-0" value={progress} onValueChange={(p) => setProgress(p as typeof progress)}>
+          {(["PERSONAL", "SHARED"] as const).map((p) => <RadioOption key={p} value={p} label={p === "PERSONAL" ? "Each member's own" : "Shared by the club"} />)}
+        </RadioGroup>
         )}
       </div>
       {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 4 a.m.</p> : (

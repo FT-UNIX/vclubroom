@@ -84,7 +84,7 @@ export function LoginPage() {
             <Separator className="flex-1" />
           </div>
           <LocalLoginForm returnTo={returnTo} />
-          <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="underline">Contact support</Link></p>
+          <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="text-link underline underline-offset-4">Contact support</Link></p>
         </CardContent>
       </Card>
     </div>
@@ -138,7 +138,7 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
         <Button type="submit" variant="outline" disabled={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in with password"}
         </Button>
-        <Link to="/forgot-password" className="text-center text-sm text-muted-foreground underline">Forgot password?</Link>
+        <Link to="/forgot-password" className="text-link text-center text-sm underline underline-offset-4">Forgot password?</Link>
       </FieldGroup>
     </form>
   );

@@ -1,5 +1,6 @@
 import { GroupPicker, useGroupNames } from "@/features/groups";
 import type { AccessLevel, Rule } from "./api";
+import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 
 const LEVELS: { level: AccessLevel; label: string }[] = [
   { level: "PUBLIC", label: "Everyone" },
@@ -57,23 +58,17 @@ function RuleField({ legend, name, clubId, rule, onChange }: {
   onChange: (rule: Rule) => void;
 }) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">{legend}</legend>
-      <div className="flex flex-wrap gap-4">
-        {LEVELS.map(({ level, label }) => (
-          <label key={level} className="flex items-center gap-2 text-sm">
-            <input type="radio" name={name} className="accent-primary" checked={rule.level === level}
-                   onChange={() => onChange({ level, groupIds: level === "GROUPS" ? rule.groupIds ?? [] : [] })} />
-            {label}
-          </label>
-        ))}
-      </div>
+    <div className="space-y-2">
+      <RadioFieldset legend={legend} name={name} groupClassName="flex flex-wrap gap-x-4 gap-y-0" value={rule.level}
+                     onValueChange={(next) => { const level = next as typeof LEVELS[number]["level"]; onChange({ level, groupIds: level === "GROUPS" ? rule.groupIds ?? [] : [] }); }}>
+        {LEVELS.map(({ level, label }) => <RadioOption key={level} value={level} label={label} />)}
+      </RadioFieldset>
       {rule.level === "GROUPS" && (
         <div className="ml-6">
           <GroupPicker clubId={clubId} label={`${legend}: groups`} value={rule.groupIds ?? []}
                        onChange={(groupIds) => onChange({ level: "GROUPS", groupIds })} />
         </div>
       )}
-    </fieldset>
+    </div>
   );
 }

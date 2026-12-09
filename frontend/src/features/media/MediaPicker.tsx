@@ -89,11 +89,13 @@ export function useMediaUploads({ purpose, onChange, max }: {
  * onChange receives the IDs of the files that are ready, and whether uploads are still running
  * (a form should wait for them before submitting).
  */
-export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,video/*,audio/*" }: {
+export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,video/*,audio/*", compact = false }: {
   purpose: MediaPurpose;
   onChange: (mediaIds: string[], uploading: boolean) => void;
   max?: number;
   accept?: string;
+  /** In a toolbar (the Community composer): on phones the button shows only its paperclip (E57-S07). */
+  compact?: boolean;
 }) {
   const { items, addFiles, remove } = useMediaUploads({ purpose, onChange, max });
   const input = useRef<HTMLInputElement>(null);
@@ -114,7 +116,8 @@ export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,vide
         }}
       />
       <Button type="button" variant="outline" size="sm" disabled={items.length >= max} onClick={() => input.current?.click()}>
-        <PaperclipIcon /> {IMAGE_ONLY.includes(purpose) ? "Choose an image" : "Add photos, videos or audio"}
+        <PaperclipIcon aria-hidden="true" />
+        <span className={compact ? "max-sm:sr-only" : undefined}>{IMAGE_ONLY.includes(purpose) ? "Choose an image" : "Add photos, videos or audio"}</span>
       </Button>
       {items.length > 0 && (
         <ul className="space-y-2">

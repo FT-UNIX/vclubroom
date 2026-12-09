@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Input } from "@/shared/ui/input";
 import { type CampusGroup, type ClubGroup, useCampusGroups, useClubGroups } from "./api";
+import { Checkbox } from "@/shared/ui/checkbox";
 
 /**
  * Picks groups for an access rule (E05-S03's AccessRuleEditor): the club's own, then campus groups (E15-S03), which
@@ -50,7 +51,7 @@ export function GroupPicker({ clubId, value, onChange, label = "Groups" }: {
 function GroupBox({ group, checked, onToggle }: { group: ClubGroup | CampusGroup; checked: boolean; onToggle: (id: string, on: boolean) => void }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" className="accent-primary" checked={checked} onChange={(event) => onToggle(group.id ?? "", event.target.checked)} />
+      <Checkbox checked={checked} onCheckedChange={(checked) => onToggle(group.id ?? "", checked)} />
       {group.name}
       <span className="text-muted-foreground">({group.memberCount ?? 0})</span>
     </label>

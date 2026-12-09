@@ -29,7 +29,7 @@ describe("reports (E25-S02)", () => {
     const send = within(dialog).getByRole("button", { name: "Send report" });
     expect(send.hasAttribute("disabled")).toBe(true);
 
-    fireEvent.click(within(dialog).getByLabelText("Harassment or bullying"));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Harassment or bullying" }));
     fireEvent.change(within(dialog).getByLabelText(/Anything else/), { target: { value: " third time " } });
     fireEvent.click(send);
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports",

@@ -8,6 +8,7 @@ import { Field, FieldDescription, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { type App, type RegisteredApp, useRegisterApp, useUpdateApp } from "./api";
+import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 
 /**
  * Registering an OAuth app, or editing one (E20-S04). What people see when asked to let it in: its name, what it is
@@ -73,17 +74,10 @@ export function AppDialog({ app, onClose, onRegistered }: {
             </FieldDescription>
           </Field>
           {!app && (
-            <fieldset className="space-y-1.5 text-sm">
-              <legend className="font-medium">Kind</legend>
-              <label className="flex items-start gap-2">
-                <input type="radio" name="app-kind" className="mt-1" checked={confidential} onChange={() => setConfidential(true)} />
-                <span><span className="font-medium">Confidential</span>: runs on a server that keeps a secret.</span>
-              </label>
-              <label className="flex items-start gap-2">
-                <input type="radio" name="app-kind" className="mt-1" checked={!confidential} onChange={() => setConfidential(false)} />
-                <span><span className="font-medium">Public</span>: runs in a browser or on a phone, where a secret can't be kept.</span>
-              </label>
-            </fieldset>
+            <RadioFieldset legend="Kind" value={confidential ? "confidential" : "public"} onValueChange={(kind) => setConfidential(kind === "confidential")}>
+              <RadioOption value="confidential" label="Confidential" description="Runs on a server that keeps a secret." />
+              <RadioOption value="public" label="Public" description="Runs in a browser or on a phone, where a secret can't be kept." />
+            </RadioFieldset>
           )}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>

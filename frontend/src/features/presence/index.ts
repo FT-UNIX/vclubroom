@@ -2,7 +2,8 @@
 export { useActiveNow, usePresence, type Presence } from "./api";
 export { PresenceDot, CustomStatus, presenceLabel } from "./PresenceDot";
 export { PresenceHeartbeat } from "./PresenceHeartbeat";
-export { CustomStatusDialog, StatusMenuItems } from "./StatusMenuItems";
+export { StatusMenuItems } from "./StatusMenuItems";
+export { CustomStatusDialog } from "./LazyCustomStatusDialog";   // loaded when it first opens
 export { BusyBanner } from "./BusyBanner";
 export { MyPresenceBadge, MyStatusLive, useMyPresence } from "./MyPresence";
 export { PresenceAvatar, presenceLine } from "./PresenceAvatar";

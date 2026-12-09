@@ -92,7 +92,7 @@ export function ForYou() {
         <ErrorState what="your feed" onRetry={refetch} retrying={isRefetching} />
       ) : items.length === 0 ? (
         <EmptyState icon={NewspaperIcon} title="Nothing here yet"
-                    description={<>Join some clubs or add friends, and what they do shows up here. <Link to="/clubs" className="underline">Browse clubs</Link></>} />
+                    description={<>Join some clubs or add friends, and what they do shows up here. <Link to="/clubs" className="text-link underline underline-offset-4">Browse clubs</Link></>} />
       ) : (
         <div className="max-w-2xl space-y-4">
           <ul aria-label="Feed" className="divide-y rounded-xl border">

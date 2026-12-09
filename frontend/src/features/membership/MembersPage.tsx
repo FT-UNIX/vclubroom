@@ -20,6 +20,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useMyMembership, useRemoveMember, useRoles } from "./api";
 import { can } from "./can";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
+import { Checkbox } from "@/shared/ui/checkbox";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -164,8 +165,8 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
                 const allowed = within(role) || holds.has(role.id);
                 return (
                   <label key={role.id} className={`flex items-center gap-3 rounded-lg border p-2 text-sm ${allowed ? "" : "opacity-60"}`}>
-                    <input type="checkbox" className="accent-primary" checked={chosen.has(role.id)} disabled={!allowed}
-                           onChange={(event) => toggle(role.id, event.target.checked)} />
+                    <Checkbox checked={chosen.has(role.id)} disabled={!allowed}
+ onCheckedChange={(checked) => toggle(role.id, checked)} />
                     <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: role.color ?? "#64748b" }} />
                     {role.name}
                     {!allowed && <span className="text-muted-foreground">(can do more than you)</span>}

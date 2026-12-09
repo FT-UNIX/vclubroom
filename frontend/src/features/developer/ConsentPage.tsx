@@ -72,14 +72,14 @@ export function ConsentPage() {
           <CardDescription>
             Made by {request.ownerName}
             {request.homepageUrl && (
-              <> · <a href={request.homepageUrl} target="_blank" rel="noopener noreferrer" className="underline">
+              <> · <a href={request.homepageUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
                 {hostOf(request.homepageUrl)}</a></>
             )}
           </CardDescription>
           {me && (
             <p className="text-xs text-muted-foreground">
               Logged in as @{me.login} ·{" "}
-              <button type="button" className="underline" disabled={busy}
+              <button type="button" className="text-link underline underline-offset-4" disabled={busy}
                       onClick={() => void logout().catch(() => undefined).then(() => setLoggedOut(true))}>Not you?</button>
             </p>
           )}

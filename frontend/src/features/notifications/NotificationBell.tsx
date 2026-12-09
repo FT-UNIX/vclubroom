@@ -1,3 +1,4 @@
+import { CountBadge } from "@/shared/ui/CountBadge";
 import { BellIcon } from "lucide-react";
 import { useNavigate } from "@/shared/navigation";
 import {
@@ -33,18 +34,14 @@ export function NotificationBell() {
         className="relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <BellIcon className="size-4" />
-        {unread > 0 && (
-          <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-            {unread > 9 ? "9+" : unread}
-          </span>
-        )}
+        <CountBadge count={unread} className="absolute -top-1 -right-1.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications
             {unread > 0 && (
-              <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
+              <button type="button" className="text-xs font-normal text-link hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
                 Mark all as read
               </button>
             )}

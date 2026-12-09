@@ -5,6 +5,7 @@ export { SignInMethodsCard } from "./SignInMethodsCard";
 export { TwoFactorPanel } from "./TwoFactorPanel";
 export { useTwoFactorStatus } from "./twoFactor";
 export { PostLoginRedirect } from "./PostLoginRedirect";
+export { ForbiddenView } from "./ForbiddenView";
 export { RequireAdmin } from "./RequireAdmin";
 export { RequireAuth } from "./RequireAuth";
 

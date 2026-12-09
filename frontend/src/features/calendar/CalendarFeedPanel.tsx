@@ -46,7 +46,7 @@ export function CalendarFeedPanel() {
           </div>
           <p className="text-muted-foreground">
             In your calendar app, choose "Add calendar from URL" (or "Subscribe") and paste it, or{" "}
-            <a className="underline" href={url.replace(/^https?:/, "webcal:")}>open it in your calendar app</a>.
+            <a className="text-link underline underline-offset-4" href={url.replace(/^https?:/, "webcal:")}>open it in your calendar app</a>.
             Anyone with this link sees your clubs' events: keep it to yourself.
           </p>
         </div>

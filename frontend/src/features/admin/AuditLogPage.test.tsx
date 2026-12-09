@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { AuditLogPage } from "./AuditLogPage";
+import { choose } from "@/shared/ui/selectTesting";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
@@ -35,7 +36,7 @@ describe("AuditLogPage (E35-S02)", () => {
     expect(within(log).getByRole("link", { name: "Buy cheap…" }).getAttribute("href")).toBe("/community/posts/p1");
     expect(await within(log).findAllByText("Omar")).toHaveLength(2);
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "CLUB_ARCHIVED" } });
+    await choose(screen.getByRole("combobox", { name: "Action" }), "Club archived");
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit", { params: { query: { action: "CLUB_ARCHIVED" } } }));
   });
 });

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ReportReason, type ReportTarget, useFileReport } from "./api";
+import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 
 const REASONS: { value: ReportReason; label: string }[] = [
   { value: "SPAM", label: "Spam or advertising" },
@@ -70,16 +71,10 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
                 won't tell anyone who reported it.
               </DialogDescription>
             </DialogHeader>
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">Why?</legend>
-              {REASONS.map((r) => (
-                <label key={r.value} className="flex items-center gap-2 text-sm">
-                  <input type="radio" name="reason" value={r.value} checked={reason === r.value} onChange={() => setReason(r.value)} />
-                  {r.label}
-                </label>
-              ))}
-            </fieldset>
-            <a href="/rules" target="_blank" rel="noopener" className="block text-xs text-muted-foreground underline underline-offset-4">
+            <RadioFieldset legend="Why?" value={reason} onValueChange={(next) => setReason(next as typeof reason)}>
+              {REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
+            </RadioFieldset>
+            <a href="/rules" target="_blank" rel="noopener" className="text-link block text-xs underline underline-offset-4">
               Read the community rules
             </a>
             <Field>

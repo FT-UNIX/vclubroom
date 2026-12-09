@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
+import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 
 const WHAT = [
   ["LOST_42", "I lost access to my 42 account"],
@@ -31,7 +32,7 @@ export function CantLogInPage() {
           {send.isSuccess ? (
             <div className="space-y-3 text-sm">
               <p>Thanks. We've got your ticket and will email {form.email} when someone has looked at it. You don't need to send it again.</p>
-              <Link to="/login" className="underline">Back to log in</Link>
+              <Link to="/login" className="text-link underline underline-offset-4">Back to log in</Link>
             </div>
           ) : (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
@@ -49,14 +50,9 @@ export function CantLogInPage() {
                 <Input id="cli-email" type="email" required value={form.email} onChange={set("email")} maxLength={320} />
                 <p className="text-xs text-muted-foreground">We only use it to answer this ticket.</p>
               </Field>
-              <fieldset className="space-y-1.5">
-                <legend className="text-sm font-medium">What happened</legend>
-                {WHAT.map(([value, label]) => (
-                  <label key={value} className="flex items-center gap-2 text-sm">
-                    <input type="radio" name="what" value={value} checked={form.what === value} onChange={set("what")} /> {label}
-                  </label>
-                ))}
-              </fieldset>
+              <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
+                {WHAT.map(([value, label]) => <RadioOption key={value} value={value} label={label} />)}
+              </RadioFieldset>
               <Field>
                 <FieldLabel htmlFor="cli-proof">Anything that helps us check it's you</FieldLabel>
                 <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")} maxLength={2000} />

@@ -12,6 +12,7 @@ import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 // its own module, not the barrel: the chat views and the composer load with their routes (size budget)
 import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
 import { buttonVariants } from "@/shared/ui/button";
+import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 
@@ -32,12 +33,17 @@ export function AppLayout() {
       <ChatLayoutProvider>{(chat) => {
       const tabs = !!me && !chat?.hideTabsOnPhone;
       return (
-      <div className={cn("flex flex-col bg-background", chat ? "h-dvh overflow-hidden" : "min-h-svh",
-                         tabs && "pb-[calc(var(--bottom-tabs-height)+env(safe-area-inset-bottom))] sm:pb-0")}>
+      <div className={cn("flex flex-col bg-background", chat ? "h-[var(--vv-height,100dvh)] overflow-hidden" : "min-h-svh",
+                         tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] sm:pb-0")}>
+        {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
+        <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-none transition-transform focus:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none">
+          Skip to content
+        </a>
         <PostLoginRedirect />
         {me && <><PresenceHeartbeat /><MyStatusLive /></>}
-        <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 backdrop-blur">
-          <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-4 sm:gap-2">
+        {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
+        <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2">
             <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
               <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />
               <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
@@ -68,10 +74,11 @@ export function AppLayout() {
               )}
             </div>
           </div>
+          <NavigationProgress />
         </header>
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-        <main className={cn("mx-auto w-full max-w-6xl flex-1 px-4", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
+        <main id="main" tabIndex={-1} className={cn("outline-none", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           {me && <OwnershipInvitations />}
           <Outlet />
         </main>

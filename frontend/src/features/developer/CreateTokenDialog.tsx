@@ -8,6 +8,8 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { type CreatedToken, useCreateToken } from "./api";
 import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt } from "./scopes";
+import { Checkbox } from "@/shared/ui/checkbox";
+import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
 export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (token: CreatedToken) => void }) {
@@ -68,8 +70,8 @@ export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void;
                     {(["read", "write"] as const).map((kind) => (
                       <td key={kind} className="px-2 py-1.5">
                         <label className="flex items-center gap-1.5 whitespace-nowrap">
-                          <input type="checkbox" aria-label={`${area.label}: ${kind}`} checked={scopes.has(`${area.id}:${kind}`)}
-                                 onChange={(e) => toggle(area.id, kind, e.target.checked)} />
+                          <Checkbox aria-label={`${area.label}: ${kind}`} checked={scopes.has(`${area.id}:${kind}`)}
+ onCheckedChange={(checked) => toggle(area.id, kind, checked)} />
                           {kind === "read" ? "Read" : "Write"}
                         </label>
                       </td>
@@ -79,17 +81,11 @@ export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void;
               </tbody>
             </table>
           </fieldset>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Expires</legend>
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
-              {EXPIRY_CHOICES.map((choice) => (
-                <label key={choice.id} className="flex items-center gap-1.5">
-                  <input type="radio" name="token-expiry" value={choice.id} checked={expiry === choice.id}
-                         onChange={() => setExpiry(choice.id)} />
-                  {choice.label}
-                </label>
-              ))}
-            </div>
+          <div className="space-y-2">
+            <RadioFieldset legend="Expires" groupClassName="flex flex-wrap gap-x-4 gap-y-0" value={expiry}
+                           onValueChange={(next) => setExpiry(next as typeof expiry)}>
+              {EXPIRY_CHOICES.map((choice) => <RadioOption key={choice.id} value={choice.id} label={choice.label} />)}
+            </RadioFieldset>
             {expiry === "date" && (
               <Input type="date" aria-label="Expiry date" min={tomorrow} value={date} className="w-auto"
                      onChange={(e) => setDate(e.target.value)} />
@@ -100,7 +96,7 @@ export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void;
                 token when it ends.
               </p>
             )}
-          </fieldset>
+          </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={!valid || create.isPending}>Create token</Button>

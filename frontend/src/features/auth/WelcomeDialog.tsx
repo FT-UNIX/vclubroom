@@ -49,7 +49,7 @@ export function WelcomeDialog({ me }: { me: Me }) {
           </div>
         )}
         <p className="text-sm text-muted-foreground">
-          You can also <Link to="/settings/security" className="underline" onClick={() => seen.mutate() /* errors: see above */}>set a password</Link> to log in without 42. It's optional.
+          You can also <Link to="/settings/security" className="text-link underline underline-offset-4" onClick={() => seen.mutate() /* errors: see above */}>set a password</Link> to log in without 42. It's optional.
         </p>
         <DialogFooter>
           <Button onClick={() => seen.mutate() /* errors: see above */} disabled={seen.isPending}>Continue</Button>

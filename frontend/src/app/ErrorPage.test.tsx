@@ -19,8 +19,9 @@ describe("ErrorPage", () => {
     vi.stubGlobal("location", { ...window.location, reload });
     render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <Broken />, errorElement: <ErrorPage /> }])} />);
 
-    expect(await screen.findByText("Something went wrong")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back home" }).getAttribute("href")).toBe("/");
+    expect(await screen.findByText("Something went wrong on our side.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Status" }).getAttribute("href")).toBe("/status");
+    expect(screen.queryByText(/Error ID/)).toBeNull();          // only the server has one to give
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(reload).toHaveBeenCalled();
     vi.unstubAllGlobals();
