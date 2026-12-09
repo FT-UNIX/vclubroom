@@ -17,6 +17,9 @@ const ROUTER = ["react-router", "react-router-dom"].map((name) => ({
   message: "Use '@/shared/navigation' (Link, NavLink, useNavigate, useLeaveGuard…): it works in both apps (E43-S02).",
 }));
 
+// The same for Next.js: the shared code runs in both apps, so only web/ (and its own navigation) may import "next/…".
+const NEXT = { group: ["next", "next/*"], message: "Shared code runs in both apps: Next.js belongs in web/ (E43-S02)." };
+
 const CHAT_BARREL = "The chat barrel would put every chat view in the first visit (size budget): import its module, e.g. '@/shared/chat/chatLayout'.";
 
 export default [
@@ -34,7 +37,7 @@ export default [
       // Inside a feature, use relative imports.
       "no-restricted-imports": ["error", {
         paths: ROUTER,
-        patterns: [{
+        patterns: [NEXT, {
           group: FEATURES.map((f) => `@/features/${f}/*`),
           message: "Import other features only via their public API: '@/features/<feature>'.",
         }],
@@ -59,6 +62,11 @@ export default [
     },
   },
   {
+    // Plain scripts the browser runs as they are (public/theme-init.js, E43-S02)
+    files: ["public/**/*.js"],
+    languageOptions: { globals: globals.browser, sourceType: "script" },
+  },
+  {
     // Build scripts run in Node (E21-S01-T4: the size budget).
     files: ["scripts/**/*.mjs"],
     languageOptions: { globals: globals.node },
@@ -71,7 +79,7 @@ export default [
     rules: {
       "no-restricted-imports": ["error", {
         paths: [{ name: "@/shared/chat", message: CHAT_BARREL }, ...ROUTER],
-        patterns: [{
+        patterns: [NEXT, {
           group: FEATURES.map((f) => `@/features/${f}/*`),
           message: "Import other features only via their public API: '@/features/<feature>'.",
         }],
@@ -84,7 +92,7 @@ export default [
     rules: {
       "no-restricted-imports": ["error", {
         paths: [{ name: "@/shared/chat", message: CHAT_BARREL }, ...ROUTER],
-        patterns: [{ group: ["@/features/*"], message: "shared must not import features." }],
+        patterns: [NEXT, { group: ["@/features/*"], message: "shared must not import features." }],
       }],
     },
   },

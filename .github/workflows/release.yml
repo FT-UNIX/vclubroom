@@ -35,6 +35,9 @@ jobs:
           - image: proxy                         # nginx serving the built frontend (frontend/Dockerfile)
             context: .                           # the root, for the npm workspace's lockfile (E43-S02)
             dockerfile: frontend/Dockerfile
+          - image: frontend                      # the Next.js app (E43): pages from Node, behind the "next" profile until E43-S08
+            context: .
+            dockerfile: web/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

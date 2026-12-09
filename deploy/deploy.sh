@@ -87,9 +87,11 @@ service_state() {
 # The backend services the checked-out compose files define: the Java backend, then the Rust one's (E61), sorted:
 # backend-rs alone in the releases that added it, one backend-rs-<role> per process role from E61-S13 on. A release
 # put back by a rollback is waited for and reported with the services it defines, so none, one or several.
+# The Next.js app (frontend, E43) counts too, but only where its compose profile is on (COMPOSE_PROFILES=next in .env):
+# `compose config --services` leaves out a service whose profile is off, so until E43-S08 nothing changes here.
 backends() {
   local rust
-  rust=$(compose config --services 2>/dev/null | grep -E '^backend-rs(-[a-z]+)?$' | sort | tr '\n' ' ')
+  rust=$(compose config --services 2>/dev/null | grep -E '^(backend-rs(-[a-z]+)?|frontend)$' | sort | tr '\n' ' ')
   printf 'backend%s' "${rust:+ ${rust% }}"
 }
 

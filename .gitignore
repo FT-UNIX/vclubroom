@@ -26,3 +26,9 @@ build/
 
 # E28-S01: OpenID Connect signing keys live on the server only
 deploy/secrets/
+
+# Next.js (E43-S02)
+web/.next/
+web/next-env.d.ts
+web/test-results/
+web/tsconfig.tsbuildinfo

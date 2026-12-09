@@ -197,6 +197,20 @@ jobs:
       - run: npm run build
       - name: Size budget of the first visit (E21-S01-T4)
         run: npm run size
+      # The Next.js app (web/, E43): the same checks, with the frontend's features it already imports
+      - name: Next.js app (E43-S02)
+        working-directory: web
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Chromium for the Next.js app's size budget
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Size budget of the Next.js app's first visit (E43-S02, plan D5)
+        working-directory: web
+        run: npm run size
 
   # The images, then the production compose stack built from them with the contract harness run against it twice
   # (E61-S04): every API path on Java, then the real routing. A port is done when its area passes both.
@@ -224,6 +238,7 @@ jobs:
         run: |
           docker build -t vclubroom-backend:ci backend
           docker build -t vclubroom-proxy:ci -f frontend/Dockerfile .   # the root: the workspace's lockfile is there
+          docker build -t vclubroom-frontend:ci -f web/Dockerfile .     # the Next.js app (E43), off in the stack below
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the Rust backend image (not pushed; cargo-chef's dependency layer cached across runs)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -247,6 +262,15 @@ jobs:
             --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
             --add-host seaweedfs:127.0.0.1 \
             vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -qF "$PROXY_SECRET" /etc/nginx/conf.d/backend-rs.conf'
+      - name: The proxy's nginx config is valid with pages from the Next.js app (E43-S02, NEXT_PAGES=1)
+        if: matrix.pass == 'routed'
+        env:
+          PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
+        run: |
+          docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES=1 \
+            --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+            --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
+            vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -t 2>&1 && grep -q "proxy_pass http://frontend" /etc/nginx/snippets/pages.conf'
       - name: Validate the compose files with the example environment
         if: matrix.pass == 'routed'
         run: |
