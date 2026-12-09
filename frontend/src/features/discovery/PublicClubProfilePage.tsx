@@ -57,7 +57,8 @@ export function PublicClubProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>About</CardTitle>
+          {/* The page's outline: the club's name (h1), About (h2), then the description's own headings under it */}
+          <CardTitle role="heading" aria-level={2}>About</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -67,7 +68,7 @@ export function PublicClubProfilePage() {
             {(club.currentEra ?? 1) > 1 && <span>Era {club.currentEra}</span>}
           </p>
           {club.description
-            ? <Markdown>{club.description}</Markdown>
+            ? <Markdown headingsBelow={2}>{club.description}</Markdown>
             : <p className="text-sm text-muted-foreground">No description yet.</p>}
           {!!club.tags?.length && (
             <ul className="flex flex-wrap gap-2" aria-label="Tags">
