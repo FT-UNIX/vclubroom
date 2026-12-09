@@ -86,11 +86,13 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
   return (
     <section aria-labelledby="messages-title" className="-mx-4 flex min-h-0 flex-1 flex-col bg-card sm:mx-0 sm:rounded-xl sm:border">
       {/* PM-2: the h1, then People (phones, PM-3) and New message; a container, so People drops its label where the row
-          is too narrow for it */}
-      <div className="@container flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
-        <h1 id="messages-title" className="mr-auto min-w-0 truncate text-lg font-semibold">Messages</h1>
-        <PeopleButton />
-        <NewMessageButton />
+          is too narrow for it. With very large text the two buttons wrap under the title together rather than cut it */}
+      <div className="@container flex shrink-0 flex-wrap items-center gap-2 px-4 pt-3 pb-2">
+        <h1 id="messages-title" className="mr-auto text-lg font-semibold">Messages</h1>
+        <div className="flex gap-2">
+          <PeopleButton />
+          <NewMessageButton />
+        </div>
       </div>
       {conversations.length >= SEARCH_FROM && (
         <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring">
