@@ -1,4 +1,4 @@
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, ChevronUpIcon } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { clubHueStyle } from "@/shared/lib/clubHue";
@@ -33,7 +33,10 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
   return (
     <div className="space-y-4">
       {hiddenCount > 0 && (
-        <Button variant="ghost" size="sm" className="-ml-2.5 pointer-coarse:-ml-3" onClick={() => setEarlier(true)}>Show earlier this month ({hiddenCount})</Button>
+        // PT-15: a ghost button 44 px tall, its text in line with the day headings
+        <Button variant="ghost" className="-ml-2.5 h-11" onClick={() => setEarlier(true)}>
+          <ChevronUpIcon aria-hidden="true" /> Show earlier this month ({hiddenCount})
+        </Button>
       )}
       {shown.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
