@@ -229,7 +229,7 @@ fn push_devices_and_choices() {
 
         let keys = json!({
             "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
-            "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg", // gitleaks:allow (RFC 8291 appendix A test vector)
         });
         let elsewhere = json!({"endpoint": "https://example.com/push/1", "keys": keys});
         let device = json!({"endpoint": "https://fcm.googleapis.com/fcm/send/contract-npu", "keys": keys});
