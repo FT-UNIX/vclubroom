@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { refusedAdmin } from "./server/admin-check";
-import { clubExists, currentSlug, knownSlug } from "./server/club-exists";
+import { clubExists, knownSlug, movedTo } from "./server/club-exists";
 import { headFirst } from "./server/head-first";
 import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
 
@@ -73,7 +73,7 @@ export async function proxy(request: NextRequest) {
 
 /**
  * Where a club page moved, when it was asked by an old address (the public API knows a club's old ones) or by an id
- * already known, keeping the rest of the path. Undefined when it hasn't moved, or nothing public is known here.
+ * a public answer gave, keeping the rest of the path. Undefined when it hasn't moved, or nothing public is known here.
  */
 async function movedClub(pathname: string): Promise<string | undefined> {
   const pages = CLUB_PAGES.exec(pathname);
@@ -85,8 +85,8 @@ async function movedClub(pathname: string): Promise<string | undefined> {
   } catch {
     return undefined;                                      // malformed: the page says not found
   }
-  const now = ID.test(asked) ? knownSlug(asked) : await currentSlug(asked);
-  if (!now || now === asked) return undefined;
+  const now = ID.test(asked) ? knownSlug(asked) : await movedTo(asked);
+  if (!now) return undefined;
   return pages ? `/c/${encodeURIComponent(now)}${pages[2] ?? ""}` : `/clubs/${encodeURIComponent(now)}/about`;
 }
 

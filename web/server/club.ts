@@ -12,7 +12,7 @@ import { membershipKeys } from "@/features/membership/keys";
 import { spaceKeys } from "@/features/spaces/keys";
 import { PATH_HEADER } from "../proxy";
 import { serverApi } from "./api";
-import { learnClub } from "./club-exists";
+import { ownAddress } from "./club-exists";
 import { type Prefetch, prefetch } from "./prefetch";
 
 /** The club of a /c/:slug request, asked once for its metadata and its frame. Undefined when the API refuses it. */
@@ -20,7 +20,7 @@ export const clubOf = cache(async (slug: string): Promise<Club | undefined> => {
   const api = await serverApi();
   try {
     const club = (await api.GET("/api/clubs/{idOrSlug}", { params: { path: { idOrSlug: slug } } })).data as Club;
-    if (club) learnClub(slug, club);                    // the proxy's next old-address check needs no request (#821)
+    if (club?.slug === slug) ownAddress(slug);          // its own address: the proxy's next check needs no request (#821)
     return club;
   } catch {
     return undefined;
