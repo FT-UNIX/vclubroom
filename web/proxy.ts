@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { clubExists } from "./server/club-exists";
+import { REFUSED_MARK, refusedAdmin } from "./server/admin-check";
 import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
 
 /*
@@ -21,6 +22,8 @@ export const PATH_HEADER = "x-clubroom-path";
 
 /** A club's public profile: answered 404 here when the club isn't public (server/club-exists.ts, NX-3). */
 export const CLUB_PROFILE = /^\/clubs\/([^/]+)\/about\/?$/;
+/** The admin console (app/(member)/admin). */
+const ADMIN_PATH = /^\/admin(\/|$)/;
 /** No page lives here: Next answers it with the 404 page. */
 const MISSING_PATH = "/_missing";
 
@@ -43,6 +46,9 @@ export async function proxy(request: NextRequest) {
   const club = CLUB_PROFILE.exec(pathname)?.[1];
   const document = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
   const missing = club !== undefined && document && !(await clubExists(decodeURIComponent(club)));
+  // A member on an admin page: the layout's forbidden() answers 403 only if the head waits for it (E43-S07, #715)
+  const refused = !missing && document && ADMIN_PATH.test(pathname) && (await refusedAdmin(request.headers.get("cookie") ?? ""));
+  if (refused) headers.set("user-agent", `${request.headers.get("user-agent") ?? ""} ${REFUSED_MARK}`);
   const response = missing
     ? NextResponse.rewrite(new URL(MISSING_PATH, request.url), { request: { headers } })
     : NextResponse.next({ request: { headers } });

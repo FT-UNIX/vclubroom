@@ -106,3 +106,11 @@ test("a visitor is sent to log in from settings, support, consent and the consol
     expect(response.headers()["location"], path).toContain(`/login?returnTo=${encodeURIComponent(path)}`);
   }
 });
+
+test("other refusals keep their status while the head streams: no such page, no such public club (#715)", async ({ page }) => {
+  // The streamed head starts the response before the layouts run (only a refused admin page waits, proxy.ts), so a
+  // refusal's status has to be decided by then: an address no route has, and a club profile the proxy checks first
+  for (const path of [`/no-such-page-${suffix}`, `/clubs/no-such-club-${suffix}/about`]) {
+    expect((await page.request.get(path)).status(), path).toBe(404);
+  }
+});
