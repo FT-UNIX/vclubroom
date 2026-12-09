@@ -8,8 +8,9 @@ export function ForbiddenView() {
   return (
     <EmptyState
       icon={ShieldAlertIcon}
+      page
       title="You don't have access to this page."
-      action={<Link to="/" className={buttonVariants({ variant: "outline" })}>Go home</Link>}
+      action={<Link to="/" className={buttonVariants()}>Go home</Link>}
     />
   );
 }

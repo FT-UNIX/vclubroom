@@ -12,6 +12,7 @@ export function ErrorView({ errorId, onRetry }: { errorId?: string; onRetry: () 
   return (
     <EmptyState
       pose="confused"
+      page
       title="Something went wrong on our side."
       description="Try again in a moment. If it keeps happening, the status page says whether we know."
       action={
@@ -40,7 +41,7 @@ function ErrorId({ id }: { id: string }) {
   return (
     <p className="flex items-center gap-1 text-xs text-muted-foreground">
       <span>Error ID <span className="font-mono select-all">{id}</span></span>
-      <Button variant="ghost" size="icon-sm" onClick={() => void copy()} aria-label="Copy the error ID">
+      <Button variant="ghost" size="icon-sm" onClick={() => void copy()} aria-label="Copy error ID">
         {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
       </Button>
       <span role="status" className="sr-only">{copied ? "Copied." : ""}</span>

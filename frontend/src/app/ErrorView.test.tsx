@@ -16,7 +16,7 @@ describe("ErrorView", () => {
     renderWithRouter(<ErrorView errorId="7f3a91" onRetry={onRetry} />);
 
     expect(screen.getByText("7f3a91")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy the error ID" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy error ID" })));
     expect(writeText).toHaveBeenCalledWith("7f3a91");
     expect(screen.getByRole("status").textContent).toBe("Copied.");
 

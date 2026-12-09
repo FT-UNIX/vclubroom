@@ -7,11 +7,12 @@ export function NotFoundPage() {
   return (
     <EmptyState
       pose="confused"
+      page
       title="Page not found"
       description="This page doesn't exist, or it moved."
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          <Link to="/" className={buttonVariants({ variant: "outline" })}>Back home</Link>
+          <Link to="/" className={buttonVariants()}>Back home</Link>
           <Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>
         </div>
       }
