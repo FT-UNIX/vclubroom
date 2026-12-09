@@ -1,6 +1,8 @@
 /* FullCalendar 7's classic theme in the app's colours (08-frontend §10): its palette variables point at the theme
-   tokens, so dark mode follows the app instead of FullCalendar's own data-color-scheme switch. */
-.fc {
+   tokens, so dark mode follows the app instead of FullCalendar's own data-color-scheme switch. v7 renders no stable
+   class of its own (no .fc), so they sit on our wrapper (CalendarView) and reach the grid by inheritance (#726): the
+   grid's lines are the app's --border, 1 px, in both themes. */
+.calendar-grid {
   --fc-classic-button: var(--background);
   --fc-classic-button-border: var(--border);
   --fc-classic-button-strong: var(--muted);
@@ -15,7 +17,7 @@
   --fc-classic-background-event-opacity: 15%;
   --fc-classic-background-event-foreground-opacity: 50%;
   --fc-classic-highlight: color-mix(in oklch, var(--primary) 15%, transparent);
-  --fc-classic-today: color-mix(in oklch, var(--primary) 10%, transparent);
+  --fc-classic-today: transparent;                 /* today is the circle on its number (.today-number) */
   --fc-classic-now: var(--destructive);
   --fc-classic-small-dot-width: 8px;
   --fc-classic-large-dot-width: 10px;
@@ -31,5 +33,34 @@
   font-size: 0.875rem;
 }
 /* Event classes we set ourselves still apply in v7. */
-.fc .event-cancelled { text-decoration: line-through; opacity: 0.6; }
-.fc .event-going { font-weight: 600; }
+.calendar-grid .event-cancelled { opacity: 0.6; }
+.calendar-grid .event-cancelled, .calendar-grid .event-cancelled * { text-decoration: line-through; }
+.calendar-grid .event-going { font-weight: 600; }
+
+/* #726, PT-15: today's day number in a 24 px primary circle (the cell carries aria-current="date") */
+.calendar-grid .today-number {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; padding: 0 4px; border-radius: 9999px;
+  background: var(--primary); color: var(--primary-foreground); font-weight: 600;
+}
+/* Blocks (multi-day in Month, everything in Week): the club's hue mixed into the card, its hue as the border, and a
+   3 px bar on the left like the List's. FullCalendar puts each event's colour in --fc-event-color. */
+.calendar-grid .club-block {
+  background-color: color-mix(in oklch, var(--fc-event-color) 18%, var(--card));
+  border: 1px solid var(--fc-event-color);
+  border-left-width: 3px;
+  color: var(--foreground);
+}
+/* Week's day header for today: the weekday at full strength beside the circled number */
+.calendar-grid .today-weekday { color: var(--foreground); font-weight: 600; }
+/* Week's blocks: the time compact and in mono, then the title; under ~110 px (overlapping events) the title comes
+   first, so the name survives */
+.calendar-grid .club-block { container-type: inline-size; }
+.calendar-grid .week-block { display: flex; flex-direction: column; overflow: hidden; padding: 1px 4px; line-height: 1.3; }
+/* The name leads: the title at 13 px semibold, the time 12 px mono at regular weight (also on a Going event, whose block
+   is bold); Martian Mono is wide, so its 12 px already reads as large */
+.calendar-grid .week-time { font-family: var(--font-mono); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.calendar-grid .week-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 110px) {
+  .calendar-grid .week-time { order: 2; }
+}
