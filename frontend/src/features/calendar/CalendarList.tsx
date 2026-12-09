@@ -1,3 +1,4 @@
+import { CheckIcon } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { clubHueStyle } from "@/shared/lib/clubHue";
@@ -32,7 +33,7 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
   return (
     <div className="space-y-4">
       {hiddenCount > 0 && (
-        <Button variant="ghost" size="sm" onClick={() => setEarlier(true)}>Show earlier this month ({hiddenCount})</Button>
+        <Button variant="ghost" size="sm" className="-ml-2.5 pointer-coarse:-ml-3" onClick={() => setEarlier(true)}>Show earlier this month ({hiddenCount})</Button>
       )}
       {shown.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
@@ -74,7 +75,8 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
         {second && <span className="block truncate text-[13px] text-muted-foreground">{second}</span>}
       </span>
       {(row.cancelled || row.rsvp) && (
-        <span className={cn("self-center shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-medium", row.cancelled ? "text-destructive" : "text-muted-foreground")}>
+        <span className={cn("inline-flex shrink-0 items-center gap-1 self-center rounded-md bg-muted px-2 py-0.5 text-xs font-semibold", row.cancelled ? "text-destructive" : "text-foreground")}>
+          {!row.cancelled && row.rsvp === "Going" && <CheckIcon className="size-3" aria-hidden="true" />}
           {row.cancelled ? "Cancelled" : row.rsvp}
         </span>
       )}

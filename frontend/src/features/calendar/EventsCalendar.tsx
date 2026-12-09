@@ -64,7 +64,9 @@ export function EventsCalendar({ items, loading, showClub, onRangeChange, deadli
           <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Next ${unit}`} onClick={() => step(1)}><ChevronRightIcon /></Button>
         </div>
         <div className="flex items-center gap-2 max-sm:ml-auto">
-          <Button variant="outline" className="pointer-coarse:min-h-11" disabled={showsToday} onClick={() => setDate(today)}>Today</Button>
+          {/* PT-15: on the current period Today stays focusable but does nothing (aria-disabled, at 50%) */}
+          <Button variant="outline" className="pointer-coarse:min-h-11 aria-disabled:opacity-50" aria-disabled={showsToday || undefined}
+                  onClick={() => { if (!showsToday) setDate(today); }}>Today</Button>
           {/* Pointing at or focusing the views warms the grid's code, so Month or Week opens at once */}
           <div onPointerEnter={preloadCalendarGrid} onFocus={preloadCalendarGrid}>
             <SegmentedControl label="View" value={view ?? "list"} onValueChange={(next) => pick(next as View)} options={options} />
