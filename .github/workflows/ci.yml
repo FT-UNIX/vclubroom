@@ -189,8 +189,9 @@ jobs:
         with:
           node-version: "26"                     # frontend/Dockerfile's node:26
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: package-lock.json   # the npm workspace's one lockfile, at the root (E43-S02)
       - run: npm ci
+        working-directory: .
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -222,7 +223,7 @@ jobs:
       - name: Build the backend and proxy images (not pushed)
         run: |
           docker build -t vclubroom-backend:ci backend
-          docker build -t vclubroom-proxy:ci frontend
+          docker build -t vclubroom-proxy:ci -f frontend/Dockerfile .   # the root: the workspace's lockfile is there
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the Rust backend image (not pushed; cargo-chef's dependency layer cached across runs)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

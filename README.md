@@ -83,7 +83,7 @@ Then, in two terminals, from the repository root:
 
 ```bash
 cd backend && ./run-dev.sh              # Spring Boot on :8080, dev profile, emails to Mailpit
-cd frontend && npm ci && npm run dev    # Vite on :5173, proxying the API, WebSocket and media to the backend
+npm ci && cd frontend && npm run dev    # Vite on :5173, proxying the API, WebSocket and media to the backend
 cd backend-rs && DB_PASSWORD=… PORT=8081 cargo run   # the Rust backend (E61), see backend-rs/README.md
 ```
 

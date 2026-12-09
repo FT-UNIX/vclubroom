@@ -1,0 +1,11 @@
+# Only the root-context images read this (frontend/Dockerfile, E43-S02); the backends build from their own folders.
+# Everything is out unless listed, so the backends, docs and node_modules never reach the build.
+*
+!package.json
+!package-lock.json
+!frontend/
+frontend/node_modules
+frontend/dist
+frontend/coverage
+frontend/**/*.log
+**/.env

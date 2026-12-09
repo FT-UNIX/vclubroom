@@ -177,7 +177,9 @@ services:
 
   proxy:
     image: ${IMAGE_REPO:-ghcr.io/ft-unix/vclubroom}-proxy:${APP_VERSION:-local}
-    build: ./frontend
+    build:
+      context: .                             # the root, for the npm workspace's lockfile (E43-S02)
+      dockerfile: frontend/Dockerfile
     networks: [default, internal]            # the published port needs default; the backends are on internal
     environment:
       # Filled into the nginx config at start-up (frontend/nginx/templates): the secret the Rust backend trusts.

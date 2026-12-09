@@ -11,8 +11,8 @@ backend/target/
 *.class
 *.log
 
-# Node / Vite
-frontend/node_modules/
+# Node / Vite (one npm workspace: node_modules at the root)
+node_modules/
 frontend/dist/
 frontend/coverage/
 
