@@ -1,4 +1,4 @@
-import { HydrationBoundary } from "@tanstack/react-query";
+import { HydrationBoundary } from "../../../query/HydrationBoundary";
 import type { ReactNode } from "react";
 import { OutletProvider } from "@/shared/navigation";
 import { MessagesPage } from "../../../client/messages-layout";

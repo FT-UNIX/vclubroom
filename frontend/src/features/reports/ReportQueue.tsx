@@ -31,7 +31,7 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
           <p className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
             <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>
-            <span className="text-muted-foreground">
+            <span suppressHydrationWarning className="text-muted-foreground">
               by {r.targetAuthor?.displayName ?? "someone"}{r.createdAt ? ` · reported ${formatRelative(r.createdAt)}` : ""}
             </span>
           </p>

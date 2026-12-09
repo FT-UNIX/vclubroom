@@ -1,4 +1,4 @@
-import { HydrationBoundary } from "@tanstack/react-query";
+import { HydrationBoundary } from "../query/HydrationBoundary";
 import { discoveryKeys } from "@/features/discovery";
 import { RootPage } from "../client/root-page";
 import { publicData } from "../server/public";

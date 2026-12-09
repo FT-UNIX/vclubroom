@@ -33,7 +33,7 @@ export function SupportPage() {
                   <span className="font-medium">{ticket.title}</span>
                   {ticket.status && <TicketStatusBadge status={ticket.status} />}
                 </span>
-                <span className="block text-xs text-muted-foreground">
+                <span suppressHydrationWarning className="block text-xs text-muted-foreground">
                   {ticket.ref} · {typeLabel(ticket.type)}{ticket.createdAt && ` · sent ${formatRelative(ticket.createdAt)}`}
                 </span>
               </Link>

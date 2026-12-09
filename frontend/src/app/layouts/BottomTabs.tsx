@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useUnreadMessages } from "@/features/conversations";
 import { usePendingFriendRequests } from "@/shared/api/friendRequests";
+import { useHydrated } from "@/shared/lib/useHydrated";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
 
@@ -67,6 +68,7 @@ function useCommunitySection() {
     try { sessionStorage.setItem(COMMUNITY_KEY, pathname); } catch { /* private mode: always Posts */ }
   }, [active, pathname]);
   let last: string | null = null;
-  try { last = sessionStorage.getItem(COMMUNITY_KEY); } catch { /* as above */ }
+  // Browser storage only after hydration: the server has none, and the link must match its HTML first
+  if (useHydrated()) try { last = sessionStorage.getItem(COMMUNITY_KEY); } catch { /* as above */ }
   return { active, to: last && /^\/(community|people)(\/|$)/.test(last) ? last : "/community" };
 }

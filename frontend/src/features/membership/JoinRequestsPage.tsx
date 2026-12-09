@@ -79,7 +79,7 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
             <span className="font-medium">{name}</span>
             {request.requester?.login && <span className="text-muted-foreground"> @{request.requester.login}</span>}
           </p>
-          {request.createdAt && <p className="text-xs text-muted-foreground">Asked {formatRelative(request.createdAt)}</p>}
+          {request.createdAt && <p suppressHydrationWarning className="text-xs text-muted-foreground">Asked {formatRelative(request.createdAt)}</p>}
           {request.message && <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground">{request.message}</blockquote>}
         </div>
         <div className="flex gap-2">

@@ -111,7 +111,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
         <p>
           <PersonLink login={comment.author?.login} name={author} className="font-medium" />{" "}
           {comment.createdAt && (
-            <time dateTime={comment.createdAt} title={formatDateTime(comment.createdAt)} className="text-xs text-muted-foreground">
+            <time suppressHydrationWarning dateTime={comment.createdAt} title={formatDateTime(comment.createdAt)} className="text-xs text-muted-foreground">
               {formatRelative(comment.createdAt)}{comment.editedAt && " · edited"}
             </time>
           )}

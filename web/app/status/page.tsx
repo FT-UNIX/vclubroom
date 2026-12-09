@@ -1,4 +1,4 @@
-import { HydrationBoundary } from "@tanstack/react-query";
+import { HydrationBoundary } from "../../query/HydrationBoundary";
 import { platformKeys } from "@/features/platform";
 import { StatusPage } from "../../client/status";
 import { pageMetadata } from "../../server/metadata";

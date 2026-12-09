@@ -59,7 +59,7 @@ export function OpsCard() {
             {stuck.length > 0 && (
               <ul aria-label="Stuck listeners" className="mt-1 space-y-0.5">
                 {stuck.map((l) => (
-                  <li key={`${l.listener}-${l.eventType}`} className="text-destructive">
+                  <li suppressHydrationWarning key={`${l.listener}-${l.eventType}`} className="text-destructive">
                     {l.listener} ({l.eventType}): {l.count}, oldest {formatRelative(l.oldest!)}
                   </li>
                 ))}
@@ -77,7 +77,7 @@ export function OpsCard() {
           {tickets && (
             <div>
               <p className="font-medium">Tickets</p>
-              <p className="text-muted-foreground">
+              <p suppressHydrationWarning className="text-muted-foreground">
                 {waitingForTracker === 0 ? "The tracker has every ticket." : `${waitingForTracker} waiting for the tracker.`}
                 {tickets.lastRead && ` Read ${formatRelative(tickets.lastRead)}.`}
               </p>

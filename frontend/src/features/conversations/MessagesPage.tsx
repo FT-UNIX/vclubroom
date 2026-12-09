@@ -127,7 +127,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1 self-start pt-0.5">
                       {c.lastMessageAt && (
-                        <time dateTime={c.lastMessageAt} title={formatDateTime(c.lastMessageAt)}
+                        <time suppressHydrationWarning dateTime={c.lastMessageAt} title={formatDateTime(c.lastMessageAt)}
                               className={cn("text-xs tabular-nums", unread > 0 ? "font-semibold text-foreground" : "text-muted-foreground")}>
                           {formatListTime(c.lastMessageAt)}
                         </time>

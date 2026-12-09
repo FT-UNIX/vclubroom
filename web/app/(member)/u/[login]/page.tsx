@@ -1,4 +1,4 @@
-import { HydrationBoundary } from "@tanstack/react-query";
+import { HydrationBoundary } from "../../../../query/HydrationBoundary";
 import { ProfilePage } from "../../../../client/profile";
 import { peoplePage } from "../../../../server/people";
 

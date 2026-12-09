@@ -55,7 +55,7 @@ function ClubContentQueue() {
             const ids = row.reportIds ?? (r.id ? [r.id] : []);
             return (
               <li key={r.id} className="space-y-2 p-4">
-                <p className="font-mono text-xs text-muted-foreground">
+                <p suppressHydrationWarning className="font-mono text-xs text-muted-foreground">
                   <Link to={`/c/${row.clubSlug}`} className="hover:underline">{row.clubName}</Link>
                   {" · "}{(r.targetType ?? "").toLowerCase().replaceAll("_", " ")}
                   {" · "}{row.reporters ?? 1} {(row.reporters ?? 1) === 1 ? "report" : "reports"}
