@@ -4,19 +4,11 @@ import { type Typist, useTypingSignal, useTypists } from "@/shared/realtime/typi
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
+import { conversationKeys } from "./keys";
 
 export type Conversation = components["schemas"]["ConversationView"];
 export type DirectMessage = components["schemas"]["DirectMessageView"];
 export type MessagingSettings = components["schemas"]["MessagingSettings"];
-
-export const conversationKeys = {
-  all: ["conversations"] as const,
-  list: ["conversations", "list"] as const,
-  one: (id: string) => ["conversations", "one", id] as const,
-  messages: (id: string) => ["conversations", "messages", id] as const,
-  canMessage: (userId: string) => ["conversations", "can-message", userId] as const,
-  settings: ["conversations", "settings"] as const,
-};
 
 /** My conversations, the most recently active first (E27-S02). */
 export function useConversations(enabled = true) {
@@ -91,7 +83,7 @@ export function useConversationsLive() {
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     }
     void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
-  });
+  }, { resync: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.list }) });   // E43-S06: once listening
 }
 
 /**
@@ -230,3 +222,5 @@ export function useSaveMessagingSettings() {
     onSuccess: (data) => queryClient.setQueryData(conversationKeys.settings, data),
   });
 }
+
+export { conversationKeys } from "./keys";

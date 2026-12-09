@@ -1,4 +1,4 @@
-import { HydrationBoundary } from "@tanstack/react-query";
+import { HydrationBoundary } from "../../query/HydrationBoundary";
 import { directoryQuery, discoveryKeys, readFilters } from "@/features/discovery";
 import { ClubDirectoryPage } from "../../client/club-directory";
 import { pageMetadata, queryString, searchParamsOf } from "../../server/metadata";

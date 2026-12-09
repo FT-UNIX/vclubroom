@@ -76,13 +76,20 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
   return <RealtimeContext.Provider value={state}>{children}</RealtimeContext.Provider>;
 }
 
-/** Subscribes while mounted (and connected); subscribes again by itself after a reconnect. */
-export function useTopic<T>(destination: string | null, onMessage: (envelope: RealtimeEnvelope<T>) => void): void {
+/**
+ * Subscribes while mounted (and connected); subscribes again by itself after a reconnect. `resync` runs each time the
+ * subscription starts: what changed between the data's first load (on the server, or before the client loaded) and
+ * the subscription was never pushed, so a live count asks again once it's listening (E43-S06).
+ */
+export function useTopic<T>(destination: string | null, onMessage: (envelope: RealtimeEnvelope<T>) => void,
+                            { resync }: { resync?: () => void } = {}): void {
   const { client, connected } = useContext(RealtimeContext);
   const handler = useRef(onMessage);
+  const catchUp = useRef(resync);
 
   useEffect(() => {
     handler.current = onMessage;
+    catchUp.current = resync;
   });
 
   useEffect(() => {
@@ -90,6 +97,7 @@ export function useTopic<T>(destination: string | null, onMessage: (envelope: Re
     const subscription: StompSubscription = client.subscribe(destination, (message: IMessage) => {
       handler.current(JSON.parse(message.body) as RealtimeEnvelope<T>);
     });
+    catchUp.current?.();
     return () => subscription.unsubscribe();
   }, [client, connected, destination]);
 }

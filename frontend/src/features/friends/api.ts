@@ -1,18 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
-import { friendRequestsKey } from "@/shared/api/friendRequests";
 import type { components } from "@/shared/api/schema";
+import { friendKeys } from "./keys";
 
 export type Friendship = components["schemas"]["FriendshipView"];
 export type { FriendRequests } from "@/shared/api/friendRequests";
 export type Friend = components["schemas"]["FriendView"];
-
-const friendKeys = {
-  all: ["friends"] as const,
-  list: ["friends", "list"] as const,
-  requests: friendRequestsKey,
-  with: (userId: string) => ["friends", "with", userId] as const,
-};
 
 /** Where I stand with someone (E26-S01): NONE, REQUESTED, RECEIVED or FRIENDS. */
 export function useFriendship(userId: string | undefined, enabled = true) {
@@ -146,3 +139,5 @@ export function useChooseFollowPrivacy() {
     onSuccess: (data) => queryClient.setQueryData(["follow-privacy"], data),
   });
 }
+
+export { friendKeys } from "./keys";

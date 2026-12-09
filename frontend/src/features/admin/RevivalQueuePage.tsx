@@ -54,7 +54,7 @@ function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject:
             <CardTitle><Link to={`/c/${request.clubSlug}`} className="hover:underline">{request.clubName}</Link></CardTitle>
             <CardDescription>
               {request.requesterName ?? "A student"} wants to revive it
-              {request.createdAt && ` · ${formatRelative(request.createdAt)}`}
+              {request.createdAt && <> · <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></>}
             </CardDescription>
           </div>
           <div className="flex gap-2">

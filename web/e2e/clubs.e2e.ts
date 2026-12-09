@@ -102,7 +102,7 @@ test("every club route answers and renders without an error", async ({ browser }
     "/settings/requests", "/settings/invites", "/settings/roles", "/settings/groups", "/settings/spaces", "/settings/emoji",
     "/settings/ownership", "/settings/reports"].map((rest) => `/c/${club.slug}${rest}`);
   for (const path of [...routes, channelPath, "/calendar", "/clubs/new"]) {
-    const response = await page.goto(path);
+    const response = await page.goto(path, { waitUntil: "networkidle" });   // late hydration errors too
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("main"), path).not.toContainText("Something went wrong");
     if (path.startsWith("/c/")) await expect(page.getByRole("heading", { name: club.name }).first(), path).toBeVisible();

@@ -56,7 +56,7 @@ function FeedCard({ item }: { item: FeedItem }) {
             </CustomEmojiProvider>
           </p>
         )}
-        <p className="text-xs text-muted-foreground"><time dateTime={item.at} title={item.at ? formatDateTime(item.at) : undefined}>{item.at ? formatRelative(item.at) : ""}</time></p>
+        <p className="text-xs text-muted-foreground"><time suppressHydrationWarning dateTime={item.at} title={item.at ? formatDateTime(item.at) : undefined}>{item.at ? formatRelative(item.at) : ""}</time></p>
       </div>
     </li>
   );

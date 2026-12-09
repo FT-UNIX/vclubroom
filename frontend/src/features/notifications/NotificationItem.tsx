@@ -14,7 +14,7 @@ export function NotificationItem({ notification }: { notification: Notification 
         </span>
         {notification.body && <span className="block truncate text-muted-foreground">{notification.body}</span>}
         {notification.createdAt && (
-          <time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)} className="block text-xs text-muted-foreground">
+          <time suppressHydrationWarning dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)} className="block text-xs text-muted-foreground">
             {formatRelative(notification.createdAt)}
           </time>
         )}
