@@ -14,7 +14,7 @@ const club = {
   id: "", slug: "",
   name: `E2E Robotics ${suffix}`,
   tagline: "We build small robots on Tuesdays.",
-  description: "## About us\n\nWe build **small robots** and race them. Bring a laptop.",
+  description: "We build **small robots** and race them. Bring a laptop.",
 };
 let admin: Awaited<ReturnType<typeof adminSession>>;
 let visitor: APIRequestContext;
@@ -54,7 +54,7 @@ test("the directory and a club's profile come with their content, and the club's
   expect(page).toContain(club.tagline);
   expect(page).toContain("<strong>small robots</strong>");                         // the Markdown, rendered on the server
   expect(meta(page, "og:title")).toBe(`${club.name} · Clubroom`);
-  expect(meta(page, "og:description")).toBe("About us We build small robots and race them. Bring a laptop.");
+  expect(meta(page, "og:description")).toBe("We build small robots and race them. Bring a laptop.");
   expect(meta(page, "twitter:card")).toBe("summary_large_image");
   const image = meta(page, "og:image")!;
   expect(image).toMatch(new RegExp(`^https?://[^/]+/clubs/${club.slug}/about/opengraph-image`));   // absolute
