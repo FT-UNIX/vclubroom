@@ -52,9 +52,9 @@ function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject:
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <CardTitle><Link to={`/c/${request.clubSlug}`} className="hover:underline">{request.clubName}</Link></CardTitle>
-            <CardDescription suppressHydrationWarning>
+            <CardDescription>
               {request.requesterName ?? "A student"} wants to revive it
-              {request.createdAt && ` · ${formatRelative(request.createdAt)}`}
+              {request.createdAt && <> · <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></>}
             </CardDescription>
           </div>
           <div className="flex gap-2">

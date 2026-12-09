@@ -55,11 +55,11 @@ function ClubContentQueue() {
             const ids = row.reportIds ?? (r.id ? [r.id] : []);
             return (
               <li key={r.id} className="space-y-2 p-4">
-                <p suppressHydrationWarning className="font-mono text-xs text-muted-foreground">
+                <p className="font-mono text-xs text-muted-foreground">
                   <Link to={`/c/${row.clubSlug}`} className="hover:underline">{row.clubName}</Link>
                   {" · "}{(r.targetType ?? "").toLowerCase().replaceAll("_", " ")}
                   {" · "}{row.reporters ?? 1} {(row.reporters ?? 1) === 1 ? "report" : "reports"}
-                  {row.firstReportedAt && ` · since ${formatRelative(row.firstReportedAt)}`}
+                  {row.firstReportedAt && <> · since <span suppressHydrationWarning>{formatRelative(row.firstReportedAt)}</span></>}
                 </p>
                 <p className="font-semibold">{r.reason}</p>
                 {r.excerpt && <p className="line-clamp-3 text-sm break-words text-muted-foreground">{r.excerpt}</p>}

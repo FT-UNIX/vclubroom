@@ -67,7 +67,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
           <Badge>{club.category}</Badge>
           {club.tags?.map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>)}
         </div>
-        {club.createdAt && <p suppressHydrationWarning className="text-xs text-muted-foreground">Requested {formatRelative(club.createdAt)}</p>}
+        {club.createdAt && <p className="text-xs text-muted-foreground">Requested <span suppressHydrationWarning>{formatRelative(club.createdAt)}</span></p>}
         {club.description && (showDescription
           ? <Markdown>{club.description}</Markdown>
           : <Button variant="link" className="h-auto px-0" onClick={() => setShowDescription(true)}>Show description</Button>)}

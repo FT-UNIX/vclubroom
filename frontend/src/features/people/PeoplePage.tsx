@@ -264,7 +264,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
           <ul className="divide-y rounded-xl border bg-card">
             {sent.map((r) => (
               <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={r.person?.displayName ?? r.person?.login ?? "Someone"} login={r.person?.login}
-                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <span suppressHydrationWarning>Sent {formatRelative(r.sentAt)}</span> : "Sent"} actions={<>
+                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },
                                                   { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toast.error(e.message) })}>
