@@ -19,7 +19,11 @@ import { chromium } from "@playwright/test";
 const BUDGET_KB = { member: 260, visitor: 240 };
 // E43-S15: each member page within Home's budget. Measured here after E43-S15: club 243.9, members 232.6, events 236.2
 // (its List; Month and Week load FullCalendar when picked), Community 251.3, People 226.0, a profile 223.0, Messages 224.1.
-const PAGES = ["/c/size-club", "/c/size-club/members", "/c/size-club/events", "/community", "/people", "/u/dana", "/messages"];
+// E43-S07: Settings, Help and the admin console (as an admin) too. Measured: Profile settings 231.2 (260.7 while the eight
+// sections shared one module), Help 215.1, the console 216.8.
+const PAGES = ["/c/size-club", "/c/size-club/members", "/c/size-club/events", "/community", "/people", "/u/dana", "/messages",
+  "/settings/profile", "/support"];
+const ADMIN_PAGES = ["/admin"];
 const PATH = process.env.SIZE_PATH ?? "/";
 const PORT = Number(process.env.SIZE_PORT ?? 5494);
 const app = new URL("../.next/standalone/web/", import.meta.url);
@@ -36,6 +40,7 @@ cpSync(new URL("../public/", import.meta.url), new URL("public/", app), { recurs
 // answers (FIXTURES) let the member pages render as a member sees them (a club's frame and tabs, a profile); everything
 // else is 404. The pages that need more data load it in the browser, and fail quietly.
 const SESSION = "size-check";
+const ADMIN_SESSION = "size-admin";
 const ME = { id: "u-size", login: "dana", displayName: "Dana Costa", roles: [], platformRoles: [] };
 const CLUB = { id: "c-size", slug: "size-club", name: "Size Club", status: "ACTIVE", visibility: "PUBLIC", category: "Tech" };
 const FIXTURES = {
@@ -46,10 +51,14 @@ const FIXTURES = {
   "/api/clubs/c-size/member-summary": { total: 12 },
   "/api/clubs/c-size/spaces": [],
   "/api/users/by-login/dana/profile": { id: "u-size", login: "dana", displayName: "Dana Costa" },
+  "/api/support/tickets": [],
 };
 const api = createServer((request, response) => {
-  const fixture = FIXTURES[(request.url ?? "").split("?")[0]];
-  const signedIn = (request.headers.cookie ?? "").includes(`SESSION=${SESSION}`);
+  const cookie = request.headers.cookie ?? "";
+  const admin = cookie.includes(`SESSION=${ADMIN_SESSION}`);
+  const signedIn = admin || cookie.includes(`SESSION=${SESSION}`);
+  const path = (request.url ?? "").split("?")[0];
+  const fixture = path === "/api/me" && admin ? { ...ME, admin: true } : FIXTURES[path];
   const status = !signedIn && request.url?.startsWith("/api/me") ? 401 : fixture ? 200 : 404;
   response.writeHead(status, { "content-type": "application/json" });
   response.end(status === 200 ? JSON.stringify(fixture) : "{}");
@@ -72,7 +81,7 @@ try {
    */
   async function visit(member, prefetch, path = PATH) {
     const context = await browser.newContext();
-    if (member) await context.addCookies([{ name: "SESSION", value: SESSION, url: `http://127.0.0.1:${PORT}` }]);
+    if (member) await context.addCookies([{ name: "SESSION", value: member === "admin" ? ADMIN_SESSION : SESSION, url: `http://127.0.0.1:${PORT}` }]);
     const page = await context.newPage();
     if (!prefetch) await page.route("**/*", (route) => route.request().headers()["next-router-prefetch"] ? route.abort() : route.continue());
     const scripts = [];
@@ -103,8 +112,8 @@ try {
   }
   if (!process.env.SIZE_PATH) {
     console.log("Signed-in first visits to member pages (E43-S15):");
-    for (const path of PAGES) {
-      const total = (await visit(true, false, path)).reduce((sum, { kb }) => sum + kb, 0);
+    for (const [path, who] of [...PAGES.map((p) => [p, true]), ...ADMIN_PAGES.map((p) => [p, "admin"])]) {
+      const total = (await visit(who, false, path)).reduce((sum, { kb }) => sum + kb, 0);
       if (total > BUDGET_KB.member) {
         console.error(`✖ ${path} downloads ${total.toFixed(1)} KB of JavaScript gzipped, ${(total - BUDGET_KB.member).toFixed(1)} KB over the ${BUDGET_KB.member} KB budget.`);
         process.exitCode = 1;
