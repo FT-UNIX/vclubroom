@@ -1,4 +1,3 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { ImageIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -14,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/shared/ui/switch";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Club, type UpdateClubInput, useCategories, useUpdateClub } from "./api";
-import { clubFormSchema, parseTags, type ClubFormValues } from "./clubForm";
+import { clubFormResolver, parseTags, type ClubFormValues } from "./clubForm";
 import { ClubAddressForm } from "./ClubAddressForm";
 import { useCurrentClub } from "./currentClub";
 
@@ -47,7 +46,7 @@ export function ClubSettingsProfile() {
   const club = useCurrentClub();
   const { data: categories = [] } = useCategories();
   const update = useUpdateClub(club.id!);
-  const form = useForm({ resolver: zodResolver(clubFormSchema), values: formValues(club), mode: "onTouched" });
+  const form = useForm({ resolver: clubFormResolver, values: formValues(club), mode: "onTouched" });
   const [open, setOpen] = useState(club.joinPolicy === "OPEN");
   const [avatar, setAvatar] = useState<Picked | null>(null);
   const [banner, setBanner] = useState<Picked | null>(null);

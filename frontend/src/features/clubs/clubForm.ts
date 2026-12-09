@@ -1,7 +1,7 @@
-import { z } from "zod/mini";   // the tree-shakable build: a form pays for the checks it uses (E43-S15)
+import type { Resolver } from "react-hook-form";
+import type { z } from "zod/mini";
 import type { CreateClubInput } from "./api";
-
-const TAG = /^[a-z0-9-]{2,24}$/;
+import type { clubFormSchema } from "./clubFormSchema";
 
 /** "Chess, #board-games  chess" → ["chess", "board-games"]: lowercase, no "#", no duplicates. */
 export function parseTags(input: string): string[] {
@@ -9,19 +9,16 @@ export function parseTags(input: string): string[] {
   return [...new Set(tags)];
 }
 
-/** Same limits as the backend's CreateClubRequest, so most mistakes are caught before submitting. */
-export const clubFormSchema = z.object({
-  name: z.string().check(z.trim(), z.minLength(3, "Use at least 3 characters."), z.maxLength(60, "Use at most 60 characters.")),
-  tagline: z.string().check(z.trim(), z.maxLength(140, "Use at most 140 characters.")),
-  category: z.string().check(z.minLength(1, "Choose a category.")),
-  description: z.string().check(z.trim(), z.maxLength(5000, "Use at most 5000 characters.")),
-  tags: z.string().check(
-    z.refine((value) => parseTags(value).length <= 10, "Use at most 10 tags."),
-    z.refine((value) => parseTags(value).every((tag) => TAG.test(tag)), "Tags are 2–24 lowercase letters, digits or hyphens."),
-  ),
-});
-
 export type ClubFormValues = z.input<typeof clubFormSchema>;
+
+/**
+ * The club form's checks (clubFormSchema), loaded the first time they run: a field left or the form sent (#744). zod
+ * is about 30 KB, which a club's settings › Profile would otherwise download on every first visit.
+ */
+export const clubFormResolver: Resolver<ClubFormValues> = async (values, context, options) => {
+  const [{ zodResolver }, { clubFormSchema }] = await Promise.all([import("@hookform/resolvers/zod"), import("./clubFormSchema")]);
+  return zodResolver(clubFormSchema)(values, context, options);
+};
 
 export const emptyClubForm: ClubFormValues = { name: "", tagline: "", category: "", description: "", tags: "" };
 

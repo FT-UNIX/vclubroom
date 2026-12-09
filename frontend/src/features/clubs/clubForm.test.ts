@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clubFormSchema, emptyClubForm, parseTags, toCreateClubRequest } from "./clubForm";
+import { emptyClubForm, parseTags, toCreateClubRequest } from "./clubForm";
+import { clubFormSchema } from "./clubFormSchema";
 
 describe("parseTags", () => {
   it("normalises what people type", () => {
