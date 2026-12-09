@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 
 /**
@@ -12,22 +12,50 @@ export function tabClass(current: boolean) {
   );
 }
 
+/** The edge fade's width, which a selected tab is kept clear of. */
+const FADE = 24;
+
 /**
  * A row of underline tabs on a bottom border that scrolls sideways when it's wider than the screen, with a 24 px fade
  * on whichever edge has more (E59-S03). `end` sits after the row, outside the scroll (a filter such as Following).
+ *
+ * On a phone the scroll runs to the screen's edges, its 16 px inset inside it (#765): tabs past the edge show under the
+ * fade, cut by the screen, so the row reads as one that scrolls rather than one that ends. The selected tab (the page's,
+ * or a pressed filter) scrolls fully into view, clear of the fade, when the page opens and whenever it changes.
  */
 export function TabRow({ as: Tag = "nav", label, end, children, className }: {
   as?: "nav" | "div"; label: string; end?: ReactNode; children: ReactNode; className?: string;
 }) {
   const fade = useEdgeFade<HTMLDivElement>();
+  useSelectedInView(fade.ref);
   return (
-    <Tag aria-label={label} role={Tag === "div" ? "group" : undefined} className={cn("-mx-4 flex items-end border-b px-4 sm:mx-0 sm:px-0", className)}>
-      <div ref={fade.ref} onScroll={fade.update} style={fade.style} className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
+    <Tag aria-label={label} role={Tag === "div" ? "group" : undefined} className={cn("-mx-4 flex items-end border-b sm:mx-0", end && "pr-4 sm:pr-0", className)}>
+      <div ref={fade.ref} onScroll={fade.update} style={fade.style}
+           className={cn("min-w-0 flex-1 overflow-x-auto scroll-px-4 pl-4 [scrollbar-width:none] sm:scroll-px-0 sm:pl-0", !end && "pr-4 sm:pr-0")}>
         <ul className="flex w-max min-w-full gap-1">{children}</ul>
       </div>
       {end && <div className="ml-1 flex shrink-0 items-center self-center border-l pl-2">{end}</div>}
     </Tag>
   );
+}
+
+/** Scrolls the row so its selected tab is whole and clear of the fade: at once on the first paint, then smoothly. */
+function useSelectedInView(ref: RefObject<HTMLElement | null>) {
+  const shown = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    const selected = row?.querySelector('[aria-current="page"], [aria-pressed="true"]');
+    if (!row || !selected || selected === shown.current) return;
+    const box = row.getBoundingClientRect(), tab = selected.getBoundingClientRect();
+    if (box.width === 0) return;                         // hidden (Community's topics in a room): when it shows
+    const first = shown.current === null;
+    shown.current = selected;
+    const start = box.left + (row.scrollLeft > 0 ? FADE : 0), end = box.right - FADE;
+    const by = tab.left < start ? tab.left - start : tab.right > end ? tab.right - end : 0;
+    if (by === 0) return;
+    const still = first || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    row.scrollTo({ left: row.scrollLeft + by, behavior: still ? "instant" : "smooth" });
+  });
 }
 
 function useEdgeFade<T extends HTMLElement>() {
