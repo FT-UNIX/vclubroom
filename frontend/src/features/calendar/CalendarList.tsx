@@ -59,7 +59,7 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
 
 type Row = {
   key: string; link: string; time: string; title: string; club?: string; clubId?: string;
-  /** On a multi-day event's later days: "Day 2 of 3", so the repeats don't read as separate events. */
+  /** On each day of a multi-day event: "Day 2 of 3", so the repeats don't read as separate events. */
   part?: string;
   cancelled: boolean; rsvp?: "Going" | "Maybe"; deadline: boolean; sort: string;
 };
@@ -108,7 +108,7 @@ export function rowsByDay(items: CalendarItem[], deadlines: CalendarDeadline[], 
         : day === first ? `from ${formatTime(start)}` : day === last && end ? `until ${formatTime(end)}` : "All day";
       add(day, {
         key: `${id}-${day}`, link: `/events/${id}`, time, title: item.title ?? "", club: item.clubName, clubId: item.clubId,
-        part: index > 0 ? `Day ${index + 1} of ${span.length}` : undefined,
+        part: span.length > 1 ? `Day ${index + 1} of ${span.length}` : undefined,
         cancelled: item.status === "CANCELLED", rsvp, deadline: false, sort: day === first ? start : `${day}T00:00`,
       });
     });

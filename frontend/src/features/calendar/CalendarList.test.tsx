@@ -41,7 +41,7 @@ describe("CalendarList (PT-15)", () => {
     const rows = screen.getAllByRole("link", { name: /Camp/ });
     expect(rows.map((row) => row.querySelector(".font-mono")?.textContent)).toEqual(["from 19:00", "All day", "until 01:00"]);
     expect(rows[0]!.textContent).not.toContain("Robotics");
-    expect(rows[2]!.textContent).toContain("Day 3 of 3");
+    expect(rows.map((row) => row.textContent?.match(/Day \d of \d/)?.[0])).toEqual(["Day 1 of 3", "Day 2 of 3", "Day 3 of 3"]);
     expect(rows[0]!.textContent).toContain("Cancelled");
   });
 });
