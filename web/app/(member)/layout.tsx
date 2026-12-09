@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { RequireAuth } from "../../client/auth";
+import { RequireAuth } from "../../client/require-auth";
 import { requireMe } from "../../server/session";
 
 /**
