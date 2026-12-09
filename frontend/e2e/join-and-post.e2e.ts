@@ -20,10 +20,11 @@ async function sessionAs(baseURL: string, username: string, password: string) {
   const xsrf = async () => ({ "X-XSRF-TOKEN": (await api.storageState()).cookies.find((c) => c.name === "XSRF-TOKEN")?.value ?? "" });
   const login = await api.post("/api/auth/login", { data: { username, password }, headers: await xsrf() });
   // On a stack with a two-factor key, the enrolled admin answers a code (#708).
-  const secret = process.env.E2E_ADMIN_TOTP_SECRET;
-  if (login.status() === 401 && secret && (await login.json()).code === "TWO_FACTOR_REQUIRED") {
+  if (login.status() === 401 && (await login.json()).code === "TWO_FACTOR_REQUIRED") {
+    const secret = process.env.E2E_ADMIN_TOTP_SECRET;
+    expect(secret, "set E2E_ADMIN_TOTP_SECRET (the harness's .env has HARNESS_ADMIN_TOTP_SECRET)").toBeTruthy();
     const post = async (code: string) => api.post("/api/auth/two-factor", { data: { code }, headers: await xsrf() });
-    expect(await secondStep(post, secret), `the second step as ${username}`).toBeTruthy();
+    expect(await secondStep(post, secret!), `the second step as ${username}`).toBeTruthy();
   } else {
     expect(login.ok(), `log in as ${username}`).toBeTruthy();
   }

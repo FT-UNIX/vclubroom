@@ -36,14 +36,22 @@ export function totpAt(secret: string, step: number): string {
   return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
+/** The last step this process sent a code for: the server takes each step once, and a refused code counts as a failed
+ * attempt towards a lockout, so the next sign-in waits for a fresh step instead of sending a spent code. */
+let lastStep = -1;
+
+const nextStep = () => new Promise((resolve) => setTimeout(resolve, PERIOD_MS - (Date.now() % PERIOD_MS) + 200));
+
 /**
- * The second step of a sign-in that answered 401 TWO_FACTOR_REQUIRED. A code already used (the same step as an earlier
- * sign-in) is refused, so it tries once more in the next step. Returns whether the server took a code.
+ * The second step of a sign-in that answered 401 TWO_FACTOR_REQUIRED. Another process (the harness) may have used this
+ * step's code already, so a refusal tries once more in the next step. Returns whether the server took a code.
  */
 export async function secondStep(post: (code: string) => Promise<{ ok(): boolean }>, secret: string): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    if ((await post(totpAt(secret, Math.floor(Date.now() / PERIOD_MS)))).ok()) return true;
-    await new Promise((resolve) => setTimeout(resolve, PERIOD_MS - (Date.now() % PERIOD_MS) + 200));
+    if (Math.floor(Date.now() / PERIOD_MS) <= lastStep) await nextStep();
+    lastStep = Math.floor(Date.now() / PERIOD_MS);
+    if ((await post(totpAt(secret, lastStep))).ok()) return true;
+    await nextStep();
   }
   return false;
 }

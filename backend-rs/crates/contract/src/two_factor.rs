@@ -7,6 +7,7 @@
 //! once: the server takes only a step later than the last one used, so a second sign-in in the same 30 seconds waits
 //! for the next step.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -68,13 +69,21 @@ pub async fn next_step() {
     tokio::time::sleep(Duration::from_millis(left + 200)).await;
 }
 
-/// The second step of a sign-in that answered `TWO_FACTOR_REQUIRED`. A code already used (the same step as an
-/// earlier sign-in) is refused, so it tries once more in the next step.
+/// The step after the last one this process sent a code for (0: none yet). A refused code counts as a failed attempt
+/// towards a lockout, so a sign-in waits for a fresh step rather than send a code it knows is spent.
+static NEXT_FREE_STEP: AtomicU64 = AtomicU64::new(0);
+
+/// The second step of a sign-in that answered `TWO_FACTOR_REQUIRED`. Another process (an e2e suite) may have used
+/// this step's code already, so a refusal tries once more in the next step.
 ///
 /// # Panics
 /// The server refuses the code twice.
 pub async fn second_step(browser: &Client, secret: &str) {
     for attempt in 0..2 {
+        if now().as_secs() / PERIOD < NEXT_FREE_STEP.load(Ordering::SeqCst) {
+            next_step().await;
+        }
+        NEXT_FREE_STEP.store(now().as_secs() / PERIOD + 1, Ordering::SeqCst);
         let answer = browser.post("/api/auth/two-factor", json!({ "code": code(secret) })).await;
         if answer.status.is_success() {
             return;
@@ -98,6 +107,7 @@ pub async fn enroll(browser: &Client, password: &str) -> Option<String> {
     let setup = browser.post("/api/me/two-factor", json!({ "password": password })).await;
     assert!(setup.status.is_success(), "starting the setup: {}", setup.describe());
     let secret = setup.body["secret"].as_str().expect("the setup's secret").to_owned();
+    NEXT_FREE_STEP.store(now().as_secs() / PERIOD + 1, Ordering::SeqCst);
     let confirmed = browser.post("/api/me/two-factor/confirm", json!({ "code": code(&secret) })).await;
     assert!(confirmed.status.is_success(), "confirming the setup: {}", confirmed.describe());
     Some(secret)
