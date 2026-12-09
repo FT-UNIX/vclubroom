@@ -47,15 +47,25 @@ export function match(pattern: string, pathname: string): Record<string, string>
 
 const BASE = "http://test.invalid";
 
+function showInAddressBar(location: Location) {
+  window.history.replaceState(window.history.state, "", location.pathname + location.search + location.hash);
+}
+
 /** Puts `children` on a page at `url`. Pass `onReady` to get a handle on the router. */
 export function TestRouter({ children, onReady, url = "/", path = "*", routes = {}, outletContext }:
   RouterOptions & { children?: ReactNode; onReady?: (router: TestRouterHandle) => void }) {
-  const [href, setHref] = useState(url);
+  // The address bar too, as the app router keeps it: useLocation reads the hash from window.location (E43-S07)
+  const [href, setHref] = useState(() => { showInAddressBar(locate(url, BASE)); return url; });
   const current = useRef(href);
+  useLayoutEffect(() => {
+    const before = window.location.pathname + window.location.search + window.location.hash;
+    return () => window.history.replaceState(window.history.state, "", before);
+  }, []);
   useLayoutEffect(() => { current.current = href; }, [href]);
   const router = useMemo(() => {
     const go = (to: string) => setHref((from) => {
       const next = locate(to, BASE + from);
+      showInAddressBar(next);
       current.current = next.pathname + next.search + next.hash;
       return current.current;
     });
