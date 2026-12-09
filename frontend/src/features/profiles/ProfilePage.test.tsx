@@ -46,11 +46,13 @@ describe("ProfilePage", () => {
     expect(await screen.findByText("Nobody by that name")).toBeTruthy();
   });
 
-  it("blocks someone after a confirmation that says what it does (E25-S01)", async () => {
+  it("blocks someone from the … menu after a confirmation that says what it does (E25-S01)", async () => {
     vi.mocked(api.PUT).mockResolvedValue({} as never);
     renderAt("ada", { person: ada, clubs: [] });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Block" }));
+    expect(screen.queryByRole("button", { name: "Block" })).toBeNull();      // in the … menu, not beside Follow (S06 review)
+    fireEvent.click(await screen.findByRole("button", { name: "More for Ada Lopes" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Block Ada Lopes" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/They aren't told/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
