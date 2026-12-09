@@ -13,7 +13,9 @@ import { chromium } from "@playwright/test";
 // D5: under the 340 KB the SPA's signed-in Home really downloads (E43-S01). Measured: signed-in Home 316.6 KB and the
 // landing page 259.5 KB after E43-S03; 214.0 and 201.9 KB after E43-S03b (#718), which loads Markdown, the top bar's
 // menus and the report and status dialogs on first use. The room left is for S04–S07's pages.
-const BUDGET_KB = { member: 330, visitor: 330 };
+// A ratchet (E43-S13): the hard limits sit just above those numbers so the room doesn't leak away a page at a time.
+// Raising one needs a reason in the PR (what the new code is, why it can't load on demand); D5's 330 stays the ceiling.
+const BUDGET_KB = { member: 260, visitor: 240 };
 const PATH = process.env.SIZE_PATH ?? "/";
 const PORT = Number(process.env.SIZE_PORT ?? 5494);
 const app = new URL("../.next/standalone/web/", import.meta.url);
@@ -78,7 +80,7 @@ try {
     console.log(`  (then ${(withPrefetch - total).toFixed(1)} KB prefetched for the pages its links point to, in idle time)`);
     if (total > BUDGET_KB[kind]) {
       console.error(`✖ ${label} downloads ${total.toFixed(1)} KB of JavaScript gzipped, ${(total - BUDGET_KB[kind]).toFixed(1)} KB over the ${BUDGET_KB[kind]} KB budget.`);
-      console.error("  Load the new code with its route or on demand (next/dynamic), or raise BUDGET_KB in web/scripts/size-budget.mjs on purpose.");
+      console.error("  Load the new code with its route or on demand (next/dynamic), or raise BUDGET_KB in web/scripts/size-budget.mjs on purpose, with the reason in the PR (never past 330, D5).");
       process.exitCode = 1;
     } else {
       console.log(`✓ ${label}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB[kind]} KB budget.\n`);
