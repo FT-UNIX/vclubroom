@@ -21,7 +21,7 @@ function renderSettings() {
   const router = createMemoryRouter([{
     element: <Outlet context={{ id: "c1", name: "Debate Club" }} />,
     children: [{
-      path: "/c/debate/settings",
+      path: "/c/:slug/settings",                 // the app's route: the tabs link from its slug
       element: <ClubSettingsLayout />,
       children: [
         { index: true, element: <ClubSettingsIndex /> },
@@ -55,6 +55,9 @@ describe("club settings", () => {
     const tabs = screen.getByRole("navigation", { name: "Club settings" });
     expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["Profile", "Join requests2", "Invite links", "Ownership"]);
     expect(await within(tabs).findByLabelText("2 pending")).toBeTruthy();
+    // The open tab is marked, by more than colour, and every tab links from the club's address (S05 design review)
+    expect(within(tabs).getByRole("link", { name: "Profile" }).getAttribute("aria-current")).toBe("page");
+    expect(within(tabs).getByRole("link", { name: "Ownership" }).getAttribute("href")).toBe("/c/debate/settings/ownership");
   });
 
   it("opens Join requests for a member who may only approve", async () => {

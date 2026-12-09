@@ -112,7 +112,7 @@ describe("club page", () => {
 
     backend(chess);
     renderClubPage("/c/chess-club/s/general/lounge");
-    expect((await screen.findByRole("link", { name: /Chess Club · channels/ })).getAttribute("href")).toBe("/c/chess-club/channels");
+    expect((await screen.findByRole("link", { name: /Chess Club · Channels/ })).getAttribute("href")).toBe("/c/chess-club/channels");
   });
 
   it("tells what the club is and who runs it under About", async () => {

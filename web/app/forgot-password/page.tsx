@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ForgotPasswordPage } from "../../client/auth";
+import { ForgotPasswordPage } from "../../client/password-reset";
 
 export const metadata: Metadata = { title: "Forgot your password? · Clubroom" };
 

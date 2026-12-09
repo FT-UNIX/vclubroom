@@ -6,7 +6,7 @@ import { can, useMyMembership } from "@/features/membership";
 import { Button } from "@/shared/ui/button";
 import { type CalendarRange, useClubCalendar } from "./api";
 import { LazyCalendarView } from "./LazyCalendarView";
-import { EventDialog } from "./EventDialog";
+import { LazyEventDialog } from "./LazyEventDialog";
 
 /**
  * /c/:slug/events: the club's calendar (the events of spaces I can read), and New event for event managers.
@@ -31,7 +31,7 @@ export function ClubEventsPage() {
         {canSchedule && <Button onClick={() => setOpen(true)}><PlusIcon /> New event</Button>}
       </div>
       <LazyCalendarView items={items} showClub={false} onRangeChange={setRange} deadlines={deadlines} />
-      <EventDialog clubId={club.id ?? ""} open={open} onOpenChange={setOpen} />
+      <LazyEventDialog clubId={club.id ?? ""} open={open} onOpenChange={setOpen} />
     </section>
   );
 }

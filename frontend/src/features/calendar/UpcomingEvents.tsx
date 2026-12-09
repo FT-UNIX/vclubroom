@@ -2,14 +2,11 @@ import { Link } from "@/shared/navigation";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useClubCalendar } from "./api";
-
-const DAY = 86_400_000;
+import { upcomingRange } from "./keys";
 
 /** The club's next three scheduled events, for the club page's side panel. */
 export function UpcomingEvents({ clubId }: { clubId: string }) {
-  // Rounded to the hour, so the query key stays the same while the page is open.
-  const from = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
-  const { data, isPending } = useClubCalendar(clubId, { from: from.toISOString(), to: new Date(from.getTime() + 62 * DAY).toISOString() });
+  const { data, isPending } = useClubCalendar(clubId, upcomingRange());
   const next = (data ?? []).filter((item) => item.status === "SCHEDULED").slice(0, 3);
 
   if (isPending) return <Skeleton className="h-10" aria-hidden="true" />;

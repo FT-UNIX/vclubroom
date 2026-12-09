@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LoginPage } from "../../client/auth";
+import { LoginPage } from "../../client/login";
 
 export const metadata: Metadata = { title: "Log in · Clubroom" };
 
