@@ -65,6 +65,9 @@ pub struct Settings {
     pub admin_password: String,
     /// The app's public URL, sent as the WebSocket's `Origin` (`HARNESS_ORIGIN`, default the base URL).
     pub origin: String,
+    /// Mailpit's API, where the mail role's emails land (`HARNESS_MAILPIT_URL`; E61-S08). None: the email scenarios
+    /// skip.
+    pub mailpit: Option<Url>,
 }
 
 impl Settings {
@@ -81,6 +84,7 @@ impl Settings {
             admin_username: var("HARNESS_ADMIN_USERNAME").unwrap_or_else(|| "admin".to_owned()),
             admin_password: var("HARNESS_ADMIN_PASSWORD").expect("HARNESS_ADMIN_PASSWORD (the bootstrap admin's)"),
             origin: var("HARNESS_ORIGIN").unwrap_or_else(|| base.trim_end_matches('/').to_owned()),
+            mailpit: var("HARNESS_MAILPIT_URL").map(|u| Url::parse(&u).expect("HARNESS_MAILPIT_URL is a URL")),
         }
     }
 }
