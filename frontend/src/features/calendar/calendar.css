@@ -57,8 +57,10 @@
    first, so the name survives */
 .calendar-grid .club-block { container-type: inline-size; }
 .calendar-grid .week-block { display: flex; flex-direction: column; overflow: hidden; padding: 1px 4px; line-height: 1.3; }
-.calendar-grid .week-time { font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
-.calendar-grid .week-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+/* The name leads: the title at 13 px semibold, the time 12 px mono at regular weight (also on a Going event, whose block
+   is bold); Martian Mono is wide, so its 12 px already reads as large */
+.calendar-grid .week-time { font-family: var(--font-mono); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.calendar-grid .week-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 110px) {
   .calendar-grid .week-time { order: 2; }
 }
