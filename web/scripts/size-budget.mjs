@@ -1,7 +1,8 @@
 // E43-S02 (plan D5): fails the build when the JavaScript a cold first visit downloads, gzipped, as Chromium receives it
 // from the production build, grows past the budget. The SPA's script (frontend/scripts/size-budget.mjs) counts its
 // entry files; this one counts what the browser actually fetches, lazy chunks included, which is what a person waits for.
-// It measures a logged-out visitor's first visit to SIZE_PATH ("/" by default: the landing page).
+// It measures two cold first visits to SIZE_PATH ("/" by default): signed in (Home), which is what D5 budgets, and a
+// visitor's (the landing page).
 //
 //   npm run build && npm run size       Chromium: CHROMIUM_PATH, else Playwright's own (npx playwright install chromium)
 import { spawn } from "node:child_process";
@@ -9,7 +10,10 @@ import { cpSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { chromium } from "@playwright/test";
 
-const BUDGET_KB = 330;                       // D5: under the 340 KB the SPA's signed-in Home really downloads (E43-S01)
+// D5: under the 340 KB the SPA's signed-in Home really downloads (E43-S01). Measured: signed-in Home 316.6 KB and the
+// landing page 259.5 KB after E43-S03; 214.0 and 201.9 KB after E43-S03b (#718), which loads Markdown, the top bar's
+// menus and the report and status dialogs on first use. The room left is for S04–S07's pages.
+const BUDGET_KB = { member: 330, visitor: 330 };
 const PATH = process.env.SIZE_PATH ?? "/";
 const PORT = Number(process.env.SIZE_PORT ?? 5494);
 const app = new URL("../.next/standalone/web/", import.meta.url);
@@ -22,11 +26,16 @@ if (!existsSync(server)) {
 cpSync(new URL("../.next/static/", import.meta.url), new URL(".next/static/", app), { recursive: true });
 cpSync(new URL("../public/", import.meta.url), new URL("public/", app), { recursive: true, dereference: true });
 
-// A stand-in API that knows nobody, as for a first visit: /api/me answers 401, everything else 404. The server then
-// renders what a visitor gets, without a backend (the pages that need data load it in the browser, and fail quietly).
+// A stand-in API: /api/me knows the session cookie the signed-in visit carries and answers 401 without it; everything
+// else is 404. The server renders what each visit gets without a backend (the pages that need data load it in the
+// browser, and fail quietly).
+const SESSION = "size-check";
+const ME = { id: "u-size", login: "dana", displayName: "Dana Costa", roles: [], platformRoles: [] };
 const api = createServer((request, response) => {
-  response.writeHead(request.url?.startsWith("/api/me") ? 401 : 404, { "content-type": "application/json" });
-  response.end("{}");
+  const me = request.url === "/api/me" || request.url?.startsWith("/api/me?");
+  const signedIn = (request.headers.cookie ?? "").includes(`SESSION=${SESSION}`);
+  response.writeHead(me ? (signedIn ? 200 : 401) : 404, { "content-type": "application/json" });
+  response.end(me && signedIn ? JSON.stringify(ME) : "{}");
 });
 await new Promise((ok) => api.listen(0, "127.0.0.1", ok));
 const API_ORIGIN = `http://127.0.0.1:${api.address().port}`;
@@ -44,8 +53,10 @@ try {
    * links), in idle time once the page works: with `prefetch: false` those requests (marked next-router-prefetch) are
    * refused, so the budget counts the page itself, as the SPA's counts its entry and not the routes it loads later.
    */
-  async function visit(prefetch) {
-    const page = await browser.newPage();
+  async function visit(member, prefetch) {
+    const context = await browser.newContext();
+    if (member) await context.addCookies([{ name: "SESSION", value: SESSION, url: `http://127.0.0.1:${PORT}` }]);
+    const page = await context.newPage();
     if (!prefetch) await page.route("**/*", (route) => route.request().headers()["next-router-prefetch"] ? route.abort() : route.continue());
     const scripts = [];
     page.on("requestfinished", async (request) => {
@@ -54,22 +65,26 @@ try {
     });
     await page.goto(`http://127.0.0.1:${PORT}${PATH}`, { waitUntil: "networkidle" });
     const sizes = await Promise.all(scripts);
-    await page.close();
+    await context.close();
     return sizes;
   }
-  const sizes = await visit(false);
-  const withPrefetch = (await visit(true)).reduce((sum, { kb }) => sum + kb, 0);
-  await browser.close();
-  for (const { file, kb } of sizes.sort((a, b) => b.kb - a.kb)) console.log(`${kb.toFixed(1).padStart(7)} KB  ${file}`);
-  const total = sizes.reduce((sum, { kb }) => sum + kb, 0);
-  console.log(`  (then ${(withPrefetch - total).toFixed(1)} KB prefetched for the pages its links point to, in idle time)`);
-  if (total > BUDGET_KB) {
-    console.error(`✖ A first visit to ${PATH} downloads ${total.toFixed(1)} KB of JavaScript gzipped, ${(total - BUDGET_KB).toFixed(1)} KB over the ${BUDGET_KB} KB budget.`);
-    console.error("  Load the new code with its route or on demand (next/dynamic), or raise BUDGET_KB in web/scripts/size-budget.mjs on purpose.");
-    process.exitCode = 1;
-  } else {
-    console.log(`✓ First visit to ${PATH}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB} KB budget.`);
+  for (const [kind, member] of [["member", true], ["visitor", false]]) {
+    const sizes = await visit(member, false);
+    const withPrefetch = (await visit(member, true)).reduce((sum, { kb }) => sum + kb, 0);
+    const label = member ? "Signed-in first visit" : "Visitor's first visit";
+    console.log(`${label} to ${PATH}:`);
+    for (const { file, kb } of sizes.sort((a, b) => b.kb - a.kb)) console.log(`${kb.toFixed(1).padStart(7)} KB  ${file}`);
+    const total = sizes.reduce((sum, { kb }) => sum + kb, 0);
+    console.log(`  (then ${(withPrefetch - total).toFixed(1)} KB prefetched for the pages its links point to, in idle time)`);
+    if (total > BUDGET_KB[kind]) {
+      console.error(`✖ ${label} downloads ${total.toFixed(1)} KB of JavaScript gzipped, ${(total - BUDGET_KB[kind]).toFixed(1)} KB over the ${BUDGET_KB[kind]} KB budget.`);
+      console.error("  Load the new code with its route or on demand (next/dynamic), or raise BUDGET_KB in web/scripts/size-budget.mjs on purpose.");
+      process.exitCode = 1;
+    } else {
+      console.log(`✓ ${label}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB[kind]} KB budget.\n`);
+    }
   }
+  await browser.close();
 } finally {
   node.kill();
   api.close();

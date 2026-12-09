@@ -1,22 +1,12 @@
 import { FlagIcon } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { lazy, Suspense, useState } from "react";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
-import { Field, FieldLabel } from "@/shared/ui/field";
-import { Textarea } from "@/shared/ui/textarea";
-import { type ReportReason, type ReportTarget, useFileReport } from "./api";
-import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import type { ReportTarget } from "./api";
 
-const REASONS: { value: ReportReason; label: string }[] = [
-  { value: "SPAM", label: "Spam or advertising" },
-  { value: "HARASSMENT", label: "Harassment or bullying" },
-  { value: "INAPPROPRIATE", label: "Inappropriate or offensive" },
-  { value: "OTHER", label: "Something else" },
-];
-
-const WHAT: Record<ReportTarget, string> = { POST: "post", COMMENT: "comment", MESSAGE: "message", USER: "person", DIRECT_MESSAGE: "message",
+// The form (dialog, radios, field) loads when it first opens: a feed shows a Report button on every item (E43-S03b)
+const Dialog = lazy(() => import("./ReportDialog").then((m) => ({ default: m.ReportDialog })));
+/** What each kind of target is called in the button and the form. */
+export const WHAT: Record<ReportTarget, string> = { POST: "post", COMMENT: "comment", MESSAGE: "message", USER: "person", DIRECT_MESSAGE: "message",
   COMMUNITY_POST: "post", ROOM_MESSAGE: "message", EMOJI: "emoji", PROFILE_PICTURE: "picture" };
 
 /**
@@ -39,54 +29,15 @@ export function ReportButton({ targetType, targetId, variant = "link", toAdmins 
   );
 }
 
-/** The report form on its own, for menus that open it (E42-S02: the profile's "…" menu). */
-export function ReportDialog({ targetType, targetId, toAdmins = false, open, onOpenChange: setOpen }: {
+/**
+ * The report form on its own, for menus that open it (E42-S02: the profile's "…" menu). It loads when it first opens
+ * and then stays mounted, so closing still animates.
+ */
+export function ReportDialog(props: {
   targetType: ReportTarget; targetId: string; toAdmins?: boolean; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
-  const [reason, setReason] = useState<ReportReason | null>(null);
-  const [details, setDetails] = useState("");
-  const file = useFileReport();
-  const what = WHAT[targetType];
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!reason) return;
-    file.mutate({ targetType, targetId, reason, details: details.trim() || undefined }, {
-      onSuccess: () => { setOpen(false); toast.success("Thanks for telling us. The people who look after this will review it."); },
-      onError: (error) => {
-        if (error instanceof ApiError && error.code === "ALREADY_REPORTED") { setOpen(false); toast.info?.(error.message); return; }
-        toast.error(error.message);
-      },
-    });
-  }
-
-  return (
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <form onSubmit={submit} className="space-y-4">
-            <DialogHeader>
-              <DialogTitle>Report this {what}</DialogTitle>
-              <DialogDescription>
-                {toAdmins || targetType === "USER" || targetType === "DIRECT_MESSAGE" || targetType === "PROFILE_PICTURE" ? "The platform's admins will look at it." : "The club's moderators will look at it."} They
-                won't tell anyone who reported it.
-              </DialogDescription>
-            </DialogHeader>
-            <RadioFieldset legend="Why?" value={reason} onValueChange={(next) => setReason(next as typeof reason)}>
-              {REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
-            </RadioFieldset>
-            <a href="/rules" target="_blank" rel="noopener" className="text-link block text-xs underline underline-offset-4">
-              Read the community rules
-            </a>
-            <Field>
-              <FieldLabel htmlFor="report-details">Anything else they should know? (optional)</FieldLabel>
-              <Textarea id="report-details" rows={3} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} />
-            </Field>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={!reason || file.isPending}>Send report</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-  );
+  const [opened, setOpened] = useState(props.open);
+  if (props.open && !opened) setOpened(true);
+  if (!opened) return null;
+  return <Suspense fallback={null}><Dialog {...props} /></Suspense>;
 }

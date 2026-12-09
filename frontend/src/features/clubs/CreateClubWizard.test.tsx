@@ -60,7 +60,7 @@ describe("CreateClubWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     expect(await screen.findByText("Step 3 of 3")).toBeTruthy();
-    expect(screen.getByText("Blitz").tagName).toBe("STRONG");           // Markdown preview
+    expect((await screen.findByText("Blitz")).tagName).toBe("STRONG");           // Markdown preview
     fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
 
     expect(await screen.findByText("Request sent")).toBeTruthy();
