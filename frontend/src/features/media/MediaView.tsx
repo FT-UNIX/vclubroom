@@ -18,13 +18,18 @@ export function altFor(media: MediaItem): string {
   return base || "Attached picture";
 }
 
-/** The right player for the kind: video and audio stream from storage with range requests (seeking works). */
+/**
+ * The right player for the kind: video and audio stream from storage with range requests (seeking works). A picture or
+ * video whose size is known reserves its shape before it loads, so the page doesn't jump (E62-S11, MV-6).
+ */
 export function MediaView({ media, alt, className }: { media: MediaItem; alt?: string; className?: string }) {
+  const size = media.width && media.height ? { width: media.width, height: media.height, style: { aspectRatio: `${media.width} / ${media.height}` } } : {};
   if (media.kind === "VIDEO") {
-    return <video controls preload="metadata" src={media.url} className={cn("max-h-[28rem] w-full rounded-lg bg-black", className)} />;
+    return <video controls preload="metadata" src={media.url} {...size} className={cn("max-h-[28rem] w-full rounded-lg bg-black", size.width && "h-auto object-contain", className)} />;
   }
   if (media.kind === "AUDIO") {
     return <audio controls preload="metadata" src={media.url} className={cn("w-full", className)} />;
   }
-  return <img src={media.url} alt={alt ?? altFor(media)} loading="lazy" className={cn("max-h-[28rem] rounded-lg object-contain", className)} />;
+  return <img src={media.url} alt={alt ?? altFor(media)} loading="lazy" {...size}
+              className={cn("max-h-[28rem] rounded-lg object-contain", size.width && "h-auto max-w-full", className)} />;
 }

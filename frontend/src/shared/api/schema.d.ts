@@ -4455,6 +4455,10 @@ export interface components {
             contentType?: string;
             /** Format: int64 */
             sizeBytes?: number;
+            /** Format: int32 */
+            width?: number;
+            /** Format: int32 */
+            height?: number;
             url?: string;
         };
         ReadUpTo: {
