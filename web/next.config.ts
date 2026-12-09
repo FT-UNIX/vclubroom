@@ -9,6 +9,11 @@ const config: NextConfig = {
   output: "standalone",                     // web/Dockerfile copies .next/standalone: no node_modules in the image
   outputFileTracingRoot: repo,
   poweredByHeader: false,
+  // E43-S04: the share preview images read the display font at run time (server/og.tsx); the logo is in public/
+  outputFileTracingIncludes: {
+    "/opengraph-image": ["../node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff"],
+    "/clubs/[slug]/about/opengraph-image": ["../node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff"],
+  },
   cacheComponents: true,                    // D2/D3: public data cached with 'use cache', everything else per request
   partialPrefetching: true,
   turbopack: {

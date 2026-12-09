@@ -11,7 +11,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
-import { type DirectoryFilters, PAGE_SIZE, useCategories, useDirectory } from "./api";
+import { PAGE_SIZE, readFilters, useCategories, useDirectory } from "./api";
 import { ClubCard } from "./ClubCard";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
@@ -21,17 +21,6 @@ const SORTS = [
   { value: "members", label: "Most members" },
   { value: "name", label: "A–Z" },
 ];
-
-function readFilters(params: URLSearchParams): DirectoryFilters {
-  return {
-    q: params.get("q") ?? undefined,
-    category: params.get("category") ?? undefined,
-    tag: params.get("tag") ?? undefined,
-    sort: params.get("sort") ?? "active",
-    status: params.get("status") === "ALL" ? "ALL" : "ACTIVE",
-    page: Math.max(Number(params.get("page") ?? 0) || 0, 0),
-  };
-}
 
 /** /clubs, public: search, filters, sort and pages, all kept in the URL query. */
 export function ClubDirectoryPage() {
@@ -65,11 +54,6 @@ export function ClubDirectoryPage() {
       return next;
     }, { replace: true });
   }, [debouncedSearch, setParams]);
-
-  function goToPage(page: number) {
-    update({ page: page > 0 ? String(page) : undefined });
-    window.scrollTo({ top: 0 });
-  }
 
   function clearFilters() {
     setSearch("");
@@ -151,18 +135,28 @@ export function ClubDirectoryPage() {
           </ul>
           {pages > 1 && (
             <nav aria-label="Pages" className="flex items-center justify-center gap-3">
-              <Button variant="outline" disabled={filters.page === 0} onClick={() => goToPage(filters.page - 1)}>
-                Previous
-              </Button>
+              <PageLink page={filters.page - 1} disabled={filters.page === 0} params={params}>Previous</PageLink>
               <span className="text-sm text-muted-foreground">Page {filters.page + 1} of {pages}</span>
-              <Button variant="outline" disabled={filters.page + 1 >= pages} onClick={() => goToPage(filters.page + 1)}>
-                Next
-              </Button>
+              <PageLink page={filters.page + 1} disabled={filters.page + 1 >= pages} params={params}>Next</PageLink>
             </nav>
           )}
         </section>
       )}
     </div>
+  );
+}
+
+/** Previous / Next: links to the page's URL (they work without JavaScript, NX-4), the other filters kept. */
+function PageLink({ page, disabled, params, children }: { page: number; disabled: boolean; params: URLSearchParams; children: ReactNode }) {
+  if (disabled) return <Button variant="outline" disabled>{children}</Button>;
+  const next = new URLSearchParams(params);
+  if (page > 0) next.set("page", String(page));
+  else next.delete("page");
+  const query = next.toString();
+  return (
+    <Link to={query ? `/clubs?${query}` : "/clubs"} onClick={() => window.scrollTo({ top: 0 })} className={buttonVariants({ variant: "outline" })}>
+      {children}
+    </Link>
   );
 }
 

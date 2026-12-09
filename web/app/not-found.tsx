@@ -1,9 +1,25 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { ClubNotFoundPage } from "../client/club-profile";
 import { NotFoundPage } from "../client/errors";
+import { CLUB_PROFILE, PATH_HEADER } from "../proxy";
+import { pageMetadata } from "../server/metadata";
 
-export const metadata: Metadata = { title: "Page not found · Clubroom" };
+/** Whether the 404 is for a club profile: proxy.ts sends those here when the club isn't public (E43-S04). */
+async function forClub(): Promise<boolean> {
+  return CLUB_PROFILE.test((await headers()).get(PATH_HEADER)?.split("?")[0] ?? "");
+}
 
-/** Any address that isn't a page, with a real 404 status, inside the shell (NX-3). */
-export default function NotFound() {
-  return <div className="mx-auto max-w-2xl py-4"><NotFoundPage /></div>;
+export async function generateMetadata(): Promise<Metadata> {
+  return (await forClub())
+    ? pageMetadata("Club not found", "There's no public club at this address.")
+    : { title: "Page not found · Clubroom" };
+}
+
+/**
+ * Any address that isn't a page, with a real 404 status, inside the shell (NX-3). A club that isn't public gets its own
+ * words, the same for any such club so none's existence is leaked.
+ */
+export default async function NotFound() {
+  return <div className="mx-auto max-w-2xl py-4">{(await forClub()) ? <ClubNotFoundPage /> : <NotFoundPage />}</div>;
 }

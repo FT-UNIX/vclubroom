@@ -99,7 +99,9 @@ describe("ClubDirectoryPage", () => {
     const router = renderDirectory();
 
     expect(await screen.findByText("Page 1 of 3")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const next = screen.getByRole("link", { name: "Next" });           // a link: it works without JavaScript (NX-4)
+    expect(next.getAttribute("href")).toBe("/clubs?page=1");
+    fireEvent.click(next);
     await waitFor(() => expect(router.location().search).toBe("?page=1"));
     await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1 }));
     expect(await screen.findByText("Page 2 of 3")).toBeTruthy();

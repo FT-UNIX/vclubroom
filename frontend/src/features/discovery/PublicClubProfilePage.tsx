@@ -1,4 +1,4 @@
-import { HistoryIcon, SearchXIcon, UsersIcon } from "lucide-react";
+import { HistoryIcon, UsersIcon } from "lucide-react";
 import { Link, useParams, Navigate } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { useMyMembership } from "@/features/membership";
@@ -8,11 +8,11 @@ import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type PublicClub, usePublicClub } from "./api";
+import { ClubNotFoundPage } from "./ClubNotFoundPage";
 
 /** /clubs/:slug/about, public (R-24): what a visitor may know about a club, and the way in. */
 export function PublicClubProfilePage() {
@@ -23,14 +23,7 @@ export function PublicClubProfilePage() {
   if (isPending) return <FullPageSpinner />;
   if (error) {
     if (error instanceof ApiError && error.status === 404) {
-      return (
-        <EmptyState
-          icon={SearchXIcon}
-          title="Club not found"
-          description="There is no public club at this address."
-          action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
-        />
-      );
+      return <ClubNotFoundPage />;
     }
     throw error;
   }
