@@ -270,7 +270,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
       <DialogContent showCloseButton={false} data-message-sheet="" finalFocus={finalFocus}
                      // dimmed, not blurred: the pressed message stays readable above it (mockup screen 3)
                      overlayClassName="bg-[rgb(5_6_14/0.55)] supports-backdrop-filter:backdrop-blur-none"
-                     className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
+                     className="top-auto bottom-[var(--keyboard-inset,0px)] left-0 max-h-[calc(85dvh-var(--sa-top))] max-w-none translate-x-0 translate-y-0 gap-0 rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,var(--sa-bottom))] pl-[var(--sa-left)] pr-[var(--sa-right)] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
         <DialogTitle className="sr-only">{name}</DialogTitle>
         {/* E58-S13 (PT-6): a visible Close, 44 px, beside the handle; Escape and tapping the dim close it too */}
         <div className="relative mb-1 flex h-11 items-start justify-center">

@@ -315,10 +315,21 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
  */
 :root {
   --bottom-tabs-height: 4rem;                            /* the tab bar's row; it adds the safe area below it */
+  /*
+   * E57-S10 (release-1-5-gaps.md SA-2): the safe area on each side, under the notch, the rounded corners and the home
+   * indicator (viewport-fit=cover). Components use these, never env() itself, so a test or a mockup can fake a notch.
+   */
+  --sa-top: env(safe-area-inset-top, 0px);
+  --sa-right: env(safe-area-inset-right, 0px);
+  --sa-bottom: env(safe-area-inset-bottom, 0px);
+  --sa-left: env(safe-area-inset-left, 0px);
 }
+/* PT-1: on phones toasts sit above the bottom-most fixed bar, which sets --toast-bottom: the tab bar, or the composer
+   of a conversation that hides it (ChatView) */
+body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
 @media (max-width: 639.98px) {
-  body:has([data-bottom-tabs]) [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(var(--bottom-tabs-height) + env(safe-area-inset-bottom) + 0.75rem);
+  [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--toast-bottom, 0px) + var(--sa-bottom) + 0.75rem);
   }
 }
 

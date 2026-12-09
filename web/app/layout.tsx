@@ -4,7 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
-import { THEME_COOKIE } from "@/shared/lib/theme";
+import { THEME_COLOR, THEME_COOKIE } from "@/shared/lib/theme";
 import { getMe } from "../server/session";
 import { Providers } from "./providers";
 import { Shell } from "./shell";
@@ -16,12 +16,20 @@ export const metadata: Metadata = {
   title: "Clubroom",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/favicon.svg", apple: "/icons/apple-touch-icon.png" },
-  appleWebApp: { title: "Clubroom" },
+  // E57-S10 (SA-1): installed on iOS, the page draws under the status bar too, below the top bar's --sa-top padding
+  appleWebApp: { title: "Clubroom", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = {
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f6fb" }, { media: "(prefers-color-scheme: dark)", color: "#0f1222" }],
-};
+/**
+ * E57-S10 (SA-1): drawn under the notch and home indicator (insets in theme.css), the keyboard resizes the layout, zoom
+ * stays (WCAG 1.4.4). The browser's bars take the theme's background: the chosen one from the cookie, else the device's.
+ */
+export async function generateViewport(): Promise<Viewport> {
+  const chosen = (await cookies()).get(THEME_COOKIE)?.value;
+  const base: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
+  if (chosen === "light" || chosen === "dark") return { ...base, themeColor: THEME_COLOR[chosen] };
+  return { ...base, themeColor: [{ media: "(prefers-color-scheme: light)", color: THEME_COLOR.light }, { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark }] };
+}
 
 /**
  * The document, providers and the shell (AppLayout: the top bar, live updates, the footer, the tab bar), around every

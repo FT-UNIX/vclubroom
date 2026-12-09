@@ -1,4 +1,4 @@
-import { Fragment, type HTMLAttributes, type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { Fragment, type HTMLAttributes, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -35,20 +35,46 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   useLayoutEffect(() => {
     if (inLayout && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [inLayout]);
+  const composer = useToastsAbove(!!layout.hideTabsOnPhone && !!footer);
   return (
     // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
     <section aria-label={label}
-             className={cn("-mx-4 flex min-h-0 flex-1 flex-col overflow-hidden bg-card sm:mx-0 sm:rounded-xl sm:border", className)}>
-      {header && <div className="shrink-0 border-b px-3 py-2 sm:px-4">{header}</div>}
+             className={cn("-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card",
+                           "sm:mx-0 sm:rounded-xl sm:border", className)}>
+      {header && <div className={cn("shrink-0 border-b py-2 sm:px-4", INSET)}>{header}</div>}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 sm:px-3">
+        <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pl-[max(0.5rem,var(--sa-left))] pr-[max(0.5rem,var(--sa-right))] sm:px-3">
           <div className="flex min-h-full flex-col justify-end pt-2 pb-4">{children}</div>
         </div>
         {overlay}
       </div>
-      {footer && <div className="shrink-0 space-y-1 px-3 pb-3 sm:px-4">{footer}</div>}
+      {/* SA-2: in a conversation that hides the tab bar, the composer sits above the home indicator */}
+      {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4", INSET, layout.hideTabsOnPhone && "max-sm:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
     </section>
   );
+}
+
+/** Phones in landscape: the chat's background reaches the screen's edges, its content stays inside the safe area. */
+const INSET = "pl-[max(0.75rem,var(--sa-left))] pr-[max(0.75rem,var(--sa-right))]";
+
+/**
+ * PT-1: with no tab bar under it, the composer is the bottom-most bar, so toasts sit above it: its height goes into
+ * --toast-bottom (theme.css) while it's on screen.
+ */
+function useToastsAbove(active: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!active || !element || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty("--toast-bottom", `${element.offsetHeight}px`));
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--toast-bottom");
+    };
+  }, [active]);
+  return ref;
 }
 
 /**

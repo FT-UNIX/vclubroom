@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { createQueryClient } from "@/app/queryClient";
 import { bootstrapCsrf } from "@/shared/api/client";
 import { listenForInstallPrompt } from "@/shared/lib/installPrompt";
+import { trackVisualViewport } from "@/shared/lib/visualViewport";
 import { applyTheme, useThemeStore } from "@/shared/lib/theme";
 import { Toaster } from "@/shared/ui/sonner";
 import { TooltipProvider } from "@/shared/ui/tooltip";
@@ -19,6 +20,7 @@ export function Providers({ state, children }: { state: DehydratedState; childre
   const [client] = useState(createQueryClient);
   const theme = useThemeStore((s) => s.theme);
   useEffect(() => void bootstrapCsrf(), []);   // the XSRF-TOKEN cookie, before the first POST
+  useEffect(() => trackVisualViewport(), []);   // E57-S10: the chat and sheets stay above the iOS keyboard
   // When a page fails on the server, React renders the document again in the browser and <html> gets the server's
   // class back, which has no "dark" for a "system" choice: put the theme in effect back on it
   useLayoutEffect(() => applyTheme(theme), [theme]);

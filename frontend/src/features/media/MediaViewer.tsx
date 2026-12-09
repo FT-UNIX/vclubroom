@@ -54,9 +54,9 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
         <DialogPrimitive.Popup data-media-viewer aria-label="Picture viewer" initialFocus={closeRef} finalFocus={false} onKeyDown={onKeyDown}
                                className="fixed inset-0 z-50 flex touch-none flex-col overscroll-contain text-white outline-none">
           <div onFocus={() => setBars(true)}
-               className={cn("flex shrink-0 items-center justify-between gap-2 px-3 py-2",
+               className={cn("flex shrink-0 items-center justify-between gap-2 py-2",
                              "pointer-coarse:absolute pointer-coarse:inset-x-0 pointer-coarse:top-0 pointer-coarse:z-10 pointer-coarse:pb-10",
-                             "pointer-coarse:pt-[max(0.5rem,env(safe-area-inset-top))] pointer-coarse:bg-linear-to-b pointer-coarse:from-[rgb(5_6_14/0.85)] pointer-coarse:to-transparent",
+                             "pointer-coarse:pt-[max(0.5rem,var(--sa-top))] pl-[max(0.75rem,var(--sa-left))] pr-[max(0.75rem,var(--sa-right))] pointer-coarse:bg-linear-to-b pointer-coarse:from-[rgb(5_6_14/0.85)] pointer-coarse:to-transparent",
                              hideable)}>
             <span aria-hidden="true" className="font-mono text-sm tabular-nums">{index + 1} / {count}</span>
             <span aria-live="polite" className="sr-only">Picture {index + 1} of {count}</span>
@@ -77,20 +77,20 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
                    onStep={(by) => step(index + by)} onTap={() => setBars((b) => !b)} onPull={setPull} />
             {index > 0 && (
               <button type="button" onClick={() => step(index - 1)} aria-label="Previous picture" title="Previous picture (←)"
-                      className={cn(arrowButton, "left-3")}>
+                      className={cn(arrowButton, "left-[max(0.75rem,var(--sa-left))]")}>
                 <ChevronLeftIcon aria-hidden="true" className="size-7" />
               </button>
             )}
             {index < count - 1 && (
               <button type="button" onClick={() => step(index + 1)} aria-label="Next picture" title="Next picture (→)"
-                      className={cn(arrowButton, "right-3")}>
+                      className={cn(arrowButton, "right-[max(0.75rem,var(--sa-right))]")}>
                 <ChevronRightIcon aria-hidden="true" className="size-7" />
               </button>
             )}
           </div>
           <p className={cn("shrink-0 truncate px-4 pt-1 text-center text-sm text-white/60",
                            "pointer-coarse:pointer-events-none pointer-coarse:absolute pointer-coarse:inset-x-0 pointer-coarse:bottom-0 pointer-coarse:pt-10",
-                           "pointer-coarse:pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-coarse:bg-linear-to-t pointer-coarse:from-[rgb(5_6_14/0.85)] pointer-coarse:to-transparent",
+                           "pointer-coarse:pb-[max(0.75rem,var(--sa-bottom))] pointer-coarse:bg-linear-to-t pointer-coarse:from-[rgb(5_6_14/0.85)] pointer-coarse:to-transparent",
                            (!bars || pull > 0) && "opacity-0", "motion-safe:transition-opacity")}>{item.alt}</p>
           {count > 1 && (
             <div role="group" aria-label="All pictures" className="flex shrink-0 touch-pan-x justify-center gap-2 overflow-x-auto overscroll-contain px-4 py-3 max-sm:hidden">
