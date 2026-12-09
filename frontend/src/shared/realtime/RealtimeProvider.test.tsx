@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RealtimeProvider, useTopic } from "./RealtimeProvider";
+import { RECEIPT_WAIT_MS, RealtimeProvider, useTopic } from "./RealtimeProvider";
 
 /** A stand-in for @stomp/stompjs: records the client and lets the test play the server. */
 const stomp = vi.hoisted(() => ({
@@ -12,6 +12,8 @@ const stomp = vi.hoisted(() => ({
     subscriptions: Map<string, (message: { body: string }) => void>;
     activate: ReturnType<typeof vi.fn>;
     deactivate: ReturnType<typeof vi.fn>;
+    subscribeHeaders: Map<string, Record<string, string>>;
+    receive: (destination: string) => void;
   }[],
 }));
 vi.mock("@stomp/stompjs", () => ({
@@ -26,10 +28,16 @@ vi.mock("@stomp/stompjs", () => ({
       this.brokerURL = config.brokerURL;
       stomp.clients.push(this);
     }
-    subscribe(destination: string, callback: (message: { body: string }) => void) {
+    receipts = new Map<string, () => void>();
+    subscribeHeaders = new Map<string, Record<string, string>>();
+    watchForReceipt(id: string, callback: () => void) { this.receipts.set(id, callback); }
+    subscribe(destination: string, callback: (message: { body: string }) => void, headers: Record<string, string> = {}) {
       this.subscriptions.set(destination, callback);
+      this.subscribeHeaders.set(destination, headers);
       return { unsubscribe: () => this.subscriptions.delete(destination) };
     }
+    /** The server's RECEIPT for a destination's latest SUBSCRIBE. */
+    receive(destination: string) { this.receipts.get(this.subscribeHeaders.get(destination)?.receipt ?? "")?.(); }
   },
 }));
 
@@ -72,6 +80,42 @@ describe("RealtimeProvider", () => {
     act(() => stomp.clients[0]!.onWebSocketClose?.());
     act(() => stomp.clients[0]!.onConnect?.());
     expect(resync).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again once the server has the subscription: on its RECEIPT, else after a wait (#753)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const resync = vi.fn();
+    function Resyncing({ topic }: { topic: string }) {
+      useTopic<unknown>(topic, () => {}, { resync });
+      return null;
+    }
+    const queryClient = new QueryClient();
+    const on = (topic: string) => <QueryClientProvider client={queryClient}><RealtimeProvider enabled><Resyncing topic={topic} /></RealtimeProvider></QueryClientProvider>;
+    const view = render(on("/user/queue/notifications"));
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
+    const client = stomp.clients[0]!;
+    act(() => client.onConnect?.());
+    expect(client.subscribeHeaders.get("/user/queue/notifications")?.receipt).toBeTruthy();
+    expect(resync).toHaveBeenCalledTimes(1);                            // at once
+    act(() => client.receive("/user/queue/notifications"));
+    expect(resync).toHaveBeenCalledTimes(2);                            // once the server has it
+    act(() => vi.advanceTimersByTime(RECEIPT_WAIT_MS));
+    expect(resync).toHaveBeenCalledTimes(2);                            // and not again
+
+    // a server that sends no RECEIPT: after the wait
+    view.rerender(on("/user/queue/conversations"));
+    expect(resync).toHaveBeenCalledTimes(3);
+    act(() => vi.advanceTimersByTime(RECEIPT_WAIT_MS));
+    expect(resync).toHaveBeenCalledTimes(4);
+
+    // unsubscribed (here, unmounted) before either: the wait and a late RECEIPT do nothing
+    view.rerender(on("/user/queue/status"));
+    expect(resync).toHaveBeenCalledTimes(5);
+    view.unmount();
+    act(() => vi.advanceTimersByTime(RECEIPT_WAIT_MS));
+    act(() => client.receive("/user/queue/status"));
+    expect(resync).toHaveBeenCalledTimes(5);
+    vi.useRealTimers();
   });
 
   it("refreshes every query after a reconnect, not after the first connection", async () => {

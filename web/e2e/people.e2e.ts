@@ -162,3 +162,41 @@ test("People from Messages on a phone: the button, Messages marked current, and 
   await expect(page).toHaveURL(/\/messages$/);
   expect(problems).toEqual([]);
 });
+
+test("a live count misses nothing while its subscription reaches the server (#753)", async ({ browser, baseURL }) => {
+  // The browser's SUBSCRIBE to the notifications queue is held, as a slow server would take a moment to register it:
+  // the first resync reads 0, the notification is stored and pushed to nobody, then the subscription arrives. The
+  // second resync, on the RECEIPT or after a wait, finds it. Last in the file: it adds a request to Ana's count.
+  const page = await signedIn(browser, anaApi);
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  let holding!: () => void;
+  const subscribing = new Promise<void>((done) => { holding = done; });
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((frame) => {
+      if (String(frame).startsWith("SUBSCRIBE") && String(frame).includes("/user/queue/notifications")) {
+        holding();
+        void held.then(() => server.send(frame));
+      } else server.send(frame);
+    });
+    server.onMessage((frame) => ws.send(frame));
+  });
+  const counts: number[] = [];
+  page.on("response", async (response) => {
+    if (response.url().includes("/api/notifications/unread-count")) counts.push((await response.json()).count);
+  });
+  await page.goto("/");
+  await subscribing;
+  await expect.poll(() => counts.length).toBeGreaterThanOrEqual(2);     // the first load, and the resync at once
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+  const before = await bell.getAttribute("aria-label");
+
+  const admin = await adminSession(baseURL!);
+  await admin.send("POST", "/api/me/friend-requests", { userId: ana.id });
+  await expect.poll(async () => (await (await anaApi.get("/api/notifications/unread-count")).json()).count).toBeGreaterThan(counts.at(-1)!);
+  await page.waitForTimeout(500);                                       // its push went out, to no subscription yet
+  await expect(bell).toHaveAttribute("aria-label", before!);
+  release();
+  await expect(bell).not.toHaveAttribute("aria-label", before!, { timeout: 10_000 });
+});
