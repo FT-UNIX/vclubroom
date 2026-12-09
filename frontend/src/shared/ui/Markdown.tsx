@@ -74,10 +74,12 @@ export function MarkdownWords({ children }: { children: string }) {
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can
  * express (e.g. javascript: links). Until the renderer arrives, the text shows as it was written.
  */
-export function Markdown({ children, className, onImage }: {
+export function Markdown({ children, className, onImage, headingsBelow }: {
   children: string; className?: string;
   /** E62-S01 (MV-4): this site's pictures become buttons that open the post's viewer at the src. */
   onImage?: (src: string) => void;
+  /** The level of the heading the text sits under (2 under a card's h2): its # renders a level below that. */
+  headingsBelow?: number;
 }) {
   if (isPlainText(children)) {
     const text = children.trim();
@@ -91,7 +93,7 @@ export function Markdown({ children, className, onImage }: {
   );
   return (
     <Suspense fallback={fallback}>
-      <Renderer className={className} onImage={onImage}>{children}</Renderer>
+      <Renderer className={className} onImage={onImage} headingsBelow={headingsBelow}>{children}</Renderer>
     </Suspense>
   );
 }

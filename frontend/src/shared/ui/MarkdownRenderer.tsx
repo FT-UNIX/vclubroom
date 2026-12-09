@@ -63,17 +63,32 @@ export function MarkdownWords({ children }: { children: string }) {
   );
 }
 
+/** h1…h6 rendered `by` levels lower (at most h6), all semibold: a demoted # shouldn't outweigh the heading above it. */
+function nestedHeadings(by: number) {
+  return Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => {
+    const Tag = `h${Math.min(6, level + by)}` as "h6";
+    const size = level <= 2 ? "text-base font-semibold" : "font-semibold";
+    // react-markdown also passes its syntax-tree node: not an attribute, so it stays off the element
+    return [`h${level}`, ({ className, ...props }: React.ComponentProps<"h1"> & { node?: unknown }) => {
+      delete props.node;
+      return <Tag className={cn(size, className)} {...props} />;
+    }];
+  }));
+}
+
 /**
  * Renders user-written Markdown (posts, club descriptions), with GitHub's extensions: bare links, tables, task lists
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can
  * express (e.g. javascript: links).
  */
-export function Markdown({ children, className, onImage }: {
+export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
   children: string; className?: string;
   /** E62-S01 (MV-4): this site's pictures become buttons that open the post's viewer at the src. */
   onImage?: (src: string) => void;
+  /** The level of the heading the text sits under: its # becomes the next level down, so the outline stays in order. */
+  headingsBelow?: number;
 }) {
-  const parts = useMemo(() => (onImage ? {
+  const withImages = useMemo(() => (onImage ? {
     ...components,
     img: ({ src, alt }: { src?: unknown; alt?: string }) => {
       if (typeof src !== "string" || !src || !isSameSite(src)) return <PostImage src={src} alt={alt} />;
@@ -85,6 +100,7 @@ export function Markdown({ children, className, onImage }: {
       );
     },
   } : components), [onImage]);
+  const parts = useMemo(() => (headingsBelow ? { ...withImages, ...nestedHeadings(headingsBelow) } : withImages), [withImages, headingsBelow]);
   return (
     <div
       className={cn(MARKDOWN_CLASS, className)}

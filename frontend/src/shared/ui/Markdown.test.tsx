@@ -15,6 +15,19 @@ describe("Markdown", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow");
   });
 
+  it("nests its headings under the heading it sits beneath, at most h6", async () => {
+    render(<Markdown headingsBelow={2}>{"# About us\n\nText\n\n## Meetings\n\n###### Small"}</Markdown>);
+
+    expect((await screen.findByRole("heading", { name: "About us" })).tagName).toBe("H3");
+    expect(screen.getByRole("heading", { name: "Meetings" }).tagName).toBe("H4");
+    expect(screen.getByRole("heading", { name: "Small" }).tagName).toBe("H6");
+  });
+
+  it("keeps Markdown's own heading levels by default", async () => {
+    render(<Markdown>{"# Title"}</Markdown>);
+    expect((await screen.findByRole("heading", { name: "Title" })).tagName).toBe("H1");
+  });
+
   it("never renders raw HTML or javascript: links", async () => {
     const { container } = render(
       <Markdown>{'<script>alert(1)</script> <img src=x onerror="alert(1)"> [click](javascript:alert(1))'}</Markdown>,

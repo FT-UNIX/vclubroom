@@ -11,6 +11,7 @@ export type Release = components["schemas"]["Release"];
 export const platformKeys = {
   status: ["public", "status"] as const,
   changelog: ["public", "changelog"] as const,
+  rules: ["public", "community-rules"] as const,
 };
 
 /** The public status (E19-S02), asked again every 30 s while the page is open. */
@@ -36,7 +37,7 @@ export type CommunityRules = { version: number; body: string; note?: string | nu
 
 export function useCommunityRules() {
   return useQuery({
-    queryKey: ["public", "community-rules"] as const,
+    queryKey: platformKeys.rules,
     queryFn: async () => (await api.GET("/api/public/community-rules")).data as CommunityRules,
   });
 }

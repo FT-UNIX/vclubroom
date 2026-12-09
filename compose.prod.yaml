@@ -241,6 +241,7 @@ services:
     networks: [internal]                     # only the proxy talks to it, and it only talks to the proxy
     environment:
       API_ORIGIN: http://proxy               # D2: server-side API calls go through nginx, which picks Java or Rust per path
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL}      # E43-S04: absolute addresses in share previews (og:image, og:url)
     read_only: true
     tmpfs: [/tmp]
     deploy:

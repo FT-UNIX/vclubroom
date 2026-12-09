@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { clubExists } from "./server/club-exists";
 import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
 
 /*
@@ -18,7 +19,12 @@ export function cspFor(nonce: string): string {
 /** The page asked for, for server code that sends people back to it after logging in (server/session.ts). */
 export const PATH_HEADER = "x-clubroom-path";
 
-export function proxy(request: NextRequest) {
+/** A club's public profile: answered 404 here when the club isn't public (server/club-exists.ts, NX-3). */
+export const CLUB_PROFILE = /^\/clubs\/([^/]+)\/about\/?$/;
+/** No page lives here: Next answers it with the 404 page. */
+const MISSING_PATH = "/_missing";
+
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   // Logged out on a page for members: the login page, with a real redirect status (release-1-5-gaps.md NX-3)
   if (isMemberPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
@@ -32,7 +38,14 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", csp);
   headers.set(PATH_HEADER, pathname + search);   // replaces any the visitor sent
-  const response = NextResponse.next({ request: { headers } });
+  // A page load (not the client router's own requests) of a club that isn't public: rewritten to an address no route
+  // matches, which Next answers with app/not-found.tsx and a real 404; that page tells it was a club (PATH_HEADER)
+  const club = CLUB_PROFILE.exec(pathname)?.[1];
+  const document = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
+  const missing = club !== undefined && document && !(await clubExists(decodeURIComponent(club)));
+  const response = missing
+    ? NextResponse.rewrite(new URL(MISSING_PATH, request.url), { request: { headers } })
+    : NextResponse.next({ request: { headers } });
   response.headers.set("content-security-policy", csp);
   return response;
 }

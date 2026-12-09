@@ -33,14 +33,15 @@ export default [
   },
   {
     // The pages' client boundaries (client/README.md) are this app's router.tsx: the only files that import a
-    // feature's pages.ts, so pages load with their route
-    files: ["client/**/*.ts"],
+    // feature's pages.ts, or one page module (…Page), so a route loads its own page and not its feature's others
+    files: ["client/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", {
         paths: ["react-router", "react-router-dom"].map((name) => ({ name, message: "This app navigates with next/navigation, through '@/shared/navigation'." })),
         patterns: [{
-          group: [...FEATURES.map((f) => `@/features/${f}/*`), ...FEATURES.map((f) => `!@/features/${f}/pages`)],
-          message: "Import a feature's index, or its pages ('@/features/<feature>/pages').",
+          group: [...FEATURES.map((f) => `@/features/${f}/*`), ...FEATURES.map((f) => `!@/features/${f}/pages`),
+                  ...FEATURES.map((f) => `!@/features/${f}/*Page`)],
+          message: "Import a feature's index, its pages ('@/features/<feature>/pages') or one page ('…/<Name>Page').",
         }],
       }],
     },

@@ -11,6 +11,7 @@ export default defineConfig({
   testMatch: "**/*.e2e.ts",                 // not *.test.ts: those are Vitest's
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
+  workers: 1,                               // the suites share the admin, its codes and nginx's 5 logins a minute
   reporter: [["list"]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080",
