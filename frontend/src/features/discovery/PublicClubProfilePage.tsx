@@ -37,18 +37,19 @@ export function PublicClubProfilePage() {
         {club.bannerUrl
           ? <img src={club.bannerUrl} alt="" className="h-32 w-full object-cover sm:h-44" />
           : <div className="h-32 bg-linear-to-r from-primary/25 via-primary/10 to-muted sm:h-44" aria-hidden="true" />}
-        <div className="flex flex-wrap items-end gap-4 px-4 pb-4 sm:px-6">
+        {/* A club's name is never cut (PT-8): stacked on phones, a row from 640 px where the name wraps first */}
+        <div className="flex flex-col gap-3 px-4 pb-4 sm:flex-row sm:items-end sm:gap-4 sm:px-6">
           <div className="-mt-5 self-start rounded-[26%] bg-card p-1">
             <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" />
           </div>
-          <div className="min-w-0 flex-1 space-y-1 pt-3">
+          <div className="min-w-0 space-y-1 sm:flex-1 sm:pt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-2xl font-semibold tracking-tight">{club.name}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{club.name}</h1>
               {club.status === "ARCHIVED" && <StatusBadge status={club.status as ClubStatus} />}
             </div>
             {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 *:w-full sm:shrink-0 sm:flex-row sm:*:w-auto">
             <JoinCta club={club} />
           </div>
         </div>
