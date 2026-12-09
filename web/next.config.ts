@@ -25,6 +25,10 @@ const config: NextConfig = {
       "@/*": "../frontend/src/*",
     },
   },
+  // Metadata in the head for every visitor, not streamed after it (E43-S07): a streamed head starts the response before
+  // the layouts have run, which pins its status at 200, so an admin page's forbidden() could no longer answer 403
+  // (release-1-5-gaps.md NX-3). The pages await their data before anything shows anyway.
+  htmlLimitedBots: /.*/,
   experimental: {
     sri: { algorithm: "sha256" },           // D1: subresource integrity on every script Next loads, on top of the nonce CSP
     authInterrupts: true,                   // forbidden(): the 403 page for admin pages (server/session.ts, E43-S03)
