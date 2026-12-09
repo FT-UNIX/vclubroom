@@ -1,6 +1,6 @@
 import { MessagesSquareIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, Outlet, useParams } from "react-router";
+import { Link, Outlet, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { usePresence } from "@/features/presence";
 import { FILL, plainText, useChatLayout } from "@/shared/chat";

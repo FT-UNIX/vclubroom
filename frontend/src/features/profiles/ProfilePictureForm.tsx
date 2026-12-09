@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { ChevronDownIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";

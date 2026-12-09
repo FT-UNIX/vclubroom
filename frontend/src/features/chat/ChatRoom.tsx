@@ -1,6 +1,6 @@
 import { HistoryIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { buttonVariants } from "@/shared/ui/button";
 import {

@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, SearchXIcon, SettingsIcon } from "lucide-react";
-import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useParams } from "@/shared/navigation";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { useMe } from "@/features/auth";
 import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } from "@/features/membership";

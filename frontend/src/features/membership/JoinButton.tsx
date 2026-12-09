@@ -1,6 +1,6 @@
 import { CheckIcon, ChevronDownIcon, LogOutIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";

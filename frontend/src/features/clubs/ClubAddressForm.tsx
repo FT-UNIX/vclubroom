@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";

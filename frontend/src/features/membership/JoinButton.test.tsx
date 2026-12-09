@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
+import { useLocation } from "@/shared/navigation";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -29,13 +30,9 @@ function Location() {
 }
 
 function renderButton(club: JoinableClub, url = "/c/chess-club") {
-  const router = createMemoryRouter(
-    [{ path: "/c/:slug", element: <><JoinButton club={club} /><Location /></> }],
-    { initialEntries: [url] },
-  );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url={url} path="/c/:slug"><><JoinButton club={club} /><Location /></></TestRouter>
     </QueryClientProvider>,
   );
 }

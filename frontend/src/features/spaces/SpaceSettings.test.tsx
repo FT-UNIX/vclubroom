@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { SpaceSettings } from "./SpaceSettings";
@@ -34,10 +34,7 @@ function backend(permissions: string[]) {
 }
 
 function renderPage() {
-  const router = createMemoryRouter([
-    { path: "/c/robotics", element: <Outlet context={{ id: "c1" }} />, children: [{ path: "spaces", element: <SpaceSettings /> }] },
-  ], { initialEntries: ["/c/robotics/spaces"] });
-  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/c/robotics/spaces" path="/c/robotics/spaces" outletContext={{ id: "c1" }}><SpaceSettings /></TestRouter></QueryClientProvider>);
 }
 
 const card = async (name: string) => (await screen.findByText(name, {}, { timeout: 3000 })).closest('[data-slot="card"]') as HTMLElement;

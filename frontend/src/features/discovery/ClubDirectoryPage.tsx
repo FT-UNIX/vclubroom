@@ -1,6 +1,6 @@
 import { PlusIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
 import { useDebounce } from "@/shared/lib/useDebounce";

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { PeopleView } from "./PeopleView";
@@ -21,7 +21,7 @@ function renderView() {
     path === "/api/presence/active" ? [{ person: ana, presence: { userId: "u1", state: "BUSY", emoji: "📚", text: "Exams" } }]
     : path === "/api/users" ? [rui, { id: "me", login: "me", displayName: "Me" }]
     : path === "/api/presence" ? [{ userId: "u2", state: "AWAY" }] : [] })) as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><PeopleView /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><PeopleView /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

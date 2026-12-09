@@ -1,6 +1,6 @@
 import { ChevronLeftIcon } from "lucide-react";
 import { useEffect } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { SECTIONS } from "./sections";
 

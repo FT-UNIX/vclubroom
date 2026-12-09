@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { CommunityRulesPage } from "./CommunityRulesPage";
+
+let router: TestRouterHandle;
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 
@@ -19,9 +21,7 @@ function renderPage() {
     path === "/api/public/community-rules" ? CURRENT
       : path === "/api/admin/community-rules/versions" ? HISTORY
       : { ...HISTORY[1], body: "## Old rules" } })) as never);
-  const router = createMemoryRouter([{ path: "/admin/rules", element: <CommunityRulesPage /> }, { path: "/admin", element: <p>Overview</p> }],
-    { initialEntries: ["/admin/rules"] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/admin/rules" path="/admin/rules" routes={{ "/admin": <p>Overview</p> }} onReady={(handle) => { router = handle; }}><CommunityRulesPage /></TestRouter></QueryClientProvider>);
   return router;
 }
 
@@ -73,10 +73,10 @@ describe("CommunityRulesPage (E42-S10)", () => {
     await screen.findByText("The approved text", { exact: false });
     fireEvent.click(screen.getAllByRole("button", { name: "Copy to editor" }).at(-1)!);
     await waitFor(() => expect((screen.getByLabelText("Rules, in Markdown") as HTMLTextAreaElement).value).toBe("## Old rules"));
-    void router.navigate("/admin");
+    await router.navigate("/admin");
     expect(await screen.findByRole("heading", { name: "Leave without publishing?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
-    expect(router.state.location.pathname).toBe("/admin/rules");
+    expect(router.location().pathname).toBe("/admin/rules");
 
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));                // asks first, like leaving
     expect(screen.getByRole("group", { name: "Discard your changes?" })).toBeTruthy();

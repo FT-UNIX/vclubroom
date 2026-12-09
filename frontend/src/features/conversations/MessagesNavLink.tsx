@@ -1,5 +1,5 @@
 import { MessageCircleIcon } from "lucide-react";
-import { NavLink } from "react-router";
+import { NavLink } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { useConversationsLive, useUnreadMessages } from "./api";

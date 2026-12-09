@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -24,7 +24,7 @@ function backend(...answers: object[][]) {
 function renderInbox() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><OwnershipInvitations /></MemoryRouter>
+      <TestRouter><OwnershipInvitations /></TestRouter>
     </QueryClientProvider>,
   );
 }

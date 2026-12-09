@@ -1,6 +1,6 @@
 import { SmileIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { uploadMedia } from "@/features/media";
 import { formatDate } from "@/shared/lib/dates";

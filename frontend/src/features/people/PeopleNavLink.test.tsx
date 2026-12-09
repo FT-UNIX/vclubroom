@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { PeopleNavLink } from "./PeopleNavLink";
@@ -14,9 +14,9 @@ afterEach(() => {
 
 function renderAt(path: string, received: unknown[]) {
   vi.mocked(api.GET).mockResolvedValue({ data: { received, sent: [] } } as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[path]}>
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url={path}>
     <PeopleNavLink className={({ isActive }) => (isActive ? "on" : "off")} />
-  </MemoryRouter></QueryClientProvider>);
+  </TestRouter></QueryClientProvider>);
 }
 
 describe("People in the top bar (E59-S03)", () => {

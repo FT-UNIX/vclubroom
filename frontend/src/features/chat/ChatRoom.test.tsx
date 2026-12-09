@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChatRoom, type ChatChannel } from "./ChatRoom";
@@ -27,8 +27,7 @@ function backend() {
 }
 
 function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentEra: 1 }, readFrom?: number | null) {
-  const router = createMemoryRouter([{ path: "/lounge", element: <ChatRoom channel={channel} readFrom={readFrom} /> }], { initialEntries: ["/lounge"] });
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/lounge" path="/lounge"><ChatRoom channel={channel} readFrom={readFrom} /></TestRouter></QueryClientProvider>);
 }
 
 const bodies = () => within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").map((li) => li.querySelector("p:last-child")?.textContent);

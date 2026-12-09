@@ -1,6 +1,6 @@
 import { KeyRoundIcon, SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { useSearchParams, Link } from "react-router";
+import { useSearchParams, Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { formatDate } from "@/shared/lib/dates";

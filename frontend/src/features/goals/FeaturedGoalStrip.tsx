@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { buttonVariants } from "@/shared/ui/button";
 import { nextItem, useClubGoals } from "./api";
 import { CheckInButton } from "./CheckInButton";

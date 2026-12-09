@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChannelFeed, type FeedChannel } from "./ChannelFeed";
@@ -29,10 +29,9 @@ const queryOf = (n: number) => ((vi.mocked(api.GET).mock.calls as unknown as [st
   .filter(([path]) => path === "/api/channels/{channelId}/posts")[n]?.[1])?.params.query;
 
 function renderFeed(channel: FeedChannel, url = "/c/chess/s/general/posts") {
-  const router = createMemoryRouter([{ path: "/c/:slug/s/:space/:channel", element: <ChannelFeed channel={channel} /> }], { initialEntries: [url] });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url={url} path="/c/:slug/s/:space/:channel"><ChannelFeed channel={channel} /></TestRouter>
     </QueryClientProvider>,
   );
 }

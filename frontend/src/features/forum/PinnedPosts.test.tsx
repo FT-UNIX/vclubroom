@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChannelFeed } from "./ChannelFeed";
@@ -21,9 +21,7 @@ function renderFeed(url: string) {
     data: path === "/api/channels/{channelId}/posts/pinned" ? pinned
       : path === "/api/reactions" ? [] : { items: [post(3), post(2), post(1, true)], nextCursor: null },
   })) as never);
-  const router = createMemoryRouter([{ path: "/c/:slug/s/:space/:channel", element: <ChannelFeed channel={{ id: "ch1", canWrite: false, currentEra: 2 }} /> }],
-    { initialEntries: [url] });
-  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url={url} path="/c/:slug/s/:space/:channel"><ChannelFeed channel={{ id: "ch1", canWrite: false, currentEra: 2 }} /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

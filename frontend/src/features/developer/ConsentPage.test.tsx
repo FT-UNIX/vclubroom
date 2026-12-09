@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { loadPage } from "@/shared/lib/loadPage";
@@ -28,9 +28,7 @@ function renderConsent(request: object = stats, query = "client_id=vcr_app_stats
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me" ? { login: "ada.lopes" } : request })) as never);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[`/oauth/consent?${query}`]}>
-        <Routes><Route path="/oauth/consent" element={<ConsentPage />} /></Routes>
-      </MemoryRouter>
+      <TestRouter url={`/oauth/consent?${query}`} path="/oauth/consent"><ConsentPage /></TestRouter>
     </QueryClientProvider>,
   );
 }

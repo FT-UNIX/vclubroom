@@ -1,6 +1,6 @@
 import { CalendarDaysIcon, HouseIcon, LayoutGridIcon, type LucideIcon, MessageCircleIcon, SparklesIcon } from "lucide-react";
 import { useEffect } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation } from "@/shared/navigation";
 import { useUnreadMessages } from "@/features/conversations";
 import { usePendingFriendRequests } from "@/shared/api/friendRequests";
 import { cn } from "@/shared/lib/utils";

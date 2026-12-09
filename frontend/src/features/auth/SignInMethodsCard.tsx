@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";

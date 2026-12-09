@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -30,13 +30,9 @@ function backend({ owners = [ada], invitations = [] as object[] } = {}) {
 }
 
 function renderPanel() {
-  const router = createMemoryRouter([
-    { element: <Outlet context={{ id: "c1", slug: "rowing", name: "Rowing Club" }} />, children: [{ path: "/ownership", element: <OwnershipPanel /> }] },
-    { path: "/c/rowing", element: <p>club home</p> },
-  ], { initialEntries: ["/ownership"] });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url="/ownership" path="/ownership" routes={{ "/c/rowing": <p>club home</p> }} outletContext={{ id: "c1", slug: "rowing", name: "Rowing Club" }}><OwnershipPanel /></TestRouter>
     </QueryClientProvider>,
   );
 }

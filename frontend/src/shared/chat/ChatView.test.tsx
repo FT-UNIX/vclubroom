@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatMessages, ChatView, MessageRow } from "./ChatView";
 import { ChatLayoutProvider } from "./chatLayout";
@@ -16,7 +16,7 @@ const items = [
 function Frame({ hideTabsOnPhone = false, newId }: { hideTabsOnPhone?: boolean; newId?: number }) {
   const placed = placeMessages(items, (m) => ({ id: m.id, authorId: m.author.id, createdAt: m.at }), { firstNewId: newId });
   return (
-    <MemoryRouter>
+    <TestRouter>
       <ChatLayoutProvider>{(layout) => (
         <>
           <p data-testid="layout">{layout ? (layout.hideTabsOnPhone ? "chat, no tabs" : "chat") : "page"}</p>
@@ -27,7 +27,7 @@ function Frame({ hideTabsOnPhone = false, newId }: { hideTabsOnPhone?: boolean; 
           </ChatView>
         </>
       )}</ChatLayoutProvider>
-    </MemoryRouter>
+    </TestRouter>
   );
 }
 
@@ -58,7 +58,7 @@ describe("ChatView (E58-S01)", () => {
   });
 
   it("calls my own messages You", () => {
-    render(<MemoryRouter><ul><MessageRow author={dave} createdAt={items[0]!.at} first mine>hi</MessageRow></ul></MemoryRouter>);
+    render(<TestRouter><ul><MessageRow author={dave} createdAt={items[0]!.at} first mine>hi</MessageRow></ul></TestRouter>);
     expect(screen.getByRole("link", { name: "Profile of Dave Costa" }).textContent).toBe("You");
   });
 });

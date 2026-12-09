@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { SpaceSidebar } from "./SpaceSidebar";
@@ -21,9 +21,9 @@ describe("SpaceSidebar", () => {
       ] } as never);
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
+        <TestRouter>
           <SpaceSidebar clubId="club-1" clubSlug="chess" />
-        </MemoryRouter>
+        </TestRouter>
       </QueryClientProvider>,
     );
 
@@ -44,9 +44,9 @@ describe("SpaceSidebar", () => {
     })) as never);
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={["/c/chess/s/general/open"]}>
+        <TestRouter url="/c/chess/s/general/open">
           <SpaceSidebar clubId="club-1" clubSlug="chess" />
-        </MemoryRouter>
+        </TestRouter>
       </QueryClientProvider>,
     );
 

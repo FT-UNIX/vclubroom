@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useClubCalendar } from "./api";

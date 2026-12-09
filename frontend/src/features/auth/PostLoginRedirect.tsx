@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@/shared/navigation";
 import { loadPage } from "@/shared/lib/loadPage";
 import { resumesOnServer, takeReturnTo } from "./returnTo";
 import { useMe } from "./useMe";

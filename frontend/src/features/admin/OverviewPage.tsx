@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { useAdminClubContentReports } from "@/features/reports";
 import { cn } from "@/shared/lib/utils";
 import { PageHeader } from "@/shared/ui/PageHeader";

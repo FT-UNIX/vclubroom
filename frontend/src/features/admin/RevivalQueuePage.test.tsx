@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -27,7 +27,7 @@ afterEach(() => {
 function renderQueue() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter><RevivalQueuePage /></MemoryRouter>
+      <TestRouter><RevivalQueuePage /></TestRouter>
     </QueryClientProvider>,
   );
 }

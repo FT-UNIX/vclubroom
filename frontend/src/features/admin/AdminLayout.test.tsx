@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { AdminLayout } from "./AdminLayout";
@@ -16,9 +16,9 @@ describe("AdminLayout", () => {
     })) as never);
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={["/admin/approvals"]}>
+        <TestRouter url="/admin/approvals">
           <AdminLayout />
-        </MemoryRouter>
+        </TestRouter>
       </QueryClientProvider>,
     );
     // E34-S06: the Clubs section counts what waits in it, and its own tabs say which

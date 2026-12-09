@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { formatDate } from "@/shared/lib/dates";
 import { useGoalsToday } from "./api";
 import { StreakCount } from "./StreakCount";

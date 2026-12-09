@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -24,10 +24,9 @@ function backend(me: object | null, club: object | ApiError = chess, membership:
 }
 
 function renderProfile() {
-  const router = createMemoryRouter([{ path: "/clubs/:slug/about", element: <PublicClubProfilePage /> }], { initialEntries: ["/clubs/chess-club/about"] });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url="/clubs/chess-club/about" path="/clubs/:slug/about"><PublicClubProfilePage /></TestRouter>
     </QueryClientProvider>,
   );
 }

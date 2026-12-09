@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { CommunityPostCard } from "./CommunityPostCard";
@@ -16,7 +16,7 @@ const original = { id: "p1", author: ana, body: "My new project", media: [], rep
 
 function renderCard(post: object) {
   vi.mocked(api.GET).mockResolvedValue({ data: { moderator: false } } as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ul><CommunityPostCard post={post} /></ul></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><ul><CommunityPostCard post={post} /></ul></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

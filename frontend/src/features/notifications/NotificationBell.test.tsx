@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { notificationKeys } from "./api";
 import { NotificationBell } from "./NotificationBell";
+
+let router: TestRouterHandle;
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 const live = vi.hoisted(() => ({ handlers: new Map<string, () => void>() }));
@@ -37,11 +39,7 @@ const underLoad = { timeout: 10_000 };
 const testUnderLoad = 30_000;
 
 function renderBell(queryClient = new QueryClient()) {
-  const router = createMemoryRouter([
-    { path: "/", element: <NotificationBell /> },
-    { path: "/posts/:postId", element: <p>post page</p> },
-  ], { initialEntries: ["/"] });
-  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><TestRouter url="/" path="/" routes={{ "/posts/:postId": <p>post page</p> }} onReady={(handle) => { router = handle; }}><NotificationBell /></TestRouter></QueryClientProvider>);
   return router;
 }
 
@@ -73,7 +71,7 @@ describe("NotificationBell", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }, underLoad));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Friday blitz/ }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/posts/p1"));
+    await waitFor(() => expect(router.location().pathname).toBe("/posts/p1"));
     expect(api.POST).toHaveBeenCalledWith("/api/notifications/{notificationId}/read", { params: { path: { notificationId: "n1" } } });
   }, testUnderLoad);
 });

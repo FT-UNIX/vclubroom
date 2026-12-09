@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { Button } from "@/shared/ui/button";

@@ -5,7 +5,7 @@ import classicThemePlugin from "@fullcalendar/react/themes/classic";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
 import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@/shared/navigation";
 import type { CalendarItem, CalendarRange } from "./api";
 import "./calendar.css";
 

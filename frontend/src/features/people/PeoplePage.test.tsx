@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { PeoplePage } from "./PeoplePage";
@@ -21,8 +21,7 @@ function backend(answers: Record<string, unknown>) {
 }
 
 function renderAt(path: string) {
-  const router = createMemoryRouter([{ path: "/people/:tab?", element: <PeoplePage /> }, { path: "/messages/:id", element: <p>opened</p> }], { initialEntries: [path] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url={path} path="/people/:tab?" routes={{ "/messages/:id": <p>opened</p> }}><PeoplePage /></TestRouter></QueryClientProvider>);
 }
 
 const requests = { received: [{ id: "r1", person: alice, sentAt: "2026-12-07T10:00:00Z" }], sent: [{ id: "r2", person: joao, sentAt: "2026-12-06T10:00:00Z" }] };

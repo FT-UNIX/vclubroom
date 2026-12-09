@@ -1,6 +1,6 @@
 import { LockIcon, MoreHorizontalIcon, UsersRoundIcon, UserRoundXIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useParams } from "react-router";
+import { Link, NavLink, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { FollowButton, type FollowEntry, useFollowList, useRemoveFollower } from "@/features/friends";

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { AuditLogPage } from "./AuditLogPage";
@@ -26,7 +26,7 @@ describe("AuditLogPage (E35-S02)", () => {
       : path === "/api/admin/audit/actors" ? ["a1"]
       : path === "/api/users/{userId}" ? { id: "a1", login: "omar", displayName: "Omar" }
       : { items: entries, nextBefore: null } })) as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><AuditLogPage /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><AuditLogPage /></TestRouter></QueryClientProvider>);
 
     const log = await screen.findByRole("list", { name: "Audit log" });
     expect(within(log).getByText(/Club archived/)).toBeTruthy();
@@ -46,7 +46,7 @@ describe("AuditLogPage person filter (U-21)", () => {
       path === "/api/admin/audit/actions" ? [] : path === "/api/admin/audit/actors" ? []
       : path === "/api/users/{userId}" ? { id: "p1", login: "ana", displayName: "Ana" }
       : { items: [], nextBefore: null } })) as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/admin/audit?person=p1"]}><AuditLogPage /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/audit?person=p1"><AuditLogPage /></TestRouter></QueryClientProvider>);
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit", { params: { query: { target: "p1" } } }));
     expect(screen.getByRole("button", { name: "Show everyone" })).toBeTruthy();
   });

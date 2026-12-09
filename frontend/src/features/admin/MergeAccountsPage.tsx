@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon, CircleAlertIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import type { components } from "@/shared/api/schema";

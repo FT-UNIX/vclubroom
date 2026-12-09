@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { NotificationsPage } from "./NotificationsPage";
@@ -16,7 +16,7 @@ function renderPage() {
       : { items: init?.params.query.unreadOnly ? [unread] : [unread, read], nextCursor: null },
   })) as never);
   vi.mocked(api.POST).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><NotificationsPage /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><NotificationsPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

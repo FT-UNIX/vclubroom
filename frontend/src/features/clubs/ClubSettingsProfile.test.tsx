@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadMedia } from "@/features/media";
 import { api } from "@/shared/api/client";
@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 function renderProfile() {
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/c/photo-club/settings/profile"]}><ClubSettingsProfile /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/c/photo-club/settings/profile"><ClubSettingsProfile /></TestRouter></QueryClientProvider>);
 }
 
 describe("ClubSettingsProfile", () => {

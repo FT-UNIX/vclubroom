@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChannelPage } from "./ChannelPage";
@@ -22,13 +22,9 @@ function backend() {
 
 /** Under an outlet that provides the club, like the club frame. */
 function renderChannel(url: string) {
-  const router = createMemoryRouter(
-    [{ element: <Outlet context={{ id: "club-1", slug: "chess" }} />, children: [{ path: "/c/:slug/s/:spaceSlug/:channelSlug", element: <ChannelPage /> }] }],
-    { initialEntries: [url] },
-  );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url={url} path="/c/:slug/s/:spaceSlug/:channelSlug" outletContext={{ id: "club-1", slug: "chess" }}><ChannelPage /></TestRouter>
     </QueryClientProvider>,
   );
 }

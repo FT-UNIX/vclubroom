@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { CreateClubWizard } from "./CreateClubWizard";
@@ -19,9 +19,9 @@ afterEach(() => {
 function renderWizard() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
+      <TestRouter>
         <CreateClubWizard />
-      </MemoryRouter>
+      </TestRouter>
     </QueryClientProvider>,
   );
 }

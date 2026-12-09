@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { SupportPage } from "./SupportPage";
@@ -8,7 +8,7 @@ import { SupportPage } from "./SupportPage";
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
 function renderPage() {
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SupportPage /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><SupportPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

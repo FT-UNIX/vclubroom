@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ClubDirectoryPage } from "./ClubDirectoryPage";
+
+let router: TestRouterHandle;
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
@@ -27,10 +29,9 @@ const lastQuery = () => (vi.mocked(api.GET).mock.calls as unknown as Call[])
   .filter(([path]) => path === "/api/public/clubs").at(-1)?.[1]?.params?.query;
 
 function renderDirectory(url = "/clubs") {
-  const router = createMemoryRouter([{ path: "/clubs", element: <ClubDirectoryPage /> }], { initialEntries: [url] });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url={url} path="/clubs" onReady={(handle) => { router = handle; }}><ClubDirectoryPage /></TestRouter>
     </QueryClientProvider>,
   );
   return router;
@@ -78,7 +79,7 @@ describe("ClubDirectoryPage", () => {
     const router = renderDirectory();
 
     fireEvent.change(await screen.findByRole("searchbox", { name: "Search clubs" }), { target: { value: "chess" } });
-    await waitFor(() => expect(router.state.location.search).toBe("?q=chess"));
+    await waitFor(() => expect(router.location().search).toBe("?q=chess"));
     await waitFor(() => expect(lastQuery()).toMatchObject({ q: "chess" }));
   });
 
@@ -87,9 +88,9 @@ describe("ClubDirectoryPage", () => {
     const router = renderDirectory();
 
     fireEvent.click(await screen.findByRole("button", { name: "Music" }));
-    await waitFor(() => expect(router.state.location.search).toBe("?category=Music"));
+    await waitFor(() => expect(router.location().search).toBe("?category=Music"));
     fireEvent.click(screen.getByRole("switch"));
-    await waitFor(() => expect(router.state.location.search).toBe("?category=Music&status=ALL"));
+    await waitFor(() => expect(router.location().search).toBe("?category=Music&status=ALL"));
     expect(await screen.findByText("Archived")).toBeTruthy();
   });
 
@@ -99,7 +100,7 @@ describe("ClubDirectoryPage", () => {
 
     expect(await screen.findByText("Page 1 of 3")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await waitFor(() => expect(router.state.location.search).toBe("?page=1"));
+    await waitFor(() => expect(router.location().search).toBe("?page=1"));
     await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1 }));
     expect(await screen.findByText("Page 2 of 3")).toBeTruthy();
   });
@@ -109,7 +110,7 @@ describe("ClubDirectoryPage", () => {
     const router = renderDirectory("/clubs?category=Tech&q=zzz");
 
     fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
-    await waitFor(() => expect(router.state.location.search).toBe(""));
+    await waitFor(() => expect(router.location().search).toBe(""));
     expect((screen.getByRole("searchbox", { name: "Search clubs" }) as HTMLInputElement).value).toBe("");
   });
 });

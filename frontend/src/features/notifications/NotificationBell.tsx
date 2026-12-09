@@ -1,5 +1,5 @@
 import { BellIcon } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@/shared/navigation";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";

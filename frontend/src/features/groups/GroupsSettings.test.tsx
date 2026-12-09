@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -29,10 +29,7 @@ function backend(permissions: string[]) {
 }
 
 function renderPage() {
-  const router = createMemoryRouter([
-    { path: "/c/robotics", element: <Outlet context={{ id: "c1" }} />, children: [{ path: "groups", element: <GroupsSettings /> }] },
-  ], { initialEntries: ["/c/robotics/groups"] });
-  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/c/robotics/groups" path="/c/robotics/groups" outletContext={{ id: "c1" }}><GroupsSettings /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

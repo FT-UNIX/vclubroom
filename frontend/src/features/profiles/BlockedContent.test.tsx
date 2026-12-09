@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { BlockedContent } from "./BlockedContent";
@@ -14,7 +14,7 @@ const blocks = [{ person: { id: "u-bob", login: "bob", displayName: "Bob" }, blo
 function renderWith(ui: React.ReactNode) {
   vi.mocked(api.GET).mockResolvedValue({ data: blocks } as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter>{ui}</TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

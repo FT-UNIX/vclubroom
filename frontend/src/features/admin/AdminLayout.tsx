@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
 import { useAdminClubContentReports } from "@/features/reports";
 import { cn } from "@/shared/lib/utils";
 import { useOwnerlessClubs, usePendingClubCount, usePendingRevivalCount } from "./api";

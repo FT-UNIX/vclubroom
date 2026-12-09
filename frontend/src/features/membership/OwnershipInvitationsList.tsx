@@ -1,5 +1,5 @@
 import { CrownIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
