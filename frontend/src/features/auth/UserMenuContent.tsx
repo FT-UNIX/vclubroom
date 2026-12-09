@@ -8,7 +8,7 @@ import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu";
+} from "@/shared/ui/dropdown-menu-real";   // already loaded on demand (#718): no second step
 import { logout } from "./logout";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";

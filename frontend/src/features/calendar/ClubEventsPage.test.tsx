@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ClubEventsPage } from "./ClubEventsPage";
 
@@ -24,23 +24,49 @@ function renderPage(status: string, permissions: string[]) {
   return router;
 }
 
+// PT-15's List opens on the current month, from today: 1 November 2026 here
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-01T10:00:00Z"));
+  localStorage.clear();
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("ClubEventsPage", () => {
-  it("shows the club's events of the visible range, cancelled ones struck through", async () => {
+  it("opens on the List of this month: the events by day, cancelled ones struck through and marked (PT-15)", async () => {
     const router = renderPage("ACTIVE", []);
 
-    // The calendar view loads lazily (LazyCalendarView): give a cold test worker more than the default second.
-    expect(await screen.findByRole("button", { name: "Blitz night" }, { timeout: 3000 })).toBeTruthy();   // no club name: this club
-    expect(screen.getByRole("button", { name: "Simul" }).className).toContain("event-cancelled");
+    const blitz = await screen.findByRole("link", { name: /Blitz night/ });
+    expect(blitz.textContent).toContain("18:00–21:00");
+    expect(blitz.textContent).not.toContain("Chess Club");          // a club's own Events leaves its name off
+    expect(screen.getByRole("heading", { level: 3, name: "Tue 3 Nov" })).toBeTruthy();
+    const simul = screen.getByRole("link", { name: /Simul/ });
+    expect(simul.textContent).toContain("Cancelled");
+    expect(simul.querySelector(".line-through")?.textContent).toBe("Simul");
     expect(api.GET).toHaveBeenCalledWith("/api/clubs/{clubId}/events", {
-      params: { path: { clubId: "c1" }, query: { from: "2026-10-26T00:00:00+00:00", to: "2026-12-07T00:00:00+00:00" } },
+      params: { path: { clubId: "c1" }, query: { from: "2026-11-01T00:00:00.000Z", to: "2026-12-01T00:00:00.000Z" } },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Blitz night" }));
+    fireEvent.click(blitz);
     await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
+  });
+
+  it("loads the Month grid when picked, and remembers it", async () => {
+    renderPage("ACTIVE", []);
+    await screen.findByRole("link", { name: /Blitz night/ });
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    // The grid's code loads now (LazyCalendarView): give a cold test worker more than the default second
+    expect(await screen.findByRole("button", { name: "Blitz night" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Simul" }).className).toContain("event-cancelled");
+    expect(localStorage.getItem("calendar.view")).toBe("month");
+    // The grid asks for the range it shows (from the Monday before the 1st); the List's month stays up meanwhile
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/clubs/{clubId}/events", {
+      params: { path: { clubId: "c1" }, query: { from: "2026-10-26T00:00:00+00:00", to: "2026-12-07T00:00:00+00:00" } },
+    }));
   });
 
   it("offers New event to event managers of an active club only", async () => {
@@ -48,11 +74,11 @@ describe("ClubEventsPage", () => {
     expect(await screen.findByRole("button", { name: "New event" }, { timeout: 3000 })).toBeTruthy();
     cleanup();
     renderPage("ACTIVE", []);
-    expect(await screen.findByRole("button", { name: "Blitz night" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /Blitz night/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "New event" })).toBeNull();
     cleanup();
     renderPage("ARCHIVED", ["EVENT_MANAGE"]);
-    expect(await screen.findByRole("button", { name: "Blitz night" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /Blitz night/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "New event" })).toBeNull();
   });
 });

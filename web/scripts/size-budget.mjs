@@ -2,7 +2,8 @@
 // from the production build, grows past the budget. The SPA's script (frontend/scripts/size-budget.mjs) counts its
 // entry files; this one counts what the browser actually fetches, lazy chunks included, which is what a person waits for.
 // It measures two cold first visits to SIZE_PATH ("/" by default): signed in (Home), which is what D5 budgets, and a
-// visitor's (the landing page).
+// visitor's (the landing page). Then, signed in, the member pages E43-S15 budgets: a club's home, members and events,
+// Community, People, a profile and Messages (SIZE_PATH set: that page only).
 //
 //   npm run build && npm run size       Chromium: CHROMIUM_PATH, else Playwright's own (npx playwright install chromium)
 import { spawn } from "node:child_process";
@@ -16,6 +17,9 @@ import { chromium } from "@playwright/test";
 // A ratchet (E43-S13): the hard limits sit just above those numbers so the room doesn't leak away a page at a time.
 // Raising one needs a reason in the PR (what the new code is, why it can't load on demand); D5's 330 stays the ceiling.
 const BUDGET_KB = { member: 260, visitor: 240 };
+// E43-S15: each member page within Home's budget. Measured here after E43-S15: club 243.9, members 232.6, events 236.2
+// (its List; Month and Week load FullCalendar when picked), Community 251.3, People 226.0, a profile 223.0, Messages 224.1.
+const PAGES = ["/c/size-club", "/c/size-club/members", "/c/size-club/events", "/community", "/people", "/u/dana", "/messages"];
 const PATH = process.env.SIZE_PATH ?? "/";
 const PORT = Number(process.env.SIZE_PORT ?? 5494);
 const app = new URL("../.next/standalone/web/", import.meta.url);
@@ -28,16 +32,27 @@ if (!existsSync(server)) {
 cpSync(new URL("../.next/static/", import.meta.url), new URL(".next/static/", app), { recursive: true });
 cpSync(new URL("../public/", import.meta.url), new URL("public/", app), { recursive: true, dereference: true });
 
-// A stand-in API: /api/me knows the session cookie the signed-in visit carries and answers 401 without it; everything
-// else is 404. The server renders what each visit gets without a backend (the pages that need data load it in the
-// browser, and fail quietly).
+// A stand-in API: /api/me knows the session cookie the signed-in visit carries and answers 401 without it; a few
+// answers (FIXTURES) let the member pages render as a member sees them (a club's frame and tabs, a profile); everything
+// else is 404. The pages that need more data load it in the browser, and fail quietly.
 const SESSION = "size-check";
 const ME = { id: "u-size", login: "dana", displayName: "Dana Costa", roles: [], platformRoles: [] };
+const CLUB = { id: "c-size", slug: "size-club", name: "Size Club", status: "ACTIVE", visibility: "PUBLIC", category: "Tech" };
+const FIXTURES = {
+  "/api/me": ME,
+  "/api/clubs/size-club": CLUB,
+  "/api/clubs/c-size": CLUB,
+  "/api/clubs/c-size/membership/me": { member: true, owner: false, roles: [], permissions: [] },
+  "/api/clubs/c-size/member-summary": { total: 12 },
+  "/api/clubs/c-size/spaces": [],
+  "/api/users/by-login/dana/profile": { id: "u-size", login: "dana", displayName: "Dana Costa" },
+};
 const api = createServer((request, response) => {
-  const me = request.url === "/api/me" || request.url?.startsWith("/api/me?");
+  const fixture = FIXTURES[(request.url ?? "").split("?")[0]];
   const signedIn = (request.headers.cookie ?? "").includes(`SESSION=${SESSION}`);
-  response.writeHead(me ? (signedIn ? 200 : 401) : 404, { "content-type": "application/json" });
-  response.end(me && signedIn ? JSON.stringify(ME) : "{}");
+  const status = !signedIn && request.url?.startsWith("/api/me") ? 401 : fixture ? 200 : 404;
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(status === 200 ? JSON.stringify(fixture) : "{}");
 });
 await new Promise((ok) => api.listen(0, "127.0.0.1", ok));
 const API_ORIGIN = `http://127.0.0.1:${api.address().port}`;
@@ -55,7 +70,7 @@ try {
    * links), in idle time once the page works: with `prefetch: false` those requests (marked next-router-prefetch) are
    * refused, so the budget counts the page itself, as the SPA's counts its entry and not the routes it loads later.
    */
-  async function visit(member, prefetch) {
+  async function visit(member, prefetch, path = PATH) {
     const context = await browser.newContext();
     if (member) await context.addCookies([{ name: "SESSION", value: SESSION, url: `http://127.0.0.1:${PORT}` }]);
     const page = await context.newPage();
@@ -65,7 +80,7 @@ try {
       if (request.resourceType() !== "script") return;
       scripts.push((async () => ({ file: new URL(request.url()).pathname, kb: (await request.sizes()).responseBodySize / 1024 }))());
     });
-    await page.goto(`http://127.0.0.1:${PORT}${PATH}`, { waitUntil: "networkidle" });
+    await page.goto(`http://127.0.0.1:${PORT}${path}`, { waitUntil: "networkidle" });
     const sizes = await Promise.all(scripts);
     await context.close();
     return sizes;
@@ -84,6 +99,18 @@ try {
       process.exitCode = 1;
     } else {
       console.log(`✓ ${label}: ${total.toFixed(1)} KB of JavaScript gzipped, within the ${BUDGET_KB[kind]} KB budget.\n`);
+    }
+  }
+  if (!process.env.SIZE_PATH) {
+    console.log("Signed-in first visits to member pages (E43-S15):");
+    for (const path of PAGES) {
+      const total = (await visit(true, false, path)).reduce((sum, { kb }) => sum + kb, 0);
+      if (total > BUDGET_KB.member) {
+        console.error(`✖ ${path} downloads ${total.toFixed(1)} KB of JavaScript gzipped, ${(total - BUDGET_KB.member).toFixed(1)} KB over the ${BUDGET_KB.member} KB budget.`);
+        process.exitCode = 1;
+      } else {
+        console.log(`✓ ${total.toFixed(1).padStart(7)} KB  ${path}`);
+      }
     }
   }
   await browser.close();

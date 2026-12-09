@@ -146,3 +146,20 @@ test("a manager's event form loads when it opens", async ({ browser }) => {
   await expect(dialog).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test("Events opens on the List, loads the Month grid when picked, and remembers it (PT-15, E43-S15)", async ({ browser }) => {
+  const page = await signedIn(browser, ownerApi);
+  const problems = watch(page);
+  await page.goto(`/c/${club.slug}/events`, { waitUntil: "networkidle" });
+  const views = page.getByRole("group", { name: "View" });
+  await expect(views.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+  const grid = page.getByRole("table", { name: /\d{4}$/ });            // FullCalendar's month grid ("December 2026")
+  await expect(grid).toHaveCount(0);                                    // no FullCalendar for the List
+  await views.getByRole("button", { name: "Month" }).click();
+  await expect(grid).toBeVisible();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "List" }).click();
+  await expect(grid).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
