@@ -54,12 +54,14 @@ pub enum StorageError {
 }
 
 impl ObjectStore {
-    /// Java's names and defaults (`app.storage` in application.yml).
+    /// Java's names (`app.storage` in application.yml). The keys have no default: a role that uses storage refuses to
+    /// start without them, rather than sign with a development key (#633). The dev setup and the harness set them.
     ///
     /// # Errors
-    /// An address that isn't an http(s) URL.
+    /// `S3_ACCESS_KEY` or `S3_SECRET_KEY` unset or empty; an address that isn't an http(s) URL.
     pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let get = |name: &str, default: &str| var(name).filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_owned());
+        let required = |name: &'static str| var(name).filter(|v| !v.is_empty()).ok_or(ConfigError::Missing(name));
         let public = var("S3_PUBLIC_ENDPOINT")
             .filter(|e| !e.is_empty())
             .or_else(|| var("APP_PUBLIC_URL").filter(|e| !e.is_empty()))
@@ -68,8 +70,8 @@ impl ObjectStore {
             &get("S3_ENDPOINT", "http://localhost:8333"),
             &public,
             "us-east-1",
-            &get("S3_ACCESS_KEY", "vclubroom"),
-            &get("S3_SECRET_KEY", "vclubroom-secret"),
+            &required("S3_ACCESS_KEY")?,
+            &required("S3_SECRET_KEY")?,
         )
         .map_err(|e| ConfigError::Invalid("S3_ENDPOINT or S3_PUBLIC_ENDPOINT", e))
     }
@@ -259,6 +261,25 @@ mod tests {
         assert_eq!(up.headers["content-type"], ["image/png"]);
         assert_eq!(up.headers["host"], ["club.example"]);
         assert_eq!(up.expires_at, datetime!(2026-12-08 10:10:00 UTC));
+    }
+
+    #[test]
+    fn the_keys_are_required() {
+        let all = [("S3_ACCESS_KEY", "AKID"), ("S3_SECRET_KEY", "secret")];
+        assert!(ObjectStore::from_vars(crate::config::vars(&all)).is_ok());
+        for (missing, empty) in [(0, false), (1, false), (1, true)] {
+            let mut vars = all.to_vec();
+            if empty {
+                vars[missing].1 = "";
+            } else {
+                vars.remove(missing);
+            }
+            let name = all[missing].0;
+            assert!(
+                matches!(ObjectStore::from_vars(crate::config::vars(&vars)), Err(ConfigError::Missing(n)) if n == name),
+                "{name} missing or empty"
+            );
+        }
     }
 
     #[test]
