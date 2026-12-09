@@ -19,6 +19,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
         "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
         "data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground",
         "data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground",
+        "dark:data-checked:bg-primary dark:data-indeterminate:bg-primary",          // over dark:bg-input/30 above
         "data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className
       )}
