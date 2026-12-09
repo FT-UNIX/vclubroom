@@ -90,7 +90,8 @@ The harness (`crates/contract/tests/`) runs HTTP scenarios through nginx against
 local images (ARCHITECTURE.md §11). From the repository root:
 
 ```sh
-docker build -t vclubroom-backend:harness backend      # and backend-rs, and frontend as vclubroom-proxy
+docker build -t vclubroom-backend:harness backend      # and backend-rs the same way
+docker build -t vclubroom-proxy:harness -f frontend/Dockerfile .   # the root: the npm workspace's lockfile is there
 IMAGE_REPO=vclubroom APP_VERSION=harness scripts/contract-harness.sh up
 scripts/contract-harness.sh run java      # every path on Java
 scripts/contract-harness.sh run routed    # as in production

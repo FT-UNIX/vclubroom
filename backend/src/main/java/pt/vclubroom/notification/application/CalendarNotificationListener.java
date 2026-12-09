@@ -72,9 +72,12 @@ class CalendarNotificationListener {
 
     @ApplicationModuleListener
     void on(EventCancelled e) {
-        dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_CANCELLED, e.title() + " is cancelled",
-                e.reason(), AppLinks.event(e.eventId()), Map.of("eventId", e.eventId()), "EVENT_CANCELLED:" + e.eventId()),
-            e.spaceId() == null ? rsvps.attendees(e.eventId(), ANSWERED) : answeredReaders(e.eventId(), e.spaceId()));
+        NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_CANCELLED, e.title() + " is cancelled",
+            e.reason(), AppLinks.event(e.eventId()), Map.of("eventId", e.eventId()), "EVENT_CANCELLED:" + e.eventId());
+        Set<UUID> answered = e.spaceId() == null ? rsvps.attendees(e.eventId(), ANSWERED) : answeredReaders(e.eventId(), e.spaceId());
+        Set<UUID> going = rsvps.attendees(e.eventId(), Set.of(RsvpStatus.GOING)).stream().filter(answered::contains).collect(Collectors.toSet());
+        dispatcher.dispatch(draft, going, true);                       // design audit 2026-12-08: as reminders, through Busy
+        dispatcher.dispatch(draft, answered.stream().filter(id -> !going.contains(id)).collect(Collectors.toSet()));
     }
 
     /**

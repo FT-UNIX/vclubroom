@@ -6,7 +6,7 @@
 #   scripts/contract-harness.sh up            start the stack (images ${IMAGE_REPO}-{backend,backend-rs,proxy}:${APP_VERSION})
 #   scripts/contract-harness.sh run java      every API path to Java (BACKEND_RS_ROUTE_ALL_TO_JAVA=1), then the harness
 #   scripts/contract-harness.sh run routed    the real routing, then the harness
-#   scripts/contract-harness.sh egress        only backend-rs-media gets out to the internet (E61-S07)
+#   scripts/contract-harness.sh egress        only backend-rs-media (media and mail) gets out to the internet (E61-S07)
 #   scripts/contract-harness.sh down          stop it and delete its volumes
 #
 # It writes .env with throwaway secrets, so it refuses to run where a .env it didn't write exists. One Java instance,
@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PROJECT=${CONTRACT_PROJECT:-vclubroom-contract}
 MARK="# Written by scripts/contract-harness.sh: throwaway values for a test stack."
-SERVICES=(postgres redis seaweedfs backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media proxy)
+SERVICES=(postgres redis seaweedfs mailpit backend backend-rs-api backend-rs-public backend-rs-worker backend-rs-media proxy)
 
 compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
 secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
@@ -28,11 +28,19 @@ write_env() {
   fi
   {
     echo "$MARK"
-    grep -vE '^(APP_PUBLIC_URL|COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|APP_TWO_FACTOR_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
+    grep -vE '^(APP_PUBLIC_URL|COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|MAILPIT_PORT|SMTP_[A-Z]*|MAIL_TRANSPORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|APP_TWO_FACTOR_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
     echo "APP_PUBLIC_URL=http://127.0.0.1:${HTTP_PORT:-18080}"   # the WebSocket Origin check and the OIDC issuer
     echo "COOKIE_SECURE=false"
     echo "BACKEND_REPLICAS=1"
     echo "HTTP_PORT=${HTTP_PORT:-18080}"
+    # The emails the mail role sends land in Mailpit (E61-S08); its API is how the harness reads them.
+    echo "MAILPIT_PORT=${MAILPIT_PORT:-18025}"
+    echo "SMTP_HOST=mailpit"
+    echo "SMTP_PORT=1025"
+    echo "SMTP_AUTH=false"
+    echo "SMTP_STARTTLS=false"
+    echo "SMTP_SSL=false"
+    echo "MAIL_TRANSPORT=smtp"
     echo "IMAGE_REPO=${IMAGE_REPO:-vclubroom}"
     echo "APP_VERSION=${APP_VERSION:-ci}"
     echo "DB_PASSWORD=$(secret)"
@@ -76,7 +84,9 @@ harness_env() {
   HARNESS_ADMIN_PASSWORD=$(env_value APP_BOOTSTRAP_ADMIN_PASSWORD)
   HARNESS_ADMIN_TOTP_SECRET=$(env_value HARNESS_ADMIN_TOTP_SECRET)
   HARNESS_ORIGIN=$(env_value APP_PUBLIC_URL)
-  export HARNESS_BASE_URL HARNESS_ADMIN_USERNAME HARNESS_ADMIN_PASSWORD HARNESS_ADMIN_TOTP_SECRET HARNESS_ORIGIN
+  HARNESS_MAILPIT_URL="http://127.0.0.1:$(env_value MAILPIT_PORT)"
+  export HARNESS_BASE_URL HARNESS_ADMIN_USERNAME HARNESS_ADMIN_PASSWORD HARNESS_ADMIN_TOTP_SECRET HARNESS_ORIGIN \
+    HARNESS_MAILPIT_URL
 }
 
 run_harness() {
@@ -112,6 +122,7 @@ case ${1:-} in
   up) up ;;
   egress) egress ;;
   run) run_harness "${2:-}" ;;
-  down) compose down -v --remove-orphans; rm -f .env deploy/seaweedfs/s3.prod.json deploy/release-notes/changelog.json ;;
+  down) compose --profile demo down -v --remove-orphans;   # Mailpit is in the demo profile
+        rm -f .env deploy/seaweedfs/s3.prod.json deploy/release-notes/changelog.json ;;
   *) sed -n '2,14p' "$0" >&2; exit 2 ;;
 esac

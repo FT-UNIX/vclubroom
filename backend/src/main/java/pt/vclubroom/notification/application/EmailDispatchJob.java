@@ -21,11 +21,12 @@ import pt.vclubroom.shared.web.AppLinks;
  * purpose: their own sender (MAIL_SUPPORT_FROM), subject prefix and wording, so nobody mistakes them for club news.
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "app.mail.dispatch", havingValue = "true", matchIfMissing = true)   // E61-S08: Rust's mail role sends
 class EmailDispatchJob {
 
     private static final Logger log = LoggerFactory.getLogger(EmailDispatchJob.class);
     private static final int BATCH = 50;
-    static final int MAX_ATTEMPTS = 5;
+    static final int MAX_ATTEMPTS = 8;      // E61-S08: as Rust's notify::email (about 2 hours), so the ops card counts alike
 
     private final NotificationRepository notifications;
     private final UserDirectory users;

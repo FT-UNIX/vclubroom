@@ -68,6 +68,9 @@ pub struct Settings {
     pub origin: String,
     /// The admin's TOTP secret, for a stack with a two-factor key (`HARNESS_ADMIN_TOTP_SECRET`, [`two_factor`]).
     pub admin_totp_secret: Option<String>,
+    /// Mailpit's API, where the mail role's emails land (`HARNESS_MAILPIT_URL`; E61-S08). None: the email scenarios
+    /// skip.
+    pub mailpit: Option<Url>,
 }
 
 impl Settings {
@@ -85,6 +88,7 @@ impl Settings {
             admin_password: var("HARNESS_ADMIN_PASSWORD").expect("HARNESS_ADMIN_PASSWORD (the bootstrap admin's)"),
             origin: var("HARNESS_ORIGIN").unwrap_or_else(|| base.trim_end_matches('/').to_owned()),
             admin_totp_secret: var("HARNESS_ADMIN_TOTP_SECRET"),
+            mailpit: var("HARNESS_MAILPIT_URL").map(|u| Url::parse(&u).expect("HARNESS_MAILPIT_URL is a URL")),
         }
     }
 }

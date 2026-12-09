@@ -36,23 +36,6 @@ class GoalsBridgeIntegrationTests {
     ApplicationEventPublisher events;
 
     @Test
-    void aReminderFromRustBecomesANotification() {
-        UUID person = UUID.randomUUID();
-        UUID item = UUID.randomUUID();
-        String payload = """
-            {"clubId":"%s","clubSlug":"dune-club","goalId":"%s","goalTitle":"Read Dune","itemId":"%s","itemTitle":"Part 1",
-             "dueOn":"2026-12-11","recipients":["%s"]}""".formatted(UUID.randomUUID(), UUID.randomUUID(), item, person);
-        jdbc.update("insert into outbox.messages (id, target, kind, payload) values (:id, 'java', :kind, cast(:payload as jsonb))",
-            new MapSqlParameterSource("id", UUID.randomUUID()).addValue("kind", GoalsBridge.ITEM_DUE_SOON).addValue("payload", payload));
-        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
-            List<String> titles = jdbc.queryForList(
-                "select title from notification.notifications where recipient_id = :p and dedup_key = :key",
-                new MapSqlParameterSource("p", person).addValue("key", "GOAL_DUE_SOON:" + item), String.class);
-            assertThat(titles).containsExactly("Part 1 is due tomorrow");
-        });
-    }
-
-    @Test
     void someoneLeavingAClubIsToldToRust() {
         UUID club = UUID.randomUUID();
         UUID person = UUID.randomUUID();

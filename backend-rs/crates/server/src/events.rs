@@ -98,6 +98,14 @@ impl Handlers {
             history::OWNER_STEPPED_DOWN => {
                 history::timeline::owner_stepped_down(&self.pool, payload(&delivery)?).await.map_err(retry)
             }
+            // Every notification, from Java's listeners and from Rust areas (E61-S08). Idempotent: the dedup key.
+            notify::dispatch::REQUESTED => {
+                let request: notify::Request = payload(&delivery)?;
+                notify::dispatch::handle(&self.pool, &request, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
+            }
             other => Err(Failure::Dead(format!("no handler for {other}"))),
         }
     }

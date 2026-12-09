@@ -1,5 +1,6 @@
 //! Goals' events (ARCHITECTURE.md §8). Raised for the Java backend while its listeners stay there: chat's announcement
-//! of a finished goal, forum's marker in the goal's thread, notification's reminder. Java's `GoalsBridge` turns each
+//! of a finished goal and forum's marker in the goal's thread. The reminder of an item due tomorrow goes to notify
+//! (E61-S08). Java's `GoalsBridge` turns each
 //! row back into the Spring event those listeners take, so the payloads are those records' JSON.
 //!
 //! Taken from Java: `membership.member_left` (someone left a club, or was removed), which ends their part in its goals.
@@ -7,15 +8,13 @@
 use platform::outbox::{self, Target};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool};
-use time::{Date, OffsetDateTime};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// Java's `GoalMilestoneReached`.
 pub const MILESTONE_REACHED: &str = "goals.milestone_reached";
 /// Java's `GoalFinished`.
 pub const FINISHED: &str = "goals.finished";
-/// Java's `GoalItemDueSoon`.
-pub const ITEM_DUE_SOON: &str = "goals.item_due_soon";
 /// Java's `MemberLeft`, raised by Java for this service.
 pub const MEMBER_LEFT: &str = "membership.member_left";
 
@@ -46,21 +45,6 @@ pub struct Finished {
     pub shared: bool,
     #[serde(with = "platform::instant")]
     pub at: OffsetDateTime,
-}
-
-/// An item is due tomorrow; `recipients` joined its goal and haven't finished it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ItemDueSoon {
-    pub club_id: Uuid,
-    pub club_slug: String,
-    pub goal_id: Uuid,
-    pub goal_title: String,
-    pub item_id: Uuid,
-    pub item_title: String,
-    #[serde(serialize_with = "crate::http::date::serialize")]
-    pub due_on: Date,
-    pub recipients: Vec<Uuid>,
 }
 
 pub(crate) async fn raise<T: Serialize>(conn: &mut PgConnection, kind: &str, event: &T) -> Result<(), sqlx::Error> {

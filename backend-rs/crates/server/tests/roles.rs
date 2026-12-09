@@ -1,7 +1,8 @@
 //! No role calls another over HTTP (E61-S13, ARCHITECTURE.md §15): roles share PostgreSQL and Redis, and every role
 //! links every crate, so a call into another area is a function call, never a request. This reads the area crates'
 //! manifests and sources:
-//! - no area depends on an HTTP client or on `server` (where roles are put together);
+//! - no area depends on an HTTP or SMTP client (`platform::mail` is the way out for email) or on `server` (where
+//!   roles are put together);
 //! - no area reaches for another area's entry points, the ones `server` starts per role: its routes and its periodic
 //!   tasks.
 
@@ -52,7 +53,7 @@ fn no_area_has_an_http_client_or_depends_on_server() {
     for area in areas() {
         for dep in dependencies(&area) {
             assert!(
-                !["reqwest", "hyper", "hyper-util", "ureq", "server"].contains(&dep.as_str()),
+                !["reqwest", "hyper", "hyper-util", "ureq", "lettre", "server"].contains(&dep.as_str()),
                 "{} depends on {dep}: roles never call each other over HTTP, and areas never depend on server",
                 name(&area)
             );

@@ -355,6 +355,14 @@ async fn every_api_route_declares_its_access() {
             // media (E61-S07): the media area for tokens
             ("POST", "/api/media/uploads", media_write),
             ("POST", "/api/media/{mediaId}/complete", media_write),
+            // E61-S08: the inbox and notification preferences, the notifications area for tokens
+            ("GET", "/api/notifications", Access::Scope(Scope::NotificationsRead)),
+            ("GET", "/api/notifications/unread-count", Access::Scope(Scope::NotificationsRead)),
+            ("POST", "/api/notifications/{notificationId}/read", Access::Scope(Scope::NotificationsWrite)),
+            ("POST", "/api/notifications/read-all", Access::Scope(Scope::NotificationsWrite)),
+            ("GET", "/api/me/notification-preferences", Access::Scope(Scope::NotificationsRead)),
+            ("PUT", "/api/me/notification-preferences", Access::Scope(Scope::NotificationsWrite)),
+            ("PUT", "/api/me/notification-preferences/groups/{group}", Access::Scope(Scope::NotificationsWrite)),
         ]
     );
 }

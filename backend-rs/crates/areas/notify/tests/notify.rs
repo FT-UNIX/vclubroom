@@ -1,0 +1,363 @@
+//! notify against a database migrated by Flyway's files (`TEST_DATABASE_URL`; skipped without one).
+
+use notify::dispatch::{self, Draft, Request};
+use notify::email::{self, Links, MAX_ATTEMPTS, Mark};
+use notify::inbox::{self, Cursor};
+use notify::preferences::{self, Choice};
+use notify::{Group, Type};
+use platform::mail::Mailer;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use time::macros::datetime;
+use uuid::Uuid;
+
+const NOW: OffsetDateTime = datetime!(2026-12-09 10:00 UTC);
+
+async fn db() -> Option<PgPool> {
+    platform::testing::database().await
+}
+
+async fn someone(pool: &PgPool, handle: &str) -> Uuid {
+    identity::test_person(pool, handle, None).await
+}
+
+fn draft(kind: Type, key: &str) -> Draft {
+    Draft {
+        kind,
+        title: format!("{kind:?}"),
+        body: Some("Body".into()),
+        link: Some("/c/chess".into()),
+        data: json!({"k": "v"}),
+        dedup_key: key.into(),
+    }
+}
+
+fn tell(kind: Type, key: &str, recipients: &[Uuid]) -> Request {
+    Request { draft: draft(kind, key), recipients: recipients.to_vec(), actor_id: None, through_busy: false }
+}
+
+/// (`in_app`, `email_requested`) of someone's row for a key, if any.
+async fn row(pool: &PgPool, who: Uuid, key: &str) -> Option<(bool, bool)> {
+    sqlx::query_as::<_, (bool, bool)>(
+        "SELECT in_app, email_requested FROM notification.notifications WHERE recipient_id = $1 AND dedup_key = $2",
+    )
+    .bind(who)
+    .bind(key)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+}
+
+async fn pushes(pool: &PgPool, who: Uuid) -> Vec<Value> {
+    sqlx::query_scalar::<_, Value>(
+        "SELECT payload FROM outbox.messages WHERE kind = $1 AND payload->'audience'->'user'->>'user_id' = $2",
+    )
+    .bind(platform::realtime::KIND)
+    .bind(who.to_string())
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn busy(pool: &PgPool, who: Uuid) {
+    sqlx::query("INSERT INTO social.statuses (user_id, mode) VALUES ($1, 'BUSY')")
+        .bind(who)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn defaults_choices_busy_and_blocks_decide_who_hears_and_how() {
+    let Some(pool) = db().await else { return };
+    let (ana, rui, eva, bea, actor) = (
+        someone(&pool, "ana").await,
+        someone(&pool, "rui").await,
+        someone(&pool, "eva").await,
+        someone(&pool, "bea").await,
+        someone(&pool, "act").await,
+    );
+    let mut c = pool.acquire().await.unwrap();
+    // Rui muted the type; Eva is Busy; Bea blocked the actor.
+    preferences::save(&mut c, rui, &[Choice { kind: Type::ClubApproved, in_app: false, email: false }]).await.unwrap();
+    busy(&pool, eva).await;
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(bea)
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let request = Request { actor_id: Some(actor), ..tell(Type::ClubApproved, "K1", &[ana, rui, eva, bea, ana]) };
+    let told = dispatch::handle(&pool, &request, NOW).await.unwrap();
+    assert_eq!((told.inserted, told.pushed, told.emails), (2, 2, 1));
+    assert_eq!(row(&pool, ana, "K1").await, Some((true, true)), "the defaults");
+    assert_eq!(row(&pool, rui, "K1").await, None, "muted");
+    assert_eq!(row(&pool, eva, "K1").await, Some((true, false)), "Busy: no email meanwhile");
+    assert_eq!(row(&pool, bea, "K1").await, None, "blocked the actor");
+    let push = &pushes(&pool, ana).await[0];
+    assert_eq!(push["type"], "notification.created");
+    assert_eq!(push["payload"]["type"], "CLUB_APPROVED");
+    assert_eq!(push["payload"]["read"], false);
+
+    // A redelivery inserts and pushes nothing.
+    assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().inserted, 0);
+    assert_eq!(pushes(&pool, ana).await.len(), 1);
+
+    // Security alerts, locked types and what must get through reach Busy people's email too.
+    dispatch::handle(&pool, &tell(Type::TwoFactorLockouts, "K2", &[eva]), NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K2").await, Some((true, true)));
+    let through = Request { through_busy: true, ..tell(Type::EventReminder, "K3", &[eva]) };
+    dispatch::handle(&pool, &through, NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K3").await, Some((true, true)));
+    // Locked types ignore a stored choice (one written before the type was locked, say).
+    sqlx::query(
+        "INSERT INTO notification.preferences (user_id, type, in_app, email) VALUES ($1, 'SIGN_IN_LINK', false, false)",
+    )
+    .bind(rui)
+    .execute(&pool)
+    .await
+    .unwrap();
+    dispatch::handle(&pool, &tell(Type::SignInLink, "K4", &[rui]), NOW).await.unwrap();
+    assert_eq!(row(&pool, rui, "K4").await, Some((false, true)), "email only, as its defaults");
+}
+
+#[tokio::test]
+async fn a_request_is_split_into_rows_of_at_most_500() {
+    let Some(pool) = db().await else { return };
+    let people: Vec<Uuid> = (0..1001).map(|_| Uuid::now_v7()).collect();
+    let mut tx = pool.begin().await.unwrap();
+    dispatch::request(&mut tx, &tell(Type::NewPost, "NEW_POST:1", &people)).await.unwrap();
+    tx.commit().await.unwrap();
+    let sizes: Vec<i32> = sqlx::query_scalar(
+        "SELECT jsonb_array_length(payload->'recipients') FROM outbox.messages WHERE kind = $1 ORDER BY 1 DESC",
+    )
+    .bind(dispatch::REQUESTED)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sizes, [500, 500, 1]);
+    // Java's rows read the same (NotificationHandOffIntegrationTests writes them).
+    let java = json!({"draft": {"type": "NEW_POST", "title": "t", "body": null, "link": "/posts/1", "data": {"postId": "1"},
+                      "dedupKey": "NEW_POST:1"}, "recipients": [people[0]], "actorId": null, "throughBusy": false});
+    let parsed: Request = serde_json::from_value(java).unwrap();
+    assert_eq!((parsed.draft.kind, parsed.recipients.len(), parsed.through_busy), (Type::NewPost, 1, false));
+}
+
+#[tokio::test]
+async fn the_inbox_pages_newest_first_and_marks_only_my_own() {
+    let Some(pool) = db().await else { return };
+    let (ana, rui) = (someone(&pool, "ana").await, someone(&pool, "rui").await);
+    for (i, minutes) in [(1, 3), (2, 2), (3, 1)] {
+        dispatch::handle(&pool, &tell(Type::NewPost, &format!("P{i}"), &[ana]), NOW - time::Duration::minutes(minutes))
+            .await
+            .unwrap();
+    }
+    // Email only: not in the inbox.
+    dispatch::handle(&pool, &tell(Type::PasswordResetLink, "R", &[ana]), NOW).await.unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    let first = inbox::page(&mut c, ana, false, Cursor::FIRST, 2).await.unwrap();
+    assert_eq!(first.items.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["NewPost", "NewPost"]);
+    let next = Cursor::decode(first.next_cursor.as_deref().unwrap()).unwrap();
+    let second = inbox::page(&mut c, ana, false, next, 2).await.unwrap();
+    assert_eq!((second.items.len(), second.next_cursor), (1, None));
+    assert_eq!(inbox::unread_count(&mut c, ana).await.unwrap(), 3);
+
+    let newest = first.items[0].id;
+    inbox::mark_read(&mut c, rui, newest, NOW).await.unwrap();
+    assert_eq!(inbox::unread_count(&mut c, ana).await.unwrap(), 3, "someone else's id changes nothing");
+    inbox::mark_read(&mut c, ana, newest, NOW).await.unwrap();
+    let unread = inbox::page(&mut c, ana, true, Cursor::FIRST, 10).await.unwrap();
+    assert!(unread.items.iter().all(|i| i.id != newest) && unread.items.len() == 2);
+    inbox::mark_all_read(&mut c, ana, NOW).await.unwrap();
+    assert_eq!(inbox::unread_count(&mut c, ana).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn choices_equal_to_the_defaults_are_not_stored_and_areas_switch_at_once() {
+    let Some(pool) = db().await else { return };
+    let me = someone(&pool, "ana").await;
+    let mut c = pool.acquire().await.unwrap();
+    let form = preferences::all_for(&mut c, me).await.unwrap();
+    assert!(form.iter().all(|v| !v.kind.locked()) && form.len() == Type::ALL.len() - 6);
+    preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: true }]).await.unwrap();
+    preferences::save(&mut c, me, &[Choice { kind: Type::SignInLink, in_app: true, email: false }]).await.unwrap();
+    let stored = || {
+        sqlx::query_scalar::<_, String>("SELECT type FROM notification.preferences WHERE user_id = $1 ORDER BY 1")
+            .bind(me)
+    };
+    assert_eq!(stored().fetch_all(&pool).await.unwrap(), ["NEW_POST"], "locked types aren't stored");
+    preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: false }]).await.unwrap();
+    assert!(stored().fetch_all(&pool).await.unwrap().is_empty(), "back to the defaults: nothing stored");
+
+    let views = preferences::save_group(&mut c, me, Group::Events, None, Some(true)).await.unwrap();
+    let events: Vec<_> = views.iter().filter(|v| v.group == Group::Events).collect();
+    assert!(events.iter().all(|v| v.email && v.in_app), "email on, in-app kept");
+    assert_eq!(
+        stored().fetch_all(&pool).await.unwrap(),
+        ["EVENT_SCHEDULED", "EVENT_UPDATED"],
+        "the others already email"
+    );
+}
+
+async fn email_requested(pool: &PgPool, who: Uuid, kind: Type, key: &str) -> Uuid {
+    dispatch::handle(pool, &tell(kind, key, &[who]), NOW).await.unwrap();
+    sqlx::query_scalar("SELECT id FROM notification.notifications WHERE recipient_id = $1 AND dedup_key = $2")
+        .bind(who)
+        .bind(key)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn address(pool: &PgPool, who: Uuid) -> String {
+    sqlx::query_scalar("SELECT email FROM identity.users WHERE id = $1").bind(who).fetch_one(pool).await.unwrap()
+}
+
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, sqlx::FromRow, PartialEq, Eq)]
+struct EmailState {
+    email_requested: bool,
+    sent: bool,
+    email_attempts: i32,
+    refused: bool,
+    email_last_error: Option<String>,
+    claimed: bool,
+}
+
+async fn state(pool: &PgPool, id: Uuid) -> EmailState {
+    sqlx::query_as(
+        "SELECT email_requested, email_sent_at IS NOT NULL AS sent, email_attempts, email_refused_at IS NOT NULL AS refused,
+                email_last_error, email_claimed_until IS NOT NULL AS claimed
+         FROM notification.notifications WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn links() -> Links {
+    Links { public_url: "https://club.example".into() }
+}
+
+#[tokio::test]
+async fn emails_are_sent_and_marked_one_by_one() {
+    let Some(pool) = db().await else { return };
+    let (ana, closed, merged) = (someone(&pool, "ana").await, someone(&pool, "cls").await, someone(&pool, "mrg").await);
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = ANY($1)")
+        .bind(vec![closed, merged])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let sent = email_requested(&pool, ana, Type::ClubApproved, "E1").await;
+    let support = email_requested(&pool, ana, Type::SupportTicketReceived, "E2").await;
+    let nobody = email_requested(&pool, closed, Type::ClubApproved, "E3").await;
+    let told = email_requested(&pool, merged, Type::AccountMerged, "E4").await;
+    let (mailer, memory) = Mailer::memory();
+    let marks = email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
+    assert_eq!(marks.iter().filter(|m| **m == Mark::Sent).count(), 3);
+    assert!(state(&pool, sent).await.sent && !state(&pool, sent).await.claimed);
+    assert!(state(&pool, told).await.sent, "a merged account is still told");
+    assert!(!state(&pool, nobody).await.email_requested, "a closed account: stop asking");
+    assert!(state(&pool, support).await.sent);
+    {
+        let memory = memory.lock().unwrap();
+        assert!(
+            memory.sent.iter().any(|e| e.subject == "[Clubroom Support] SupportTicketReceived"),
+            "{:?}",
+            memory.sent
+        );
+        assert!(
+            memory.sent.iter().any(
+                |e| e.subject == "[Clubroom] ClubApproved" && e.text.contains("Open: https://club.example/c/chess")
+            )
+        );
+    }
+    assert!(email::send_due(&pool, &mailer, &links(), NOW).await.unwrap().is_empty(), "nothing left");
+}
+
+#[tokio::test]
+async fn a_failing_server_is_tried_8_times_over_about_two_hours() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "ana").await;
+    let id = email_requested(&pool, ana, Type::ClubApproved, "F1").await;
+    let (mailer, memory) = Mailer::memory();
+    memory.lock().unwrap().failing = Some("connecting: timed out".into());
+    let mut now = NOW;
+    for attempt in 1..=MAX_ATTEMPTS {
+        assert_eq!(email::send_due(&pool, &mailer, &links(), now).await.unwrap(), [Mark::Failed], "attempt {attempt}");
+        let s = state(&pool, id).await;
+        assert_eq!(
+            (s.email_attempts, s.claimed, s.email_last_error.as_deref()),
+            (attempt, false, Some("connecting: timed out"))
+        );
+        // Not before its wait is over.
+        assert!(email::send_due(&pool, &mailer, &links(), now).await.unwrap().is_empty(), "not before its wait");
+        now += email::wait_after(attempt);
+    }
+    assert!(
+        email::send_due(&pool, &mailer, &links(), now + time::Duration::days(1)).await.unwrap().is_empty(),
+        "given up"
+    );
+    assert_eq!(now - NOW, time::Duration::minutes(123 + 60), "the waits, plus the one after the last try");
+}
+
+#[tokio::test]
+async fn a_refused_address_stops_unless_the_server_refuses_nearly_everyone() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "ana").await;
+    let (mailer, memory) = Mailer::memory();
+    let refused = address(&pool, ana).await;
+    memory.lock().unwrap().refuse.insert(refused);
+    let id = email_requested(&pool, ana, Type::ClubApproved, "R1").await;
+    assert_eq!(email::send_due(&pool, &mailer, &links(), NOW).await.unwrap(), [Mark::Stopped]);
+    let s = state(&pool, id).await;
+    assert!(!s.email_requested && s.refused && s.email_attempts == 0, "{s:?}");
+    assert_eq!(s.email_last_error.as_deref(), Some("RCPT TO: the server answered 550"));
+
+    // Now the "server" refuses everyone: after 5 refusals in the hour, a refusal is a failed attempt instead.
+    let people: Vec<Uuid> = people(&pool, 5).await;
+    for (i, p) in people.iter().enumerate() {
+        let refused = address(&pool, *p).await;
+        memory.lock().unwrap().refuse.insert(refused);
+        email_requested(&pool, *p, Type::ClubApproved, &format!("R{}", i + 2)).await;
+    }
+    let marks = email::send_due(&pool, &mailer, &links(), OffsetDateTime::now_utc()).await.unwrap();
+    assert_eq!(marks, vec![Mark::Stopped; 5], "1 of 1 refused in the hour isn't enough yet");
+    let last = someone(&pool, "lst").await;
+    let refused = address(&pool, last).await;
+    memory.lock().unwrap().refuse.insert(refused);
+    let kept = email_requested(&pool, last, Type::ClubApproved, "R9").await;
+    assert_eq!(email::send_due(&pool, &mailer, &links(), OffsetDateTime::now_utc()).await.unwrap(), [Mark::Failed]);
+    let s = state(&pool, kept).await;
+    assert!(s.email_requested && s.refused && s.email_attempts == 1, "kept for another try: {s:?}");
+}
+
+async fn people(pool: &PgPool, n: usize) -> Vec<Uuid> {
+    let mut out = Vec::new();
+    for i in 0..n {
+        out.push(someone(pool, &format!("p{i}")).await);
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_claimed_email_waits_for_its_lease() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "ana").await;
+    let id = email_requested(&pool, ana, Type::ClubApproved, "L1").await;
+    // Another sender holds it.
+    sqlx::query("UPDATE notification.notifications SET email_claimed_until = $2 WHERE id = $1")
+        .bind(id)
+        .bind(NOW + time::Duration::minutes(5))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (mailer, _) = Mailer::memory();
+    assert!(email::send_due(&pool, &mailer, &links(), NOW).await.unwrap().is_empty(), "held by the other");
+    assert_eq!(
+        email::send_due(&pool, &mailer, &links(), NOW + time::Duration::minutes(5)).await.unwrap(),
+        [Mark::Sent]
+    );
+}

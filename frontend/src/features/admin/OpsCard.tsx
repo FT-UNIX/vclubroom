@@ -11,7 +11,7 @@ const TRACKER_LATE_MS = 10 * 60_000;
 /**
  * The admin home's health card (E15-S04): events listeners haven't finished (06-messaging §8), the email outbox (R-27)
  * and the ticket tracker (E17-S04). Healthy, it says so in one line. Emails being retried are worth a look, not an alarm;
- * a stuck listener, an email given up after 5 attempts or a tracker out of reach is late, and the card says which.
+ * a stuck listener, an email given up after 8 attempts or a tracker out of reach is late, and the card says which.
  */
 /** How the platform is doing, as the health card judges it: late (look now), retrying (worth a look) or ok. */
 export function useHealthState(): "late" | "retrying" | "ok" | "unknown" {
@@ -71,7 +71,7 @@ export function OpsCard() {
             <p className="text-muted-foreground">
               {emails?.sentLastDay ?? 0} sent in the last day · {emails?.waiting ?? 0} waiting · {emails?.retrying ?? 0} retrying
             </p>
-            {!!emails?.failed && <p className="text-destructive">{emails.failed} given up after 5 attempts.</p>}
+            {!!emails?.failed && <p className="text-destructive">{emails.failed} given up after 8 attempts.</p>}
             {emails?.lastError && <p className="mt-1 break-words text-xs text-muted-foreground">Last error: {emails.lastError}</p>}
           </div>
           {tickets && (

@@ -12,7 +12,6 @@ use uuid::Uuid;
 
 use crate::Error;
 use crate::days::{self, Cadence};
-use crate::events::{self, ItemDueSoon};
 use crate::goals;
 use crate::http::{Deadline, TodayEntry};
 
@@ -204,17 +203,17 @@ pub async fn remind(pool: &PgPool, due: Date) -> Result<usize, sqlx::Error> {
             continue;
         }
         recipients.sort_unstable();
-        let event = ItemDueSoon {
-            club_id: club.id,
-            club_slug: club.slug,
-            goal_id: item.goal_id,
-            goal_title: item.goal_title,
-            item_id: item.id,
-            item_title: item.title,
-            due_on: due,
-            recipients,
+        // Told through notify (E61-S08): Java's listener only ever turned this into a notification.
+        let draft = notify::Draft {
+            kind: notify::Type::GoalDueSoon,
+            title: format!("{} is due tomorrow", item.title),
+            body: Some(format!("{}: a little tonight gets you there.", item.goal_title)),
+            link: Some(format!("/c/{}/goals/{}", club.slug, item.goal_id)),
+            data: serde_json::json!({ "goalId": item.goal_id, "itemId": item.id }),
+            dedup_key: format!("GOAL_DUE_SOON:{}", item.id),
         };
-        events::raise(&mut tx, events::ITEM_DUE_SOON, &event).await?;
+        let request = notify::Request { draft, recipients, actor_id: None, through_busy: false };
+        notify::request(&mut tx, &request).await?;
         raised += 1;
     }
     tx.commit().await?;

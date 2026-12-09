@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.notifications\n                 SET email_attempts = $2, email_failed_at = $3, email_last_error = $4, email_next_attempt_at = $5,\n                     email_refused_at = coalesce($6, email_refused_at), email_claimed_until = NULL\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Timestamptz",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7349b4b697be9758d59a1ac5fcd5f2c2c12e79350e5aef46ba962178a45cd070"
+}

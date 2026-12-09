@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH due AS (\n               SELECT id FROM notification.notifications\n               WHERE email_requested AND email_sent_at IS NULL AND email_attempts < $1\n                 AND (email_next_attempt_at IS NULL OR email_next_attempt_at <= $2)\n                 AND (email_claimed_until IS NULL OR email_claimed_until <= $2)\n               ORDER BY created_at\n               LIMIT $3\n               FOR UPDATE SKIP LOCKED\n           )\n           UPDATE notification.notifications n SET email_claimed_until = $4\n           FROM due WHERE n.id = due.id\n           RETURNING n.id, n.recipient_id, n.type AS kind, n.title, n.body, n.link, n.email_attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "recipient_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "link",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "link"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "email_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "email_attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Timestamptz",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "29fa82eb03b03bde2ad7a6b8a98cc8eed615bcf7903f57d1bc19e7ea67dccccf"
+}

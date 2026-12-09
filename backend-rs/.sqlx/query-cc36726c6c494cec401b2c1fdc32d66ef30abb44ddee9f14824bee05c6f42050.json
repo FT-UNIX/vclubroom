@@ -1,0 +1,142 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH pending AS (\n            SELECT count(*) AS n, min(created_at) AS oldest FROM outbox.messages\n            WHERE delivered_at IS NULL AND dead_at IS NULL\n        ), unsent AS (\n            SELECT\n                count(*) FILTER (WHERE email_attempts = 0) AS waiting,\n                min(created_at) FILTER (WHERE email_attempts = 0) AS oldest_waiting,\n                count(*) FILTER (WHERE email_attempts BETWEEN 1 AND $1 - 1) AS retrying,\n                count(*) FILTER (WHERE email_attempts BETWEEN 1 AND $1 - 1\n                                   AND created_at < now() - interval '10 minutes') AS retrying_long,\n                count(*) FILTER (WHERE email_attempts >= $1) AS given_up,\n                count(*) FILTER (WHERE email_attempts >= 1 AND created_at > now() - interval '1 hour') AS failing\n            FROM notification.notifications WHERE email_requested AND email_sent_at IS NULL\n        )\n        SELECT\n            pending.n AS \"outbox_pending!\",\n            extract(epoch FROM now() - pending.oldest)::float8 AS outbox_oldest_pending_secs,\n            (SELECT count(*) FROM outbox.messages WHERE delivered_at > now() - interval '1 hour')\n                AS \"outbox_delivered_last_hour!\",\n            (SELECT count(*) FROM outbox.messages WHERE dead_at > now() - interval '1 hour')\n                AS \"outbox_dead_last_hour!\",\n            unsent.waiting AS \"emails_waiting!\",\n            extract(epoch FROM now() - unsent.oldest_waiting)::float8 AS emails_oldest_waiting_secs,\n            unsent.retrying AS \"emails_retrying!\",\n            unsent.retrying_long AS \"emails_retrying_over_10_min!\",\n            unsent.given_up AS \"emails_given_up!\",\n            (SELECT count(*) FROM notification.notifications\n             WHERE email_requested AND created_at > now() - interval '1 hour') AS \"emails_requested_last_hour!\",\n            unsent.failing AS \"emails_failing_last_hour!\",\n            (SELECT count(*) FROM notification.notifications\n             WHERE email_sent_at > now() - interval '1 hour' OR email_failed_at > now() - interval '1 hour'\n                OR email_refused_at > now() - interval '1 hour') AS \"emails_tried_last_hour!\",\n            (SELECT count(*) FROM notification.notifications WHERE email_refused_at > now() - interval '1 hour')\n                AS \"emails_refused_last_hour!\",\n            (SELECT min(created_at) FROM (\n                SELECT created_at FROM support.tickets WHERE tracker_issue IS NULL\n                UNION ALL\n                SELECT created_at FROM support.ticket_messages\n                WHERE author = 'REPORTER' AND tracker_comment_id IS NULL) u) AS tracker_oldest_unsent,\n            (SELECT read_until FROM support.tracker_cursor WHERE id = 1) AS tracker_read_until,\n            (SELECT extract(epoch FROM now() - min(created_at))::float8 FROM media.media_objects\n             WHERE status = 'PENDING') AS oldest_pending_upload_secs,\n            (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()) AS \"connections!\",\n            current_setting('max_connections')::int8 AS \"max_connections!\"\n        FROM pending, unsent\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "outbox_pending!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "outbox_oldest_pending_secs",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "outbox_delivered_last_hour!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "outbox_dead_last_hour!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "emails_waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "emails_oldest_waiting_secs",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "emails_retrying!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "emails_retrying_over_10_min!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "emails_given_up!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "emails_requested_last_hour!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "emails_failing_last_hour!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "emails_tried_last_hour!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "emails_refused_last_hour!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "tracker_oldest_unsent",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "tracker_read_until",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "oldest_pending_upload_secs",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "connections!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "max_connections!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "cc36726c6c494cec401b2c1fdc32d66ef30abb44ddee9f14824bee05c6f42050"
+}

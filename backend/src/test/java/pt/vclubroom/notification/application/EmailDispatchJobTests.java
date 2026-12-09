@@ -171,7 +171,7 @@ class EmailDispatchJobTests {
         assertThat(((Timestamp) row(id).get("email_next_attempt_at")).toInstant())
             .isBetween(second.plus(Duration.ofMinutes(2)), Instant.now().plus(Duration.ofMinutes(2)));
 
-        for (int attempt = 3; attempt <= 6; attempt++) {
+        for (int attempt = 3; attempt <= EmailDispatchJob.MAX_ATTEMPTS + 1; attempt++) {   // one more: given up, not tried
             dueNow(id);
             job.sendPendingEmails();
         }

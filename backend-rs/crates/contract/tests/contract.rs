@@ -17,6 +17,8 @@ mod goals;
 mod media;
 #[path = "scenarios/moderation.rs"]
 mod moderation;
+#[path = "scenarios/notify.rs"]
+mod notify;
 #[path = "scenarios/oidc.rs"]
 mod oidc;
 #[path = "scenarios/ops.rs"]

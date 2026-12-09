@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT blocker_id FROM identity.blocks WHERE blocked_id = $1 AND blocker_id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "blocker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.blocks",
+            "name": "blocker_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "909aba5d4e226ce525896a5654d2bfc5d57591e615f68e3778a90746113f4389"
+}

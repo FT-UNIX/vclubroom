@@ -1,5 +1,6 @@
 package pt.vclubroom.calendar;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
@@ -177,12 +178,16 @@ class RsvpIntegrationTests {
         send(patch("/api/events/{id}", id), founder, """
             {"title":"Blitz night","startsAt":"%s","endsAt":"%s"}""".formatted(start.plus(Duration.ofHours(1)), start.plus(Duration.ofHours(4))))
             .andExpect(status().isOk());
+        jdbc.update("insert into social.statuses (user_id, mode) values (?, 'BUSY')", ada);
         send(post("/api/events/{id}/cancel", id), founder, "{\"reason\":\"Room unavailable\"}").andExpect(status().isOk());
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ada, false)))
             .andExpect(jsonPath("$.items[*].type", hasItem("EVENT_UPDATED")))
             .andExpect(jsonPath("$.items[0].type").value("EVENT_CANCELLED"))
             .andExpect(jsonPath("$.items[0].body").value("Room unavailable")));
+        assertThat(jdbc.queryForObject("""
+            select email_requested from notification.notifications where recipient_id = ? and type = 'EVENT_CANCELLED'""",
+            Boolean.class, ada)).as("going: emailed through Busy").isTrue();
         mvc.perform(get("/api/notifications").with(user(bob, false)))                             // not going: only the new event
             .andExpect(jsonPath("$.items[*].type", not(hasItem("EVENT_CANCELLED"))))
             .andExpect(jsonPath("$.items[*].type", not(hasItem("EVENT_UPDATED"))));

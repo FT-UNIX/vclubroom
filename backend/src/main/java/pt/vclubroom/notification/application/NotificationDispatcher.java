@@ -8,18 +8,26 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.api.Blocks;
 import pt.vclubroom.realtime.api.RealtimePublisher;
+import pt.vclubroom.shared.outbox.OutboxWriter;
 
 /**
- * How to tell people (notification.md §8): preferences, one idempotent batch insert, and a live push to the
- * people whose row was really inserted (a redelivered event pushes nothing). Pushes leave after the commit.
+ * How to tell people (notification.md §8). Since E61-S08 the Rust backend does it: each call becomes a
+ * {@code notify.requested} outbox row (at most 500 recipients each), and Rust applies blocks, Busy and preferences,
+ * inserts the rows, pushes them live and sends the emails. The listeners still decide what to say and to whom.
+ *
+ * <p>{@code app.notifications.dispatch=direct} keeps the fan-out here (preferences, one idempotent batch insert, a
+ * live push to those whose row was really inserted). Only the Java tests use it: they check what each listener
+ * says, which they read from the rows. Deployments always hand off to Rust.
  */
 @Service
 public class NotificationDispatcher {
@@ -38,9 +46,19 @@ public class NotificationDispatcher {
     private final RealtimePublisher realtime;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final OutboxWriter outbox;
+    private final boolean direct;
+
+    /** The Rust handler's kind (backend-rs/crates/areas/notify). */
+    static final String REQUESTED = "notify.requested";
+    /** Recipients per outbox row, as Rust's notify::dispatch::CHUNK. */
+    static final int CHUNK = 500;
 
     NotificationDispatcher(JdbcTemplate jdbc, Blocks blocks, PreferenceService preferences, pt.vclubroom.social.api.Presence presence,
-                           RealtimePublisher realtime, ObjectMapper objectMapper, Clock clock) {
+                           RealtimePublisher realtime, ObjectMapper objectMapper, Clock clock, OutboxWriter outbox,
+                           @Value("${app.notifications.dispatch:outbox}") String dispatch) {
+        this.outbox = outbox;
+        this.direct = "direct".equals(dispatch);
         this.presence = presence;
         this.jdbc = jdbc;
         this.blocks = blocks;
@@ -56,6 +74,10 @@ public class NotificationDispatcher {
      */
     @Transactional
     public void dispatch(NotificationDraft draft, Collection<UUID> recipients, UUID actorId) {
+        if (!direct) {
+            handOff(draft, recipients, actorId, false);
+            return;
+        }
         dispatch(draft, actorId == null ? recipients
             : recipients.stream().filter(recipient -> !blocks.hasBlocked(recipient, actorId)).toList());
     }
@@ -69,6 +91,10 @@ public class NotificationDispatcher {
     /** throughBusy (U-19): emailed even to people who are Busy, e.g. the reminder of an event they're going to. */
     @Transactional
     public void dispatch(NotificationDraft draft, Collection<UUID> recipients, boolean throughBusy) {
+        if (!direct) {
+            handOff(draft, recipients, null, throughBusy);
+            return;
+        }
         if (recipients.isEmpty()) {
             return;
         }
@@ -96,6 +122,26 @@ public class NotificationDispatcher {
             if (inserted[i] > 0 && views.get(i) != null) {                // 0: already there (a redelivery)
                 realtime.toUser(viewRecipients.get(i), "/queue/notifications", "notification.created", views.get(i));
             }
+        }
+    }
+
+    /** Rust's notify::Request, in the listener's transaction: told exactly when the change commits. */
+    private void handOff(NotificationDraft draft, Collection<UUID> recipients, UUID actorId, boolean throughBusy) {
+        List<UUID> all = List.copyOf(new java.util.LinkedHashSet<>(recipients));
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("type", draft.type().name());
+        d.put("title", draft.title());
+        d.put("body", draft.body());
+        d.put("link", draft.link());
+        d.put("data", draft.data() == null ? Map.of() : draft.data());
+        d.put("dedupKey", draft.dedupKey());
+        for (int from = 0; from < all.size(); from += CHUNK) {
+            Map<String, Object> request = new LinkedHashMap<>();
+            request.put("draft", d);
+            request.put("recipients", all.subList(from, Math.min(all.size(), from + CHUNK)));
+            request.put("actorId", actorId);
+            request.put("throughBusy", throughBusy);
+            outbox.write(OutboxWriter.Target.RUST, REQUESTED, request);
         }
     }
 

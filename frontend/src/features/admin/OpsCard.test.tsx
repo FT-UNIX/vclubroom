@@ -36,7 +36,7 @@ describe("OpsCard", () => {
       emails: { waiting: 0, retrying: 2, failed: 1, sentLastDay: 0, lastError: "SMTP delivery failed: 535 auth" }, refusedApiRequests: 42, measuredAt: minutesAgo(0) });
     expect(await screen.findByText("Something is late: see below.", {}, { timeout: 3000 })).toBeTruthy();
     expect(within(screen.getByRole("list", { name: "Stuck listeners" })).getByText(/SpaceProvisioner.on \(ClubApproved\): 3/)).toBeTruthy();
-    expect(screen.getByText("1 given up after 5 attempts.")).toBeTruthy();
+    expect(screen.getByText("1 given up after 8 attempts.")).toBeTruthy();
     expect(screen.getByText("Last error: SMTP delivery failed: 535 auth")).toBeTruthy();
     expect(screen.getByText("42 requests refused by the rate limits in the last hour.")).toBeTruthy();
   });
