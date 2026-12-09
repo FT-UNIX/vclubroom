@@ -1,0 +1,30 @@
+[package]
+name = "notify"
+description = "Notifications and email: who hears of what, people's choices, the inbox and the email outbox: moved from Java in E61-S08"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["json", "query"] }
+base64.workspace = true
+domain.workspace = true
+platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+social.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time", "json"] }
+time = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["time", "macros"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+identity = { workspace = true, features = ["testing"] }
+platform = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

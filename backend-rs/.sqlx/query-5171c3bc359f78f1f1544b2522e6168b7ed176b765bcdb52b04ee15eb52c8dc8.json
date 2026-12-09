@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"tried!\", count(*) FILTER (WHERE email_refused_at > now() - interval '1 hour') AS \"refused!\"\n           FROM notification.notifications\n           WHERE email_sent_at > now() - interval '1 hour' OR email_failed_at > now() - interval '1 hour'\n              OR email_refused_at > now() - interval '1 hour'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tried!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "refused!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "5171c3bc359f78f1f1544b2522e6168b7ed176b765bcdb52b04ee15eb52c8dc8"
+}

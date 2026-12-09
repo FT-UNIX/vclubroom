@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.notifications SET email_requested = false, email_claimed_until = NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "90da16f11d8a21d098696d10f1ad433afd4f54dc3ba48dc965f3f473afd3ddd9"
+}

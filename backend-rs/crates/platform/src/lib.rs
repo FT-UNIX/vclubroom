@@ -8,6 +8,7 @@ pub mod heartbeat;
 pub mod http;
 pub mod instant;
 pub mod kv;
+pub mod mail;
 pub mod objects;
 pub mod outbox;
 pub mod rate_limit;

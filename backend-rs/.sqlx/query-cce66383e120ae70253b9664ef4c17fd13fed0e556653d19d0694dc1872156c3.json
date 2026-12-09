@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.notifications\n               (id, recipient_id, type, title, body, link, data, dedup_key, in_app, email_requested, created_at)\n           SELECT u.id, u.recipient, $5, $6, $7, $8, $9, $10, u.in_app, u.email, $11\n           FROM UNNEST($1::uuid[], $2::uuid[], $3::bool[], $4::bool[]) AS u(id, recipient, in_app, email)\n           ON CONFLICT (recipient_id, dedup_key) DO NOTHING\n           RETURNING id, recipient_id, in_app, email_requested",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "recipient_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "in_app",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "in_app"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "email_requested",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "email_requested"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "BoolArray",
+        "BoolArray",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cce66383e120ae70253b9664ef4c17fd13fed0e556653d19d0694dc1872156c3"
+}

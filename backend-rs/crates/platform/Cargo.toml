@@ -22,6 +22,7 @@ rustls.workspace = true
 # rusty-s3 signs at a jiff 1 timestamp (the workspace's jiff is 0.2, for the calendar).
 jiff = { version = "1", default-features = false, features = ["std"] }
 url.workspace = true
+lettre.workspace = true   # platform::mail, the mail role's SMTP (E61-S08)
 serde.workspace = true
 serde_json.workspace = true
 # No "migrate" feature on purpose: Flyway (backend/src/main/resources/db/migration) owns the schema while Java runs.

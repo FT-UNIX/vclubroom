@@ -25,6 +25,7 @@ history = { path = "crates/areas/history" }
 identity = { path = "crates/areas/identity" }
 media = { path = "crates/areas/media" }
 moderation = { path = "crates/areas/moderation" }
+notify = { path = "crates/areas/notify" }
 ops = { path = "crates/areas/ops" }
 social = { path = "crates/areas/social" }
 
@@ -51,6 +52,9 @@ reqwest = { version = "0.13", default-features = false }
 # roots built in, since the image is `scratch` and has no CA store.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = "1"
+# Email out from the mail role (E61-S08, platform::mail): SMTP with rustls on ring and Mozilla's roots, as above; no
+# native-tls, no connection pool (one connection per run of emails).
+lettre = { version = "0.11.25", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls", "ring", "webpki-roots"] }
 # S3 requests signed without a big SDK: rusty-s3 signs, reqwest sends (uploads and cleanup, E61-S07).
 rusty-s3 = "0.12"
 url = "2"

@@ -1,0 +1,211 @@
+//! How to tell people (notification.md §8), Java's `NotificationDispatcher`: someone's blocks, Busy and preferences
+//! decide who hears and how, one idempotent insert, a live push to those whose row was really inserted, and a wake-up
+//! for the mail role when an email was asked for.
+//!
+//! Areas ask through the outbox ([`request`], kind [`REQUESTED`]), in the transaction of the change they tell about:
+//! the worker runs [`handle`]. Java's dispatcher writes the same rows while its listeners are there (E61-S08), so
+//! every notification goes through here.
+
+use std::collections::HashSet;
+
+use platform::outbox::{self, Target};
+use platform::realtime::{self, Push};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::preferences;
+use crate::types::Type;
+
+/// The outbox kind: [`Request`]'s JSON.
+pub const REQUESTED: &str = "notify.requested";
+/// What the mail role listens on for new emails (it also looks every 30 seconds, for retries).
+pub const EMAIL_CHANNEL: &str = "notify_email";
+/// At most this many recipients per outbox row, so a club-wide notice isn't one giant payload. Each chunk is
+/// idempotent on its own (the dedup key), so a chunk that's retried doesn't repeat the others.
+pub const CHUNK: usize = 500;
+
+/// What to say (Java's `NotificationDraft`). `link` is an app route (`/posts/<id>`); `dedup_key` makes it
+/// idempotent per recipient (`NEW_POST:<postId>`): a redelivery inserts and pushes nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    #[serde(rename = "type")]
+    pub kind: Type,
+    pub title: String,
+    pub body: Option<String>,
+    pub link: Option<String>,
+    #[serde(default = "empty")]
+    pub data: Value,
+    pub dedup_key: String,
+}
+
+fn empty() -> Value {
+    json!({})
+}
+
+/// A request to tell these people. `actor_id`: who did it; nobody who blocked them hears of it (E25-S01).
+/// `through_busy`: emailed even to people who are Busy (U-19), e.g. the reminder of an event they're going to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    pub draft: Draft,
+    pub recipients: Vec<Uuid>,
+    #[serde(default)]
+    pub actor_id: Option<Uuid>,
+    #[serde(default)]
+    pub through_busy: bool,
+}
+
+/// Asks the worker to tell people, in the caller's transaction: it happens only if that commits.
+///
+/// # Errors
+/// The outbox insert failed.
+pub async fn request(conn: &mut PgConnection, request: &Request) -> Result<(), sqlx::Error> {
+    for recipients in request.recipients.chunks(CHUNK) {
+        let chunk = Request { recipients: recipients.to_vec(), ..request.clone() };
+        let payload = serde_json::to_value(&chunk).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        outbox::append(conn, Target::Rust, REQUESTED, &payload).await?;
+    }
+    Ok(())
+}
+
+/// A notification in the inbox, and the payload of its live push (Java's `NotificationView`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub id: Uuid,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub title: String,
+    pub body: Option<String>,
+    pub link: Option<String>,
+    pub read: bool,
+    #[serde(with = "platform::instant")]
+    pub created_at: OffsetDateTime,
+}
+
+/// How many rows were really inserted, for tests and the log.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Told {
+    pub inserted: usize,
+    pub pushed: usize,
+    pub emails: usize,
+}
+
+/// Who isn't told at all, whatever their choices: whoever blocked the actor. Muting a conversation, channel or room
+/// (E58-S07 #620, #679; specs/conversation-menu.md) joins here in S09, as one more set: the request will then say
+/// where it happened, and a mention can still get through `mute_mentions`.
+async fn not_told(
+    tx: &mut sqlx::PgConnection,
+    request: &Request,
+    recipients: &[Uuid],
+) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let Some(actor) = request.actor_id else { return Ok(HashSet::new()) };
+    Ok(sqlx::query_scalar!(
+        "SELECT blocker_id FROM identity.blocks WHERE blocked_id = $1 AND blocker_id = ANY($2)",
+        actor,
+        recipients
+    )
+    .fetch_all(tx)
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/// The worker's handler for [`REQUESTED`]: one transaction, idempotent.
+///
+/// # Errors
+/// A database error: the outbox tries again later, and what was inserted before stays (the dedup key).
+pub async fn handle(pool: &PgPool, request: &Request, now: OffsetDateTime) -> Result<Told, sqlx::Error> {
+    // The database keeps microseconds: the push says what the inbox will.
+    let now = now.replace_nanosecond(now.nanosecond() / 1000 * 1000).unwrap_or(now);
+    let mut recipients: Vec<Uuid> = request.recipients.clone();
+    recipients.sort_unstable();
+    recipients.dedup();
+    let mut tx = pool.begin().await?;
+    let left_out = not_told(&mut tx, request, &recipients).await?;
+    recipients.retain(|r| !left_out.contains(r));
+    if recipients.is_empty() {
+        return Ok(Told::default());
+    }
+    let kind = request.draft.kind;
+    // Busy means no email meanwhile (E32-S06; design audit 2026-12-08, "Busy and push"). Security notices (and the
+    // locked types) and support get through, and so does what the sender says must: reminders and cancellations of
+    // events you're going to (U-19). The email isn't kept for later: Busy people chose not to get it.
+    let holds = !request.through_busy && !kind.support() && !kind.security() && !kind.locked();
+    let busy: HashSet<Uuid> = if holds {
+        social::status::of_people(&mut *tx, &recipients, now)
+            .await?
+            .into_iter()
+            .filter(|(_, s)| s.mode == social::status::Mode::Busy)
+            .map(|(id, _)| id)
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    let choices = preferences::effective(&mut tx, &recipients, kind).await?;
+    let (mut ids, mut who, mut in_app, mut email) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for recipient in &recipients {
+        let (app, mut mail) = choices.get(recipient).copied().unwrap_or(kind.defaults());
+        if busy.contains(recipient) {
+            mail = false;
+        }
+        if !app && !mail {
+            continue; // this person muted the type
+        }
+        ids.push(Uuid::now_v7());
+        who.push(*recipient);
+        in_app.push(app);
+        email.push(mail);
+    }
+    let draft = &request.draft;
+    let rows = sqlx::query!(
+        r#"INSERT INTO notification.notifications
+               (id, recipient_id, type, title, body, link, data, dedup_key, in_app, email_requested, created_at)
+           SELECT u.id, u.recipient, $5, $6, $7, $8, $9, $10, u.in_app, u.email, $11
+           FROM UNNEST($1::uuid[], $2::uuid[], $3::bool[], $4::bool[]) AS u(id, recipient, in_app, email)
+           ON CONFLICT (recipient_id, dedup_key) DO NOTHING
+           RETURNING id, recipient_id, in_app, email_requested"#,
+        &ids,
+        &who,
+        &in_app,
+        &email,
+        kind.name(),
+        draft.title,
+        draft.body,
+        draft.link,
+        draft.data,
+        draft.dedup_key,
+        now
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut told = Told { inserted: rows.len(), ..Told::default() };
+    for row in rows.iter().filter(|r| r.in_app) {
+        let view = View {
+            id: row.id,
+            kind: kind.name(),
+            title: draft.title.clone(),
+            body: draft.body.clone(),
+            link: draft.link.clone(),
+            read: false,
+            created_at: now,
+        };
+        let payload = serde_json::to_value(&view).unwrap_or(Value::Null);
+        realtime::queue(
+            &mut tx,
+            &Push::to_user(row.recipient_id, "/queue/notifications", "notification.created", payload),
+        )
+        .await?;
+        told.pushed += 1;
+    }
+    told.emails = rows.iter().filter(|r| r.email_requested).count();
+    if told.emails > 0 {
+        sqlx::query!("SELECT pg_notify($1, '')", EMAIL_CHANNEL).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(told)
+}
