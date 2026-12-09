@@ -4,8 +4,10 @@ import type { components } from "./schema";
 
 export type FriendRequests = components["schemas"]["FriendRequestsView"];
 
+import { friendRequestsKey } from "./friendRequestsKey";
+
 /** The friends feature's cache key for my requests; the feature invalidates it when one comes, goes or is answered. */
-export const friendRequestsKey = ["friends", "requests"] as const;
+export { friendRequestsKey };
 
 /**
  * My friend requests, both ways (E26). Here rather than in the friends feature because the shell needs the count for

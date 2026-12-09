@@ -1,0 +1,7 @@
+import { HydrationBoundary } from "@tanstack/react-query";
+import { ConversationPage } from "../../../../client/conversation";
+import { peoplePage } from "../../../../server/people";
+
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <HydrationBoundary state={await peoplePage("conversation", await params)}><ConversationPage /></HydrationBoundary>;
+}

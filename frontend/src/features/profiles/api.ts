@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { profileKeys } from "./keys";
 
 export type Profile = components["schemas"]["Profile"];
-
-const profileKeys = { byLogin: (login: string) => ["profile", login.toLowerCase()] as const };
 
 /** Someone's profile (E24-S01): who they are, and the clubs I share with them or that they own. */
 export function useProfile(login: string) {
@@ -166,3 +165,5 @@ export function useUploadPicture() {
 export function useDeleteUploadedPicture() {
   return usePictureChange(() => api.DELETE("/api/me/picture/upload"));
 }
+
+export { profileKeys } from "./keys";
