@@ -17,8 +17,8 @@ use crate::status::{self, DbSignals, Found, LastKnown, Need, ROWS, Snapshot, Sta
 const FRESH: Duration = Duration::from_secs(10);
 /// How long a database read may take before the status says it can't tell.
 const DB_WAIT: Duration = Duration::from_secs(2);
-/// Java's `EmailDispatchJob.MAX_ATTEMPTS`.
-const EMAIL_ATTEMPTS: i32 = 5;
+/// Attempts before an email is given up: the mail role's (E61-S08: 8, about 2 hours).
+const EMAIL_ATTEMPTS: i32 = notify::email::MAX_ATTEMPTS;
 
 /// GET /api/public/status.
 #[derive(Debug, Clone, Serialize)]
@@ -198,6 +198,11 @@ async fn signals(pool: &PgPool) -> Result<DbSignals, sqlx::Error> {
             (SELECT count(*) FROM notification.notifications
              WHERE email_requested AND created_at > now() - interval '1 hour') AS "emails_requested_last_hour!",
             unsent.failing AS "emails_failing_last_hour!",
+            (SELECT count(*) FROM notification.notifications
+             WHERE email_sent_at > now() - interval '1 hour' OR email_failed_at > now() - interval '1 hour'
+                OR email_refused_at > now() - interval '1 hour') AS "emails_tried_last_hour!",
+            (SELECT count(*) FROM notification.notifications WHERE email_refused_at > now() - interval '1 hour')
+                AS "emails_refused_last_hour!",
             (SELECT min(created_at) FROM (
                 SELECT created_at FROM support.tickets WHERE tracker_issue IS NULL
                 UNION ALL
@@ -226,6 +231,8 @@ async fn signals(pool: &PgPool) -> Result<DbSignals, sqlx::Error> {
         emails_given_up: r.emails_given_up,
         emails_requested_last_hour: r.emails_requested_last_hour,
         emails_failing_last_hour: r.emails_failing_last_hour,
+        emails_tried_last_hour: r.emails_tried_last_hour,
+        emails_refused_last_hour: r.emails_refused_last_hour,
         tracker_oldest_unsent: r.tracker_oldest_unsent,
         tracker_read_until: r.tracker_read_until,
         oldest_pending_upload_secs: r.oldest_pending_upload_secs,
@@ -378,6 +385,7 @@ mod tests {
                 beat("a-new", &["api"], "v1.9.1", 1),
                 beat("p1", &["public"], "v1.9.1", 1),
                 beat("w1", &["worker"], "v1.9.1", 1),
+                beat("m1", &["media", "mail"], "v1.9.1", 1),
             ]),
             deploy: None,
             database_up: true,

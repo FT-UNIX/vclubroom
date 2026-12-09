@@ -46,6 +46,21 @@ x-backend-rs: &backend-rs
     redis: { condition: service_healthy }
   restart: unless-stopped
 
+# Email out, for the backend-rs mail role (E61-S08): Java's settings and defaults. A login (SMTP_AUTH) needs
+# SMTP_STARTTLS or SMTP_SSL, or the role refuses to start.
+x-mail: &mail
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_AUTH: ${SMTP_AUTH:-false}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+  SMTP_SSL: ${SMTP_SSL:-false}
+  MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
+  MAIL_FROM: ${MAIL_FROM:-Clubroom <no-reply@localhost>}
+  MAIL_SUPPORT_FROM: ${MAIL_SUPPORT_FROM:-Clubroom Support <support@localhost>}
+  MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+
 # Storage's keys, for the backend-rs roles that use storage (api: upload slots; media: the orphan cleanup).
 x-storage-keys: &storage-keys
   S3_ACCESS_KEY: ${S3_ACCESS_KEY}
@@ -101,6 +116,7 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       SMTP_SSL: ${SMTP_SSL:-false}
       MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
+      APP_MAIL_DISPATCH: "false"               # E61-S08: the backend-rs mail role sends the email outbox
       MAIL_FROM: ${MAIL_FROM:-Clubroom <no-reply@localhost>}
       MAIL_SUPPORT_FROM: ${MAIL_SUPPORT_FROM:-Clubroom Support <support@localhost>}
       APP_ADMIN_BOOTSTRAP_LOGINS: ${APP_ADMIN_BOOTSTRAP_LOGINS:-}
@@ -163,12 +179,14 @@ services:
         limits:
           memory: ${BACKEND_RS_WORKER_MEMORY:-96m}
 
-  backend-rs-media:                          # link icons from other sites, orphaned uploads, the buckets
+  backend-rs-media:                          # link icons from other sites, orphaned uploads, the buckets, and email
     <<: *backend-rs
-    command: ["serve", "--role", "media"]
+    # Two roles in one service (E61-S08): mail needs a way out too, and this is the only service with one. The
+    # heartbeat lists both, so the status page sees mail on its own.
+    command: ["serve", "--role", "media", "--role", "mail"]
     environment:
-      <<: [*backend-rs-env, *storage-keys]
-    networks: [default, internal]            # the only backend-rs service with a way out: link icons (E61-S07)
+      <<: [*backend-rs-env, *storage-keys, *mail]
+    networks: [default, internal]            # the only backend-rs service with a way out: link icons (E61-S07), SMTP (E61-S08)
     deploy:
       resources:
         limits:
@@ -241,8 +259,8 @@ services:
 
   mailpit:
     image: axllent/mailpit:v1.31
-    profiles: ["demo"]                       # local demo without real email
-    ports: ["127.0.0.1:8025:8025"]
+    profiles: ["demo"]                       # local demo without real email; the contract harness reads it (E61-S08)
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
     restart: unless-stopped
 
 volumes:

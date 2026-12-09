@@ -114,9 +114,10 @@ pub const ROWS: [Row; 7] = [
         id: "notifications",
         name: "Notifications and email",
         group: "outside",
-        needs: &[Process("worker"), Process("java"), Database, Redis],
-        // Both outboxes keep what they couldn't send: Rust's rows and Java's emails (attempts aren't used up
+        // The worker tells people, the mail role emails them (E61-S08), and Java's listeners still decide who for
+        // most areas. Both outboxes keep what they couldn't send: the rows, and the emails (attempts aren't used up
         // while nothing runs), so this is true.
+        needs: &[Process("worker"), Process("mail"), Process("java"), Database, Redis],
         down: "No notifications or emails are going out right now. They'll be sent when this is fixed.",
     },
     Row {
@@ -153,6 +154,10 @@ pub struct DbSignals {
     pub emails_given_up: i64,
     pub emails_requested_last_hour: i64,
     pub emails_failing_last_hour: i64,
+    /// Emails tried in the last hour (sent, failed or refused), and how many of those the server refused for good:
+    /// a server refusing most addresses is a relay problem, not theirs (`notify::email::refusing_everyone`).
+    pub emails_tried_last_hour: i64,
+    pub emails_refused_last_hour: i64,
     /// The ticket sync (TrackerQueueQuery): the oldest ticket or reply the tracker doesn't have, and when its
     /// changes were last read.
     pub tracker_oldest_unsent: Option<OffsetDateTime>,
@@ -295,7 +300,8 @@ impl Snapshot {
                 let db = self.db.as_ref()?;
                 let failing = db.emails_failing_last_hour + db.outbox_dead_last_hour;
                 let tried = db.emails_requested_last_hour + db.outbox_delivered_last_hour + db.outbox_dead_last_hour;
-                Some(if failing > 0 && failing * 10 > tried {
+                let refusing = notify::email::refusing_everyone(db.emails_tried_last_hour, db.emails_refused_last_hour);
+                Some(if refusing || (failing > 0 && failing * 10 > tried) {
                     Signal::Degraded(NOT_DELIVERED)
                 } else if db.emails_retrying_over_10_min > 0 || self.oldest_waiting_secs().is_some_and(|s| s > LATE) {
                     Signal::Degraded(ARRIVING_LATE)
@@ -508,6 +514,7 @@ mod tests {
                 beat("a1", &["api"], 1),
                 beat("p1", &["public"], 3),
                 beat("w1", &["worker"], 4),
+                beat("m1", &["media", "mail"], 5),
             ]),
             deploy: None,
             database_up: true,
@@ -595,7 +602,7 @@ mod tests {
         let s = Snapshot {
             beats: Some(vec![
                 beat("j1", &["java"], 1),
-                beat("dev", &["api", "public", "worker", "gateway", "media"], 1),
+                beat("dev", &["api", "public", "worker", "gateway", "media", "mail"], 1),
             ]),
             ..healthy()
         };
@@ -647,6 +654,21 @@ mod tests {
         assert_eq!(row(&s, "notifications").0, State::Operational, "10 % exactly");
         s.db.as_mut().unwrap().outbox_dead_last_hour = 1;
         assert_eq!(row(&s, "notifications"), (State::Degraded, Some(NOT_DELIVERED)));
+    }
+
+    #[test]
+    fn a_relay_refusing_most_addresses_is_not_delivering() {
+        let mut s = healthy();
+        let db = s.db.as_mut().unwrap();
+        (db.emails_tried_last_hour, db.emails_refused_last_hour) = (10, 5);
+        assert_eq!(row(&s, "notifications").0, State::Operational, "half isn't most");
+        s.db.as_mut().unwrap().emails_refused_last_hour = 6;
+        assert_eq!(row(&s, "notifications"), (State::Degraded, Some(NOT_DELIVERED)));
+    }
+
+    #[test]
+    fn notifications_need_the_mail_role() {
+        assert_eq!(row(&without(healthy(), "m1"), "notifications").0, State::Down);
     }
 
     #[test]

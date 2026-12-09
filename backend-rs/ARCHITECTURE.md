@@ -77,8 +77,9 @@ Rules for the graph:
   | `admin` | any area | it administers them, and runs account merging by calling each area's `merge_accounts(tx, from, into)` |
 
   `notify`, `realtime`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
-  edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `notify` or
-  `realtime`. The outbox payload types live in `platform::outbox`.
+  edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `realtime`, and an
+  area depends on `notify` only for its request type and `notify::request`, which writes the `notify.requested` row
+  (S08). The outbox payload types live in `platform::outbox`.
 - No area crate depends on `server`. Area crates compile in parallel.
 - Inside a crate, modules are cut by concept (`invites.rs`, `roles.rs`), not by layer. There is no
   `controller/`, `service/`, `repository/` or `dto/` tree and no `application/domain/infrastructure` packages. A small area
@@ -295,7 +296,7 @@ event the moved area needs (`MemberLeft`) and writes a row for Rust (`membership
 listener moves.
 
 Goals' events (S06): `goals.milestone_reached` (forum's marker in the goal's thread), `goals.finished` (chat's
-announcement), `goals.item_due_soon` (notification's reminder); taken: `membership.member_left`. Moderation's
+announcement); taken: `membership.member_left`. The reminder of an item due tomorrow goes to `notify` since S08. Moderation's
 (S06): `moderation.community_rules_published` (notification's notice to everyone, when the admin asks for one).
 Calendar's (S07): `calendar.event_scheduled`, `calendar.event_updated`, `calendar.event_cancelled`,
 `calendar.event_reminder_due` (notification's, and the activity feed's for a scheduled event); taken:
@@ -509,6 +510,7 @@ compose service per role (`backend-rs-<role>`), each with its own memory limit, 
 | `worker` | the outbox consumers (§8) and the periodic tasks | background work never competes with requests | `backend-rs-worker` (S13) |
 | `gateway` | `/ws`, its connection hooks, and the Redis fan-out to sockets | an API deploy doesn't drop live connections | from S10 |
 | `media` | the link-icon fetch, orphan media cleanup, measuring uploads (the `rust_media` outbox consumer, E62-S03), and any future processing of uploaded bytes | untrusted bytes and outbound fetches stay in one container, the only one with general egress (SSRF containment) | from S07 |
+| `mail` | the email outbox (`notify::email`), over SMTP to the configured server only (`platform::mail`) | it needs a way out, and keeps the worker without one | in `backend-rs-media` (S08) |
 
 A role without work has no service: an empty container would only add to what deploys wait for. Every role answers
 `/health` and `/health/ready` on its port, so each gets the same Docker health check, and deploy/deploy.sh waits for
@@ -589,9 +591,9 @@ tasks). The pieces that make this work without any per-process state:
 - `scripts/status-states.sh` puts the harness stack into each state, for screenshots.
 
 **Egress:**
-- `media` has general egress;
+- `media` and `mail`, in one service, have general egress;
 - `api` reaches only 42's API (sign-in and profile sync) and internal object storage;
-- `worker` reaches only SMTP and the ticket tracker;
+- `worker` reaches only the ticket tracker;
 - `gateway` and `public` have none.
 
 Built in S07 (compose.prod.yaml): the backend-rs services are on `internal`, a Docker network with no way out, and
@@ -603,9 +605,11 @@ fetching is off (`APP_SOCIAL_LINK_ICONS_FETCH=false`), so the media role is the 
 
 Docker networks are all or nothing: "only 42's API" and "only SMTP" can't be said with them. So when a port needs a
 way out, its plan decides where the call runs:
-- **E61-S08 (notifications and email):** the SMTP sender needs a way out. Either sending runs in the media role
-  (then renamed `outbound`, as it would no longer be about media only), or the worker joins the default network.
-  Decided in S08's plan, not here.
+- **E61-S08 (notifications and email), decided:** a `mail` role sends, run in the media service
+  (`serve --role media --role mail`), so no new network and no new service; the worker keeps no way out. The heartbeat
+  lists both roles, so the status page sees mail on its own. `platform::mail` connects to `SMTP_HOST`:`SMTP_PORT`
+  only, sends a login only over TLS, and gives each step 5 seconds. Settings that aren't valid send nothing and leave
+  media running: the emails wait, and the status page says they're late.
 - **Sign-in with 42 (identity):** the same question for `api`, which today has no way out.
 
 **Link icons, the media role's fetcher** (`social::icon_fetch`): https on 443 to a host name only (no IP literal, no

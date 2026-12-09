@@ -18,10 +18,13 @@ pub enum Role {
     Gateway,
     /// Untrusted bytes and outbound fetches (from E61-S07).
     Media,
+    /// The email outbox, over SMTP to the configured server only (E61-S08). In production it shares the media
+    /// service, the only one with a way out; the heartbeat lists it on its own.
+    Mail,
 }
 
 impl Role {
-    pub const ALL: [Self; 5] = [Self::Api, Self::Public, Self::Worker, Self::Gateway, Self::Media];
+    pub const ALL: [Self; 6] = [Self::Api, Self::Public, Self::Worker, Self::Gateway, Self::Media, Self::Mail];
 
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -31,6 +34,7 @@ impl Role {
             Self::Worker => "worker",
             Self::Gateway => "gateway",
             Self::Media => "media",
+            Self::Mail => "mail",
         }
     }
 

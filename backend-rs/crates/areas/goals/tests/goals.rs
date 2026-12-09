@@ -214,10 +214,12 @@ async fn today_deadlines_and_reminders_follow_what_i_joined() {
     assert_eq!(calendar::of_club(&mut c, w.rui, w.club, from, to).await.unwrap().len(), 2);
 
     assert_eq!(calendar::remind(&w.pool, date!(2026 - 12 - 11)).await.unwrap(), 1);
-    let reminders = w.events(events::ITEM_DUE_SOON).await;
+    let reminders = w.events(notify::dispatch::REQUESTED).await;
     assert_eq!(reminders[0]["recipients"], serde_json::json!([w.ana.user]));
-    assert_eq!(reminders[0]["dueOn"], "2026-12-11");
-    assert_eq!(reminders[0]["itemId"], goal.items[0].id.to_string());
+    assert_eq!(reminders[0]["draft"]["type"], "GOAL_DUE_SOON");
+    assert_eq!(reminders[0]["draft"]["dedupKey"], format!("GOAL_DUE_SOON:{}", goal.items[0].id));
+    assert_eq!(reminders[0]["draft"]["data"]["itemId"], goal.items[0].id.to_string());
+    assert!(w.events("goals.item_due_soon").await.is_empty(), "no longer raised for Java");
 }
 
 #[tokio::test]

@@ -127,6 +127,11 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(media::sizes::consume(pool.clone(), objects, outbox.clone(), stopped(stopping.clone())));
         tracing::info!("media: link icons, orphaned uploads, the buckets, storage's health and measuring uploads");
     }
+    if roles.has(Role::Mail)
+        && let Some(sending) = mail(&pool, var, stopped(stopping.clone()))
+    {
+        tasks.spawn(sending);
+    }
     // The worker role's tasks. Each is safe on several instances at once.
     if roles.has(Role::Worker) {
         let handlers = server::events::Handlers {
@@ -163,6 +168,26 @@ async fn run(roles: Roles) -> Result<(), String> {
     pool.close().await;
     tracing::info!("stopped");
     Ok(())
+}
+
+/// The mail role's sender (E61-S08), or None (and an error in the log) when the email settings aren't valid (a login
+/// without TLS, a login without its password). That doesn't stop the process: mail shares its service with media,
+/// which must keep running. The emails wait in the outbox and the status page says they're late.
+fn mail(
+    pool: &platform::db::PgPool,
+    var: impl Fn(&str) -> Option<String>,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> Option<impl Future<Output = ()> + Send + 'static> {
+    match platform::mail::Mailer::from_vars(&var) {
+        Ok(mailer) => {
+            tracing::info!(to = %mailer.describe(), "mail: the email outbox");
+            Some(notify::email::send_periodically(pool.clone(), mailer, notify::email::Links::from_vars(&var), stop))
+        }
+        Err(error) => {
+            tracing::error!(%error, "mail: the email settings aren't valid, so no email is sent");
+            None
+        }
+    }
 }
 
 /// Docker stops a container with SIGTERM; Ctrl-C for a local run.
