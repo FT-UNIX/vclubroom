@@ -24,6 +24,14 @@ describe("MediaView", () => {
     rerender(<MediaView media={{ kind: "VIDEO", url: "/media-private/b.mp4", width: 720, height: 1280 }} />);
     expect(container.querySelector("video")!.style.aspectRatio).toBe("720 / 1280");
 
+    // A tall picture: as wide as its shape at the 28rem cap, not the whole column (the box hugs the picture)
+    rerender(<MediaView media={{ kind: "IMAGE", url: "/media-private/d.png", width: 1000, height: 3000 }} />);
+    const tall = container.querySelector("img")!.style.width;            // jsdom works the calc() out: 28rem × 1/3
+    expect(tall).toMatch(/^min\(/);
+    expect(tall).toContain("100%");
+    expect(tall).toContain("1000px");
+    expect(tall).toMatch(/9\.333+rem/);
+
     rerender(<MediaView media={{ kind: "IMAGE", url: "/media-private/c.png", width: null, height: null }} />);
     expect(container.querySelector("img")!.hasAttribute("width")).toBe(false);
     expect(container.querySelector("img")!.style.aspectRatio).toBe("");
