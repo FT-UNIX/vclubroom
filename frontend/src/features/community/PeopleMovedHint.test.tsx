@@ -22,6 +22,13 @@ describe("PeopleMovedHint (PM-7, E59-S11)", () => {
     expect(screen.queryByText(/People is now in Messages\./)).toBeNull();
   });
 
+  it("goes for good once its Open People is followed", () => {
+    localStorage.setItem("people-moved-hint", String(Date.now()));
+    show();
+    fireEvent.click(screen.getByRole("link", { name: "Open People" }));
+    expect(localStorage.getItem("people-moved-hint")).toBe("done");
+  });
+
   it("shows only to whoever had the hint started, for 14 days, and goes when People opens from Messages", () => {
     show();
     expect(screen.queryByText(/People is now in Messages\./)).toBeNull();

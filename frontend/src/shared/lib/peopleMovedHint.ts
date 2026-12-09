@@ -25,7 +25,7 @@ export function notePeopleMoved(now = Date.now()) {
   listeners.forEach((listener) => listener());
 }
 
-/** The hint is done for good: dismissed, or People opened from Messages (PM-3). */
+/** The hint is done for good: dismissed, its Open People followed, or People opened from Messages (PM-3). */
 export function forgetPeopleMovedHint() {
   try { localStorage.setItem(HINT, "done"); } catch { /* private mode */ }
   listeners.forEach((listener) => listener());
