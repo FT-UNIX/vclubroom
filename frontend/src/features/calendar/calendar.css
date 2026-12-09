@@ -33,7 +33,8 @@
   font-size: 0.875rem;
 }
 /* Event classes we set ourselves still apply in v7. */
-.calendar-grid .event-cancelled { text-decoration: line-through; opacity: 0.6; }
+.calendar-grid .event-cancelled { opacity: 0.6; }
+.calendar-grid .event-cancelled, .calendar-grid .event-cancelled * { text-decoration: line-through; }
 .calendar-grid .event-going { font-weight: 600; }
 
 /* #726, PT-15: today's day number in a 24 px primary circle (the cell carries aria-current="date") */
@@ -49,4 +50,15 @@
   border: 1px solid var(--fc-event-color);
   border-left-width: 3px;
   color: var(--foreground);
+}
+/* Week's day header for today: the weekday at full strength beside the circled number */
+.calendar-grid .today-weekday { color: var(--foreground); font-weight: 600; }
+/* Week's blocks: the time compact and in mono, then the title; under ~110 px (overlapping events) the title comes
+   first, so the name survives */
+.calendar-grid .club-block { container-type: inline-size; }
+.calendar-grid .week-block { display: flex; flex-direction: column; overflow: hidden; padding: 1px 4px; line-height: 1.3; }
+.calendar-grid .week-time { font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.calendar-grid .week-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 110px) {
+  .calendar-grid .week-time { order: 2; }
 }

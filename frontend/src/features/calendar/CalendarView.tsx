@@ -7,6 +7,7 @@ import "@fullcalendar/react/skeleton.css";
 import "@fullcalendar/react/themes/classic/theme.css";
 import { useState } from "react";
 import { clubHue } from "@/shared/lib/clubHue";
+import { formatTime, lisbonDay } from "@/shared/lib/dates";
 import { useThemeStore } from "@/shared/lib/theme";
 import { useNavigate } from "@/shared/navigation";
 import type { CalendarItem, CalendarRange } from "./api";
@@ -35,13 +36,15 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [] }:
     title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${item.clubName} · ${item.title}` : item.title}`,
     start: item.start,
     end: item.end,
+    ...allDayIfLong(item.start, item.end),
     // #726: each club in its own hue (as the List's bar); text on blocks stays the foreground, which calendar.css's
     // tinted fill keeps readable
     color: item.clubId ? clubHue(item.clubId, theme) : undefined,
     contrastColor: "var(--foreground)",
-    classNames: [...(item.status === "CANCELLED" ? ["event-cancelled"] : []), ...(item.myRsvp === "GOING" ? ["event-going"] : [])],
+    // FullCalendar 7 takes one `className` string (v6's `classNames` array is ignored, so these never applied)
+    className: [...(item.status === "CANCELLED" ? ["event-cancelled"] : []), ...(item.myRsvp === "GOING" ? ["event-going"] : [])].join(" "),
   })).concat(deadlines.map((d): EventInput => ({
-    id: `deadline-${d.id}`, title: `Due: ${d.title}`, start: d.date, allDay: true, classNames: ["event-deadline"], extendedProps: { link: d.link },
+    id: `deadline-${d.id}`, title: `Due: ${d.title}`, start: d.date, allDay: true, className: "event-deadline", extendedProps: { link: d.link },
     color: "var(--muted-foreground)", contrastColor: "var(--foreground)",
   })));
 
@@ -63,6 +66,24 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [] }:
         dayCellTopInnerClass={(info) => (info.isToday ? "today-number" : "")}
         dayCellDidMount={(info) => { if (info.isToday) info.el.setAttribute("aria-current", "date"); }}
         blockEventClass="club-block"
+        // Week's blocks: "19:00–21:00" in mono, then the title; a narrow block puts the title first (calendar.css)
+        eventContent={(arg) => (week && !arg.event.allDay ? (
+          <span className="week-block">
+            <span className="week-time">{arg.event.start ? formatTime(arg.event.start) : ""}{arg.event.end ? `–${formatTime(arg.event.end)}` : ""}</span>
+            <span className="week-title">{arg.event.title}</span>
+          </span>
+        ) : true)}
+        // A long event shown as all-day still says when it starts and ends, to a screen reader and in its tooltip
+        eventDidMount={({ el, event }) => {
+          const span = event.extendedProps?.span as string | undefined;
+          if (span) { el.title = `${event.title}, ${span}`; el.setAttribute("aria-label", `${event.title}, ${span}`); }
+        }}
+        // Week's day headers: today's number in the same circle as Month's, its weekday at full strength
+        dayHeaderContent={(info) => (info.view.type === "timeGridWeek" ? (
+          <><span className={info.isToday ? "today-weekday" : undefined}>{info.weekdayText}</span>{" "}
+            <span className={info.isToday ? "today-number" : undefined}>{info.dayNumberText}</span></>
+        ) : true)}
+        dayHeaderDidMount={(info) => { if (info.isToday && info.view.type === "timeGridWeek") info.el.setAttribute("aria-current", "date"); }}
         noEventsText="No events in this period."
         events={events}
         datesSet={(arg: DatesSetInfo) => {
@@ -76,4 +97,19 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [] }:
       />
     </div>
   );
+}
+
+const DAY = 86_400_000;
+const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Lisbon" });
+
+/**
+ * #726: an event of 24 hours or more sits in Week's all-day row (a bar in Month) instead of painting whole columns,
+ * over the days it covers; its times go in `span` ("from Sat 19:00 until Mon 01:00") for its name and tooltip.
+ */
+function allDayIfLong(start?: string, end?: string): Partial<EventInput> {
+  if (!start || !end || Date.parse(end) - Date.parse(start) < DAY) return {};
+  const lastDay = lisbonDay(new Date(Date.parse(end) - 1));
+  const after = new Date(Date.parse(`${lastDay}T12:00:00Z`) + DAY).toISOString().slice(0, 10);
+  const at = (iso: string) => `${weekday.format(new Date(iso))} ${formatTime(iso)}`;
+  return { allDay: true, start: lisbonDay(start), end: after, extendedProps: { span: `from ${at(start)} until ${at(end)}` } };
 }

@@ -5,7 +5,7 @@ import { useEffect } from "react";
  * renders each event as a button that does what a click on the real one does.
  */
 export default function FullCalendarStub({ events = [], datesSet, eventClick }: {
-  events?: { id?: string; title?: string; classNames?: string[] }[];
+  events?: { id?: string; title?: string; className?: string }[];
   datesSet?: (arg: { startStr: string; endStr: string }) => void;
   eventClick?: (arg: { event: { id: string } }) => void;
 }) {
@@ -16,7 +16,7 @@ export default function FullCalendarStub({ events = [], datesSet, eventClick }: 
     <ul aria-label="Calendar">
       {events.map((event) => (
         <li key={event.id}>
-          <button type="button" className={event.classNames?.join(" ")} onClick={() => eventClick?.({ event: { id: event.id ?? "" } })}>
+          <button type="button" className={event.className} onClick={() => eventClick?.({ event: { id: event.id ?? "" } })}>
             {event.title}
           </button>
         </li>
