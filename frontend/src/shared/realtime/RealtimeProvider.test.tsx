@@ -58,6 +58,22 @@ describe("RealtimeProvider", () => {
     expect(received).toHaveBeenCalledWith("post.created");
   });
 
+  it("asks for a resync each time a subscription starts, so nothing from before it is missed (E43-S06)", async () => {
+    const resync = vi.fn();
+    function Resyncing() {
+      useTopic<unknown>("/user/queue/notifications", () => {}, { resync });
+      return null;
+    }
+    render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Resyncing /></RealtimeProvider></QueryClientProvider>);
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
+    expect(resync).not.toHaveBeenCalled();                              // not before it's listening
+    act(() => stomp.clients[0]!.onConnect?.());
+    expect(resync).toHaveBeenCalledTimes(1);
+    act(() => stomp.clients[0]!.onWebSocketClose?.());
+    act(() => stomp.clients[0]!.onConnect?.());
+    expect(resync).toHaveBeenCalledTimes(2);
+  });
+
   it("refreshes every query after a reconnect, not after the first connection", async () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");

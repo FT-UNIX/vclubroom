@@ -83,7 +83,7 @@ export function useConversationsLive() {
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     }
     void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
-  });
+  }, { resync: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.list }) });   // E43-S06: once listening
 }
 
 /**

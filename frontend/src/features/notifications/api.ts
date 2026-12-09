@@ -31,10 +31,11 @@ export function useNotifications(unreadOnly: boolean) {
   });
 }
 
-/** A new notification arrives live: the badge and the lists ask again. */
+/** A new notification arrives live: the badge and the lists ask again (and once on subscribing, E43-S06). */
 export function useNotificationsLive() {
   const queryClient = useQueryClient();
-  useTopic("/user/queue/notifications", () => void queryClient.invalidateQueries({ queryKey: notificationKeys.all }));
+  const askAgain = () => void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+  useTopic("/user/queue/notifications", askAgain, { resync: askAgain });   // and once listening: one may have come before
 }
 
 export function useMarkRead() {
