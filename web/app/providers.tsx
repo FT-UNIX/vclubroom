@@ -1,21 +1,35 @@
 "use client";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type DehydratedState, HydrationBoundary, QueryClientProvider } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { createQueryClient } from "@/app/queryClient";
-import { useThemeStore } from "@/shared/lib/theme";
+import { bootstrapCsrf } from "@/shared/api/client";
+import { listenForInstallPrompt } from "@/shared/lib/installPrompt";
+import { applyTheme, useThemeStore } from "@/shared/lib/theme";
 import { Toaster } from "@/shared/ui/sonner";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 
-/** As the SPA's Providers (frontend/src/app/providers.tsx), with one query client per request on the server, never shared between visitors. */
-export function Providers({ children }: { children: ReactNode }) {
+// As the SPA's main.tsx, as soon as this file runs in the browser: the install prompt can come before the first render
+if (typeof window !== "undefined") listenForInstallPrompt();
+
+/**
+ * As the SPA's Providers (frontend/src/app/providers.tsx), with one query client per request on the server, never
+ * shared between visitors, and what the server already knows (the root layout's ["me"]) in its cache.
+ */
+export function Providers({ state, children }: { state: DehydratedState; children: ReactNode }) {
   const [client] = useState(createQueryClient);
-  const theme = useThemeStore((state) => state.theme);
+  const theme = useThemeStore((s) => s.theme);
+  useEffect(() => void bootstrapCsrf(), []);   // the XSRF-TOKEN cookie, before the first POST
+  // When a page fails on the server, React renders the document again in the browser and <html> gets the server's
+  // class back, which has no "dark" for a "system" choice: put the theme in effect back on it
+  useLayoutEffect(() => applyTheme(theme), [theme]);
   return (
     <QueryClientProvider client={client}>
-      <TooltipProvider>
-        {children}
-        <Toaster theme={theme} />
-      </TooltipProvider>
+      <HydrationBoundary state={state}>
+        <TooltipProvider>
+          {children}
+          <Toaster theme={theme} />
+        </TooltipProvider>
+      </HydrationBoundary>
     </QueryClientProvider>
   );
 }

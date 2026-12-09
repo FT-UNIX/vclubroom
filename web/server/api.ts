@@ -1,6 +1,7 @@
 import "server-only";
 import createClient from "openapi-fetch";
 import { cookies, headers } from "next/headers";
+import { connection } from "next/server";
 import { errorMiddleware } from "@/shared/api/client";
 import type { paths } from "@/shared/api/schema";
 
@@ -18,6 +19,9 @@ const ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8080";
 const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export async function serverApi() {
+  // Per request, never prerendered: the visitor's data, and openapi-fetch's request ids (Math.random()) that Next
+  // refuses in a prerender
+  await connection();
   const [jar, incoming] = await Promise.all([cookies(), headers()]);
   const visitor = incoming.get("x-forwarded-for")?.split(",")[0]?.trim();
   const client = createClient<paths>({

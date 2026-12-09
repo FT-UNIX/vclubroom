@@ -1,0 +1,13 @@
+import type { ReactNode } from "react";
+import { RequireAuth } from "../../client/auth";
+import { requireMe } from "../../server/session";
+
+/**
+ * Pages for logged-in members (E43-S03). Logged out: a redirect to the login page on the server (NX-3). Logged in:
+ * RequireAuth still runs in the browser for what only it shows: a forced new password, an admin's two-factor setup,
+ * the welcome dialog, and the login page again if the session ends while the page is open.
+ */
+export default async function MemberLayout({ children }: { children: ReactNode }) {
+  await requireMe();
+  return <RequireAuth>{children}</RequireAuth>;
+}

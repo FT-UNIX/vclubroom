@@ -49,7 +49,7 @@ describe("RequireAuth", () => {
 describe("RequireAdmin", () => {
   it("tells non-admins the page is for admins only", () => {
     renderAt("/admin/approvals", student, <RequireAdmin>console</RequireAdmin>);
-    expect(screen.getByText("Admins only")).toBeTruthy();
+    expect(screen.getByText("You don't have access to this page.")).toBeTruthy();
     expect(screen.queryByText("console")).toBeNull();
   });
 

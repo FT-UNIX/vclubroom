@@ -11,5 +11,6 @@ export function setIdle(next: boolean) {
 }
 
 export function useIdle(): boolean {
-  return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => idle);
+  // Server rendering (E43): nobody is idle on a page that's only being made
+  return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => idle, () => false);
 }

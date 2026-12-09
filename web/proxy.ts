@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
 
 /*
  * D1: a content security policy with a fresh nonce on every page. Next puts the nonce on its own inline scripts when
@@ -14,11 +15,23 @@ export function cspFor(nonce: string): string {
   ].join("; ");
 }
 
+/** The page asked for, for server code that sends people back to it after logging in (server/session.ts). */
+export const PATH_HEADER = "x-clubroom-path";
+
 export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  // Logged out on a page for members: the login page, with a real redirect status (release-1-5-gaps.md NX-3)
+  if (isMemberPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
+    const login = request.nextUrl.clone();
+    login.pathname = "/login";
+    login.search = `?returnTo=${encodeURIComponent(pathname + search)}`;
+    return NextResponse.redirect(login, 307);
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = cspFor(nonce);
   const headers = new Headers(request.headers);
   headers.set("content-security-policy", csp);
+  headers.set(PATH_HEADER, pathname + search);   // replaces any the visitor sent
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("content-security-policy", csp);
   return response;

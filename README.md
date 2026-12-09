@@ -84,7 +84,7 @@ Then, in two terminals, from the repository root:
 ```bash
 cd backend && ./run-dev.sh              # Spring Boot on :8080, dev profile, emails to Mailpit
 npm ci && cd frontend && npm run dev    # Vite on :5173, proxying the API, WebSocket and media to the backend
-cd web && npm run dev                   # the Next.js app on :3000, still nearly empty (E43, web/README.md)
+cd web && npm run dev                   # the Next.js app on :3000: the shell and sign-in so far (E43, web/README.md)
 cd backend-rs && DB_PASSWORD=… PORT=8081 cargo run   # the Rust backend (E61), see backend-rs/README.md
 ```
 

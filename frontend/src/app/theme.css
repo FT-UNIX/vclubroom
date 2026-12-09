@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The whole of src/, from this file: the Next.js app (web/) compiles these styles too, and Tailwind would only scan its
+   own folder there (E43-S03). For the SPA it changes nothing. */
+@source "../";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/figtree";

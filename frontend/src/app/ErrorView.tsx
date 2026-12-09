@@ -1,0 +1,49 @@
+import { CheckIcon, CopyIcon } from "lucide-react";
+import { useState } from "react";
+import { Link } from "@/shared/navigation";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/EmptyState";
+
+/**
+ * A page that failed on our side (release-1-5-gaps.md NX-3), in both apps: the SPA's route errors (ErrorPage) and
+ * the Next.js app's error pages. errorId is what the server logged (Next's digest): people can quote it in a ticket.
+ */
+export function ErrorView({ errorId, onRetry }: { errorId?: string; onRetry: () => void }) {
+  return (
+    <EmptyState
+      pose="confused"
+      title="Something went wrong on our side."
+      description="Try again in a moment. If it keeps happening, the status page says whether we know."
+      action={
+        <div className="flex flex-col items-center gap-3">
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={onRetry}>Try again</Button>
+            <Link to="/status" className={buttonVariants({ variant: "outline" })}>Status</Link>
+          </div>
+          {errorId && <ErrorId id={errorId} />}
+        </div>
+      }
+    />
+  );
+}
+
+function ErrorId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+    } catch {
+      // no clipboard (an insecure page, a refused permission): the ID stays on screen to copy by hand
+    }
+  };
+  return (
+    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+      <span>Error ID <span className="font-mono select-all">{id}</span></span>
+      <Button variant="ghost" size="icon-sm" onClick={() => void copy()} aria-label="Copy the error ID">
+        {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+      </Button>
+      <span role="status" className="sr-only">{copied ? "Copied." : ""}</span>
+    </p>
+  );
+}
