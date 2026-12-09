@@ -196,3 +196,37 @@ export {
   SelectTrigger,
   SelectValue,
 }
+
+/**
+ * E57-S07 (AUDIT P-4): the shared select in place of native <select>, for a plain list of choices. "" is "nothing
+ * chosen": its option (an "Every action" or "Automatic") shows as the value and can be picked again; without one the
+ * placeholder shows. Name it with id (and a FieldLabel) or aria-label. Phones get the same list as a popup, 44 px rows.
+ */
+function ChoiceSelect<T extends string>({ value, onValueChange, options, placeholder, id, className, size, disabled, ...aria }: {
+  value: T | ""
+  onValueChange: (value: T | "") => void
+  options: readonly { value: T | ""; label: string }[]
+  placeholder?: string
+  id?: string
+  className?: string
+  size?: "sm" | "default"
+  disabled?: boolean
+  "aria-label"?: string
+  "aria-invalid"?: boolean
+}) {
+  const items = options.map((o) => ({ value: o.value === "" ? null : o.value, label: o.label }))
+  return (
+    <Select value={value === "" ? null : value} onValueChange={(next) => onValueChange((next ?? "") as T | "")} items={items} disabled={disabled}>
+      <SelectTrigger id={id} size={size} className={cn("pointer-coarse:min-h-11", className)} {...aria}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value ?? ""} value={item.value} className="pointer-coarse:min-h-11">{item.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+export { ChoiceSelect }

@@ -41,7 +41,7 @@ export function NotificationBell() {
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications
             {unread > 0 && (
-              <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
+              <button type="button" className="text-xs font-normal text-link hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
                 Mark all as read
               </button>
             )}

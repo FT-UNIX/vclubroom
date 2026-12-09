@@ -22,7 +22,7 @@ function rehypeEmojiText() {
   return (tree: HastNode) => walk(tree);
 }
 
-const linkClass = "text-primary underline underline-offset-4";
+const linkClass = "text-link underline underline-offset-4"; // E57-S07: never duck yellow (dark primary)
 
 /** Only images from this site load: the CSP blocks others (07-security §7), and they could track who reads. */
 function isSameSite(src: string): boolean {

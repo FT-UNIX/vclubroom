@@ -7,6 +7,7 @@ import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/shared
 import { Input } from "@/shared/ui/input";
 import { QUICK_REACTIONS } from "@/shared/ui/ReactionBar";
 import { type BusyDuration, busyUntilText, type MyStatus, useMyStatus, useSaveStatus } from "./api";
+import { ChoiceSelect } from "@/shared/ui/select";
 
 const MODES = [
   { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
@@ -105,13 +106,11 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
             ))}
           </div>
           <Input aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
-          <label className="flex items-center justify-between gap-2 text-sm">
-            Clear after
-            <select aria-label="Clear after" value={clear} onChange={(e) => setClear(e.target.value as typeof clear)}
-                    className="h-8 rounded-md border bg-background px-2">
-              {CLEAR_AFTER.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </select>
-          </label>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span aria-hidden="true">Clear after</span>
+            <ChoiceSelect aria-label="Clear after" value={clear} onValueChange={(next) => next && setClear(next)}
+                          options={CLEAR_AFTER.map((c) => ({ value: c.id, label: c.label }))} />
+          </div>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => { onSave({ mode: status?.mode ?? "AUTO" }); onClose(); }}>Clear status</Button>

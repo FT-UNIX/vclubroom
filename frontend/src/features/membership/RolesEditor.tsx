@@ -17,6 +17,7 @@ import {
   type ClubPermission, type ClubRole, type PermissionInfo, useDeleteRole, useMyMembership, usePermissions, useRoles, useSaveRole,
 } from "./api";
 import { can } from "./can";
+import { Checkbox } from "@/shared/ui/checkbox";
 
 const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
 
@@ -151,8 +152,8 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
             const mine = held.has(p.code!);
             return (
               <label key={p.code} className={`flex items-start gap-3 rounded-lg border p-2 text-sm ${mine ? "" : "opacity-60"}`}>
-                <input type="checkbox" className="mt-1 accent-primary" checked={permissions.has(p.code!)} disabled={!mine}
-                       onChange={(event) => toggle(p.code!, event.target.checked)} />
+                <Checkbox className="mt-1" checked={permissions.has(p.code!)} disabled={!mine}
+ onCheckedChange={(checked) => toggle(p.code!, checked)} />
                 <span>
                   <span className="block font-medium">{p.label}</span>
                   <span className="block text-muted-foreground">{p.description}{!mine && " You don't have this permission yourself."}</span>

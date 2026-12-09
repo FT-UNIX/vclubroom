@@ -10,6 +10,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useSearchParams } from "@/shared/navigation";
 import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, useAuditLog, usePeopleNames } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { ChoiceSelect } from "@/shared/ui/select";
 
 /** "CLUB_APPROVED" → "Club approved". */
 function describe(action?: string) {
@@ -53,20 +54,14 @@ export function AuditLogPage() {
                   description="What admins did: who, what, to what and when. Entries are kept for a year." />
       {person && (
         <p className="mb-3 text-sm">
-          <button type="button" className="underline" onClick={() => { params.delete("person"); setParams(params, { replace: true }); }}>Show everyone</button>
+          <button type="button" className="text-link underline underline-offset-4" onClick={() => { params.delete("person"); setParams(params, { replace: true }); }}>Show everyone</button>
         </p>
       )}
       <div role="group" aria-label="Filters" className="mb-4 flex flex-wrap items-end gap-2 text-sm">
-        <select aria-label="Action" value={filters.action ?? ""} onChange={(e) => set({ action: e.target.value || undefined })}
-                className="h-8 rounded-md border bg-background px-2">
-          <option value="">Every action</option>
-          {actions.map((a) => <option key={a} value={a}>{describe(a)}</option>)}
-        </select>
-        <select aria-label="Admin" value={filters.actor ?? ""} onChange={(e) => set({ actor: e.target.value || undefined })}
-                className="h-8 rounded-md border bg-background px-2">
-          <option value="">Every admin</option>
-          {actors.map((id) => <option key={id} value={id}>{names?.get(id) ?? id}</option>)}
-        </select>
+        <ChoiceSelect aria-label="Action" value={filters.action ?? ""} onValueChange={(action) => set({ action: action || undefined })}
+                      options={[{ value: "", label: "Every action" }, ...actions.map((a) => ({ value: a, label: describe(a) }))]} />
+        <ChoiceSelect aria-label="Admin" value={filters.actor ?? ""} onValueChange={(actor) => set({ actor: actor || undefined })}
+                      options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: names?.get(id) ?? id }))]} />
         <label className="flex items-center gap-1">From
           <Input type="date" aria-label="From" className="h-8 w-36"
                  onChange={(e) => set({ from: e.target.value ? new Date(`${e.target.value}T00:00:00`).toISOString() : undefined })} />
@@ -92,7 +87,7 @@ export function AuditLogPage() {
                     <span>
                       <span className="font-medium">{names?.get(entry.actorId ?? "") ?? "An admin"}</span>
                       {" · "}{describe(entry.action)}{" · "}
-                      {link ? <Link to={link} className="underline">{target}</Link> : <span>{target}</span>}
+                      {link ? <Link to={link} className="text-link underline underline-offset-4">{target}</Link> : <span>{target}</span>}
                     </span>
                     <time dateTime={entry.at} className="text-xs text-muted-foreground">{entry.at ? formatDateTime(entry.at) : ""}</time>
                   </div>

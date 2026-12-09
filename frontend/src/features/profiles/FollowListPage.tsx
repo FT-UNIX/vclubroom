@@ -45,7 +45,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
         <ClubAvatar name={name} url={person.avatarUrl} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-bold">{name}</h1>
-          <Link to={`/u/${person.login}`} className="text-sm text-muted-foreground underline underline-offset-4">Back to profile</Link>
+          <Link to={`/u/${person.login}`} className="text-link text-sm underline underline-offset-4">Back to profile</Link>
         </div>
       </header>
       <nav aria-label="Lists" className="inline-flex rounded-lg border p-0.5">
@@ -106,7 +106,7 @@ export function FollowList({ person, kind, isMine, me }: {
 
   if (hidden) {
     return <EmptyState icon={LockIcon} title={`${name} keeps this list private.`}
-                       description={<Link to={`/u/${person.login}`} className="underline underline-offset-4">Back to profile</Link>} />;
+                       description={<Link to={`/u/${person.login}`} className="text-link underline underline-offset-4">Back to profile</Link>} />;
   }
   if (list.isPending) return <Skeleton className="h-40" />;
   if (list.isError && !list.data) return <ErrorState what={kind === "followers" ? "the followers" : "who's followed"} onRetry={list.refetch} retrying={list.isRefetching} />;

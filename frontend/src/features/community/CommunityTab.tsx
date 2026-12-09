@@ -14,12 +14,15 @@ import { CommunityRoom } from "./CommunityRoom";
 import { CommunitySections } from "./CommunitySections";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
  * topic chosen, Chat opens its live room (E32-S02). People moved to /people (E59-S03): the top bar on a laptop, the
  * People chip here on a phone.
  */
+const VIEWS = [{ value: "posts", label: "Posts" }, { value: "chat", label: "Chat" }] as const;
+
 export function CommunityTab() {
   const chat = useInChatLayout();                                 // E58-S01: a topic's room fills the height left
   const navigate = useNavigate();
@@ -46,7 +49,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
     // a room on a phone: the thread starts right under the row's border (design review)
     <div className={cn(inRoom ? cn(FILL, "max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
       {moderation?.moderator && (
-        <p className={cn("text-right text-sm", inRoom && "max-sm:hidden")}><Link to="/community/reports" className="underline">Community reports</Link></p>
+        <p className={cn("text-right text-sm", inRoom && "max-sm:hidden")}><Link to="/community/reports" className="text-link underline underline-offset-4">Community reports</Link></p>
       )}
       {inRoom && (
         <RoomBar topics={topics ?? []} current={current} onTopic={(slug) => { setTopic(slug); if (!slug) setView("posts"); }}
@@ -70,14 +73,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       {current && (
         <div className={cn("flex flex-wrap items-center justify-between gap-2", inRoom && "max-sm:hidden")}>
           <p className="text-sm text-muted-foreground">{current.description}</p>
-          <div role="group" aria-label="View" className="inline-flex rounded-lg border p-0.5">
-            {(["posts", "chat"] as const).map((v) => (
-              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
-                      className={cn("rounded-md px-3 py-1 text-sm", view === v ? "bg-muted font-medium" : "text-muted-foreground")}>
-                {v === "posts" ? "Posts" : "Chat"}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl label="View" value={view} onValueChange={setView} options={VIEWS} />
         </div>
       )}
       {inRoom ? <CommunityRoom topic={current} /> : (<>
@@ -124,10 +120,7 @@ function RoomBar({ topics, current, onTopic, onPosts, onPeople }: {
         <span className="sr-only">, change topic</span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </button>
-      <div role="group" aria-label="View" className="inline-flex shrink-0 rounded-lg border p-0.5">
-        <button type="button" aria-pressed={false} onClick={onPosts} className="min-h-9 rounded-md px-3 text-sm text-muted-foreground">Posts</button>
-        <button type="button" aria-pressed className="min-h-9 rounded-md bg-muted px-3 text-sm font-medium">Chat</button>
-      </div>
+      <SegmentedControl label="View" value="chat" onValueChange={(v) => { if (v === "posts") onPosts(); }} options={VIEWS} />
       <BottomSheet open={open} onOpenChange={setOpen} title="Topics" titleVisible data-topics-sheet="">
         <ul>
           {[{ slug: "", name: "Everything" }, ...topics].map((t) => (

@@ -26,7 +26,7 @@ export function TokensPanel() {
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
         Let your own scripts and apps use the Clubroom API as you, within the scopes you choose. Send the token in
-        an <code>Authorization: Bearer</code> header; the <a className="underline" href="/swagger-ui.html">API docs</a> name
+        an <code>Authorization: Bearer</code> header; the <a className="text-link underline underline-offset-4" href="/swagger-ui.html">API docs</a> name
         the scope each endpoint needs.
       </p>
       {created && (

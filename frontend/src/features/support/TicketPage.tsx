@@ -42,7 +42,7 @@ export function TicketPage() {
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
   if (isError || !ticket) {
     return <EmptyState title="Ticket not found" description="It doesn't exist, or it isn't yours."
-                       action={<Link to="/support" className="text-sm underline">My tickets</Link>} />;
+                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4">My tickets</Link>} />;
   }
 
   function onSubmit(event: React.FormEvent) {
@@ -64,7 +64,7 @@ export function TicketPage() {
       <div className="max-w-3xl space-y-6">
         <div className="space-y-3">
           <p className="whitespace-pre-wrap rounded-lg border p-4 text-sm">{ticket.description}</p>
-          {ticket.pageUrl && <p className="text-sm text-muted-foreground">Page: <Link to={ticket.pageUrl} className="underline">{ticket.pageUrl}</Link></p>}
+          {ticket.pageUrl && <p className="text-sm text-muted-foreground">Page: <Link to={ticket.pageUrl} className="text-link underline underline-offset-4">{ticket.pageUrl}</Link></p>}
         </div>
         {!!ticket.linkedWork?.length && <LinkedWork items={ticket.linkedWork} />}
         {ticket.status === "WAITING_ON_REPORTER" && (
@@ -86,7 +86,7 @@ export function TicketPage() {
             </form>
           ) : (
             <p className="text-sm text-muted-foreground">
-              This ticket is closed. <Link to="/support/new" className="underline">Send a new one</Link> if you need more help.
+              This ticket is closed. <Link to="/support/new" className="text-link underline underline-offset-4">Send a new one</Link> if you need more help.
             </p>
           )}
         </section>

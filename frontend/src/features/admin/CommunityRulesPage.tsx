@@ -12,6 +12,7 @@ import { Markdown } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
+import { Checkbox } from "@/shared/ui/checkbox";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -131,7 +132,7 @@ export function CommunityRulesPage() {
                    placeholder="Shown under the date on /rules" />
           </div>
           <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={tell} onChange={(e) => setTell(e.target.checked)} />
+            <Checkbox className="mt-0.5" checked={tell} onCheckedChange={(checked) => setTell(checked)} />
             <span>Tell everyone<br /><span className="text-muted-foreground">An in-app notice with what changed. People can turn these off.</span></span>
           </label>
           {discarding ? (
