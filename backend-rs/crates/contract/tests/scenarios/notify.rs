@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use contract::{Person, SETTINGS, person, run};
+use contract::{Mode, Person, SETTINGS, person, run};
 use serde_json::{Value, json};
 
 /// The inbox's items of one type, waiting up to 20 seconds for the worker to tell them.
@@ -187,11 +187,15 @@ fn emails_go_out_as_club_news_or_from_support() {
     });
 }
 
-/// Push (E46-S01, only in Rust): the key route, a device's life, and push in the preferences. The device is removed at
-/// once and nobody is notified meanwhile, so nothing is posted to a real push service.
+/// Push (E46-S01, only in Rust, so not in the Java-only run): the key route, a device's life, and push in the
+/// preferences. The device is removed at once and nobody is notified meanwhile, so nothing is posted to a real push
+/// service.
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn push_devices_and_choices() {
+    if SETTINGS.mode == Mode::Java {
+        return;
+    }
     run(async {
         let me = person("npu").await;
         let key = contract::Client::anonymous().get("/api/public/push/key").await;
