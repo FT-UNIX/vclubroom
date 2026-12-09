@@ -70,7 +70,8 @@ export function AppLayout() {
                   <UserMenu me={me} />
                 </>
               ) : (
-                !onLogin && <Link to={loginLink} className={buttonVariants({ size: "sm" })}>Log in</Link>
+                // Outline: the page's own action (Join, Browse clubs…) is the one primary in view
+                !onLogin && <Link to={loginLink} className={buttonVariants({ variant: "outline", size: "sm" })}>Log in</Link>
               )}
             </div>
           </div>

@@ -169,7 +169,8 @@ function Chip({ pressed, onClick, label, children }: { pressed: boolean; onClick
       onClick={onClick}
       className={cn(
         "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        pressed ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary/50 hover:bg-accent/40",
+        // a state, not an action: the muted fill and border of the sort control beside it
+        pressed ? "border-input bg-muted font-medium text-foreground" : "hover:border-primary/50 hover:bg-accent/40",
       )}
     >
       {children}
