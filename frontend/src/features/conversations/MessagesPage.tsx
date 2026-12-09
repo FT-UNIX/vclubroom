@@ -1,4 +1,4 @@
-import { MessagesSquareIcon, SearchIcon } from "lucide-react";
+import { MessageCircleIcon, MessagesSquareIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, Outlet, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -7,6 +7,7 @@ import { FILL, plainText, useChatLayout } from "@/shared/chat";
 import { formatDateTime, formatListTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
+import { buttonVariants } from "@/shared/ui/button";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -15,6 +16,7 @@ import { type Conversation, type DirectMessage, useConversations } from "./api";
 import { ConversationAvatar } from "./ConversationAvatar";
 import { conversationName, othersIn } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
+import { PeopleButton } from "./PeopleButton";
 
 /**
  * The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review), and
@@ -83,8 +85,11 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
 
   return (
     <section aria-labelledby="messages-title" className="-mx-4 flex min-h-0 flex-1 flex-col bg-card sm:mx-0 sm:rounded-xl sm:border">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2">
-        <h1 id="messages-title" className="text-lg font-semibold">Messages</h1>
+      {/* PM-2: the h1, then People (phones, PM-3) and New message; a container, so People drops its label where the row
+          is too narrow for it */}
+      <div className="@container flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
+        <h1 id="messages-title" className="mr-auto min-w-0 truncate text-lg font-semibold">Messages</h1>
+        <PeopleButton />
         <NewMessageButton />
       </div>
       {conversations.length >= SEARCH_FROM && (
@@ -98,12 +103,17 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
         {isPending ? <Skeleton className="mx-3 h-40" /> : isError && !data ? (
           <ErrorState what="your conversations" onRetry={refetch} retrying={isRefetching} />
         ) : conversations.length === 0 ? (
-          <EmptyState icon={MessagesSquareIcon} title="No messages yet"
-                      description="Message a friend from here or from their profile. Members of your clubs can message you too if you allow it in Settings." />
+          // PM-6: a new account, no Chats label (there's no list); People in the header still works
+          <div className="px-3"><EmptyState icon={MessageCircleIcon} title="No conversations yet"
+                      description="Find friends in your clubs, then message them here."
+                      action={<Link to="/people/discover" className={cn(buttonVariants({ variant: "outline" }), "pointer-coarse:h-11")}>Find people</Link>} /></div>
         ) : shown.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">No conversation matches “{query.trim()}”.</p>
         ) : (
-          <ul aria-label="Conversations" className="px-1.5">
+          <>
+          {/* PM-2: each block has its own label; this one starts the list */}
+          <h2 id="chats-label" className="px-4 pt-1 pb-1.5 font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">Chats</h2>
+          <ul aria-labelledby="chats-label" className="px-1.5">
             {shown.map((c) => {
               const name = conversationName(c, me?.id);
               const last = c.lastMessage;
@@ -139,6 +149,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               );
             })}
           </ul>
+          </>
         )}
       </div>
     </section>
