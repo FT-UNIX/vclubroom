@@ -102,3 +102,25 @@ test("old /feed links land on their new pages", async ({ browser }) => {
   await page.goto("/feed");
   await expect(page).toHaveURL(/\/#for-you$/);
 });
+
+test("the menu: my places | other people's, and a friend request badged on People, or on Messages on a phone (PM-1)", async ({ browser, baseURL }) => {
+  const admin = await adminSession(baseURL!);
+  const cy = { username: `e2e-cy-${suffix}`, name: `E2E Cy ${suffix}` };
+  await admin.send("POST", "/api/admin/users", { username: cy.username, displayName: cy.name, temporaryPassword: PASSWORD });
+  await (await sessionAs(baseURL!, cy.username, PASSWORD)).send("POST", "/api/me/friend-requests", { userId: ana.id });
+
+  const page = await signedIn(browser, anaApi);
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/", { waitUntil: "networkidle" });
+  const top = page.getByRole("banner").getByRole("navigation", { name: "Main" });
+  await expect(top.getByRole("link")).toHaveText(["Home", "Clubs", "Calendar", "Community", /^Messages/, /^People/]);
+  await expect(top.getByRole("link", { name: "People, 1 friend request" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tabs = page.locator("[data-bottom-tabs]");
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Clubs", "Calendar", "Community", /^Messages/]);
+  await expect(tabs.getByRole("link", { name: /^Messages, (\d+ unread conversations?, )?1 friend request$/ })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Community" })).toHaveText("Community");      // no badge
+  expect(problems).toEqual([]);
+});
