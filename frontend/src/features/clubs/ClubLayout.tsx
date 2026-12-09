@@ -78,7 +78,7 @@ export function ClubLayout() {
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
       {inChannel && (
         <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
-          <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · channels
+          <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · Channels
         </Link>
       )}
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden md:block")}>
@@ -155,8 +155,9 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
       {club.bannerUrl
         ? <img src={club.bannerUrl} alt="" className="h-32 w-full object-cover sm:h-44" />
         : (
-          // No banner: the club's own colour with a pixel dither, never a blank grey box.
-          <div aria-hidden="true" className="h-24 bg-primary/25 [background-image:repeating-conic-gradient(var(--dither)_0_25%,transparent_0_50%)] [background-size:8px_8px] sm:h-36" />
+          // No banner: the club's own colour with a pixel dither, never a blank grey box. In dark, the card colour with the
+          // dither at 6%: the skeletons' stronger --dither read as a missing image there (S05 design review)
+          <div aria-hidden="true" className="h-24 bg-primary/25 [background-image:repeating-conic-gradient(var(--dither)_0_25%,transparent_0_50%)] [background-size:8px_8px] sm:h-36 dark:bg-card dark:[background-image:repeating-conic-gradient(color-mix(in_oklch,var(--foreground)_6%,transparent)_0_25%,transparent_0_50%)]" />
         )}
       <div className="flex flex-wrap items-end gap-4 px-4 pb-4 sm:px-6">
         <div className="-mt-5 self-start rounded-[26%] bg-card p-1">
