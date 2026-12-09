@@ -69,7 +69,7 @@ export function FeedPage() {
   return (
     <>
       <PageHeader title="Feed" description={tab === "community"
-        ? "Everyone on Virtual Clubroom: post, reply and meet people beyond your clubs."
+        ? "Everyone on Clubroom: post, reply and meet people beyond your clubs."
         : "New posts and events in your clubs, new clubs, and what your friends are up to."} />
       <Tabs value={tab} onValueChange={(value) => setParams(value === "community" ? { tab: "community" } : {}, { replace: true })} className="mb-4">
         <TabsList>

@@ -48,7 +48,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{app ? `Edit ${app.name}` : "Register an app"}</DialogTitle>
-          <DialogDescription>People see these when your app asks to use Virtual Clubroom as them.</DialogDescription>
+          <DialogDescription>People see these when your app asks to use Clubroom as them.</DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void submit(e)} className="space-y-4">
           <Field>

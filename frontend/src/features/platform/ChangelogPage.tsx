@@ -4,13 +4,14 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Release, useChangelog } from "./api";
+import { appVersion } from "./appVersion";
 import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** "linked work on the ticket page" → "Linked work on the ticket page". */
 const sentence = (text = "") => text.charAt(0).toUpperCase() + text.slice(1);
 
 function ReleaseBlock({ release, open }: { release: Release; open: boolean }) {
-  const title = release.version ?? "Coming in the next release";
+  const title = release.version ? appVersion(release.version) : "Coming in the next release";
   const count = release.sections?.reduce((n, s) => n + (s.changes?.length ?? 0), 0) ?? 0;
   return (
     <details open={open} className="group rounded-lg border p-4">

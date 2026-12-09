@@ -6,7 +6,7 @@ import { consentLine } from "./scopes";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { useMe } from "@/features/auth";
 
-/** Settings › Authorized apps (E20-S05): the apps you let use Virtual Clubroom as you, and taking that back. */
+/** Settings › Authorized apps (E20-S05): the apps you let use Clubroom as you, and taking that back. */
 export function AuthorizedAppsPanel() {
   const { data: me } = useMe();
   const { data: apps } = useAuthorizedApps();
@@ -15,7 +15,7 @@ export function AuthorizedAppsPanel() {
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted-foreground">Apps you signed in to with Virtual Clubroom, and what each may do as you.</p>
+      <p className="text-muted-foreground">Apps you signed in to with Clubroom, and what each may do as you.</p>
       {apps?.length === 0 && <p>You haven't let any app in.</p>}
       <ul aria-label="Authorized apps" className="space-y-2">
         {apps?.map((app) => (

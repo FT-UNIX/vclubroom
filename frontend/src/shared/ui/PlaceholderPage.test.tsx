@@ -9,7 +9,7 @@ describe("PlaceholderPage", () => {
     render(<PlaceholderPage title="Members" story="E07-S04" />);
 
     expect(screen.getByRole("heading", { name: "Members" })).toBeTruthy();
-    expect(screen.getByText("This part of Virtual Clubroom is still being built.")).toBeTruthy();
+    expect(screen.getByText("This part of Clubroom is still being built.")).toBeTruthy();
     expect(screen.getByText("Backlog: E07-S04")).toBeTruthy();                // vitest runs in development mode
   });
 });

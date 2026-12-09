@@ -151,10 +151,10 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
   function download() {
-    const url = URL.createObjectURL(new Blob([`Virtual Clubroom recovery codes\n\n${text}\n`], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([`Clubroom recovery codes\n\n${text}\n`], { type: "text/plain" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "virtual-clubroom-recovery-codes.txt";
+    link.download = "clubroom-recovery-codes.txt";
     link.click();
     URL.revokeObjectURL(url);
   }

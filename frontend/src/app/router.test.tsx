@@ -49,6 +49,14 @@ describe("routes", () => {
     expect(router.state.location.search).toBe("?returnTo=%2Fcalendar");
   });
 
+  it("on the login page, has no Log in button of its own and titles the tab (E63-S01)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: null } as never);
+    renderApp("/login");
+    expect(await screen.findByText("Log in to Clubroom", {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Log in" })).toBeNull();
+    await waitFor(() => expect(document.title).toBe("Log in · Clubroom"));
+  }, 15_000);                                                     // a cold first run transforms the login chunk on demand
+
   it("opens the admin console on its first page for admins", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
       data: path === "/api/me/ownership-invitations" ? [] : { items: [], page: 0, size: 100, totalElements: 0 },
@@ -128,7 +136,7 @@ describe("routes", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("Something went wrong")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Virtual Clubroom, home" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Clubroom, home" })).toBeTruthy();
     vi.restoreAllMocks();
   });
 });

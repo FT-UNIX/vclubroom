@@ -12,7 +12,7 @@ export function PlaceholderPage({ title, story }: { title: string; story: string
       <EmptyState
         pose="clipboard"
         title="Coming soon"
-        description="This part of Virtual Clubroom is still being built."
+        description="This part of Clubroom is still being built."
         action={import.meta.env.DEV ? <p className="text-xs text-muted-foreground">Backlog: {story}</p> : undefined}
       />
     </>

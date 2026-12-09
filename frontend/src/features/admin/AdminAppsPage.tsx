@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
 
 /**
- * Admin › Apps (E31-S03): every app people registered for "Sign in with Virtual Clubroom". U-23: every app asks for
+ * Admin › Apps (E31-S03): every app people registered for "Sign in with Clubroom". U-23: every app asks for
  * what it needs the same way, with people's consent; "Verified" (the trusted flag) only says admins checked the app.
  */
 export function AdminAppsPage() {
@@ -20,7 +20,7 @@ export function AdminAppsPage() {
   return (
     <>
       <PageHeader title="Apps" level={2}
-                  description="Apps people registered to sign in with Virtual Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
+                  description="Apps people registered to sign in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
       {isPending ? <Skeleton className="h-32" /> : !apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
