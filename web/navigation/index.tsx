@@ -1,0 +1,159 @@
+"use client";
+import NextLink from "next/link";
+import { useParams as useNextParams, usePathname, useRouter, useSearchParams as useNextSearchParams } from "next/navigation";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "@/shared/navigation/contract";
+
+/*
+ * The Next.js app's navigation, on next/navigation (E43-S02, plan D6). Same exports as the SPA's
+ * frontend/src/shared/navigation/index.tsx: features import "@/shared/navigation" and get this file here (the alias in
+ * next.config.ts and tsconfig.json). The contract is frontend/src/shared/navigation/contract.ts.
+ */
+
+export type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, NavState, SearchParamsInit, SetSearchParams } from "@/shared/navigation/contract";
+
+// --- Leave guards: in-app navigations (links, useNavigate, search params) ask them first --------------------------
+type When = (next?: Location) => boolean;
+const guards = new Set<{ when: () => When; hold: (go: () => void) => void }>();
+
+/** Where `to` leads from `base` (the current URL in the app; the test router's own in tests). */
+export function locate(to: string, base: string): Location {
+  const url = new URL(to, base);
+  return { pathname: url.pathname, search: url.search, hash: url.hash };
+}
+
+/** Runs `go` unless a leave guard holds it, in which case that guard asks and runs it on proceed. True when held. */
+export function guarded(next: Location, go: () => void): boolean {
+  for (const guard of guards) {
+    if (guard.when()(next)) { guard.hold(go); return true; }
+  }
+  go();
+  return false;
+}
+
+// --- Links ---------------------------------------------------------------------------------------------------------
+export function Link({ to, replace, onClick, ...rest }: LinkProps) {
+  const router = useRouter();
+  return (
+    <NextLink href={to} replace={replace} {...rest} onClick={(event) => {
+      onClick?.(event);
+      if (event.defaultPrevented || !guards.size || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
+          || event.altKey || rest.target === "_blank") return;
+      // Not held: next/link navigates as usual. Held: the guard asks, and navigates on proceed.
+      let held = false;
+      held = guarded(locate(to, window.location.href), () => { if (held) { if (replace) router.replace(to); else router.push(to); } });
+      if (held) event.preventDefault();
+    }} />
+  );
+}
+
+/** A link that knows when its page is the current one: aria-current="page", and `isActive` for its class or children. */
+export function NavLink({ to, end, className, style, children, ...rest }: NavLinkProps) {
+  const pathname = usePathname() ?? "/";
+  const target = to.split(/[?#]/)[0] || pathname;
+  // As React Router's NavLink: the path itself, or a path under it unless `end`; "/" only matches itself.
+  const isActive = pathname === target || (!end && target !== "/" && pathname.startsWith(target.endsWith("/") ? target : `${target}/`));
+  const state = { isActive };
+  return (
+    <Link to={to} aria-current={isActive ? "page" : undefined} {...rest}
+          className={typeof className === "function" ? className(state) : className}
+          style={typeof style === "function" ? style(state) : style}>
+      {typeof children === "function" ? children(state) : children}
+    </Link>
+  );
+}
+
+// --- Navigating ----------------------------------------------------------------------------------------------------
+export function useNavigate(): NavigateFn {
+  const router = useRouter();
+  return useCallback((to, options) => {
+    guarded(locate(to, window.location.href), () => { if (options?.replace) router.replace(to); else router.push(to); });
+  }, [router]);
+}
+
+/** Goes to `to` as soon as it renders (a redirect). */
+export function Navigate({ to, replace }: { to: string } & NavigateOptions) {
+  const navigate = useNavigate();
+  useEffect(() => { navigate(to, { replace }); }, [navigate, to, replace]);
+  return null;
+}
+
+// --- Where we are --------------------------------------------------------------------------------------------------
+const subscribeHash = (listener: () => void) => {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+};
+
+export function useLocation(): Location {
+  const pathname = usePathname() ?? "/";
+  const params = useNextSearchParams();
+  const query = params?.toString() ?? "";
+  // Read on every render too, so a client navigation to "/x#y" (no hashchange event) shows its hash
+  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash, () => "");
+  return useMemo(() => ({ pathname, search: query ? `?${query}` : "", hash }), [pathname, query, hash]);
+}
+
+export function useParams<T extends Record<string, string | undefined> = Record<string, string | undefined>>(): Readonly<Partial<T>> {
+  const params = useNextParams();
+  return useMemo(() => Object.fromEntries(Object.entries(params ?? {})
+    .map(([name, value]) => [name, Array.isArray(value) ? value.join("/") : value])) as Partial<T>, [params]);
+}
+
+export function useSearchParams(): [URLSearchParams, SetSearchParams] {
+  const params = useNextSearchParams();
+  const pathname = usePathname() ?? "/";
+  const router = useRouter();
+  const current = useMemo(() => new URLSearchParams(params?.toString()), [params]);
+  const set = useCallback<SetSearchParams>((next, options) => {
+    const value = typeof next === "function" ? next(new URLSearchParams(current)) : next;
+    const query = new URLSearchParams(value).toString();
+    const to = `${pathname}${query ? `?${query}` : ""}`;
+    // A filter or a tab: the page stays where it was scrolled, as with React Router
+    guarded(locate(to, window.location.href), () => { if (options?.replace) router.replace(to, { scroll: false }); else router.push(to, { scroll: false }); });
+  }, [current, pathname, router]);
+  return [current, set];
+}
+
+// --- Layouts -------------------------------------------------------------------------------------------------------
+const OutletPage = createContext<ReactNode>(null);
+const OutletData = createContext<unknown>(undefined);
+
+/**
+ * For web/'s route files: a Next layout renders `<OutletProvider outlet={children}><ClubLayout /></OutletProvider>`,
+ * and ClubLayout's <Outlet /> shows the page. Not part of the contract: features never need it.
+ */
+export function OutletProvider({ outlet, children }: { outlet: ReactNode; children: ReactNode }) {
+  return <OutletPage.Provider value={outlet}>{children}</OutletPage.Provider>;
+}
+
+/** Where a layout shows its page, with what the page reads through useOutletContext. */
+export function Outlet({ context }: { context?: unknown }) {
+  return <OutletData.Provider value={context}>{useContext(OutletPage)}</OutletData.Provider>;
+}
+
+export function useOutletContext<T>(): T {
+  return useContext(OutletData) as T;
+}
+
+/**
+ * Asks before leaving while `when` says so: in the app (blocked, then proceed or stay) and on closing or reloading the
+ * tab (the browser's own prompt). `when` gets where the person is going, or nothing when the tab is closing. The
+ * browser's Back button isn't held: the App Router can't stop it, so only the tab-close prompt covers leaving that way.
+ */
+export function useLeaveGuard(when: When): LeaveGuard {
+  const latest = useRef(when);
+  useEffect(() => { latest.current = when; });
+  const [held, setHeld] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    const guard = { when: () => latest.current, hold: (go: () => void) => setHeld(() => go) };
+    guards.add(guard);
+    const warn = (event: BeforeUnloadEvent) => { if (latest.current()) event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => { guards.delete(guard); window.removeEventListener("beforeunload", warn); };
+  }, []);
+  return {
+    blocked: held !== null,
+    proceed: () => { setHeld(null); held?.(); },
+    stay: () => setHeld(null),
+  };
+}

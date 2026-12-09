@@ -46,8 +46,10 @@ function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
-applyTheme(useThemeStore.getState().theme);
-useThemeStore.subscribe((state) => applyTheme(state.theme));
+if (typeof document !== "undefined") {             // E43-S02: the Next.js app also imports this on the server
+  applyTheme(useThemeStore.getState().theme);
+  useThemeStore.subscribe((state) => applyTheme(state.theme));
+}
 media?.addEventListener?.("change", () => {
   const { preference } = useThemeStore.getState();
   if (preference === "system") useThemeStore.setState({ theme: systemTheme() });

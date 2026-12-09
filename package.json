@@ -2,6 +2,7 @@
   "name": "vclubroom",
   "private": true,
   "workspaces": [
-    "frontend"
+    "frontend",
+    "web"
   ]
 }
