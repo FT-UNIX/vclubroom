@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LockIcon } from "lucide-react";
-import { NavLink } from "react-router";
+import { NavLink } from "@/shared/navigation";
 import { useChatUnread } from "@/features/chat";
 import { useForumUnread } from "@/features/forum";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";

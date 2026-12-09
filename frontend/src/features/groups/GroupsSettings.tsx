@@ -1,6 +1,6 @@
 import { LockIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { can, useMyMembership, UserPicker } from "@/features/membership";
 import { Button } from "@/shared/ui/button";

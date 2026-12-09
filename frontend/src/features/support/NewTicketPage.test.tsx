@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -12,12 +12,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 function renderPage(url = "/support/new?from=%2Fc%2Fchess%3Ftab%3Devents") {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[url]}>
-        <Routes>
-          <Route path="/support/new" element={<NewTicketPage />} />
-          <Route path="/support/:number" element={<p>Ticket page</p>} />
-        </Routes>
-      </MemoryRouter>
+      <TestRouter url={url} path="/support/new" routes={{ "/support/:number": <p>Ticket page</p> }}><NewTicketPage /></TestRouter>
     </QueryClientProvider>,
   );
 }

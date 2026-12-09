@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ClubHistoryPage } from "./ClubHistoryPage";
+
+let router: TestRouterHandle;
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
@@ -29,13 +31,9 @@ function backend() {
 }
 
 function renderPage(url = "/c/chess/history") {
-  const router = createMemoryRouter(
-    [{ element: <Outlet context={club} />, children: [{ path: "/c/:slug/history", element: <ClubHistoryPage /> }] }],
-    { initialEntries: [url] },
-  );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url={url} path="/c/:slug/history" outletContext={club} onReady={(handle) => { router = handle; }}><ClubHistoryPage /></TestRouter>
     </QueryClientProvider>,
   );
   return router;
@@ -52,7 +50,7 @@ describe("ClubHistoryPage", () => {
     const router = renderPage();
 
     expect(await screen.findByText("A post of era 2")).toBeTruthy();
-    await waitFor(() => expect(router.state.location.search).toBe("?era=2"));
+    await waitFor(() => expect(router.location().search).toBe("?era=2"));
     const eras = screen.getAllByRole("button", { pressed: true }).concat(screen.getAllByRole("button", { pressed: false }))
       .filter((button) => button.textContent?.startsWith("Era"));
     expect(eras.map((button) => [button.textContent?.slice(0, 5), button.getAttribute("aria-pressed")]))
@@ -66,7 +64,7 @@ describe("ClubHistoryPage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Era 1/ }));
     expect(await screen.findByText("A post of era 1")).toBeTruthy();
-    expect(router.state.location.search).toBe("?era=1");
+    expect(router.location().search).toBe("?era=1");
     expect(screen.getByRole("heading", { name: "Posts of era 1" })).toBeTruthy();
   });
 });

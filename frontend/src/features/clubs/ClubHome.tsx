@@ -1,5 +1,5 @@
 import { FileTextIcon, HashIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { UpcomingEvents } from "@/features/calendar";
 import { ClubFeed } from "@/features/forum";
 import { FeaturedGoalStrip } from "@/features/goals";

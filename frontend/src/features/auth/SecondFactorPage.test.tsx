@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -19,13 +19,7 @@ function renderPage(waiting: boolean, path = "/login/two-factor?returnTo=%2Fclub
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/login/two-factor" element={<SecondFactorPage />} />
-          <Route path="/login" element={<p>login form</p>} />
-          <Route path="/clubs/new" element={<p>club wizard</p>} />
-        </Routes>
-      </MemoryRouter>
+      <TestRouter url={path} path="/login/two-factor" routes={{ "/login": <p>login form</p>, "/clubs/new": <p>club wizard</p> }}><SecondFactorPage /></TestRouter>
     </QueryClientProvider>,
   );
   return queryClient;

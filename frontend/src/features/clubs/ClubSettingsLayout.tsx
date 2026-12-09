@@ -1,5 +1,5 @@
 import { LockIcon } from "lucide-react";
-import { Navigate, NavLink, Outlet } from "react-router";
+import { Navigate, NavLink, Outlet } from "@/shared/navigation";
 import { can, useJoinRequests, useMyMembership } from "@/features/membership";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";

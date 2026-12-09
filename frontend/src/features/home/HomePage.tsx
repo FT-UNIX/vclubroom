@@ -1,6 +1,6 @@
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { useCampusCalendar } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";

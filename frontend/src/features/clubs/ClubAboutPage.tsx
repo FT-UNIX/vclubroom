@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { useMemberSummary } from "@/features/membership";
 import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";

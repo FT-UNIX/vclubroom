@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { SiteFooter } from "./SiteFooter";
@@ -15,7 +15,7 @@ afterEach(() => {
 describe("SiteFooter", () => {
   it("links to the API documentation, the status and the changelog, with the version", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { current: "v1.1.0", releases: [] } } as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SiteFooter /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><SiteFooter /></TestRouter></QueryClientProvider>);
 
     const nav = screen.getByRole("navigation", { name: "Platform" });
     const links = within(nav).getAllByRole("link");

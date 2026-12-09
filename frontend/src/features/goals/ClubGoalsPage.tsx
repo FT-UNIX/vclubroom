@@ -1,6 +1,6 @@
 import { ClipboardListIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useOutletContext } from "react-router";
+import { Link, useOutletContext } from "@/shared/navigation";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";

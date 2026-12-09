@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { CampusCalendarPage } from "./CampusCalendarPage";
@@ -21,7 +21,7 @@ describe("CampusCalendarPage", () => {
         : [{ id: "e1", title: "Blitz night", clubName: "Chess Club", status: "SCHEDULED" },
            { id: "e2", title: "Go night", clubName: "Go Club", status: "SCHEDULED" }],
     })) as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CampusCalendarPage /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
 
     // The calendar view loads lazily (LazyCalendarView): give a cold test worker more than the default second.
     expect(await screen.findByRole("button", { name: "Go Club · Go night" }, { timeout: 3000 })).toBeTruthy();

@@ -1,6 +1,6 @@
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { useGoalDeadlines } from "@/features/goals";
 import { can, useMyMembership } from "@/features/membership";
 import { Button } from "@/shared/ui/button";

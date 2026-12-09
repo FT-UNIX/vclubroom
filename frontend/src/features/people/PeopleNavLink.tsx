@@ -1,4 +1,4 @@
-import { NavLink } from "react-router";
+import { NavLink } from "@/shared/navigation";
 import { usePendingFriendRequests } from "@/shared/api/friendRequests";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";

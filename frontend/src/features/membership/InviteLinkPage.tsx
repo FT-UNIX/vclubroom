@@ -1,5 +1,5 @@
 import { LinkIcon } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { formatDateTime } from "@/shared/lib/dates";

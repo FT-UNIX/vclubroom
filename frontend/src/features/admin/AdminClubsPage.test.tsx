@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -16,7 +16,7 @@ function renderPage() {
   vi.mocked(api.POST).mockResolvedValue({ data: { ...chess, status: "ARCHIVED" } } as never);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><AdminClubsPage /></MemoryRouter>
+      <TestRouter><AdminClubsPage /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -31,7 +31,7 @@ describe("AdminClubsPage", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [{ ...chess, ownerless: true }], page: 0, size: 100, totalElements: 1 } } as never);
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/admin/clubs?ownerless=1"]}><AdminClubsPage /></MemoryRouter>
+        <TestRouter url="/admin/clubs?ownerless=1"><AdminClubsPage /></TestRouter>
       </QueryClientProvider>,
     );
     const rescue = await screen.findByRole("button", { name: "Find an owner" });

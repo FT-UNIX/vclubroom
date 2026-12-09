@@ -1,6 +1,6 @@
 import { PenSquareIcon } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useFriends } from "@/features/friends";
 import { Button } from "@/shared/ui/button";

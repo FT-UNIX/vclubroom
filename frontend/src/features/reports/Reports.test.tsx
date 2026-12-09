@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -12,7 +12,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 
 function renderWith(ui: React.ReactNode) {
   vi.mocked(api.POST).mockResolvedValue({ data: { id: "r1" } } as never);
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter>{ui}</TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -61,9 +61,9 @@ describe("reports (E25-S02)", () => {
 
   it("shows a reported picture as it was, and removes it only with a reason (E42-S02)", async () => {
     vi.mocked(api.POST).mockResolvedValue({} as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ReportQueue isPending={false} reports={[
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><ReportQueue isPending={false} reports={[
       { id: "r9", targetType: "PROFILE_PICTURE", reason: "INAPPROPRIATE", pictureUrl: "https://media/p.png", link: "/u/mo", targetAuthor: { displayName: "Mo" } },
-    ]} /></MemoryRouter></QueryClientProvider>);
+    ]} /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("img", { name: "Reported picture of Mo" }).getAttribute("src")).toBe("https://media/p.png");
     expect(screen.queryByRole("button", { name: "Handled" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));

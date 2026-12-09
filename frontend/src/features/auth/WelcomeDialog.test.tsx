@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { WelcomeDialog } from "./WelcomeDialog";
@@ -16,9 +16,9 @@ describe("Welcome after a prepared account's first Login with 42 (E37-S02)", () 
   it("names the 42 login, shows what's waiting, and goes away on Continue", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [{ clubId: "c1", name: "Chess Club", owner: true, roles: [{ name: "Organiser" }] }] } as never);
     vi.mocked(api.POST).mockResolvedValue({} as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter>
       <WelcomeDialog me={{ id: "u1", login: "ana-club", displayName: "Ana Silva", fortyTwoLogin: "asilva", welcomePending: true }} />
-    </MemoryRouter></QueryClientProvider>);
+    </TestRouter></QueryClientProvider>);
     expect(screen.getByRole("heading", { name: "Welcome, Ana" })).toBeTruthy();
     expect(screen.getByText(/linked to 42 \(login: asilva\)/)).toBeTruthy();
     expect(await screen.findByText("Chess Club")).toBeTruthy();

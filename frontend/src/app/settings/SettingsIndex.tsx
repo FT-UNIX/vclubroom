@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, Navigate, useLocation } from "@/shared/navigation";
 import { useMe, useTwoFactorStatus } from "@/features/auth";
 import { useThemeStore } from "@/shared/lib/theme";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";

@@ -1,5 +1,5 @@
 import { ArchiveIcon, SearchXIcon } from "lucide-react";
-import { useOutletContext, useParams } from "react-router";
+import { useOutletContext, useParams } from "@/shared/navigation";
 import { ChatRoom, useChatUnread } from "@/features/chat";
 import { ChannelFeed } from "@/features/forum";
 import { Badge } from "@/shared/ui/badge";
@@ -7,7 +7,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useArchivedNotice, useChannel, useClubSpaces, useManagedSpaces } from "./api";
 import { formatDate } from "@/shared/lib/dates";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { ChannelIcon } from "./ChannelIcon";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL } from "@/shared/chat";

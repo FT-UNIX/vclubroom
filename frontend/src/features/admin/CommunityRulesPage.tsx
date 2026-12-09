@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { useBlocker } from "react-router";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useCommunityRules } from "@/features/platform";
 import { ApiError } from "@/shared/api/errors";
+import { useLeaveGuard, useLocation } from "@/shared/navigation";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -37,13 +37,8 @@ export function CommunityRulesPage() {
   const leaving = useRef(false);                               // proceeded: the blocker mustn't be reset after that
 
   const dirty = !!editing && !!current && (editing.draft.trim() !== current.body.trim() || note.trim() !== "");
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const { pathname } = useLocation();
+  const blocker = useLeaveGuard((next) => dirty && (!next || next.pathname !== pathname));
 
   if (!current) return null;
   const draft = editing?.draft ?? "";
@@ -196,10 +191,10 @@ export function CommunityRulesPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog open={blocker.state === "blocked"} title="Leave without publishing?" description="Your changes to the rules will be lost."
+      <ConfirmDialog open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
                      confirmLabel="Leave" cancelLabel="Stay"
-                     onConfirm={async () => { leaving.current = true; blocker.proceed?.(); }}
-                     onClose={() => { if (!leaving.current) blocker.reset?.(); leaving.current = false; }} />
+                     onConfirm={async () => { leaving.current = true; blocker.proceed(); }}
+                     onClose={() => { if (!leaving.current) blocker.stay(); leaving.current = false; }} />
     </>
   );
 }

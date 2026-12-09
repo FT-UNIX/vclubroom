@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { BioForm } from "./BioForm";
@@ -17,7 +17,7 @@ describe("BioForm", () => {
   it("starts from my bio, counts characters and saves", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { person: { login: "ada", bio: "Old bio" }, clubs: [] } } as never);
     vi.mocked(api.PUT).mockResolvedValue({} as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><BioForm login="ada" /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><BioForm login="ada" /></TestRouter></QueryClientProvider>);
 
     const field = await screen.findByDisplayValue("Old bio");
     const save = screen.getByRole("button", { name: "Save" });

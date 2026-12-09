@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { LockIcon, SearchXIcon } from "lucide-react";
-import { Navigate, useParams } from "react-router";
+import { Navigate, useParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { EmptyState } from "@/shared/ui/EmptyState";

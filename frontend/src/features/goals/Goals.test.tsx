@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ClubGoalsPage } from "./ClubGoalsPage";
@@ -22,9 +22,7 @@ const dune = { id: "g1", clubId: "c1", title: "Read Dune", kind: "MILESTONES", p
 
 function inClub(path: string, route: string, element: React.ReactNode) {
   render(<QueryClientProvider client={new QueryClient()}>
-    <MemoryRouter initialEntries={[path]}>
-      <Routes><Route element={<Outlet context={{ id: "c1", slug: "chess", status: "ACTIVE" }} />}><Route path={route} element={element} /></Route></Routes>
-    </MemoryRouter>
+    <TestRouter url={path} path={route} outletContext={{ id: "c1", slug: "chess", status: "ACTIVE" }}>{element}</TestRouter>
   </QueryClientProvider>);
 }
 
@@ -66,7 +64,7 @@ describe("Club goals (E36-S01)", () => {
   it("the featured strip's I'm done ticks my next unfinished item", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [dune] } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: dune } as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FeaturedGoalStrip clubId="c1" slug="chess" /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><FeaturedGoalStrip clubId="c1" slug="chess" /></TestRouter></QueryClientProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "I'm done: Chapters 6-10" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/goal-items/{itemId}/done", { params: { path: { itemId: "i2" } } }));
     expect(screen.getByText(/3 of 4 at/)).toBeTruthy();
@@ -74,7 +72,7 @@ describe("Club goals (E36-S01)", () => {
 
   it("shows nothing for non-members", async () => {
     vi.mocked(api.GET).mockResolvedValue({ error: { detail: "Only the club's members see its goals." } } as never);
-    const { container } = render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FeaturedGoalStrip clubId="c1" slug="chess" /></MemoryRouter></QueryClientProvider>);
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><TestRouter><FeaturedGoalStrip clubId="c1" slug="chess" /></TestRouter></QueryClientProvider>);
     await waitFor(() => expect(api.GET).toHaveBeenCalled());
     expect(container.textContent).toBe("");
   });

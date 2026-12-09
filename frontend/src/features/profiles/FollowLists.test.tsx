@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FollowCounts, FollowPrivacyForm } from "@/features/friends";
@@ -35,9 +35,7 @@ function routeGets(list: unknown) {
 function renderFollowers() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={["/u/ana/followers"]}>
-        <Routes><Route path="/u/:login/followers" element={<FollowersPage />} /></Routes>
-      </MemoryRouter>
+      <TestRouter url="/u/ana/followers" path="/u/:login/followers"><FollowersPage /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -112,12 +110,12 @@ describe("follower lists (E42-S07, E42-S08)", () => {
   it("counts link to the lists, and don't show at all when the lists are hidden", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { followers: 12, following: 3, listsVisible: true } } as never);
     const client = new QueryClient();
-    const { unmount } = render(<QueryClientProvider client={client}><MemoryRouter><FollowCounts userId="u" login="ana" /></MemoryRouter></QueryClientProvider>);
+    const { unmount } = render(<QueryClientProvider client={client}><TestRouter><FollowCounts userId="u" login="ana" /></TestRouter></QueryClientProvider>);
     expect((await screen.findByRole("link", { name: /12 followers/ })).getAttribute("href")).toBe("/u/ana/followers");
     expect(screen.getByRole("link", { name: /3 following/ }).getAttribute("href")).toBe("/u/ana/following");
     unmount();
     vi.mocked(api.GET).mockResolvedValue({ data: { followers: null, following: null, listsVisible: false } } as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FollowCounts userId="v" login="vera" /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><FollowCounts userId="v" login="vera" /></TestRouter></QueryClientProvider>);
     await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/followers/)).toBeNull();
   });
@@ -125,7 +123,7 @@ describe("follower lists (E42-S07, E42-S08)", () => {
   it("the setting saves who can see my lists", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { visibility: "EVERYONE" } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { visibility: "ONLY_ME" } } as never);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FollowPrivacyForm login="ana" /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><FollowPrivacyForm login="ana" /></TestRouter></QueryClientProvider>);
     await waitFor(() => expect(screen.getByRole("button", { name: "Everyone" }).getAttribute("aria-pressed")).toBe("true"));
     fireEvent.click(screen.getByRole("button", { name: "Only me" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/follow-privacy", { body: { visibility: "ONLY_ME" } }));

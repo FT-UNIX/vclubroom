@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useRef } from "react";
+import {
+  Link as RouterLink, NavLink as RouterNavLink, Navigate as RouterNavigate, Outlet as RouterOutlet, useBlocker,
+  useLocation as useRouterLocation, useNavigate as useRouterNavigate, useOutletContext as useRouterOutletContext,
+  useParams as useRouterParams, useSearchParams as useRouterSearchParams,
+} from "react-router";
+import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "./contract";
+
+/*
+ * The SPA's navigation, on React Router (E43-S02). The Next.js app has its own file with the same exports (web/), so
+ * features import from here and work in both. See ./contract.ts for what may be used.
+ */
+
+export type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, NavState, SearchParamsInit, SetSearchParams } from "./contract";
+
+export function Link(props: LinkProps) {
+  return <RouterLink {...props} />;
+}
+
+/** A link that knows when its page is the current one: aria-current="page", and `isActive` for its class or children. */
+export function NavLink(props: NavLinkProps) {
+  return <RouterNavLink {...props} />;
+}
+
+/** Goes to `to` as soon as it renders (a redirect). */
+export function Navigate({ to, replace }: { to: string } & NavigateOptions) {
+  return <RouterNavigate to={to} replace={replace} />;
+}
+
+/** Where a layout shows its page, with what the page reads through useOutletContext. */
+export function Outlet({ context }: { context?: unknown }) {
+  return <RouterOutlet context={context} />;
+}
+
+export function useNavigate(): NavigateFn {
+  const navigate = useRouterNavigate();
+  return useCallback((to, options) => { void navigate(to, options); }, [navigate]);
+}
+
+export function useLocation(): Location {
+  return useRouterLocation();
+}
+
+export function useParams<T extends Record<string, string | undefined> = Record<string, string | undefined>>(): Readonly<Partial<T>> {
+  return useRouterParams() as Partial<T>;
+}
+
+export function useSearchParams(): [URLSearchParams, SetSearchParams] {
+  return useRouterSearchParams();
+}
+
+export function useOutletContext<T>(): T {
+  return useRouterOutletContext<T>();
+}
+
+/**
+ * Asks before leaving while `when` says so: in the app (blocked, then proceed or stay) and on closing or reloading the
+ * tab (the browser's own prompt). `when` gets where the person is going, or nothing when the tab is closing.
+ */
+export function useLeaveGuard(when: (next?: Location) => boolean): LeaveGuard {
+  const blocker = useBlocker(({ nextLocation }) => when(nextLocation));
+  const latest = useRef(when);
+  useEffect(() => { latest.current = when; });
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (latest.current()) event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+  return { blocked: blocker.state === "blocked", proceed: () => blocker.proceed?.(), stay: () => blocker.reset?.() };
+}

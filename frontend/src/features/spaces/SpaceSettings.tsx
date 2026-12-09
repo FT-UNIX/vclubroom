@@ -1,6 +1,6 @@
 import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { useOutletContext } from "react-router";
+import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useGroupNames } from "@/features/groups";
 import { can, useMyMembership } from "@/features/membership";

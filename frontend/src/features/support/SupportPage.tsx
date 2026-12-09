@@ -1,5 +1,5 @@
 import { InboxIcon, PlusIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { formatRelative } from "@/shared/lib/dates";
 import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";

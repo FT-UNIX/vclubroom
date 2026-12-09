@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 
 /** A data router, like the app's (the recovery codes block leaving, E47-S07). */
-const at = (element: React.ReactNode) => <RouterProvider router={createMemoryRouter([{ path: "*", element }])} />;
+const at = (element: React.ReactNode) => <TestRouter>{element}</TestRouter>;
 import { afterEach, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { RequireAuth } from "./RequireAuth";

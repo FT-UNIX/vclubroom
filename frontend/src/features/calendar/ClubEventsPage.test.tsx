@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ClubEventsPage } from "./ClubEventsPage";
+
+let router: TestRouterHandle;
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 vi.mock("@fullcalendar/react", () => import("./fullCalendarStub"));
@@ -18,11 +20,7 @@ function renderPage(status: string, permissions: string[]) {
     data: path === "/api/clubs/{clubId}/membership/me" ? { member: true, owner: false, roles: [], permissions }
       : path === "/api/clubs/{clubId}/events" ? items : [],
   })) as never);
-  const router = createMemoryRouter([
-    { element: <Outlet context={{ id: "c1", status }} />, children: [{ path: "/c/chess/events", element: <ClubEventsPage /> }] },
-    { path: "/events/:eventId", element: <p>event page</p> },
-  ], { initialEntries: ["/c/chess/events"] });
-  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/c/chess/events" path="/c/chess/events" routes={{ "/events/:eventId": <p>event page</p> }} outletContext={{ id: "c1", status }} onReady={(handle) => { router = handle; }}><ClubEventsPage /></TestRouter></QueryClientProvider>);
   return router;
 }
 
@@ -42,7 +40,7 @@ describe("ClubEventsPage", () => {
       params: { path: { clubId: "c1" }, query: { from: "2026-10-26T00:00:00+00:00", to: "2026-12-07T00:00:00+00:00" } },
     });
     fireEvent.click(screen.getByRole("button", { name: "Blitz night" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/events/e1"));
+    await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
   });
 
   it("offers New event to event managers of an active club only", async () => {

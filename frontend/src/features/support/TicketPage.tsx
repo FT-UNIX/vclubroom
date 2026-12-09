@@ -1,6 +1,6 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";

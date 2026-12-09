@@ -1,5 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link } from "@/shared/navigation";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { useCommunityReports } from "./api";
 import { ReportQueue } from "./ReportQueue";

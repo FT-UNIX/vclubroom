@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChatRoom } from "./ChatRoom";
@@ -32,8 +32,7 @@ it("puts the New divider at the second channel's own read position after switchi
   vi.mocked(api.GET).mockImplementation(((_p: string, init: { params: { path: { channelId: string } } }) =>
     Promise.resolve({ data: { items: PAGES[init.params.path.channelId], nextBefore: null } })) as never);
   vi.mocked(api.PUT).mockResolvedValue({} as never);
-  const router = createMemoryRouter([{ path: "/", element: <Switcher /> }]);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter path="/"><Switcher /></TestRouter></QueryClientProvider>);
 
   expect((await screen.findByRole("separator", { name: "New messages" })).nextElementSibling?.textContent).toContain("a-three");
   fireEvent.click(screen.getByRole("button", { name: "to ch2" }));
