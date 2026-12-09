@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM notification.push_deliveries WHERE failed_at < $1 OR sent_at < $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "41133d747f3f224371a05d2bc477df9b48020b79685f0920d11537f6448a83a3"
+}
