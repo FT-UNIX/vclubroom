@@ -22,7 +22,7 @@
     "@fullcalendar/react": "7.1.5",
     "@hookform/resolvers": "^7.0.12",
     "@stomp/stompjs": "^7.5.0",
-    "@tanstack/react-query": "^5.108.5",
+    "@tanstack/react-query": "^5.108.6",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "emoji-picker-react": "^5.1.4",
