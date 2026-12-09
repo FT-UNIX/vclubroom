@@ -1,0 +1,136 @@
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
+import { useHydrated } from "@/shared/lib/useHydrated";
+import { useMediaQuery } from "@/shared/lib/useMediaQuery";
+import { Button } from "@/shared/ui/button";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { Skeleton } from "@/shared/ui/skeleton";
+import type { CalendarItem, CalendarRange } from "./api";
+import { CalendarList } from "./CalendarList";
+import type { CalendarDeadline } from "./CalendarView";
+import { LazyCalendarView, preloadCalendarGrid } from "./LazyCalendarView";
+
+type View = "list" | "month" | "week";
+
+const VIEW_KEY = "calendar.view";
+
+/**
+ * A club's Events and /calendar (PT-15, E43-S15): one toolbar (previous and next, the period's title, Today, and
+ * Month · Week · List) over our own List, or the Month and Week grids, which load when picked. List is the default;
+ * the choice is remembered across visits, one preference for both places. Phones get Month and List only.
+ */
+export function EventsCalendar({ items, loading, showClub, onRangeChange, deadlines = [], now = new Date() }: {
+  items: CalendarItem[];
+  /** The period's events are on their way: a skeleton, never "No events" too early. */
+  loading: boolean;
+  showClub: boolean;
+  onRangeChange: (range: CalendarRange) => void;
+  deadlines?: CalendarDeadline[];
+  now?: Date;
+}) {
+  const today = lisbonDay(now);
+  const hydrated = useHydrated();
+  const wide = useMediaQuery("(min-width: 40rem)");
+  const [chosen, setChosen] = useState<View | null>(null);
+  // The remembered view, read only in the browser (after hydration): the server renders the skeleton either way
+  const view: View | null = !hydrated ? null : narrowed(chosen ?? storedView(), wide);
+  const [date, setDate] = useState(today);
+  const period = view === "week" ? weekOf(date) : monthOf(date);
+
+  // List shows a month we fetch ourselves; the grids report their own visible range (a month grid starts on a Monday)
+  useEffect(() => {
+    if (view !== "list") return;
+    const month = date.slice(0, 7);
+    onRangeChange({ from: fromLisbonInput(`${month}-01T00:00`), to: fromLisbonInput(`${nextMonth(month)}-01T00:00`) });
+  }, [view, date.slice(0, 7)]);                              // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (next: View) => {
+    setChosen(next);
+    try { localStorage.setItem(VIEW_KEY, next); } catch { /* private mode: this visit only */ }
+  };
+  const step = (by: number) => setDate(view === "week" ? addDays(weekOf(date).start, 7 * by) : `${nextMonth(date.slice(0, 7), by)}-01`);
+  const unit = view === "week" ? "week" : "month";
+  const showsToday = view === "week" ? weekOf(today).start === period.start : today.slice(0, 7) === date.slice(0, 7);
+  const options = [{ value: "month", label: "Month" }, ...(wide ? [{ value: "week", label: "Week" }] : []), { value: "list", label: "List" }] as const;
+
+  return (
+    <div className="space-y-4">
+      {/* PT-15: below 640 px, previous, title and next on one row; Today and the views on the next, at the right */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+          <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Previous ${unit}`} onClick={() => step(-1)}><ChevronLeftIcon /></Button>
+          <h2 className="min-w-0 flex-1 truncate text-center text-xl font-semibold sm:flex-none sm:text-left">{period.title}</h2>
+          <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={`Next ${unit}`} onClick={() => step(1)}><ChevronRightIcon /></Button>
+        </div>
+        <div className="flex items-center gap-2 max-sm:ml-auto">
+          {/* PT-15: on the current period Today stays focusable but does nothing (aria-disabled, at 50%) */}
+          <Button variant="outline" className="pointer-coarse:min-h-11 aria-disabled:opacity-50" aria-disabled={showsToday || undefined}
+                  onClick={() => { if (!showsToday) setDate(today); }}>Today</Button>
+          {/* Pointing at or focusing the views warms the grid's code, so Month or Week opens at once */}
+          <div onPointerEnter={preloadCalendarGrid} onFocus={preloadCalendarGrid}>
+            <SegmentedControl label="View" value={view ?? "list"} onValueChange={(next) => pick(next as View)} options={options} />
+          </div>
+        </div>
+      </div>
+      {view === null ? <ListSkeleton />
+        : view === "list" ? (loading ? <ListSkeleton /> : <CalendarList items={items} deadlines={deadlines} month={date.slice(0, 7)} showClub={showClub} now={now} />)
+        : <LazyCalendarView items={items} showClub={showClub} onRangeChange={onRangeChange} deadlines={deadlines} view={view} date={date} />}
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-2" aria-hidden="true">
+      <Skeleton className="h-4 w-28" />
+      <Skeleton className="h-14 w-full rounded-xl" />
+      <Skeleton className="h-14 w-full rounded-xl" />
+    </div>
+  );
+}
+
+function storedView(): View {
+  try {
+    const stored = localStorage.getItem(VIEW_KEY);
+    if (stored === "month" || stored === "week" || stored === "list") return stored;
+  } catch { /* private mode */ }
+  return "list";
+}
+
+/** Week is too narrow for a phone: it shows Month there. */
+function narrowed(view: View, wide: boolean): View {
+  return view === "week" && !wide ? "month" : view;
+}
+
+const monthTitle = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
+const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+const noon = (day: string) => new Date(`${day}T12:00:00Z`);
+
+/** The month of a day: "December 2026". */
+function monthOf(day: string) {
+  return { start: `${day.slice(0, 7)}-01`, title: monthTitle.format(noon(`${day.slice(0, 7)}-01`)) };
+}
+
+/** The week (from Monday) of a day: "7–13 Dec 2026", "29 Dec 2026 – 4 Jan 2027". */
+function weekOf(day: string) {
+  const start = addDays(day, -((noon(day).getUTCDay() + 6) % 7));
+  const end = addDays(start, 6);
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  const title = start.slice(0, 7) === end.slice(0, 7)
+    ? `${Number(start.slice(8))}–${dayMonthYear.format(noon(end))}`
+    : `${(sameYear ? dayMonth : dayMonthYear).format(noon(start))} – ${dayMonthYear.format(noon(end))}`;
+  return { start, title };
+}
+
+function addDays(day: string, by: number): string {
+  return new Date(noon(day).getTime() + by * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** "2026-12" plus a month (or several): "2027-01". */
+function nextMonth(month: string, by = 1): string {
+  const [year, m] = month.split("-").map(Number);
+  const at = new Date(Date.UTC(year!, m! - 1 + by, 1));
+  return at.toISOString().slice(0, 7);
+}

@@ -5,7 +5,7 @@ import { useGoalDeadlines } from "@/features/goals";
 import { can, useMyMembership } from "@/features/membership";
 import { Button } from "@/shared/ui/button";
 import { type CalendarRange, useClubCalendar } from "./api";
-import { LazyCalendarView } from "./LazyCalendarView";
+import { EventsCalendar } from "./EventsCalendar";
 import { LazyEventDialog } from "./LazyEventDialog";
 
 /**
@@ -17,7 +17,7 @@ export function ClubEventsPage() {
   const { data: membership } = useMyMembership(club.id ?? "");
   const [open, setOpen] = useState(false);
   const [range, setRange] = useState<CalendarRange | null>(null);
-  const { data: items = [] } = useClubCalendar(club.id ?? "", range);
+  const { data: items = [], isPending } = useClubCalendar(club.id ?? "", range);
   const canSchedule = club.status === "ACTIVE" && can(membership, "EVENT_MANAGE");
   const dates = range ? { from: range.from.slice(0, 10), to: range.to.slice(0, 10) } : null;
   const { data: due = [] } = useGoalDeadlines(membership?.member ? dates : null, club.id);       // E36-S02
@@ -30,7 +30,7 @@ export function ClubEventsPage() {
         <h2 className="text-lg font-semibold">Events</h2>
         {canSchedule && <Button onClick={() => setOpen(true)}><PlusIcon /> New event</Button>}
       </div>
-      <LazyCalendarView items={items} showClub={false} onRangeChange={setRange} deadlines={deadlines} />
+      <EventsCalendar items={items} loading={isPending} showClub={false} onRangeChange={setRange} deadlines={deadlines} />
       <LazyEventDialog clubId={club.id ?? ""} open={open} onOpenChange={setOpen} />
     </section>
   );

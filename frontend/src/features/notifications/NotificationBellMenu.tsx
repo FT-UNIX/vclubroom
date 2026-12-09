@@ -3,7 +3,7 @@ import { BellIcon } from "lucide-react";
 import { useNavigate } from "@/shared/navigation";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu";
+} from "@/shared/ui/dropdown-menu-real";   // already loaded on demand (#718): no second step
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
 import { BELL_TRIGGER_CLASS } from "./NotificationBell";

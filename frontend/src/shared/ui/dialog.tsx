@@ -1,152 +1,68 @@
-import * as React from "react"
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { cn } from "cn"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { type ComponentProps, type ComponentType, createContext, startTransition, Suspense, useContext, useState } from "react"
+import { deferredModule } from "./deferred"
+import { askToOpen, lightChildren, lightTrigger } from "./lightTrigger"
+import type * as Real from "./dialog-real"
 
-import { Button } from "@/shared/ui/button"
-import { XIcon } from "lucide-react"
+/**
+ * The dialog, with its code loaded when it first opens (E43-S15): Base UI's dialog and its focus management stay out of
+ * a page's first visit. Nearly every dialog here is controlled (`open`) and renders nothing while closed, so a closed
+ * one costs nothing; it loads as it opens. A DialogTrigger before then is a plain button with the real one's look,
+ * that warms the code when pointed at or focused. Once opened, a dialog stays real, so closing still animates. The API
+ * is the real one (./dialog-real): call sites don't change.
+ */
+const real = deferredModule(() => import("./dialog-real"))
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+const DialogState = createContext<{ live: boolean; open: () => void }>({ live: true, open: () => {} })
+
+function Dialog(props: DialogPrimitive.Root.Props) {
+  const [used, setUsed] = useState(false)
+  if (!used && (props.open || props.defaultOpen)) setUsed(true)
+  const light = <DialogState value={{ live: false, open: () => startTransition(() => { setUsed(true); if (props.open !== undefined) askToOpen(props.onOpenChange) }) }}>{lightChildren(props.children)}</DialogState>
+  return <Suspense fallback={light}>{used ? <LiveDialog {...props} /> : light}</Suspense>
 }
 
-function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
+function LiveDialog(props: DialogPrimitive.Root.Props) {
+  const { Dialog: Root } = real.use()
+  return <DialogState value={{ live: true, open: () => {} }}><Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? true : undefined)} /></DialogState>
 }
 
-function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+function DialogTrigger({ render, children, ...props }: DialogPrimitive.Trigger.Props) {
+  const { live, open } = useContext(DialogState)
+  if (live) {
+    const { DialogTrigger: Trigger } = real.use()
+    return <Trigger render={render} {...props}>{children}</Trigger>
+  }
+  return lightTrigger({ ...(props as ComponentProps<"button">), "data-slot": "dialog-trigger", "aria-haspopup": "dialog", "aria-expanded": false },
+    render, children, open, real.preload)
 }
 
-function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
+/** Nothing while the dialog has never opened. */
+function DialogContent(props: ComponentProps<typeof Real.DialogContent>) {
+  const { live } = useContext(DialogState)
+  if (!live) return null
+  const { DialogContent: Content } = real.use()
+  return <Content {...props} />
 }
 
-function DialogOverlay({
-  className,
-  ...props
-}: DialogPrimitive.Backdrop.Props) {
-  return (
-    <DialogPrimitive.Backdrop
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-        className
-      )}
-      {...props}
-    />
-  )
+/** A part that only ever renders inside the content, so the real code is already loaded. */
+function part<P extends object>(pick: (module: typeof Real) => ComponentType<P>) {
+  return function Part(props: P) {
+    const Component = pick(real.use())
+    return <Component {...props} />
+  }
 }
 
-/** E47-S02: never taller than the screen; a tall dialog scrolls, so its buttons can always be reached on a phone. */
-function DialogContent({
-  className,
-  children,
-  showCloseButton = true,
-  overlayClassName,
-  ...props
-}: DialogPrimitive.Popup.Props & {
-  showCloseButton?: boolean
-  /** E58-S03: the message action sheet dims without blurring, so the pressed message stays readable. */
-  overlayClassName?: string
-}) {
-  return (
-    <DialogPortal>
-      <DialogOverlay className={overlayClassName} />
-      <DialogPrimitive.Popup
-        data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-var(--sa-top)-var(--sa-bottom)-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          className
-        )}
-        {...props}
-      >
-        {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-2 right-2"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon
-            />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        )}
-      </DialogPrimitive.Popup>
-    </DialogPortal>
-  )
-}
+const DialogClose = part((m) => m.DialogClose)
+const DialogDescription = part((m) => m.DialogDescription)
+const DialogFooter = part((m) => m.DialogFooter)
+const DialogHeader = part((m) => m.DialogHeader)
+const DialogOverlay = part((m) => m.DialogOverlay)
+const DialogPortal = part((m) => m.DialogPortal)
+const DialogTitle = part((m) => m.DialogTitle)
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
-      {...props}
-    />
-  )
-}
-
-function DialogFooter({
-  className,
-  showCloseButton = false,
-  children,
-  ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean
-}) {
-  return (
-    <div
-      data-slot="dialog-footer"
-      className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
-        className
-      )}
-      {...props}
-    >
-      {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>
-          Close
-        </DialogPrimitive.Close>
-      )}
-    </div>
-  )
-}
-
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn(
-        "font-heading text-base leading-none font-medium",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-function DialogDescription({
-  className,
-  ...props
-}: DialogPrimitive.Description.Props) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+/** Loads the real code and waits: the unit tests' setup does, so components render as they did before. */
+export const loadDialog = real.load
 
 export {
   Dialog,

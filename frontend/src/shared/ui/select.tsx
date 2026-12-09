@@ -1,190 +1,130 @@
-import * as React from "react"
-import { Select as SelectPrimitive } from "@base-ui/react/select"
+import type { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
-import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
+import {
+  type ComponentProps, type ComponentType, createContext, type KeyboardEvent, type ReactNode, startTransition, Suspense, useContext, useState,
+} from "react"
+import { deferredModule } from "./deferred"
+import { askToOpen, lightChildren } from "./lightTrigger"
+import type * as Real from "./select-real"
+import { selectTriggerClass } from "./select-styles"
 
-const Select = SelectPrimitive.Root
+/**
+ * The select, with its code loaded on first use (E43-S15): Base UI's select and its positioning (about 40 KB) stay
+ * out of a page's first visit. Until then the trigger is a combobox button with the real one's look, ARIA and current
+ * label (from `items`, which every select here passes), and the list renders nothing. Pointing at it or focusing it
+ * starts the download; a click, or ArrowDown/ArrowUp, swaps in the real select, already open, in a transition, so the
+ * same trigger stays on screen meanwhile. Once used, a select stays real. The API is the real one (./select-real).
+ */
+const real = deferredModule(() => import("./select-real"))
 
-function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
+type Items = SelectPrimitive.Root.Props<unknown>["items"]
+
+const SelectState = createContext<{ live: boolean; open: () => void; label?: ReactNode; empty: boolean; disabled?: boolean }>({
+  live: true, open: () => {}, empty: false,
+})
+
+/** The label `items` gives a value: an array of { value, label }, or a record. */
+function labelOf(items: Items, value: unknown): ReactNode | undefined {
+  if (value === null || value === undefined) return undefined
+  if (Array.isArray(items)) return (items as { value: unknown; label: ReactNode }[]).find((item) => item.value === value)?.label
+  if (items && typeof items === "object") return (items as Record<string, ReactNode>)[String(value)]
+  return undefined
+}
+
+function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
+  const [used, setUsed] = useState(false)
+  if (!used && (props.open || props.defaultOpen)) setUsed(true)
+  const value = props.value !== undefined ? props.value : props.defaultValue
+  const label = labelOf(props.items as Items, value)
+  const open = () => startTransition(() => {
+    setUsed(true)
+    if (props.open !== undefined) askToOpen(props.onOpenChange)
+  })
+  const light = (
+    <SelectState value={{ live: false, open, label, empty: label === undefined, disabled: props.disabled }}>
+      {lightChildren(props.children)}
+    </SelectState>
+  )
+  return <Suspense fallback={light}>{used ? <LiveSelect {...(props as SelectPrimitive.Root.Props<unknown>)} /> : light}</Suspense>
+}
+
+function LiveSelect(props: SelectPrimitive.Root.Props<unknown>) {
+  const { Select: Root } = real.use()
   return (
-    <SelectPrimitive.Group
-      data-slot="select-group"
-      className={cn("scroll-my-1 p-1", className)}
-      {...props}
-    />
+    <SelectState value={{ live: true, open: () => {}, empty: false }}>
+      <Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? true : undefined)} />
+    </SelectState>
   )
 }
 
-function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+function SelectTrigger({ className, size = "default", children, ...props }: ComponentProps<typeof Real.SelectTrigger>) {
+  const state = useContext(SelectState)
+  if (state.live) {
+    const { SelectTrigger: Trigger } = real.use()
+    return <Trigger className={className} size={size} {...props}>{children}</Trigger>
+  }
+  const own = props as ComponentProps<"button">
+  const openFromKeys = (event: KeyboardEvent<HTMLButtonElement>) => {
+    own.onKeyDown?.(event)
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault()
+      state.open()
+    }
+  }
   return (
-    <SelectPrimitive.Value
-      data-slot="select-value"
-      className={cn("flex flex-1 text-left", className)}
-      {...props}
-    />
-  )
-}
-
-function SelectTrigger({
-  className,
-  size = "default",
-  children,
-  ...props
-}: SelectPrimitive.Trigger.Props & {
-  size?: "sm" | "default"
-}) {
-  return (
-    <SelectPrimitive.Trigger
-      data-slot="select-trigger"
-      data-size={size}
-      className={cn(
-        "flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
-      {...props}
-    >
+    <button type="button" role="combobox" aria-expanded={false} aria-haspopup="listbox" data-slot="select-trigger" data-size={size}
+            data-placeholder={state.empty ? "" : undefined} disabled={state.disabled} {...own}
+            className={cn(selectTriggerClass, typeof className === "string" ? className : undefined)}
+            onPointerEnter={(event) => { own.onPointerEnter?.(event); real.preload() }}
+            onFocus={(event) => { own.onFocus?.(event); real.preload() }}
+            onClick={(event) => { own.onClick?.(event); state.open() }}
+            onKeyDown={openFromKeys}>
       {children}
-      <SelectPrimitive.Icon
-        render={
-          <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
-        }
-      />
-    </SelectPrimitive.Trigger>
+      <ChevronDownIcon aria-hidden="true" className="pointer-events-none size-4 text-muted-foreground" />
+    </button>
   )
 }
 
-function SelectContent({
-  className,
-  children,
-  side = "bottom",
-  sideOffset = 4,
-  align = "start",
-  alignOffset = 0,
-  // E57-S07 design review: below the trigger like our menus (flipping above without room), never over it, where the
-  // first item looked chosen and hid the trigger's own label
-  alignItemWithTrigger = false,
-  ...props
-}: SelectPrimitive.Popup.Props &
-  Pick<
-    SelectPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
-  >) {
+function SelectValue({ className, placeholder, children, ...props }: ComponentProps<typeof Real.SelectValue>) {
+  const state = useContext(SelectState)
+  if (state.live) {
+    const { SelectValue: Value } = real.use()
+    return <Value className={className} placeholder={placeholder} {...props}>{children}</Value>
+  }
   return (
-    <SelectPrimitive.Portal>
-      <SelectPrimitive.Positioner
-        side={side}
-        sideOffset={sideOffset}
-        align={align}
-        alignOffset={alignOffset}
-        alignItemWithTrigger={alignItemWithTrigger}
-        className="isolate z-50"
-      >
-        <SelectPrimitive.Popup
-          data-slot="select-content"
-          data-align-trigger={alignItemWithTrigger}
-          className={cn("relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),9rem)] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
-          {...props}
-        >
-          <SelectScrollUpButton />
-          <SelectPrimitive.List>{children}</SelectPrimitive.List>
-          <SelectScrollDownButton />
-        </SelectPrimitive.Popup>
-      </SelectPrimitive.Positioner>
-    </SelectPrimitive.Portal>
+    <span data-slot="select-value" data-placeholder={state.empty ? "" : undefined}
+          className={cn("flex flex-1 text-left", typeof className === "string" ? className : undefined)}>
+      {state.empty ? placeholder : state.label}
+    </span>
   )
 }
 
-function SelectLabel({
-  className,
-  ...props
-}: SelectPrimitive.GroupLabel.Props) {
-  return (
-    <SelectPrimitive.GroupLabel
-      data-slot="select-label"
-      className={cn("px-1.5 py-1 text-xs text-muted-foreground", className)}
-      {...props}
-    />
-  )
+/** Nothing until the select is used. */
+function SelectContent(props: ComponentProps<typeof Real.SelectContent>) {
+  const { live } = useContext(SelectState)
+  if (!live) return null
+  const { SelectContent: Content } = real.use()
+  return <Content {...props} />
 }
 
-function SelectItem({
-  className,
-  children,
-  ...props
-}: SelectPrimitive.Item.Props) {
-  return (
-    <SelectPrimitive.Item
-      data-slot="select-item"
-      className={cn(
-        "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
-        className
-      )}
-      {...props}
-    >
-      <SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
-        {children}
-      </SelectPrimitive.ItemText>
-      <SelectPrimitive.ItemIndicator
-        render={
-          <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
-        }
-      >
-        <CheckIcon className="pointer-events-none" />
-      </SelectPrimitive.ItemIndicator>
-    </SelectPrimitive.Item>
-  )
+/** A part that only ever renders inside the content, so the real code is already loaded. */
+function part<P extends object>(pick: (module: typeof Real) => ComponentType<P>) {
+  return function Part(props: P) {
+    const Component = pick(real.use())
+    return <Component {...props} />
+  }
 }
 
-function SelectSeparator({
-  className,
-  ...props
-}: SelectPrimitive.Separator.Props) {
-  return (
-    <SelectPrimitive.Separator
-      data-slot="select-separator"
-      className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
-      {...props}
-    />
-  )
-}
+const SelectGroup = part((m) => m.SelectGroup)
+const SelectItem = part((m) => m.SelectItem)
+const SelectLabel = part((m) => m.SelectLabel)
+const SelectScrollDownButton = part((m) => m.SelectScrollDownButton)
+const SelectScrollUpButton = part((m) => m.SelectScrollUpButton)
+const SelectSeparator = part((m) => m.SelectSeparator)
 
-function SelectScrollUpButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpArrow>) {
-  return (
-    <SelectPrimitive.ScrollUpArrow
-      data-slot="select-scroll-up-button"
-      className={cn(
-        "top-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
-      {...props}
-    >
-      <ChevronUpIcon
-      />
-    </SelectPrimitive.ScrollUpArrow>
-  )
-}
-
-function SelectScrollDownButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownArrow>) {
-  return (
-    <SelectPrimitive.ScrollDownArrow
-      data-slot="select-scroll-down-button"
-      className={cn(
-        "bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
-      {...props}
-    >
-      <ChevronDownIcon
-      />
-    </SelectPrimitive.ScrollDownArrow>
-  )
-}
+/** Loads the real code and waits: the unit tests' setup does, so components render as they did before. */
+export const loadSelect = real.load
 
 export {
   Select,

@@ -17,6 +17,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["../frontend/src/test-setup.ts"],   // menus and dialogs preloaded, as in the frontend (E43-S15)
     include: [
       "**/*.test.{ts,tsx}",
       // Features' own tests, run here on this app's navigation: proof that one copy of a feature works in both apps.
