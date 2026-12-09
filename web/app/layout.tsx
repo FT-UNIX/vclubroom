@@ -9,6 +9,7 @@ import { pageMetadata } from "../server/metadata";
 import { platformKeys } from "@/features/platform";
 import { publicData } from "../server/public";
 import { getMe } from "../server/session";
+import { shellCounts } from "../server/shell";
 import { Providers } from "./providers";
 import { Shell } from "./shell";
 
@@ -49,7 +50,8 @@ export async function generateViewport(): Promise<Viewport> {
  * The document, providers and the shell (AppLayout: the top bar, live updates, the footer, the tab bar), around every
  * page, the error pages included (E43-S03). Two things are known on the server so the first paint is already right
  * (release-1-5-gaps.md NX-1): the theme, from its cookie (theme-init.js handles "system" and browsers without the
- * cookie yet), and who is logged in, which goes into the browser's query cache as ["me"].
+ * cookie yet), and who is logged in, which goes into the browser's query cache as ["me"], with a member's shell counts
+ * (server/shell.ts).
  */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection();
@@ -61,6 +63,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   if (me !== undefined) known.setQueryData(["me"], me);
   const state = dehydrate(known);
   state.queries.push(...(changelog?.state.queries ?? []));
+  // a member's shell counts, so the shell and the pages that seed them never render from different caches (#418)
+  if (me) state.queries.push(...(await shellCounts()).queries);
   return (
     // theme-init.js may still switch the class before React hydrates: not a mismatch to report
     <html lang="en" className={dark ? "dark" : undefined} suppressHydrationWarning>
