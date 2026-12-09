@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { calendarKeys, upcomingRange } from "@/features/calendar/keys";
 import type { Club } from "@/features/clubs";
 import { clubKeys } from "@/features/clubs/keys";
+import { emojiKeys } from "@/features/emoji/keys";
 import { forumKeys } from "@/features/forum/keys";
 import { goalKeys } from "@/features/goals/keys";
 import { membershipKeys } from "@/features/membership/keys";
@@ -24,8 +25,8 @@ export const clubOf = cache(async (slug: string): Promise<Club | undefined> => {
 });
 
 /**
- * What every /c/:slug page's frame needs (ClubLayout, E43-S05): the club, my membership, its member count and its
- * spaces (the sidebar). An old address goes to the club's current one with a 308, keeping the rest of the path, as
+ * What every /c/:slug page's frame needs (ClubLayout, E43-S05): the club, my membership, its member count, its
+ * spaces (the sidebar) and its custom emoji. An old address goes to the club's current one with a 308, keeping the rest of the path, as
  * ClubLayout did in the browser (E04-S05). A club the API refuses (404, not approved yet) seeds nothing: ClubLayout
  * shows its "Club not found".
  */
@@ -42,6 +43,10 @@ export async function clubFrame(slug: string) {
     [membershipKeys.me(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/membership/me", { params: { path: { clubId } } })).data],
     [membershipKeys.summary(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/member-summary", { params: { path: { clubId } } })).data],
     [spaceKeys.ofClub(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/spaces", { params: { path: { clubId } } })).data ?? []],
+    // The frame's CustomEmojiProvider reads them, and so does Settings > Emoji: from the server, or the frame's own fetch
+    // can land before that page hydrates and draw a list where the server sent its skeleton (#418, E59-S12). Refused
+    // (not a member: 403) leaves it to the browser, as before.
+    [emojiKeys.set(clubId), async (api) => (await api.GET("/api/clubs/{clubId}/emoji", { params: { path: { clubId } } })).data],
   ]);
 }
 
