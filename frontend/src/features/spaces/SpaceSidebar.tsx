@@ -1,3 +1,4 @@
+import { CountBadge } from "@/shared/ui/CountBadge";
 import { useQueryClient } from "@tanstack/react-query";
 import { LockIcon } from "lucide-react";
 import { NavLink } from "@/shared/navigation";
@@ -16,13 +17,7 @@ const channelClass = ({ isActive }: { isActive: boolean }) => cn(
 
 /** E24-S02: what's new in a channel since I last opened it; nothing for the open one (it's on screen). */
 function UnreadBadge({ count }: { count: number }) {
-  if (count <= 0) return null;
-  const label = count >= 100 ? "99+" : String(count);
-  return (
-    <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground" aria-label={`${label} unread`}>
-      {label}
-    </span>
-  );
+  return <CountBadge count={count} label={`${count > 99 ? "99+" : count} unread`} />;
 }
 
 /**
