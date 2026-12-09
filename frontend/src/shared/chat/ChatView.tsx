@@ -54,6 +54,9 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   );
 }
 
+/** The API client's message when the server gave no reason: a status code, which means nothing to people. */
+const BARE_STATUS = /^HTTP \d{3}$/;
+
 /** Phones in landscape: the chat's background reaches the screen's edges, its content stays inside the safe area. */
 const INSET = "pl-[max(0.75rem,var(--sa-left))] pr-[max(0.75rem,var(--sa-right))]";
 
@@ -182,7 +185,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
         {children}
         {status && "error" in status && (
           <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
-            <span>Not sent.{status.error && <span className="text-muted-foreground"> {status.error}</span>}</span>
+            {/* PT-12: a server's own reason is shown; the client's bare "HTTP 500" isn't, it stays in the title for support */}
+            <span title={status.error}>Not sent.{status.error && !BARE_STATUS.test(status.error) && <span className="text-muted-foreground"> {status.error}</span>}</span>
             <span className="inline-flex items-center gap-3">
               {/* the way forward in link colour; Delete quiet, so the line doesn't read as two warnings */}
               <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>

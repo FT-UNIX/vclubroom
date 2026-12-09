@@ -1,13 +1,13 @@
 /** The API's areas, as the backend has them (shared.security.ApiArea): one read and one write scope each. */
 export const AREAS = [
   { id: "profile", label: "Profile", description: "Your profile, and the people directory" },
-  { id: "clubs", label: "Clubs", description: "Clubs: their spaces, channels, members, roles and invitations" },
+  { id: "clubs", label: "Clubs", description: "Spaces, channels, members, roles and invitations" },
   { id: "forum", label: "Forum", description: "Posts, comments and reactions" },
   { id: "chat", label: "Chat", description: "Chat messages" },
   { id: "events", label: "Events", description: "Events, RSVPs and calendars" },
   { id: "notifications", label: "Notifications", description: "Notifications and their preferences" },
   { id: "support", label: "Support", description: "Support tickets" },
-  { id: "media", label: "Uploads", description: "Uploads" },
+  { id: "media", label: "Uploads", description: "Pictures and files you've uploaded" },
 ] as const;
 
 /**
