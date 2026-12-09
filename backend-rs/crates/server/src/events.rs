@@ -106,6 +106,10 @@ impl Handlers {
                     .map(|_| ())
                     .map_err(retry)
             }
+            // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
+            notify::push::SIGNED_OUT => {
+                notify::push::signed_out(&self.pool, &payload(&delivery)?).await.map(|_| ()).map_err(retry)
+            }
             other => Err(Failure::Dead(format!("no handler for {other}"))),
         }
     }

@@ -33,6 +33,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import pt.vclubroom.identity.application.TwoFactorService;
+import pt.vclubroom.identity.application.SessionRevocationService;
+import pt.vclubroom.shared.security.AuthenticatedUser;
 import pt.vclubroom.identity.application.BearerTokens;
 import pt.vclubroom.shared.security.RateLimitProperties;
 
@@ -122,7 +124,8 @@ class SecurityConfig {
                                             FortyTwoOAuth2UserService fortyTwoUserService,
                                             SecurityContextRepository securityContextRepository,
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
-                                            SecondFactorSessions secondFactor, TwoFactorService twoFactor) throws Exception {
+                                            SecondFactorSessions secondFactor, TwoFactorService twoFactor,
+                                            SessionRevocationService revocation) throws Exception {
         http
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
             .addFilterAfter(RateLimitFilter.forBrowsers(limiter, new TokenErrors(json), limits), AnonymousAuthenticationFilter.class)
@@ -155,6 +158,12 @@ class SecurityConfig {
                     FortyTwoLinkIntent.finish(request.getSession(false)) ? AppLinks.securitySettings() + "?link-error=forty-two" : AppLinks.login() + "?error")))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
+                .addLogoutHandler((request, response, authentication) -> {       // E46-S01: its pushes stop
+                    var session = request.getSession(false);
+                    if (session != null && authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser user) {
+                        revocation.signedOut(user.userId(), session.getId());
+                    }
+                })
                 .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
                 .deleteCookies("SESSION"))
             .exceptionHandling(ex -> ex

@@ -80,7 +80,9 @@ async fn defaults_choices_busy_and_blocks_decide_who_hears_and_how() {
     );
     let mut c = pool.acquire().await.unwrap();
     // Rui muted the type; Eva is Busy; Bea blocked the actor.
-    preferences::save(&mut c, rui, &[Choice { kind: Type::ClubApproved, in_app: false, email: false }]).await.unwrap();
+    preferences::save(&mut c, rui, &[Choice { kind: Type::ClubApproved, in_app: false, email: false, push: None }])
+        .await
+        .unwrap();
     busy(&pool, eva).await;
     sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
         .bind(bea)
@@ -180,17 +182,23 @@ async fn choices_equal_to_the_defaults_are_not_stored_and_areas_switch_at_once()
     let mut c = pool.acquire().await.unwrap();
     let form = preferences::all_for(&mut c, me).await.unwrap();
     assert!(form.iter().all(|v| !v.kind.locked()) && form.len() == Type::ALL.len() - 6);
-    preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: true }]).await.unwrap();
-    preferences::save(&mut c, me, &[Choice { kind: Type::SignInLink, in_app: true, email: false }]).await.unwrap();
+    preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: true, push: None }])
+        .await
+        .unwrap();
+    preferences::save(&mut c, me, &[Choice { kind: Type::SignInLink, in_app: true, email: false, push: None }])
+        .await
+        .unwrap();
     let stored = || {
         sqlx::query_scalar::<_, String>("SELECT type FROM notification.preferences WHERE user_id = $1 ORDER BY 1")
             .bind(me)
     };
     assert_eq!(stored().fetch_all(&pool).await.unwrap(), ["NEW_POST"], "locked types aren't stored");
-    preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: false }]).await.unwrap();
+    preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: false, push: None }])
+        .await
+        .unwrap();
     assert!(stored().fetch_all(&pool).await.unwrap().is_empty(), "back to the defaults: nothing stored");
 
-    let views = preferences::save_group(&mut c, me, Group::Events, None, Some(true)).await.unwrap();
+    let views = preferences::save_group(&mut c, me, Group::Events, None, Some(true), None).await.unwrap();
     let events: Vec<_> = views.iter().filter(|v| v.group == Group::Events).collect();
     assert!(events.iter().all(|v| v.email && v.in_app), "email on, in-app kept");
     assert_eq!(

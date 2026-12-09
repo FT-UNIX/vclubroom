@@ -13,6 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -23,6 +27,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -59,6 +64,9 @@ class IdentityIntegrationTests {
     @Autowired
     UserProvisioningService provisioning;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     @Test
     void localLoginStartsASessionThatMeAndLogoutUse() throws Exception {
         User admin = localUser("admin", PlatformRole.ADMIN);
@@ -82,6 +90,16 @@ class IdentityIntegrationTests {
 
         mvc.perform(get("/api/me").cookie(session))
             .andExpect(status().isUnauthorized());
+
+        // E46-S01: the Rust service hears of it, to drop this browser's push subscription. The cookie is the session id
+        // in base64, and the hash is what the Rust side computes from the same cookie.
+        String sessionId = new String(Base64.getDecoder().decode(session.getValue()), StandardCharsets.UTF_8);
+        String expected = HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(sessionId.getBytes(StandardCharsets.UTF_8)));
+        List<String> hashes = jdbc.queryForList(
+            "select payload->>'sessionHash' from outbox.messages where target = 'rust' and kind = 'identity.signed_out'"
+                + " and payload->>'userId' = ?", String.class, admin.id().toString());
+        assertThat(hashes).containsExactly(expected);
     }
 
     @Test

@@ -21,10 +21,14 @@ pub enum Role {
     /// The email outbox, over SMTP to the configured server only (E61-S08). In production it shares the media
     /// service, the only one with a way out; the heartbeat lists it on its own.
     Mail,
+    /// Device pushes (E46-S01): posts to the browsers' push services only (`platform::egress::push_allowed`). Like
+    /// mail, it shares the media service in production.
+    Push,
 }
 
 impl Role {
-    pub const ALL: [Self; 6] = [Self::Api, Self::Public, Self::Worker, Self::Gateway, Self::Media, Self::Mail];
+    pub const ALL: [Self; 7] =
+        [Self::Api, Self::Public, Self::Worker, Self::Gateway, Self::Media, Self::Mail, Self::Push];
 
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -35,6 +39,7 @@ impl Role {
             Self::Gateway => "gateway",
             Self::Media => "media",
             Self::Mail => "mail",
+            Self::Push => "push",
         }
     }
 
