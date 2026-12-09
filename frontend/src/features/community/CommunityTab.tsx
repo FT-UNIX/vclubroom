@@ -11,15 +11,15 @@ import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityRoom } from "./CommunityRoom";
-import { CommunitySections } from "./CommunitySections";
+import { PeopleMovedHint } from "./PeopleMovedHint";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
- * topic chosen, Chat opens its live room (E32-S02). People moved to /people (E59-S03): the top bar on a laptop, the
- * People chip here on a phone.
+ * topic chosen, Chat opens its live room (E32-S02). The forum only (PM-7, E59-S11): People is /people, in the top bar
+ * on a laptop and in Messages on a phone.
  */
 const VIEWS = [{ value: "posts", label: "Posts" }, { value: "chat", label: "Chat" }] as const;
 
@@ -28,7 +28,7 @@ export function CommunityTab() {
   const navigate = useNavigate();
   return (
     <div className={cn("max-w-2xl", chat ? cn(FILL, "w-full max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
-      {!chat && <CommunitySections current="posts" />}
+      {!chat && <PeopleMovedHint />}
       <PostsAndChat onPeople={() => navigate("/people")} />
     </div>
   );

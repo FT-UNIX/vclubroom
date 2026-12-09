@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
-import { CommunitySections, PeopleView } from "@/features/community";
+import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
 import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
@@ -61,13 +61,11 @@ export function PeoplePage() {
   ];
   return (
     <>
-      {/* E59-S03: one page at every width. On a phone it sits inside Community (the bottom bar keeps five places), so
-          the heading reads Community there, with Community's People · Posts chips under it. */}
-      <div className="mb-6 flex"><div className="space-y-1">{/* PageHeader's box, so the chips sit where Community's do */}
-        <h1 className="text-2xl font-semibold tracking-tight"><span className="sm:hidden">Community</span><span className="max-sm:hidden">People</span></h1>
-        <p className="text-sm text-muted-foreground"><span className="max-sm:hidden">Your friends, requests and the people you follow.</span></p>
+      {/* One page at every width (E59-S03), no longer inside Community on a phone (PM-7, E59-S11) */}
+      <div className="mb-6 flex"><div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">People</h1>
+        <p className="text-sm text-muted-foreground">Your friends, requests and the people you follow.</p>
       </div></div>
-      <div className="mb-4 empty:hidden sm:hidden"><CommunitySections current="people" /></div>
       <TabRow label="People" className="mb-4">
         {tabs.map((t) => (
           <li key={t.id}>

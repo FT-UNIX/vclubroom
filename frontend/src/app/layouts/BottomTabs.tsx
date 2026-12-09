@@ -4,7 +4,7 @@ import { Link, useLocation } from "@/shared/navigation";
 import { useUnreadConversations } from "@/features/conversations";
 import { usePendingFriendRequests } from "@/shared/api/friendRequests";
 import { friendRequests, unreadConversations } from "@/shared/lib/countNames";
-import { useHydrated } from "@/shared/lib/useHydrated";
+import { notePeopleMoved } from "@/shared/lib/peopleMovedHint";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
 
@@ -23,8 +23,8 @@ const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
 export function BottomTabs() {
   const unread = useUnreadConversations();
   const waiting = usePendingFriendRequests();
-  const community = useCommunitySection();
   const { pathname } = useLocation();
+  useEffect(() => notePeopleMoved(), []);           // PM-7: a stored "last section = People" becomes Community's hint
   return (
     <nav aria-label="Main" data-bottom-tabs className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[var(--sa-bottom)] pl-[var(--sa-left)] pr-[var(--sa-right)] sm:hidden">
       <ul className="grid h-(--bottom-tabs-height) grid-cols-5">
@@ -35,11 +35,12 @@ export function BottomTabs() {
           const isMessages = to === "/messages";
           const count = isMessages ? unread + waiting : 0;
           const parts = [unread > 0 && unreadConversations(unread), waiting > 0 && friendRequests(waiting)].filter(Boolean);
-          // Community is current on /people too: People lives inside it on a phone (E59-S03)
-          const isActive = isCommunity ? community.active : end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
+          // Community is the forum only (PM-7); its moderation page is an admin's, not the tab
+          const isActive = end ? pathname === to
+            : (pathname === to || pathname.startsWith(`${to}/`)) && !(isCommunity && pathname.startsWith("/community/reports"));
           return (
             <li key={to}>
-              <Link to={isCommunity ? community.to : to} aria-current={isActive ? "page" : undefined}
+              <Link to={to} aria-current={isActive ? "page" : undefined}
                     aria-label={count === 0 ? undefined : `${label}, ${parts.join(", ")}`}
                     className={cn(
                       "relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] leading-4 font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
@@ -56,23 +57,4 @@ export function BottomTabs() {
       </ul>
     </nav>
   );
-}
-
-const COMMUNITY_KEY = "community-section";
-
-/**
- * The Community tab holds two sections on a phone, People (/people) and Posts (/community) (E59-S03). Like a native tab
- * it goes back to the one I was last in, Posts the first time, and it's marked in both.
- */
-function useCommunitySection() {
-  const { pathname } = useLocation();
-  const active = /^\/(community|people)(\/|$)/.test(pathname) && !pathname.startsWith("/community/reports");
-  useEffect(() => {
-    if (!active) return;
-    try { sessionStorage.setItem(COMMUNITY_KEY, pathname); } catch { /* private mode: always Posts */ }
-  }, [active, pathname]);
-  let last: string | null = null;
-  // Browser storage only after hydration: the server has none, and the link must match its HTML first
-  if (useHydrated()) try { last = sessionStorage.getItem(COMMUNITY_KEY); } catch { /* as above */ }
-  return { active, to: last && /^\/(community|people)(\/|$)/.test(last) ? last : "/community" };
 }
