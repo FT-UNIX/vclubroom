@@ -10,9 +10,11 @@
 #   deploy/deploy.sh [main]           build and deploy the latest main on this server (the way before releases)
 #   --by <login>                      who asked for the deploy, recorded in the history instead of the Unix user
 #
-# Every deploy backs up the data first (scripts/backup.sh), then waits for the backends to report healthy. If they
-# don't, it puts the previous version back by itself. A database migration isn't undone by going back: releases only
-# add to the schema, and drop things in a later release (expand, then contract), so the previous version still runs.
+# Every deploy checks first that it can run (free disk, the .env keys the release needs: exit 2 and nothing changed if
+# not), backs up the data (scripts/backup.sh), then replaces the services one at a time, each waiting until it reports
+# healthy (E66-S01). If one doesn't, it puts the previous version back by itself. A database migration isn't undone by
+# going back: releases only add to the schema, and drop things in a later release (expand, then contract), so the
+# previous version still runs, and old and new Java replicas can serve side by side for the seconds a deploy overlaps them.
 #
 # Exit codes: 0 live and healthy · 1 failed, but nothing changed or the previous version is live again · 2 rejected
 # (bad arguments, unknown version, --major missing, not a deployable clone), nothing changed · 3 another deploy is
@@ -22,13 +24,20 @@
 #
 # Settings (environment): DEPLOY_PROJECT (vclubroom-demo), DEPLOY_STATE_DIR (~/vclubroom-deploys: live version,
 # previous version, history), IMAGE_REPO (ghcr.io/ft-unix/vclubroom; set it in .env rather than here, so
-# scripts/scale-demo.sh and by-hand compose commands use it too), HEALTH_TIMEOUT seconds (300),
-# SKIP_BACKUP=1 to skip the backup. Option B (dedicated connector): COMPOSE_PROFILES=tunnel in .env.
+# scripts/scale-demo.sh and by-hand compose commands use it too), HEALTH_TIMEOUT seconds (420: all the health waits
+# of one switch together, so a deploy and its auto-rollback stay well inside a caller's 30-minute limit),
+# SERVICE_TIMEOUT seconds (120: one Rust role or the Next.js app), JAVA_TIMEOUT seconds (240: the Java replicas),
+# DEPLOY_MIN_FREE_GB (5: free space Docker needs for the pull), SKIP_BACKUP=1 to skip the backup.
+# Option B (dedicated connector): COMPOSE_PROFILES=tunnel in .env.
 set -euo pipefail
 
 PROJECT=${DEPLOY_PROJECT:-vclubroom-demo}    # own project name: compose.yaml's "vclubroom" is the dev stack
 STATE=${DEPLOY_STATE_DIR:-$HOME/vclubroom-deploys}
-HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-300}
+HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-420}
+SERVICE_TIMEOUT=${SERVICE_TIMEOUT:-120}
+JAVA_TIMEOUT=${JAVA_TIMEOUT:-240}
+MIN_FREE_GB=${DEPLOY_MIN_FREE_GB:-5}
+DEADLINE=0                                   # when the current switch's health waits must be done (switch_to)
 VERSION_RE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 LOGIN_RE='^[a-z0-9][a-z0-9-]{0,38}$'
 # The status page says "Updating" while a deploy runs (E61-S14): deploy:window in Redis, set as the switch starts and
@@ -129,11 +138,13 @@ status() {
   if [ -s "$STATE/history.log" ]; then say "Last deploys:"; tail -n 10 "$STATE/history.log" | sed 's/^/  /'; fi
 }
 
-# The backends report healthy (readiness), and the proxy answers through its published port.
+# The backends report healthy (readiness), and the proxy answers through its published port: the last check, after the
+# rollout, with what's left of the switch's time.
 wait_healthy() {
-  local deadline=$((SECONDS + HEALTH_TIMEOUT)) services service ids id state waiting addr
+  local limit deadline services service ids id state waiting addr
+  limit=$(budget "$HEALTH_TIMEOUT"); deadline=$((SECONDS + limit))
   services=$(backends)
-  say "Waiting for the backends ($services) to report healthy (up to ${HEALTH_TIMEOUT}s)…"
+  say "Waiting for the backends ($services) to report healthy (up to ${limit}s)…"
   while :; do
     waiting=""                                   # why the first backend that isn't ready yet isn't
     for service in $services; do                 # each service needs containers of its own, all of them healthy
@@ -142,7 +153,7 @@ wait_healthy() {
       for id in $ids; do
         state=$(container_state "$id")
         [ "$state" = unhealthy ] && { REASON="$service is unhealthy."; say "$REASON"; return 1; }
-        [ "$state" = healthy ] || waiting=${waiting:-"$service didn't become healthy within ${HEALTH_TIMEOUT} s, it is $state."}
+        [ "$state" = healthy ] || waiting=${waiting:-"$service didn't become healthy within ${limit} s, it is $state."}
       done
     done
     [ -z "$waiting" ] && break
@@ -154,6 +165,144 @@ wait_healthy() {
   if [ -n "$addr" ] && command -v curl >/dev/null; then
     curl -fsS -o /dev/null --max-time 10 "http://$addr/" || { say "The proxy doesn't answer on $addr."; return 1; }
   fi
+}
+
+# The seconds one health wait may take: its own limit, but not past the switch's deadline (HEALTH_TIMEOUT for all its
+# waits together). Past the deadline a wait still gets 10 s: enough to see a service that is already healthy.
+budget() {
+  local left=$((DEADLINE - SECONDS))
+  [ "$left" -ge 10 ] || left=10
+  if [ "$1" -lt "$left" ]; then printf '%s' "$1"; else printf '%s' "$left"; fi
+}
+
+# Waits until the given containers of SERVICE are healthy (or running, without a health check), for up to LIMIT
+# seconds of the switch's time. A container that turns unhealthy or exits fails at once; the reason is the last line.
+wait_containers() {
+  local service=$1 limit until id state waiting
+  limit=$(budget "$2"); until=$((SECONDS + limit)); shift 2
+  while :; do
+    waiting=""
+    for id in "$@"; do
+      state=$(container_state "$id")
+      case $state in
+        healthy|none) ;;
+        unhealthy|exited|dead) REASON="$service is $state."; say "$REASON"; return 1 ;;
+        *) waiting=${waiting:-$state} ;;
+      esac
+    done
+    if [ -z "$waiting" ]; then say "$service is healthy."; return 0; fi
+    if [ "$SECONDS" -ge "$until" ]; then
+      REASON="$service didn't become healthy within $limit s, it is $waiting."; say "$REASON"; return 1
+    fi
+    sleep 2
+  done
+}
+
+# A field of SERVICE in the effective compose config (its image, its replicas), read from the service's own block.
+service_field() {
+  compose config 2>/dev/null | awk -v svc="  $1:" -v key="$2:" '
+    $0 == svc { inside = 1; next }
+    inside && /^  [^ ]/ { exit }
+    inside && $1 == key { print $2; exit }'
+}
+replicas() { local n; n=$(service_field "$1" replicas); printf '%s' "${n:-1}"; }
+
+# SERVICE already runs N healthy containers of the current config and image: nothing to replace.
+current() {
+  local service=$1 n=$2 hash image ids id
+  hash=$(compose config --hash "$service" 2>/dev/null | awk '{ print $2 }')
+  image=$(docker image inspect -f '{{.Id}}' "$(service_field "$service" image)" 2>/dev/null) || return 1
+  ids=$(compose ps -q "$service" 2>/dev/null) || return 1
+  [ -n "$hash" ] && [ "$(wc -w <<< "$ids")" -eq "$n" ] || return 1
+  for id in $ids; do
+    [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}} {{.Image}}' "$id")" = "$hash $image" ] || return 1
+    [[ $(container_state "$id") =~ ^(healthy|none)$ ]] || return 1
+  done
+}
+
+# nginx resolves its upstreams' names when it loads its config: a reload points it at the containers running now, and
+# its old workers finish the requests they have. Before the first deploy there's no proxy yet: it starts at the end.
+reload_proxy() {
+  [ -n "$(compose ps -q proxy 2>/dev/null)" ] || return 0
+  compose exec -T proxy nginx -s reload >/dev/null 2>&1 && return 0
+  REASON="The proxy didn't reload its configuration."; say "$REASON"; return 1
+}
+
+# Replaces a service whose containers answer requests without a gap: the new ones start next to the old ones, nginx
+# is pointed at them once they're healthy, then the old ones stop (both backends finish what they're serving first)
+# and nginx forgets them. If the new ones don't come up, they're removed and the old ones never stopped serving.
+roll() {
+  local service=$1 limit=$2 n old new
+  n=$(replicas "$service")
+  if current "$service" "$n"; then say "$service is up to date."; return 0; fi
+  step rm -f "$service" >/dev/null || true       # stopped leftovers would pass for new containers
+  old=$(compose ps -q "$service" 2>/dev/null || true)
+  if [ -z "$old" ]; then                          # nothing serving yet: just start it
+    step up -d --no-deps --no-build "$service" || return 1
+    # shellcheck disable=SC2046  # one argument per container id
+    wait_containers "$service" "$limit" $(compose ps -q -a "$service") && reload_proxy
+    return
+  fi
+  say "Starting $n new $service next to the $(wc -w <<< "$old") running…"
+  step up -d --no-deps --no-build --no-recreate --scale "$service=$(( $(wc -w <<< "$old") + n ))" "$service" || return 1
+  new=$(compose ps -q -a "$service" | grep -vxF "$old" || true)
+  # shellcheck disable=SC2086  # one argument per container id
+  if [ -z "$new" ] || ! wait_containers "$service" "$limit" $new; then
+    [ -z "$new" ] || docker rm -f $new >/dev/null 2>&1 || true
+    return 1
+  fi
+  reload_proxy || return 1
+  say "Stopping the old $service…"
+  # shellcheck disable=SC2086
+  { docker stop -t 30 $old >/dev/null && docker rm $old >/dev/null; } || { REASON="The old $service didn't stop."; say "$REASON"; return 1; }
+  reload_proxy
+}
+
+# Replaces a service with one container that only does background work, or one nginx has a backup for: stopped, then
+# started on the new version (compose leaves it alone when nothing changed).
+recreate() {
+  local service=$1 limit=$2 before after
+  before=$(compose ps -q "$service" 2>/dev/null || true)
+  step up -d --no-deps --no-build "$service" || return 1
+  after=$(compose ps -q -a "$service" 2>/dev/null || true)
+  # shellcheck disable=SC2086  # one argument per container id
+  wait_containers "$service" "$limit" $after || return 1
+  [ "$before" = "$after" ] || reload_proxy
+}
+
+# The checked-out release's services, one at a time, each healthy before the next (E66-S01), so the site keeps
+# answering: one `up -d` for everything stopped every backend at once, and restarting nginx dropped every connection.
+rollout() {
+  local service rust
+  DEADLINE=$((SECONDS + HEALTH_TIMEOUT))
+  # The data services, recreated only when their config changed, as `up -d` always did.
+  for service in postgres redis seaweedfs; do recreate "$service" "$SERVICE_TIMEOUT" || return 1; done
+  # Java first: its Flyway migrates the schema and grants the Rust backend its rights as it starts, so its new
+  # replicas being healthy means the schema is the new release's before any Rust role that reads it starts.
+  roll backend "$JAVA_TIMEOUT" || return 1
+  # Then the Rust roles: the background ones, then public (api is nginx's backup for its routes meanwhile), api last
+  # and rolled, then the Next.js app, which calls the API. A release from before the roles has one backend-rs.
+  rust=$(backends); rust=${rust#backend}
+  for service in backend-rs-worker backend-rs-media backend-rs-public; do
+    [[ " $rust " == *" $service "* ]] && { recreate "$service" "$SERVICE_TIMEOUT" || return 1; }
+  done
+  for service in $rust; do
+    case $service in
+      backend-rs-worker|backend-rs-media|backend-rs-public|backend-rs-api|frontend) ;;
+      *) recreate "$service" "$SERVICE_TIMEOUT" || return 1 ;;
+    esac
+  done
+  for service in backend-rs-api frontend; do
+    [[ " $rust " == *" $service "* ]] && { roll "$service" "$SERVICE_TIMEOUT" || return 1; }
+  done
+  # The proxy: recreated only if its own image or settings changed (it holds the published port, so it can't run
+  # twice: about a second without answers then), and reloaded otherwise.
+  local before; before=$(compose ps -q proxy 2>/dev/null || true)
+  step up -d --no-deps --no-build proxy || return 1
+  [ "$before" != "$(compose ps -q proxy 2>/dev/null || true)" ] || reload_proxy || return 1
+  # Everything else (the tunnel, the tracker, …), and the services this release dropped. A service whose profile is
+  # off stays as it is.
+  step up -d --no-build --remove-orphans || return 1
 }
 
 # Secrets only machines use (E61-S02: the Rust backend's database login and the proxy's secret for it; E23: the
@@ -224,6 +373,36 @@ close_window() {
   compose exec -T redis redis-cli DEL deploy:window >/dev/null 2>&1 || true
 }
 
+# What a deploy needs before it changes anything (E66-S01), checked against the release it will put in place: every
+# check runs before the backup and the checkout switch. A failure is exit 2 with nothing changed, and its line says
+# what to fix (a caller shows it as the reason). A rollback is only warned about the disk: the previous release's
+# images are usually still here, and a full disk is when going back matters most.
+preflight() {
+  local target=$1 is_rollback=$2 ref root avail free key missing=""
+  case $target in main) ref=origin/main ;; main@*) ref=${target#main@} ;; *) ref=refs/tags/$target ;; esac
+  root=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null) || root=/var/lib/docker
+  avail=$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  if [ -n "$avail" ] && [ "$avail" -lt $((MIN_FREE_GB * 1024 * 1024)) ]; then
+    free=$(awk -v k="$avail" 'BEGIN { printf "%.1f", k / 1048576 }')
+    [ -n "$is_rollback" ] || reject "Only $free GB free on $root; $MIN_FREE_GB GB needed."
+    say "Warning: only $free GB free on $root ($MIN_FREE_GB GB wanted); rolling back anyway."
+  fi
+  # The keys the release lists in deploy/required-env. One from before E66-S01 has no list, and isn't checked.
+  while read -r key; do
+    case $key in ''|'#'*) continue ;; esac
+    grep -q "^$key=." .env || missing+="${missing:+, }$key"
+  done < <(git show "$ref:deploy/required-env" 2>/dev/null || true)
+  [ -z "$missing" ] || reject "Missing .env keys: $missing."
+  # The backup encrypts .env to the keys in deploy/backup-recipients.txt (scripts/backup.sh), once it names one.
+  if [ "${SKIP_BACKUP:-}" != 1 ] && grep -q '^age1' deploy/backup-recipients.txt 2>/dev/null && ! command -v age >/dev/null; then
+    reject "age isn't installed (apt install age): the backup encrypts .env with it."
+  fi
+  # Stale values: worth saying, not worth stopping for.
+  for key in MAIL_FROM MAIL_SUPPORT_FROM; do
+    if grep -q "^$key=.*Virtual Clubroom" .env; then say "Warning: $key in .env still says \"Virtual Clubroom\" (the app is Clubroom now)."; fi
+  done
+}
+
 # Puts TARGET (a vX.Y.Z tag, or main@<commit> for a build on this server) in place and starts it.
 # It runs as an `if` condition, where set -e doesn't apply: every step returns on failure explicitly.
 switch_to() {
@@ -245,14 +424,12 @@ switch_to() {
     say "Pulling the $target images…"
     local -a services; read -ra services <<< "$(backends)"
     step pull -q "${services[@]}" proxy || { say "Couldn't pull the $target images: did the release workflow finish? (If the packages are private: docker login ghcr.io)"; return 1; }
-    prepare_database || return 1
-    step up -d --no-build --remove-orphans || return 1
   else
     unset APP_VERSION                          # → the :local tag, built from this checkout
-    prepare_database || return 1
-    step up -d --build --remove-orphans || return 1
+    step build || return 1
   fi
-  step restart proxy || return 1            # nginx re-resolves the backend replicas
+  prepare_database || return 1
+  rollout
 }
 
 deploy() {
@@ -333,6 +510,7 @@ main() {
       fi
       ;;
   esac
+  preflight "$target" "$([ "$cmd" = rollback ] && echo 1)"
   deploy "$target"
 }
 

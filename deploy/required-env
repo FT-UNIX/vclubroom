@@ -1,0 +1,7 @@
+# The .env keys a deploy of this release needs: deploy/deploy.sh checks them before it changes anything (E66-S01), in
+# the release it's about to put in place. One key per line. Keys deploy.sh generates itself (APP_TWO_FACTOR_KEY,
+# BACKEND_RS_*, PUSH_VAPID_KEY) and settings with a default don't belong here.
+APP_PUBLIC_URL
+DB_PASSWORD
+S3_ACCESS_KEY
+S3_SECRET_KEY
