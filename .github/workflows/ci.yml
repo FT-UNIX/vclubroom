@@ -192,6 +192,13 @@ jobs:
           cache-dependency-path: package-lock.json   # the npm workspace's one lockfile, at the root (E43-S02)
       - run: npm ci
         working-directory: .
+      # E43-S09 (#707): type-checks run on TypeScript 7, the linter on TypeScript 6 (typescript-eslint needs <6.1). This
+      # fails if code or a tsconfig uses something 6 can't parse, so lint never silently reads the code differently.
+      - name: The linter's TypeScript 6 parses everything TypeScript 7 type-checks
+        working-directory: .
+        run: node scripts/lint-parser-check.mjs
+      - name: Type-check (timed; the build below reuses its build info)
+        run: time npx tsc -b
       - run: npm run lint
       - run: npm test
       - run: npm run build

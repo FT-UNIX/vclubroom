@@ -28,6 +28,7 @@ while IFS= read -r file; do
     backend/*) backend=true stack=true ;;
     backend-rs/*) backend_rs=true stack=true ;;
     scripts/flyway-sql.sh) backend_rs=true stack=true ;;
+    scripts/lint-parser-check.mjs) frontend=true ;;     # the frontend job runs it (E43-S09)
     frontend/src/* | frontend/public/*) frontend=true ;;
     frontend/* | web/* | package.json | package-lock.json) frontend=true stack=true ;;
     compose*.yaml | .env.example | deploy/* | scripts/*) stack=true ;;
