@@ -1,5 +1,4 @@
-import { HomePage, IndexPage } from "../client/home";
-import { LandingPage } from "../client/landing";
+import { RootPage } from "../client/root-page";
 import { getMe } from "../server/session";
 
 /**
@@ -9,6 +8,5 @@ import { getMe } from "../server/session";
  */
 export default async function Page() {
   const me = await getMe();
-  if (me === undefined) return <IndexPage />;
-  return me ? <HomePage /> : <LandingPage />;
+  return <RootPage visit={me === undefined ? "unknown" : me ? "member" : "visitor"} />;
 }
