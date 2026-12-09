@@ -7,7 +7,6 @@ import { listenForInstallPrompt } from "@/shared/lib/installPrompt";
 import { trackVisualViewport } from "@/shared/lib/visualViewport";
 import { applyTheme, useThemeStore } from "@/shared/lib/theme";
 import { Toaster } from "@/shared/ui/sonner";
-import { TooltipProvider } from "@/shared/ui/tooltip";
 
 // As the SPA's main.tsx, as soon as this file runs in the browser: the install prompt can come before the first render
 if (typeof window !== "undefined") listenForInstallPrompt();
@@ -27,10 +26,8 @@ export function Providers({ state, children }: { state: DehydratedState; childre
   return (
     <QueryClientProvider client={client}>
       <HydrationBoundary state={state}>
-        <TooltipProvider>
-          {children}
-          <Toaster theme={theme} />
-        </TooltipProvider>
+        {children}
+        <Toaster theme={theme} />
       </HydrationBoundary>
     </QueryClientProvider>
   );

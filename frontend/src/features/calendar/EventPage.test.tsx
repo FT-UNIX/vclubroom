@@ -40,7 +40,7 @@ describe("EventPage", () => {
     expect(await screen.findByRole("heading", { name: "Blitz night" })).toBeTruthy();
     expect(screen.getByText("23 Oct 2026, 18:00 – 21:00")).toBeTruthy();
     expect(screen.getByText("Cluster 2")).toBeTruthy();
-    expect(screen.getByText("clock").tagName).toBe("STRONG");
+    expect((await screen.findByText("clock")).tagName).toBe("STRONG");
     expect(screen.getByRole("link", { name: "Chess Club" }).getAttribute("href")).toBe("/c/chess");
     expect(await screen.findByText("Ada Lopes")).toBeTruthy();                              // who's coming (E11-S03)
     expect(screen.getByText("Interested")).toBeTruthy();

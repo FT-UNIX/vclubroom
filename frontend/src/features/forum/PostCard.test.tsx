@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe("PostCard", () => {
-  it("shows the author, the title, the Markdown body and the players", () => {
+  it("shows the author, the title, the Markdown body and the players", async () => {
     const { container } = renderCard({
       id: "p1", author: { displayName: "Ada Founder" }, title: "Sunset", body: "From the **roof**",
       media: [{ id: "m1", kind: "IMAGE", url: "/media-private/a.png" }, { id: "m2", kind: "VIDEO", url: "/media-private/b.mp4" }],
@@ -31,7 +31,7 @@ describe("PostCard", () => {
 
     expect(screen.getByText("Ada Founder")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Sunset" })).toBeTruthy();
-    expect(screen.getByText("roof").tagName).toBe("STRONG");
+    expect((await screen.findByText("roof")).tagName).toBe("STRONG");
     expect(container.querySelector("img[src='/media-private/a.png']")).toBeTruthy();
     expect(container.querySelector("video[src='/media-private/b.mp4']")).toBeTruthy();
     expect(screen.getByText(/2 comments/)).toBeTruthy();

@@ -1,93 +1,38 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
-import { useState } from "react";
-import { useLocation, useNavigate } from "@/shared/navigation";
-import { toast } from "sonner";
-import { CustomStatusDialog, MyPresenceBadge, StatusMenuItems, useMyPresence } from "@/features/presence";
-import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
+import { lazy } from "react";
+import { MyPresenceBadge, useMyPresence } from "@/features/presence";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { DeferredMenu } from "@/shared/ui/deferredMenu";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu";
-import { logout } from "./logout";
 import type { Me } from "./useMe";
 
-/** Avatar in the top bar: My profile, Settings, Help & feedback, Admin console (admins only), Install app (when offered), Log out. */
-export function UserMenu({ me }: { me: Me }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const queryClient = useQueryClient();
-  const name = me.displayName || me.login || "Me";
-  const [editingStatus, setEditingStatus] = useState(false);
-  const canInstall = useCanInstall();                  // E42-S05: only when the browser offers it
-  const presence = useMyPresence();                     // E44-S01: my status on my avatar
+const load = () => import("./UserMenuContent");
+const Menu = lazy(() => load().then((m) => ({ default: m.UserMenuContent })));
 
-  async function onLogout() {
-    try {
-      await logout();
-    } catch {
-      toast.error("Logout failed. Please try again.");
-      return;
-    }
-    queryClient.clear();                     // nothing cached for this user survives
-    queryClient.setQueryData(["me"], null);  // the top bar switches to "Log in" immediately
-    navigate("/", { replace: true });
-  }
+/** The avatar's look, shared with the menu's own trigger (UserMenuContent.tsx). */
+export const ACCOUNT_TRIGGER_CLASS = `rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${HIT_AREA_44}`;
 
+/** The avatar with its presence badge (E44-S01): the badges belong to the avatar, inside this span, not the 44 px box. */
+export function AccountAvatar({ me }: { me: Me }) {
   return (
-    <>
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Account menu, ${presence.label}`}
-        // the avatar is the visible target; on touch its hit area is 44 px (E57-S04), centred on it
-        className={`rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${HIT_AREA_44}`}
-      >
-        {/* badges (presence, E44-S01) belong to the avatar: they're placed inside this span, not on the 44 px box */}
-        <span className="relative inline-flex">
-          <ClubAvatar name={name} url={me.avatarUrl} />
-          <MyPresenceBadge className="absolute -right-0.5 -bottom-0.5 size-3" />
-        </span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>
-            <span className="block text-sm text-foreground">{name}</span>
-            <span className="block">{me.login}</span>
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} />
-        <DropdownMenuSeparator />
-        {me.login && (
-          <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
-            <UserIcon /> My profile
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onClick={() => navigate("/settings")}>
-          <SettingsIcon /> Settings
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate(`/support/new?from=${encodeURIComponent(location.pathname + location.search)}`)}>
-          <LifeBuoyIcon /> Help & feedback
-        </DropdownMenuItem>
-        {me.admin && (
-          <DropdownMenuItem onClick={() => navigate("/admin")}>
-            <ShieldIcon /> Admin console
-          </DropdownMenuItem>
-        )}
-        {canInstall && (
-          <DropdownMenuItem onClick={() => void promptInstall()}>
-            <DownloadIcon /> Install app
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onLogout}>
-          <LogOutIcon /> Log out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-    <CustomStatusDialog open={editingStatus} onClose={() => setEditingStatus(false)} />
-    </>
+    <span className="relative inline-flex">
+      <ClubAvatar name={me.displayName || me.login || "Me"} url={me.avatarUrl} />
+      <MyPresenceBadge className="absolute -right-0.5 -bottom-0.5 size-3" />
+    </span>
+  );
+}
+
+/** The avatar in the top bar; its menu (UserMenuContent.tsx) loads on first use (E43-S03b). */
+export function UserMenu({ me }: { me: Me }) {
+  const presence = useMyPresence();
+  return (
+    <DeferredMenu
+      load={load}
+      menu={<Menu me={me} defaultOpen />}
+      trigger={(props) => (
+        <button {...props} aria-label={`Account menu, ${presence.label}`} className={ACCOUNT_TRIGGER_CLASS}>
+          <AccountAvatar me={me} />
+        </button>
+      )}
+    />
   );
 }
