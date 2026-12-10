@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Markdown } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
@@ -15,6 +14,7 @@ import { type Message, useReply, useSupportLive, useTicket } from "./api";
 import { LinkedWork } from "./LinkedWork";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /** One message: the team's answers render their Markdown; mine show as typed. */
 function MessageItem({ message }: { message: Message }) {
@@ -41,7 +41,7 @@ export function TicketPage() {
 
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
   if (isError || !ticket) {
-    return <EmptyState title="Ticket not found" description="It doesn't exist, or it isn't yours."
+    return <NotFoundState pageTitle="Ticket not found" title="Ticket not found" description="It doesn't exist, or it isn't yours."
                        action={<Link to="/support" className="text-link text-sm underline underline-offset-4">My tickets</Link>} />;
   }
 

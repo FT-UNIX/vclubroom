@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink } from "./api";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 const WHY_NOT: Record<string, string> = {
   EXPIRED: "This invite link has expired. Ask whoever sent it for a new one.",
@@ -27,8 +28,9 @@ export function InviteLinkPage() {
   if (isPending) return <FullPageSpinner />;
   if (error || !invite) {
     const missing = error instanceof ApiError && error.status === 404;
-    return <EmptyState icon={LinkIcon} title={missing ? "Invite link not found" : "Couldn't open this invite link"}
-                       description={missing ? "Check that you copied all of it." : "Please try again."} />;
+    if (missing) return <NotFoundState pageTitle="Invite link not found" icon={LinkIcon} title="Invite link not found" description="Check that you copied all of it." />;
+    return <EmptyState icon={LinkIcon} title="Couldn't open this invite link"
+                       description="Please try again." />;
   }
   const clubPage = `/c/${invite.clubSlug}`;
   const problem = invite.state && invite.state !== "ACTIVE" ? WHY_NOT[invite.state] : null;

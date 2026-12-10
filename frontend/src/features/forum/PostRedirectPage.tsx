@@ -5,6 +5,7 @@ import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /**
  * /posts/:postId, the link in notifications: finds the post's channel and club, then goes to the channel.
@@ -26,7 +27,7 @@ export function PostRedirectPage() {
   if (error) {
     return error instanceof ApiError && error.status === 403
       ? <EmptyState icon={LockIcon} title="You cannot see this post" description="It is in a space you cannot read." />
-      : <EmptyState icon={SearchXIcon} title="Post not found" />;
+      : <NotFoundState pageTitle="Post not found" icon={SearchXIcon} title="Post not found" />;
   }
   return path ? <Navigate to={path} replace /> : <FullPageSpinner />;
 }
