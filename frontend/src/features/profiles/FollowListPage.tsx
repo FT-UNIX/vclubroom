@@ -19,6 +19,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 const PAGE = 30;
 
@@ -32,7 +33,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const person = profile?.person;
   if (loadingProfile) return <Skeleton className="h-48" />;
   if (profileError instanceof ApiError && profileError.status === 404 || !person?.id) {
-    return <EmptyState icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
+    return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
   }
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (

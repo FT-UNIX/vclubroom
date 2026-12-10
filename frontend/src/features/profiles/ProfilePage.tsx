@@ -23,6 +23,7 @@ import { BadgeList } from "@/features/goals";
 import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } from "./api";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ProfileLinks } from "./ProfileLinks";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -43,7 +44,7 @@ export function ProfilePage() {
 
   if (isPending) return <Skeleton className="h-48" />;
   if (error instanceof ApiError && error.status === 404) {
-    return <EmptyState icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
+    return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
   }
   if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
   const person = profile.person;
