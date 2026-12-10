@@ -2,15 +2,11 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
+import { notificationKeys } from "./keys";
 
 export type Notification = components["schemas"]["NotificationView"];
 
-/** Query keys of this feature (08-frontend §5.1): ["notifications"] and ["notifications", "unread-count"]. */
-export const notificationKeys = {
-  all: ["notifications"] as const,
-  list: (unreadOnly: boolean) => ["notifications", { unreadOnly }] as const,
-  unreadCount: ["notifications", "unread-count"] as const,
-};
+export { notificationKeys };
 
 export function useUnreadCount() {
   return useQuery({
