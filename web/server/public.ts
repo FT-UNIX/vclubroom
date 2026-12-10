@@ -2,6 +2,7 @@ import "server-only";
 import { dehydrate, type DehydratedState, QueryClient } from "@tanstack/react-query";
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
+import { apiFailure } from "./api-failure";
 
 /*
  * Public data for the public pages (E43-S04, plan D2/D3). The document renders per request for the nonce CSP (D1), so
@@ -44,7 +45,9 @@ async function load(queries: readonly PublicQuery[], generation = 0): Promise<Pu
   const client = new QueryClient();
   let notFound = false;
   await Promise.all(queries.map(async ([key, path]) => {
-    const response = await fetch(ORIGIN + withGeneration(path, generation), { headers: { accept: "application/json" } });
+    const response = await fetch(ORIGIN + withGeneration(path, generation), {
+      headers: { accept: "application/json" }, signal: AbortSignal.timeout(3000),   // never a page held by a hung API (#828)
+    });
     if (response.status === 404) { notFound = true; return; }
     if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);   // not cached: the browser asks again
     client.setQueryData(key, await response.json());
@@ -70,7 +73,7 @@ export async function publicData(queries: readonly PublicQuery[]): Promise<Publi
   try {
     return await cached(queries, store.__clubroomPublicGeneration ?? 0);
   } catch (error) {
-    console.error("Public data for a page failed; the browser will fetch it", error);
+    console.error(`Public data for a page: ${apiFailure("public data", error)}; the browser will fetch it`);
     return null;
   }
 }
@@ -81,7 +84,7 @@ export async function liveData(queries: readonly PublicQuery[]): Promise<PublicD
   try {
     return await load(queries);
   } catch (error) {
-    console.error("Live data for a page failed; the browser will fetch it", error);
+    console.error(`Live data for a page: ${apiFailure("public data", error)}; the browser will fetch it`);
     return null;
   }
 }
