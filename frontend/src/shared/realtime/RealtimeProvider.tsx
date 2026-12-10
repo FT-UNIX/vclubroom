@@ -19,6 +19,10 @@ const RealtimeContext = createContext<RealtimeState>({ client: null, connected: 
 /** Waits before trying the realtime client's chunk again after it failed to load (E21-S02). */
 const RETRY_DELAYS = [2_000, 8_000, 30_000];
 
+/** How long a subscription waits for the server's RECEIPT before resyncing anyway (E43-S06, #753). */
+export const RECEIPT_WAIT_MS = 3_000;
+let receipts = 0;
+
 /**
  * One STOMP connection per tab, opened only for logged-in users (08-frontend §7). Pushes are best effort: after a
  * reconnect every query is refreshed, so whatever was missed during the gap shows up. The STOMP client loads on demand
@@ -80,6 +84,12 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
  * Subscribes while mounted (and connected); subscribes again by itself after a reconnect. `resync` runs each time the
  * subscription starts: what changed between the data's first load (on the server, or before the client loaded) and
  * the subscription was never pushed, so a live count asks again once it's listening (E43-S06).
+ *
+ * Twice (#753): at once, for a quick first answer, and again once the server has the subscription. SUBSCRIBE goes over
+ * the socket and the resync over HTTP, so the server can answer the resync before it registers the subscription, and
+ * whatever happens in between is neither counted nor pushed. The second resync waits for the server's RECEIPT (from
+ * then on everything is pushed), or RECEIPT_WAIT_MS where the server sends none. A resync refetches the server's
+ * current state and the newest request wins (TanStack cancels the one in flight), so it never undoes a newer push.
  */
 export function useTopic<T>(destination: string | null, onMessage: (envelope: RealtimeEnvelope<T>) => void,
                             { resync }: { resync?: () => void } = {}): void {
@@ -94,10 +104,24 @@ export function useTopic<T>(destination: string | null, onMessage: (envelope: Re
 
   useEffect(() => {
     if (!client || !connected || !destination) return;
+    const receipt = `sub-${++receipts}`;
+    let waiting = true;
+    const listening = () => {
+      if (!waiting) return;
+      waiting = false;
+      clearTimeout(fallback);
+      catchUp.current?.();
+    };
+    const fallback = setTimeout(listening, RECEIPT_WAIT_MS);
+    client.watchForReceipt(receipt, listening);
     const subscription: StompSubscription = client.subscribe(destination, (message: IMessage) => {
       handler.current(JSON.parse(message.body) as RealtimeEnvelope<T>);
-    });
+    }, { receipt });
     catchUp.current?.();
-    return () => subscription.unsubscribe();
+    return () => {
+      waiting = false;                                   // a RECEIPT after this changes nothing
+      clearTimeout(fallback);
+      subscription.unsubscribe();
+    };
   }, [client, connected, destination]);
 }
