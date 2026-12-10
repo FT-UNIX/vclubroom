@@ -11,6 +11,14 @@ const Menu = lazy(() => load().then((m) => ({ default: m.NotificationBellMenu })
 export const BELL_TRIGGER_CLASS = "relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
+ * The count's place on the bell: its top right corner, or higher for "99+" (#822), so the wider badge leaves the bell
+ * itself in view. Not further right: the account menu is 4 px away.
+ */
+export function bellBadgeClass(unread: number): string {
+  return unread > 99 ? "absolute -top-2.5 -right-1.5" : "absolute -top-1 -right-1.5";
+}
+
+/**
  * The bell in the top bar (08-frontend §9.3): the unread count, live, from the first paint. Its menu (the five newest
  * notifications) loads on first use (E43-S03b); the list itself is fetched now, so it opens filled.
  */
@@ -25,7 +33,7 @@ export function NotificationBell() {
       trigger={(props) => (
         <button {...props} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className={BELL_TRIGGER_CLASS}>
           <BellIcon className="size-4" />
-          <CountBadge count={unread} className="absolute -top-1 -right-1.5" />
+          <CountBadge count={unread} className={bellBadgeClass(unread)} />
         </button>
       )}
     />
