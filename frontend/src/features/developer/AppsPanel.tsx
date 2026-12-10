@@ -5,6 +5,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Input } from "@/shared/ui/input";
+import { useOrigin } from "@/shared/lib/useOrigin";
 import { type App, type RegisteredApp, useApps, useDeleteApp, useNewAppSecret } from "./api";
 import { AppDialog } from "./AppDialog";
 
@@ -20,6 +21,7 @@ function copy(value: string) {
  * A confidential app's secret is shown once, when registered or renewed.
  */
 export function AppsPanel() {
+  const origin = useOrigin();                       // the discovery address, once in the browser (E43-S07)
   const { data: apps } = useApps();
   const newSecret = useNewAppSecret();
   const remove = useDeleteApp();
@@ -38,7 +40,7 @@ export function AppsPanel() {
       <p className="text-muted-foreground">
         To offer “Sign in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
         nonce, the token response includes an ID token with the person's id, username and name. Discovery:{" "}
-        <code>{window.location.origin}/.well-known/openid-configuration</code>. Add <code>clubs:roles</code> to learn,
+        <code>{origin}/.well-known/openid-configuration</code>. Add <code>clubs:roles</code> to learn,
         if they allow it, their clubs: a <code>clubs</code> claim with each club's <code>slug</code>, <code>owner</code>,
         <code>permissions</code> (from their roles) and <code>roles</code> (role names).
       </p>

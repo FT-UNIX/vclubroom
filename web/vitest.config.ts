@@ -26,6 +26,11 @@ export default defineConfig({
       "../frontend/src/features/auth/guards.test.tsx",
       "../frontend/src/features/admin/CommunityRulesPage.test.tsx",
       "../frontend/src/features/membership/JoinButton.test.tsx",
+      // E43-S07: settings, the developer portal's consent, support and the admin console
+      "../frontend/src/app/settings/Settings.test.tsx",
+      "../frontend/src/features/developer/ConsentPage.test.tsx",
+      "../frontend/src/features/support/*.test.tsx",
+      "../frontend/src/features/admin/*.test.tsx",
     ],
     exclude: ["node_modules/**", ".next/**"],
   },

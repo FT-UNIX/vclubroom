@@ -1,0 +1,25 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/shared/api/client";
+import { PasswordForm, SignInMethodsCard, TwoFactorPanel } from "@/features/auth";
+import { PageHeader } from "@/shared/ui/PageHeader";
+import { Part } from "./Part";
+
+/** Changing a password, for accounts that have one (E37-S01: 42 accounts too, once they set one). */
+function PasswordPart() {
+  const { data } = useQuery({ queryKey: ["sign-in-methods"], queryFn: async () => (await api.GET("/api/me/sign-in-methods")).data });
+  if (!data?.passwordSet) return null;
+  return <Part id="password" title="Change password"><PasswordForm /></Part>;
+}
+
+export function SecuritySettings() {
+  return (
+    <>
+      <PageHeader title="Account and security" />
+      <div className="space-y-10">
+        <Part id="sign-in-methods" title="Sign-in methods"><SignInMethodsCard /></Part>
+        <Part id="two-factor" title="Two-factor sign-in"><TwoFactorPanel /></Part>
+        <PasswordPart />
+      </div>
+    </>
+  );
+}
