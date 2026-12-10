@@ -124,3 +124,22 @@ test("the menu: my places | other people's, and a friend request badged on Peopl
   await expect(tabs.getByRole("link", { name: "Community" })).toHaveText("Community");      // no badge
   expect(problems).toEqual([]);
 });
+
+test("Community is the forum only on a phone, with a one-time note for whoever used its People section (PM-7)", async ({ browser }) => {
+  const page = await signedIn(browser, anaApi);
+  const problems = watch(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/community", { waitUntil: "networkidle" });
+  await expect(page.getByRole("navigation", { name: "Community" })).toHaveCount(0);       // E59-S03's chips are gone
+  await expect(page.getByText("People is now in Messages.")).toHaveCount(0);
+  // E59-S03 remembered the Community tab's last section in this tab's session
+  await page.evaluate(() => sessionStorage.setItem("community-section", "/people"));
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByText("People is now in Messages.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open People" })).toHaveAttribute("href", "/people");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByText("People is now in Messages.")).toHaveCount(0);
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByText("People is now in Messages.")).toHaveCount(0);
+  expect(problems).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { Link } from "@/shared/navigation";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,18 +26,24 @@ function renderAt(path: string, received: unknown[] = []) {
 const community = () => within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Community/ });
 
 describe("the phone's bottom tabs (E59-S03)", () => {
-  it("mark Community on /people, where People lives on a phone", () => {
+  it("keep Community the forum only: not current on /people, always linking /community (PM-7)", () => {
+    sessionStorage.setItem("community-section", "/people/following");
     renderAt("/people/requests");
-    expect(community().getAttribute("aria-current")).toBe("page");
+    expect(community().getAttribute("aria-current")).toBeNull();
+    expect(community().getAttribute("href")).toBe("/community");
   });
 
-  it("go back to the Community section I was last in, Posts the first time", () => {
-    renderAt("/calendar");
-    expect(community().getAttribute("href")).toBe("/community");
-    fireEvent.click(screen.getByRole("link", { name: "following" }));
-    fireEvent.click(screen.getByRole("link", { name: "away" }));
-    expect(community().getAttribute("href")).toBe("/people/following");
-    expect(community().getAttribute("aria-current")).toBeNull();
+  it("turn a stored last section of People into Community's one-time hint, and drop the old key (PM-7)", () => {
+    localStorage.clear();
+    sessionStorage.setItem("community-section", "/people/following");
+    renderAt("/");
+    expect(sessionStorage.getItem("community-section")).toBeNull();
+    expect(Number(localStorage.getItem("people-moved-hint"))).toBeGreaterThan(0);
+    cleanup();
+    localStorage.clear();
+    sessionStorage.setItem("community-section", "/community");
+    renderAt("/");
+    expect(localStorage.getItem("people-moved-hint")).toBeNull();
   });
 
   it("follow the top bar's order, Calendar before Community (PM-1)", () => {
