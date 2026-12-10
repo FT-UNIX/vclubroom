@@ -15,6 +15,7 @@ import { buttonVariants } from "@/shared/ui/button";
 import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
+import { recordPath } from "@/shared/lib/previousPath";
 
 /**
  * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
@@ -23,6 +24,7 @@ import { navLinkClass } from "./navLinkClass";
 export function AppLayout() {
   const { data: me } = useMe();
   const location = useLocation();
+  recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
   const onLogin = location.pathname === "/login" || location.pathname.startsWith("/login/");
   const loginLink = `/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`;

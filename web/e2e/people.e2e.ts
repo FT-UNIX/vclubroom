@@ -143,3 +143,22 @@ test("Community is the forum only on a phone, with a one-time note for whoever u
   await expect(page.getByText("People is now in Messages.")).toHaveCount(0);
   expect(problems).toEqual([]);
 });
+
+test("People from Messages on a phone: the button, Messages marked current, and back (PM-3, PM-5)", async ({ browser }) => {
+  const page = await signedIn(browser, anaApi);
+  const problems = watch(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/messages", { waitUntil: "networkidle" });
+  await expect(page.getByText("Chats", { exact: true })).toBeVisible();
+  // Cy's request from the menu test is still waiting: People opens Requests
+  await page.getByRole("link", { name: "People, 1 friend request" }).click();
+  await expect(page).toHaveURL(/\/people\/requests$/);
+  await expect(page.locator("[data-bottom-tabs]").getByRole("link", { name: /^Messages/ })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Back to Messages" }).click();
+  await expect(page).toHaveURL(/\/messages$/);
+  // From anywhere else (a notification, a fresh load) back goes to Messages too
+  await page.goto("/people/requests", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Back to Messages" }).click();
+  await expect(page).toHaveURL(/\/messages$/);
+  expect(problems).toEqual([]);
+});

@@ -33,6 +33,12 @@ describe("the phone's bottom tabs (E59-S03)", () => {
     expect(community().getAttribute("href")).toBe("/community");
   });
 
+  it("mark Messages current on People, which opens from Messages on a phone (PM-5)", () => {
+    renderAt("/people/requests");
+    const messages = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: /^Messages/ });
+    expect(messages.getAttribute("aria-current")).toBe("page");
+  });
+
   it("turn a stored last section of People into Community's one-time hint, and drop the old key (PM-7)", () => {
     localStorage.clear();
     sessionStorage.setItem("community-section", "/people/following");

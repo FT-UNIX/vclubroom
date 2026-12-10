@@ -35,9 +35,11 @@ export function BottomTabs() {
           const isMessages = to === "/messages";
           const count = isMessages ? unread + waiting : 0;
           const parts = [unread > 0 && unreadConversations(unread), waiting > 0 && friendRequests(waiting)].filter(Boolean);
-          // Community is the forum only (PM-7); its moderation page is an admin's, not the tab
+          // Community is the forum only (PM-7); its moderation page is an admin's, not the tab. People opens from
+          // Messages on a phone, so Messages is current there (PM-5)
           const isActive = end ? pathname === to
-            : (pathname === to || pathname.startsWith(`${to}/`)) && !(isCommunity && pathname.startsWith("/community/reports"));
+            : (pathname === to || pathname.startsWith(`${to}/`)) && !(isCommunity && pathname.startsWith("/community/reports"))
+              || (isMessages && /^\/people(\/|$)/.test(pathname));
           return (
             <li key={to}>
               <Link to={to} aria-current={isActive ? "page" : undefined}
