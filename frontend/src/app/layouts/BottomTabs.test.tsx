@@ -7,12 +7,14 @@ import { api } from "@/shared/api/client";
 import { BottomTabs } from "./BottomTabs";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
-vi.mock("@/features/conversations", () => ({ useUnreadMessages: () => 0 }));
+let unread = 0;
+vi.mock("@/features/conversations", () => ({ useUnreadConversations: () => unread }));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   sessionStorage.clear();
+  unread = 0;
 });
 
 function renderAt(path: string, received: unknown[] = []) {
@@ -38,15 +40,25 @@ describe("the phone's bottom tabs (E59-S03)", () => {
     expect(community().getAttribute("aria-current")).toBeNull();
   });
 
-  it("count the friend requests waiting on Community, up to 9+ (1.5.0 design audit)", async () => {
+  it("follow the top bar's order, Calendar before Community (PM-1)", () => {
+    renderAt("/");
+    const names = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").map((link) => link.textContent);
+    expect(names).toEqual(["Home", "Clubs", "Calendar", "Community", "Messages"]);
+  });
+
+  it("count unread conversations and friend requests on Messages, up to 9+, and nothing on Community (PM-1)", async () => {
+    unread = 3;
     renderAt("/", [{ id: "r1" }, { id: "r2" }]);
-    expect(await screen.findByRole("link", { name: "Community, 2 friend requests" })).toBeTruthy();
-    expect(community().textContent).toBe("Community2");
+    const messages = await screen.findByRole("link", { name: "Messages, 3 unread conversations, 2 friend requests" });
+    expect(messages.textContent).toBe("Messages5");
+    expect(community().textContent).toBe("Community");
     cleanup();
+    unread = 0;
     renderAt("/", [{ id: "r1" }]);
-    expect(await screen.findByRole("link", { name: "Community, 1 friend request" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Messages, 1 friend request" })).toBeTruthy();
     cleanup();
+    unread = 1;
     renderAt("/", Array.from({ length: 12 }, (_, i) => ({ id: `r${i}` })));
-    expect((await screen.findByRole("link", { name: "Community, 12 friend requests" })).textContent).toBe("Community9+");
+    expect((await screen.findByRole("link", { name: "Messages, 1 unread conversation, 12 friend requests" })).textContent).toBe("Messages9+");
   });
 });

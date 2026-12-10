@@ -49,14 +49,16 @@ export function AppLayout() {
               <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
             </Link>
             {me ? (
-              // Laptops and tablets: the six main places in the top bar (People since E59-S03). Phones use the bottom tabs instead.
+              // Laptops and tablets: the six main places in the top bar, mine | other people (PM-1, E59-S10). Phones use
+              // the bottom tabs instead. The divider is decoration: the nav stays six links.
               <nav className="hidden items-center gap-1 sm:flex" aria-label="Main">
                 <NavLink to="/" end className={navLinkClass}>Home</NavLink>
                 <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
-                <NavLink to="/community" className={navLinkClass}>Community</NavLink>
-                <PeopleNavLink className={navLinkClass} />
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
+                <span aria-hidden="true" data-nav-divider className="mx-2 h-5 w-px shrink-0 bg-border" />
+                <NavLink to="/community" className={navLinkClass}>Community</NavLink>
                 <MessagesNavLink className={navLinkClass} />
+                <PeopleNavLink className={navLinkClass} />
               </nav>
             ) : (
               <nav className="flex items-center" aria-label="Main">

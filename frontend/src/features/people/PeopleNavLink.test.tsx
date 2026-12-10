@@ -22,7 +22,7 @@ function renderAt(path: string, received: unknown[]) {
 describe("People in the top bar (E59-S03)", () => {
   it("counts the requests waiting for me, and says so", async () => {
     renderAt("/", [{ id: "r1" }, { id: "r2" }]);
-    const link = await screen.findByRole("link", { name: "People, 2 requests" });
+    const link = await screen.findByRole("link", { name: "People, 2 friend requests" });
     expect(link.getAttribute("href")).toBe("/people");
     expect(link.textContent).toBe("People2");
     expect(link.className).toContain("off");

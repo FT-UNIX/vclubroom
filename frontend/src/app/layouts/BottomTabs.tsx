@@ -1,8 +1,9 @@
 import { CalendarDaysIcon, HouseIcon, LayoutGridIcon, type LucideIcon, MessageCircleIcon, SparklesIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
-import { useUnreadMessages } from "@/features/conversations";
+import { useUnreadConversations } from "@/features/conversations";
 import { usePendingFriendRequests } from "@/shared/api/friendRequests";
+import { friendRequests, unreadConversations } from "@/shared/lib/countNames";
 import { useHydrated } from "@/shared/lib/useHydrated";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
@@ -10,17 +11,17 @@ import { CountBadge } from "@/shared/ui/CountBadge";
 const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/", label: "Home", icon: HouseIcon, end: true },
   { to: "/clubs", label: "Clubs", icon: LayoutGridIcon },
-  { to: "/community", label: "Community", icon: SparklesIcon },
   { to: "/calendar", label: "Calendar", icon: CalendarDaysIcon },
+  { to: "/community", label: "Community", icon: SparklesIcon },
   { to: "/messages", label: "Messages", icon: MessageCircleIcon },
 ];
 
 /**
- * Phones only (E34-S03, U-07): the five main places at the thumb, labels always shown. The current tab is marked by
- * a primary bar on top and full-strength text, not by colour alone.
+ * Phones only (E34-S03, U-07): the five main places at the thumb, labels always shown, in the top bar's order (PM-1,
+ * E59-S10). The current tab is marked by a primary bar on top and full-strength text, not by colour alone.
  */
 export function BottomTabs() {
-  const unread = useUnreadMessages();
+  const unread = useUnreadConversations();
   const waiting = usePendingFriendRequests();
   const community = useCommunitySection();
   const { pathname } = useLocation();
@@ -29,22 +30,25 @@ export function BottomTabs() {
       <ul className="grid h-(--bottom-tabs-height) grid-cols-5">
         {TABS.map(({ to, label, icon: Icon, end }) => {
           const isCommunity = to === "/community";
-          // Community counts friend requests only: they're what waits for an action there (1.5.0 design audit, F-36)
-          const count = to === "/messages" ? unread : isCommunity ? waiting : 0;
+          // PM-1: Messages counts unread conversations and friend requests (People opens from Messages on a phone);
+          // nothing else has a badge
+          const isMessages = to === "/messages";
+          const count = isMessages ? unread + waiting : 0;
+          const parts = [unread > 0 && unreadConversations(unread), waiting > 0 && friendRequests(waiting)].filter(Boolean);
           // Community is current on /people too: People lives inside it on a phone (E59-S03)
           const isActive = isCommunity ? community.active : end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
           return (
             <li key={to}>
               <Link to={isCommunity ? community.to : to} aria-current={isActive ? "page" : undefined}
-                    aria-label={count === 0 ? undefined : isCommunity ? `${label}, ${count} friend request${count === 1 ? "" : "s"}` : `${label}, ${count} unread`}
+                    aria-label={count === 0 ? undefined : `${label}, ${parts.join(", ")}`}
                     className={cn(
                       "relative flex h-full flex-col items-center justify-center gap-0.5 text-[11px] leading-4 font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       isActive ? "text-foreground before:absolute before:inset-x-5 before:top-0 before:h-[3px] before:bg-primary" : "text-muted-foreground",
                     )}>
                 <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
                 {label}
-                {/* E58-S06 (design review): the shared count badge, duck yellow like the list's; requests stop at 9+ */}
-                <CountBadge count={count} max={isCommunity ? 9 : undefined} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
+                {/* E58-S06 (design review): the shared count badge, duck yellow like the list's; stops at 9+ (PM-1) */}
+                <CountBadge count={count} max={9} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
               </Link>
             </li>
           );

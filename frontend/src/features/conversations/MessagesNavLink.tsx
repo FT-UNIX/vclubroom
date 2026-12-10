@@ -1,21 +1,20 @@
-import { MessageCircleIcon } from "lucide-react";
 import { NavLink } from "@/shared/navigation";
+import { unreadConversations } from "@/shared/lib/countNames";
 import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
-import { useConversationsLive, useUnreadMessages } from "./api";
+import { useConversationsLive, useUnreadConversations } from "./api";
 
 /**
- * The top bar's Messages link with the total unread (E27-S02); it also keeps conversations live in every page. An icon
- * on phones, so an admin's links, the bell and the account menu still fit in 320 px.
+ * The top bar's Messages link (E27-S02), badged with the conversations that have unread messages (PM-1, E59-S10):
+ * friend requests have People's badge here. It also keeps conversations live in every page.
  */
 export function MessagesNavLink({ className }: { className: (state: { isActive: boolean }) => string }) {
   useConversationsLive();
-  const unread = useUnreadMessages();
+  const unread = useUnreadConversations();
   return (
     <NavLink to="/messages" className={(state) => cn(className(state), "inline-flex items-center gap-1")}
-             aria-label={unread > 0 ? `Messages, ${unread} unread` : "Messages"}>
-      <MessageCircleIcon aria-hidden="true" className="size-4 sm:hidden" />
-      <span className="hidden sm:inline">Messages</span>
+             aria-label={unread > 0 ? `Messages, ${unreadConversations(unread)}` : undefined}>
+      Messages
       <CountBadge count={unread} />{/* E58-S06: the shared badge, as in the list */}
     </NavLink>
   );

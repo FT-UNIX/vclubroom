@@ -19,10 +19,10 @@ export function useConversations(enabled = true) {
   });
 }
 
-/** The total of my unread direct messages, for the top bar. */
-export function useUnreadMessages(enabled = true): number {
+/** How many of my conversations have unread messages: the Messages badge (PM-1, E59-S10), not the messages in them. */
+export function useUnreadConversations(enabled = true): number {
   const { data } = useConversations(enabled);
-  return (Array.isArray(data) ? data : []).reduce((sum, c) => sum + (c.unread ?? 0), 0);
+  return (Array.isArray(data) ? data : []).filter((c) => (c.unread ?? 0) > 0).length;
 }
 
 export function useConversation(id: string) {
