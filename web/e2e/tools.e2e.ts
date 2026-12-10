@@ -71,10 +71,13 @@ test("the consent page keeps the nonce and shows the app's chosen name as text",
   const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
   expect(nonce, policy).toBeTruthy();
   expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/);
-  const html = await response!.text();
-  for (const [, attributes] of html.matchAll(/<script\b([^>]*)>/g)) {
-    if (!/\bsrc=/.test(attributes)) expect(attributes, "an inline script without the nonce").toContain(`nonce="${nonce}"`);
-  }
+  // From the parsed page, not the HTML's text: a pattern over tags misses what a browser still runs (any case,
+  // odd spacing). A script the policy refused is still in the DOM, so a missing nonce shows here too. The browser
+  // hides the nonce attribute once read, so it's the nonce property.
+  const scripts = await page.$$eval("script", (all) => all.map((s) => ({ inline: !s.src, nonce: s.nonce || s.getAttribute("nonce") })));
+  const inline = scripts.filter((s) => s.inline);
+  expect(inline.length, "Next.js streams its data in inline scripts: none means this checks nothing").toBeGreaterThan(0);
+  for (const script of inline) expect(script.nonce, "an inline script without the nonce").toBe(nonce);
   await expect(page.getByText(APP_NAME, { exact: false }).first()).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
   expect(await page.locator("main img[src='x']").count()).toBe(0);
