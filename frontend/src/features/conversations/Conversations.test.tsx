@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -9,6 +8,7 @@ import { ConversationPage } from "./ConversationPage";
 import { MessageButton } from "./MessageButton";
 import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
+import { TestRouter } from "@/shared/navigation/testing";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -31,9 +31,15 @@ function backend(answers: Record<string, unknown>) {
   for (const m of [api.POST, api.PUT, api.PATCH, api.DELETE]) vi.mocked(m).mockResolvedValue({ data: { id: "c1" } } as never);
 }
 
-function renderAt(path: string, routes: { path: string; element: React.ReactNode }[]) {
-  const router = createMemoryRouter([...routes, { path: "/messages/:id", element: <p>opened conversation</p> }], { initialEntries: [path] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+/** The first route is the page under test; the others, and an opened conversation, show where navigation went. */
+function renderAt(url: string, [page, ...others]: { path: string; element: React.ReactNode }[], layouts?: React.ReactNode[]) {
+  const routes = Object.fromEntries(others.map((route) => [route.path, route.element]));
+  if (page!.path !== "/messages/:id") routes["/messages/:id"] = <p>opened conversation</p>;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TestRouter url={url} path={page!.path} routes={routes} layouts={layouts}>{page!.element}</TestRouter>
+    </QueryClientProvider>,
+  );
 }
 
 afterEach(() => {
@@ -82,7 +88,7 @@ describe("MessagesPage (E27-S02)", () => {
   it("asks to pick a conversation in the right pane until one is open (E58-S06)", async () => {
     const { PickConversation } = await import("./MessagesPage");
     backend({ "/api/conversations": [conversation], "/api/me": me, "/api/me/friends": [] });
-    renderAt("/messages", [{ path: "/messages", element: <MessagesPage />, children: [{ index: true, element: <PickConversation /> }] } as never]);
+    renderAt("/messages", [{ path: "/messages", element: <PickConversation /> }], [<MessagesPage key="messages" />]);   // its right pane
     expect(await screen.findByText("Pick a conversation")).toBeTruthy();
     expect(within(await screen.findByRole("list", { name: "Chats" })).getByRole("link").getAttribute("aria-current")).toBeNull();
   });

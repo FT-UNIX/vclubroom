@@ -21,8 +21,9 @@ const BUDGET_KB = { member: 260, visitor: 240 };
 // (its List; Month and Week load FullCalendar when picked), Community 251.3, People 226.0, a profile 223.0, Messages 224.1.
 // E43-S07: Settings, Help and the admin console (as an admin) too. Measured: Profile settings 231.2 (260.7 while the eight
 // sections shared one module), Help 215.1, the console 216.8.
+// #825: the calendar (its List view first) 230.0 and Notifications 218.9 too.
 const PAGES = ["/c/size-club", "/c/size-club/members", "/c/size-club/events", "/community", "/people", "/u/dana", "/messages",
-  "/settings/profile", "/support"];
+  "/settings/profile", "/support", "/calendar", "/notifications"];
 const ADMIN_PAGES = ["/admin"];
 const PATH = process.env.SIZE_PATH ?? "/";
 const PORT = Number(process.env.SIZE_PORT ?? 5494);

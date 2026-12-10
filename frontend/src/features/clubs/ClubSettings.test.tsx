@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { Outlet } from "@/shared/navigation";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { ClubSettingsIndex, ClubSettingsLayout } from "./ClubSettingsLayout";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
@@ -16,27 +17,24 @@ function backend(membership: object, pendingRequests = 0) {
 }
 
 /** Like router.tsx: the club frame (here a bare Outlet with the club) → settings layout → tabs. */
-function renderSettings() {
+function renderSettings(): TestRouterHandle {
   const tab = (name: string) => <h2>{name} tab</h2>;
-  const router = createMemoryRouter([{
-    element: <Outlet context={{ id: "c1", name: "Debate Club" }} />,
-    children: [{
-      path: "/c/:slug/settings",                 // the app's route: the tabs link from its slug
-      element: <ClubSettingsLayout />,
-      children: [
-        { index: true, element: <ClubSettingsIndex /> },
-        { path: "profile", element: tab("Profile") },
-        { path: "requests", element: tab("Join requests") },
-        { path: "ownership", element: tab("Ownership") },
-      ],
-    }],
-  }], { initialEntries: ["/c/debate/settings"] });
+  let router: TestRouterHandle | undefined;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url="/c/debate/settings" path="/c/:slug/settings"          // the app's route: the tabs link from its slug
+                  layouts={[<Outlet key="frame" context={{ id: "c1", name: "Debate Club" }} />, <ClubSettingsLayout key="settings" />]}
+                  routes={{
+                    "/c/:slug/settings/profile": tab("Profile"),
+                    "/c/:slug/settings/requests": tab("Join requests"),
+                    "/c/:slug/settings/ownership": tab("Ownership"),
+                  }}
+                  onReady={(handle) => { router = handle; }}>
+        <ClubSettingsIndex />
+      </TestRouter>
     </QueryClientProvider>,
   );
-  return router;
+  return { location: () => router!.location(), navigate: (to) => router!.navigate(to) };
 }
 
 afterEach(() => {
@@ -50,11 +48,11 @@ describe("club settings", () => {
     const router = renderSettings();
 
     expect(await screen.findByRole("heading", { name: "Profile tab" }, { timeout: 3000 })).toBeTruthy();   // cold workers are slow
-    expect(router.state.location.pathname).toBe("/c/debate/settings/profile");
+    expect(router.location().pathname).toBe("/c/debate/settings/profile");
     expect(screen.getByRole("heading", { name: "Club settings", level: 2 })).toBeTruthy();  // under the club's h1
     const tabs = screen.getByRole("navigation", { name: "Club settings" });
+    expect(await within(tabs).findByLabelText("2 pending")).toBeTruthy();                  // its own request: wait for it
     expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["Profile", "Join requests2", "Invite links", "Ownership"]);
-    expect(await within(tabs).findByLabelText("2 pending")).toBeTruthy();
     // The open tab is marked, by more than colour, and every tab links from the club's address (S05 design review)
     expect(within(tabs).getByRole("link", { name: "Profile" }).getAttribute("aria-current")).toBe("page");
     expect(within(tabs).getByRole("link", { name: "Ownership" }).getAttribute("href")).toBe("/c/debate/settings/ownership");
@@ -65,7 +63,7 @@ describe("club settings", () => {
     const router = renderSettings();
 
     expect(await screen.findByRole("heading", { name: "Join requests tab" })).toBeTruthy();
-    expect(router.state.location.pathname).toBe("/c/debate/settings/requests");
+    expect(router.location().pathname).toBe("/c/debate/settings/requests");
   });
 
   it("has nothing for a plain member", async () => {

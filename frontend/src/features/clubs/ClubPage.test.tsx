@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -8,6 +7,7 @@ import { ClubAboutPage } from "./ClubAboutPage";
 import { ClubChannelsPage } from "./ClubChannelsPage";
 import { ClubHome } from "./ClubHome";
 import { ClubLayout } from "./ClubLayout";
+import { TestRouter } from "@/shared/navigation/testing";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
@@ -43,18 +43,15 @@ function backend(club: object | ApiError, membership: object = visitor) {
 }
 
 function renderClubPage(path = "/c/chess-club") {
-  const router = createMemoryRouter(
-    [{ path: "/c/:slug", element: <ClubLayout />, children: [
-      { index: true, element: <ClubHome /> },
-      { path: "channels", element: <ClubChannelsPage /> },
-      { path: "about", element: <ClubAboutPage /> },
-      { path: "s/:spaceSlug/:channelSlug", element: <p>the channel</p> },
-    ] }],
-    { initialEntries: [path] },
-  );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RouterProvider router={router} />
+      <TestRouter url={path} path="/c/:slug" layouts={[<ClubLayout key="club" />]} routes={{
+        "/c/:slug/channels": <ClubChannelsPage />,
+        "/c/:slug/about": <ClubAboutPage />,
+        "/c/:slug/s/:spaceSlug/:channelSlug": <p>the channel</p>,
+      }}>
+        <ClubHome />
+      </TestRouter>
     </QueryClientProvider>,
   );
 }
