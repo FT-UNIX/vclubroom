@@ -29,7 +29,7 @@ function when(event: ClubEvent): string {
 export function EventPage() {
   const { eventId = "" } = useParams();
   const { data: event, error, isPending } = useEvent(eventId);
-  usePageTitle(event?.title);
+  usePageTitle(error instanceof ApiError && error.status === 404 ? "Event not found" : event?.title);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 

@@ -35,7 +35,7 @@ export function ConversationPage() {
   const change = useChangeDirectMessage(id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
-  usePageTitle(conversationName(conversation, me?.id), "Messages");
+  usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
 
   const list = flatten(messages.data);
   const lastId = list.at(-1)?.id;

@@ -46,7 +46,8 @@ export function ClubLayout() {
   const rest = pathname.slice(`/c/${slug}/`.length);
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
-  usePageTitle(current === "Home" ? null : current, club?.name);
+  const missing = error instanceof ApiError && error.status === 404;
+  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name);
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
