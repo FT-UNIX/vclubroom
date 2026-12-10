@@ -14,6 +14,7 @@ const person = { username: `contract${suffix}`, name: "Contract Check", id: "" }
 const club = { id: "", slug: "", name: `E2E Contract ${suffix}` };
 let admin: Awaited<ReturnType<typeof adminSession>>;
 let member: APIRequestContext;
+let memberSend: Awaited<ReturnType<typeof sessionAs>>["send"];
 let visitor: APIRequestContext;
 
 const cookie = async (context: APIRequestContext, name: string) => (await context.storageState()).cookies.find((c) => c.name === name);
@@ -22,7 +23,7 @@ test.beforeAll(async ({ baseURL }) => {
   admin = await adminSession(baseURL!);
   visitor = await request.newContext({ baseURL });
   person.id = (await admin.send("POST", "/api/admin/users", { username: person.username, displayName: person.name, temporaryPassword: PASSWORD })).id;
-  member = (await sessionAs(baseURL!, person.username, PASSWORD)).api;
+  ({ api: member, send: memberSend } = await sessionAs(baseURL!, person.username, PASSWORD));
   const [category] = await (await visitor.get("/api/public/categories")).json();
   club.id = (await admin.send("POST", "/api/clubs", { name: club.name, category })).id;
   club.slug = (await admin.send("POST", `/api/admin/clubs/${club.id}/approve`, {})).slug;
@@ -82,8 +83,10 @@ test("(c) a club is found by its address or its id, and gives its address (club.
 test("a club that isn't public yet answers 404 at /api/public/clubs/{slug}, and on its page (club-exists.ts, public.ts)", async () => {
   const pending = { name: `E2E Contract pending ${suffix}`, id: "", slug: "" };
   const [category] = await (await visitor.get("/api/public/categories")).json();
-  pending.id = (await admin.send("POST", "/api/clubs", { name: pending.name, category })).id;     // requested, not approved
-  const own = await (await admin.api.get(`/api/clubs/${pending.id}`)).json();                    // its founder sees it
+  // Requested by this run's own member, never left pending in the admin's name: a founder may have only so many waiting,
+  // and the other suites' clubs are the admin's
+  pending.id = (await memberSend("POST", "/api/clubs", { name: pending.name, category })).id;     // requested, not approved
+  const own = await (await member.get(`/api/clubs/${pending.id}`)).json();                       // its founder sees it
   pending.slug = own.slug;
   expect(pending.slug, "a requested club has its address already").toBeTruthy();
   expect(own.status).toBe("PENDING_APPROVAL");
