@@ -8,7 +8,7 @@ import { ConversationPage } from "./ConversationPage";
 import { MessageButton } from "./MessageButton";
 import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
-import { TestRouter } from "@/shared/navigation/testing";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -143,6 +143,33 @@ describe("ConversationPage (E27-S02)", () => {
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
       { params: { path: { conversationId: "c1" } }, body: { body: "on my way", mediaIds: [], clientNonce: expect.any(String) } }));
+  });
+
+  it("starts each conversation afresh: no draft, reply or unsent message carries over to the next (#951)", async () => {
+    backend(answers);
+    vi.mocked(api.POST).mockImplementation(((path: string) => path.endsWith("/messages")         // only the send fails
+      ? Promise.reject(new Error("offline")) : Promise.resolve({ data: {} })) as never);
+    let router!: TestRouterHandle;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/messages/c2" path="/messages/:id" onReady={(r) => { router = r; }}><ConversationPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    const box = () => screen.getByRole("textbox", { name: "Write a message" });
+    await screen.findByRole("list", { name: "Messages" });               // c2 first: it's cached when we come back,
+    await router.navigate("/messages/c1");                                // so the page goes straight to it, no loading
+    await screen.findByRole("list", { name: "Messages" });
+    fireEvent.change(box(), { target: { value: "for c1 only" } });
+    fireEvent.keyDown(box(), { key: "Enter" });                          // fails: stays, marked not sent, with Retry
+    expect(await screen.findByRole("button", { name: /retry/i })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("button", { name: /reply/i })[0]!);
+    fireEvent.change(box(), { target: { value: "half a thought" } });   // a draft, replying to someone
+
+    await router.navigate("/messages/c2");
+    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe(""));
+    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();   // c1's failed send isn't c2's to retry
+    expect(screen.queryByText("for c1 only")).toBeNull();
+    expect(screen.queryByText(/replying to/i)).toBeNull();
   });
 
   it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {

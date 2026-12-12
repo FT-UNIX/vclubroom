@@ -45,7 +45,8 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const mine = (m: RoomMessage) => !!me?.id && m.author?.id === me.id;
 
   return (
-    <ChatThread label={`${topic.name} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
+    // One thread per room (#951): its draft, reply and unsent messages stay its own
+    <ChatThread key={slug} label={`${topic.name} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 scrollProps={{ role: "log", "aria-live": "polite", "aria-label": `${topic.name} room` }}
                 write={{

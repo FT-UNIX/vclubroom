@@ -83,7 +83,8 @@ export function ChatRoom({ channel, readFrom }: {
   const mine = (m: ChatMessage) => !!me?.id && m.author?.id === me.id;
 
   return (
-    <ChatThread label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
+    // One thread per channel (#951), not per era: an earlier era is read-only, and the channel's draft waits for it
+    <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 announce={announcement}
                 header={viewingHistory && (
