@@ -6,6 +6,7 @@ import type { Me } from "@/features/auth";
 import { ApiError } from "@/shared/api/errors";
 import { PATH_HEADER } from "../proxy";
 import { serverApi } from "./api";
+import { apiFailure, isTimeout } from "./api-failure";
 
 /**
  * Who is visiting (E43-S03), read once per request from /api/me with their cookies: the root layout hands it to the
@@ -19,7 +20,7 @@ export const getMe = cache(async (): Promise<Me | null | undefined> => {
   } catch (error) {
     unstable_rethrow(error);                // Next's own signals (a prerender stopping at cookies()) aren't failures
     if (error instanceof ApiError && error.status === 401) return null;
-    console.error("GET /api/me failed while rendering a page", error);
+    if (!isTimeout(error)) console.error(apiFailure("GET /api/me", error));   // a timeout has logged its own line
     return undefined;
   }
 });
