@@ -130,14 +130,17 @@ public class TwoFactorService {
         return newRecoveryCodes(userId);
     }
 
-    /** A new set of recovery codes, after a code from the app; the old ones stop working. */
+    /** A new set of recovery codes, after a code from the app or a recovery code (#957); the old ones stop working. */
     @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
     public List<String> regenerateRecoveryCodes(UUID userId, String code) {
-        checkAppCode(requireOn(userId), code);
+        checkAppOrRecoveryCode(requireOn(userId), code);
         return newRecoveryCodes(userId);
     }
 
-    /** Turns it off, after a code from the app. Never for administrators (E23-S03): another one resets it. */
+    /**
+     * Turns it off, after a code from the app or a recovery code: with the phone lost, a recovery code is all there is
+     * (#957). Never for administrators (E23-S03): another one resets it.
+     */
     @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
     public void turnOff(UUID userId, String code) {
         if (cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false)) {
@@ -145,7 +148,7 @@ public class TwoFactorService {
                 "Administrators must keep two-factor sign-in on. Another administrator can reset it if you lose your phone.");
         }
         TwoFactor t = requireOn(userId);
-        checkAppCode(t, code);
+        checkAppOrRecoveryCode(t, code);
         recoveryCodes.deleteAllOf(userId);
         twoFactors.delete(t);
         log.info("Two-factor sign-in turned off for user {}", userId);
@@ -178,16 +181,30 @@ public class TwoFactorService {
     public void verify(UUID userId, String appCode, String recoveryCode) {
         TwoFactor t = requireOn(userId);
         if (recoveryCode != null && !recoveryCode.isBlank()) {
-            ensureNotLocked(t);
-            var match = recoveryCodes.findUnused(userId, RecoveryCode.hash(recoveryCode));
-            if (match.isEmpty()) {
-                wrong(t, "TWO_FACTOR_RECOVERY_CODE_WRONG", "That recovery code isn't right, or was already used.");
-            }
-            match.get().use(clock.instant());
-            t.acceptRecoveryCode();
+            useRecoveryCode(t, recoveryCode);
             return;
         }
         checkAppCode(t, appCode);
+    }
+
+    /**
+     * One field for either (#957): six digits are a code from the app, anything else a recovery code. They can't be
+     * mistaken for each other: a recovery code is longer, and has letters as a rule.
+     */
+    private void checkAppOrRecoveryCode(TwoFactor t, String code) {
+        if (code != null && code.replaceAll("\\s", "").matches("\\d{6}")) checkAppCode(t, code);
+        else useRecoveryCode(t, code);
+    }
+
+    /** An unused recovery code, used up by this; a wrong one counts as a wrong code, as the app's do. */
+    private void useRecoveryCode(TwoFactor t, String code) {
+        ensureNotLocked(t);
+        var match = recoveryCodes.findUnused(t.userId(), RecoveryCode.hash(code));
+        if (match.isEmpty()) {
+            wrong(t, "TWO_FACTOR_RECOVERY_CODE_WRONG", "That recovery code isn't right, or was already used.");
+        }
+        match.get().use(clock.instant());
+        t.acceptRecoveryCode();
     }
 
     private void checkAppCode(TwoFactor t, String code) {

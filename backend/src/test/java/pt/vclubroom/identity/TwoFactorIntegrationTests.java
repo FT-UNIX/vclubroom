@@ -137,6 +137,25 @@ class TwoFactorIntegrationTests {
     }
 
     @Test
+    void aRecoveryCodeMakesNewCodesOrTurnsItOffWithThePhoneLost() throws Exception {   // #957
+        byte[] secret = start();
+        List<String> recovery = confirm(secret);
+        String body = send(post("/api/me/two-factor/recovery-codes"), "{\"code\":\"" + recovery.getFirst() + "\"}")
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<String> fresh = JsonPath.read(body, "$.recoveryCodes");
+        send(post("/api/me/two-factor/recovery-codes"), "{\"code\":\"" + recovery.get(1) + "\"}")   // the old set is gone
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TWO_FACTOR_RECOVERY_CODE_WRONG"));
+
+        service.verify(me.id(), null, fresh.getFirst());                                   // used at sign-in
+        send(delete("/api/me/two-factor"), "{\"code\":\"" + fresh.getFirst() + "\"}")    // so spent here
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TWO_FACTOR_RECOVERY_CODE_WRONG"));
+        assertThat(service.isOn(me.id())).isTrue();
+        send(delete("/api/me/two-factor"), "{\"code\":\"" + fresh.get(1).toUpperCase().replace("-", " ") + "\"}")   // typed loosely
+            .andExpect(status().isNoContent());
+        assertThat(service.isOn(me.id())).isFalse();
+    }
+
+    @Test
     void fiveWrongCodesInARowLockTheChecksForFifteenMinutes() throws Exception {
         byte[] secret = start();
         confirm(secret);
