@@ -4,6 +4,10 @@
 #   0 4 * * * /home/deploy/vclubroom/scripts/backup.sh >> /home/deploy/vclubroom-backups/backup.log 2>&1
 # Each run writes BACKUP_DIR/<date-time>/ (removed again if the run fails) and deletes runs older than BACKUP_KEEP_DAYS. Copy BACKUP_DIR off the server
 # too: a backup on the same disk doesn't survive losing the server.
+# It also keeps .env, encrypted with age (E66-S01): it holds the two-factor key, and without it nobody's authenticator
+# works. Only the keys in deploy/backup-recipients.txt can read it; their private halves are held by the owner, off the
+# server, and must be classic X25519 keys (age-keygen -pq=false) while the server's age is older than 1.3. Restoring:
+# on the owner's machine, age -d -i <their key file> -o env env.age; then copy that file to the clone as .env, chmod 600.
 set -euo pipefail
 umask 077                                                  # the dump holds every account's email and password hash
 cd "$(dirname "$0")/.."                                    # → the repository root
@@ -29,6 +33,16 @@ for volume in seaweed forgejo; do
   docker volume inspect "$name" >/dev/null || { echo "✖ No volume $name: is $PROJECT running?" >&2; exit 1; }
   docker run --rm -v "$name":/data:ro -v "$out":/backup alpine tar czf "/backup/$volume.tar.gz" -C /data .
 done
+
+# .env, readable only with a recipient's private key. Until the recipients file names a key, it's skipped.
+recipients=deploy/backup-recipients.txt
+if grep -q '^age1' "$recipients" 2>/dev/null; then
+  command -v age >/dev/null || { echo "✖ age isn't installed (apt install age): .env can't be backed up." >&2; exit 1; }
+  age -R "$recipients" -o "$out/env.age" .env
+  [ -s "$out/env.age" ] || { echo "✖ The encrypted .env is empty." >&2; exit 1; }
+else
+  echo ".env not backed up: no recipient in $recipients."
+fi
 
 ls -lh "$out"
 # Only this script's own run folders (date +%F-%H%M%S): a mistyped BACKUP_DIR must not lose anything else.

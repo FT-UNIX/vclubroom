@@ -1,0 +1,5 @@
+# Who can read the copy of .env in each backup (scripts/backup.sh, E66-S01): age public keys, one per line.
+# The private key is held by the owner, off the server: it never goes on the server or into this repository.
+# Until the server's age is 1.3 or newer, every key here must be a classic X25519 one (age-keygen -pq=false):
+# age 1.2 can't encrypt to post-quantum age1pq… keys.
+age15k7cvytsyft3yy832qw6dxa9rpkjmvus0rkreqmzqjpjwtff89zsm923a7
