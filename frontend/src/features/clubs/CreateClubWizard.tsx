@@ -1,4 +1,3 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -15,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusBadge, type ClubStatus } from "@/shared/ui/StatusBadge";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Club, useCategories, useRequestClub } from "./api";
-import { clubFormSchema, emptyClubForm, parseTags, toCreateClubRequest, type ClubFormValues } from "./clubForm";
+import { clubFormResolver, emptyClubForm, parseTags, toCreateClubRequest, type ClubFormValues } from "./clubForm";
 
 const STEPS = [
   { title: "Basics", fields: ["name", "tagline", "category"] },
@@ -27,7 +26,7 @@ const STEPS = [
 export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
-  const form = useForm({ resolver: zodResolver(clubFormSchema), defaultValues: emptyClubForm, mode: "onTouched" });
+  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onTouched" });
   const requestClub = useRequestClub();
 
   async function next() {

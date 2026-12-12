@@ -49,6 +49,17 @@ describe("ClubSettingsProfile", () => {
     expect(toast.success).toHaveBeenCalledWith("Saved. Anyone can join now, and everyone waiting is in.");
   });
 
+  it("checks the form with the club rules, loaded on first use (#744), and sends nothing that breaks them", async () => {
+    renderProfile();
+    const name = await screen.findByLabelText("Name");
+    fireEvent.change(name, { target: { value: "Ph" } });
+    fireEvent.blur(name);
+    expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"));
+    expect(api.PATCH).not.toHaveBeenCalled();
+  });
+
   it("uploads a new avatar at once and attaches it on save", async () => {
     vi.mocked(uploadMedia).mockResolvedValue("m1");
     renderProfile();
