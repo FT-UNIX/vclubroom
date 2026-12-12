@@ -36,7 +36,7 @@ async fn people() -> &'static People {
 
 /// An instant `hours` from now, to the second, as Java writes it.
 #[allow(clippy::many_single_char_names)] // the algorithm's own names
-fn at(hours: i64) -> String {
+pub(crate) fn at(hours: i64) -> String {
     let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())).unwrap_or(0);
     let t = now + hours * 3600;
     let (days, secs) = (t.div_euclid(86_400), t.rem_euclid(86_400));

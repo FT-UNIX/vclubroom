@@ -245,3 +245,19 @@ mod tests {
         }
     }
 }
+
+/// What leaving a club would remove from its goals (E81-S15, #985): the goals where I have something of my own,
+/// how many and the first few.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyGoalProgress {
+    pub count: i64,
+    pub first: Vec<GoalRef>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalRef {
+    pub goal_id: Uuid,
+    pub title: String,
+}

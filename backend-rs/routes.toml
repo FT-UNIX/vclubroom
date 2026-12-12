@@ -357,4 +357,6 @@ rust_only = [
   { method = "DELETE", path = "/api/me/push-subscriptions/{subscriptionId}", served = "rust", crate = "notify", role = "api", note = "push (E46-S01)" },
   { method = "POST", path = "/api/me/push-subscriptions/{subscriptionId}/test", served = "rust", crate = "notify", role = "api", note = "push (E46-S01): send a test, 3 an hour" },
   { method = "GET", path = "/api/public/push/key", served = "rust", crate = "notify", role = "public", note = "push (E46-S01): the VAPID public key, 404 without one" },
+  { method = "GET", path = "/api/clubs/{clubId}/my-upcoming-rsvps", served = "rust", crate = "calendar", role = "api", note = "leaving a club (E81-S15): my answers it removes" },
+  { method = "GET", path = "/api/clubs/{clubId}/my-goal-progress", served = "rust", crate = "goals", role = "api", note = "leaving a club (E81-S15): the goals I have something in" },
 ]

@@ -120,6 +120,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/goal-items/{itemId}/done", ClubsWrite, tick)
         .delete("/api/goal-items/{itemId}/done", ClubsWrite, untick)
         .get("/api/clubs/{clubId}/goal-deadlines", ClubsRead, club_deadlines)
+        .get("/api/clubs/{clubId}/my-goal-progress", ClubsRead, my_goal_progress)
         .get("/api/me/goal-deadlines", ClubsRead, my_deadlines)
         .get("/api/me/goals/today", ClubsRead, today)
         .get("/api/users/{userId}/badges", ProfileRead, badges_of)
@@ -294,6 +295,16 @@ async fn my_deadlines(
     let (from, to) = range(&r)?;
     let mut conn = state.pool.acquire().await?;
     Ok(Json(calendar::mine(&mut conn, me.0, from, to).await?))
+}
+
+/// What leaving the club would remove from my goals (#985): zero for a club I have nothing in, or none at all.
+async fn my_goal_progress(
+    State(state): State<AppState>,
+    Me(me): Me,
+    PathParam(club): PathParam<Uuid>,
+) -> Answer<http::MyGoalProgress> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(events::progress_in_club(&mut conn, me.0, club).await?))
 }
 
 async fn today(State(state): State<AppState>, Me(me): Me) -> Answer<Vec<http::TodayEntry>> {
