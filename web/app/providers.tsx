@@ -3,6 +3,7 @@ import { type DehydratedState, HydrationBoundary, QueryClientProvider } from "@t
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { createQueryClient } from "@/app/queryClient";
 import { bootstrapCsrf } from "@/shared/api/client";
+import { recordServerSeeds } from "@/shared/api/serverSeeds";
 import { listenForInstallPrompt } from "@/shared/lib/installPrompt";
 import { trackVisualViewport } from "@/shared/lib/visualViewport";
 import { applyTheme, useThemeStore } from "@/shared/lib/theme";
@@ -17,6 +18,7 @@ if (typeof window !== "undefined") listenForInstallPrompt();
  */
 export function Providers({ state, children }: { state: DehydratedState; children: ReactNode }) {
   const [client] = useState(createQueryClient);
+  useState(() => recordServerSeeds(state));     // the shell's counts as the server rendered them, before the cache moves on (#834)
   const theme = useThemeStore((s) => s.theme);
   useEffect(() => void bootstrapCsrf(), []);   // the XSRF-TOKEN cookie, before the first POST
   useEffect(() => trackVisualViewport(), []);   // E57-S10: the chat and sheets stay above the iOS keyboard
