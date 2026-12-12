@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 import { HTML_LIMITED_BOT_UA_RE_STRING } from "next/dist/shared/lib/router/utils/is-bot";
-import { REFUSED_MARK } from "./server/admin-check";
+import { HEAD_FIRST_MARK } from "./server/head-first";
 
 // The repository root: the app compiles frontend/src (the shared features, plan D6) and the workspace's one
 // node_modules lives there, so Turbopack and the standalone output's file tracing both start from it.
@@ -27,8 +27,8 @@ const config: NextConfig = {
       "@/*": "../frontend/src/*",
     },
   },
-  // Next's own list, and a page the proxy refuses (server/admin-check.ts): its head before the stream, for the status
-  htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE_STRING}|${REFUSED_MARK}`),
+  // Next's own list, and a request the proxy marks (server/head-first.ts): its head before the stream, for the status
+  htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE_STRING}|${HEAD_FIRST_MARK}`),
   experimental: {
     sri: { algorithm: "sha256" },           // D1: subresource integrity on every script Next loads, on top of the nonce CSP
     authInterrupts: true,                   // forbidden(): the 403 page for admin pages (server/session.ts, E43-S03)
