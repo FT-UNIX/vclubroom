@@ -37,6 +37,27 @@ pub struct Email {
     pub sender: Sender,
     pub subject: String,
     pub text: String,
+    /// Where to stop getting emails like this one, for the `List-Unsubscribe` header (#1019): optional mail only,
+    /// never a security email. An address from the configuration, never from a request or a row.
+    pub unsubscribe: Option<String>,
+}
+
+/// `List-Unsubscribe` (RFC 2369): `<https://…>`. One-click (`List-Unsubscribe-Post`) is #1045.
+#[derive(Debug, Clone)]
+struct ListUnsubscribe(String);
+
+impl lettre::message::header::Header for ListUnsubscribe {
+    fn name() -> lettre::message::header::HeaderName {
+        lettre::message::header::HeaderName::new_from_ascii_str("List-Unsubscribe")
+    }
+
+    fn parse(s: &str) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(Self(s.to_owned()))
+    }
+
+    fn display(&self) -> lettre::message::header::HeaderValue {
+        lettre::message::header::HeaderValue::new(Self::name(), format!("<{}>", self.0))
+    }
 }
 
 /// Which configured address it comes from.
@@ -226,6 +247,9 @@ impl Mailer {
         let mut builder = Message::builder().from(from).to(Mailbox::new(None, to)).subject(&email.subject);
         if let Some(reply_to) = &self.reply_to {
             builder = builder.reply_to(reply_to.clone());
+        }
+        if let Some(url) = email.unsubscribe.as_deref().filter(|u| !u.contains(['\r', '\n', '<', '>'])) {
+            builder = builder.header(ListUnsubscribe(url.to_owned()));
         }
         let message = builder
             .header(ContentType::TEXT_PLAIN)
@@ -419,6 +443,7 @@ mod tests {
             sender: Sender::Support,
             subject: "[Clubroom] Hi\r\nBcc: eve@example.org".into(),
             text: "Olá".into(),
+            unsubscribe: None,
         };
         let (envelope, bytes) = mailer.message(&email).unwrap();
         let text = String::from_utf8(bytes).unwrap();
@@ -429,6 +454,24 @@ mod tests {
         assert_eq!(envelope.to().len(), 1);
         let bad = Email { to: "not an address".into(), ..email };
         assert_eq!(mailer.message(&bad).unwrap_err(), Outcome::Refused("not an email address".into()));
+    }
+
+    #[test]
+    fn optional_mail_says_where_to_unsubscribe() {
+        let (mailer, _) = Mailer::memory();
+        let mut email = Email {
+            to: "ana@example.org".into(),
+            sender: Sender::Default,
+            subject: "[Clubroom] Hi".into(),
+            text: "Olá".into(),
+            unsubscribe: Some("https://clubroom.example/settings/notifications".into()),
+        };
+        let text = String::from_utf8(mailer.message(&email).unwrap().1).unwrap();
+        assert!(text.contains("\r\nList-Unsubscribe: <https://clubroom.example/settings/notifications>\r\n"), "{text}");
+        assert!(!text.contains("List-Unsubscribe-Post"), "one-click is #1045");
+        email.unsubscribe = None;
+        let text = String::from_utf8(mailer.message(&email).unwrap().1).unwrap();
+        assert!(!text.contains("List-Unsubscribe"), "{text}");
     }
 
     #[test]

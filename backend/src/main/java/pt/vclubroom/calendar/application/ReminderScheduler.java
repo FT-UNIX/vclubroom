@@ -41,7 +41,7 @@ class ReminderScheduler {
             events.findById(reminder.eventId())
                 .filter(e -> e.acceptsRsvp(now))
                 .ifPresent(e -> publisher.publishEvent(new EventReminderDue(e.id(), e.clubId(), e.spaceId(), e.title(),
-                    e.startsAt(), reminder.kind().name(), now)));
+                    e.startsAt(), reminder.kind().name(), now, e.location(), e.onlineUrl() != null)));
             reminder.markSent(now);
         }
     }

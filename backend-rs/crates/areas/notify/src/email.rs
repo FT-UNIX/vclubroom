@@ -89,6 +89,11 @@ impl Links {
     fn settings(&self) -> String {
         format!("{}/settings/notifications", self.public_url)
     }
+
+    /// Help & feedback: a new ticket (the account menu's entry).
+    fn help(&self) -> String {
+        format!("{}/support/new", self.public_url)
+    }
 }
 
 /// One claimed row.
@@ -103,9 +108,11 @@ struct Due {
     attempts: i32,
 }
 
-/// The email for a row, as Java writes it.
+/// The email for a row, as Java writes it. A security email (one nobody can turn off) doesn't offer to choose which
+/// emails come, and has no `List-Unsubscribe`; it says where to tell us instead (#1019).
 fn compose(due: &Due, to: &str, links: &Links) -> Email {
     let support = due.kind.is_some_and(Type::support);
+    let locked = due.kind.is_some_and(Type::locked);
     let mut text = String::new();
     if support {
         text.push_str("Clubroom Support\n================\n\n");
@@ -120,20 +127,30 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         text.push_str(link);
         text.push_str("\n\n");
     }
-    if support {
-        text.push_str("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n");
-        text.push_str("replies to this email don't reach the team.\n");
-        text.push_str("Choose which emails you get: ");
+    if locked {
+        text.push_str(
+            "--\nWe send this to every account, for its safety: it can't be turned off. Replies to this email ",
+        );
+        text.push_str("don't reach us.\nSomething wrong? Help & feedback: ");
+        text.push_str(&links.help());
+        text.push('\n');
     } else {
-        text.push_str("--\nChoose which emails you get: ");
+        if support {
+            text.push_str("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n");
+            text.push_str("replies to this email don't reach the team.\n");
+            text.push_str("Choose which emails you get: ");
+        } else {
+            text.push_str("--\nChoose which emails you get: ");
+        }
+        text.push_str(&links.settings());
+        text.push('\n');
     }
-    text.push_str(&links.settings());
-    text.push('\n');
     Email {
         to: to.to_owned(),
         sender: if support { Sender::Support } else { Sender::Default },
         subject: format!("{} {}", if support { "[Clubroom Support]" } else { "[Clubroom]" }, due.title),
         text,
+        unsubscribe: (!locked).then(|| links.settings()),
     }
 }
 
@@ -391,5 +408,24 @@ mod tests {
              because you sent this ticket. Please answer on the ticket's page:\nreplies to this email don't reach the \
              team.\nChoose which emails you get: https://club.example/settings/notifications\n"
         );
+        assert_eq!(club.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
+        assert_eq!(ticket.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
+    }
+
+    #[test]
+    fn security_emails_offer_no_way_out_but_say_where_to_tell_us() {
+        let links = Links::from_vars(|n| (n == "APP_PUBLIC_URL").then(|| "https://club.example".to_owned()));
+        let body = "An admin helped you get back into your account. If you didn't ask for this, tell us right away \
+                    through Help & feedback.";
+        let restored = compose(&due(Type::AccessRestored, Some(body), Some("/settings/security")), "a@x.org", &links);
+        assert_eq!(restored.unsubscribe, None);
+        assert!(!restored.text.contains("Choose which emails"), "{}", restored.text);
+        assert!(!restored.text.to_lowercase().contains("reply to this email"), "{}", restored.text);
+        assert!(restored.text.ends_with("Something wrong? Help & feedback: https://club.example/support/new\n"));
+        for kind in [Type::TwoFactorReset, Type::SignInMethodChanged, Type::PasswordResetLink, Type::SignInLink] {
+            let email = compose(&due(kind, None, None), "a@x.org", &links);
+            assert_eq!(email.unsubscribe, None, "{kind:?}");
+            assert!(!email.text.contains("Choose which emails"), "{kind:?}");
+        }
     }
 }

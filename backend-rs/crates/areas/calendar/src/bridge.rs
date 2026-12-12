@@ -94,6 +94,11 @@ pub struct ReminderDue {
     pub kind: String,
     #[serde(with = "platform::instant")]
     pub occurred_at: OffsetDateTime,
+    /// Where, for the reminder's text (#1019); an older row has neither.
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub online: bool,
 }
 
 pub(crate) async fn raise<T: Serialize>(conn: &mut PgConnection, kind: &str, event: &T) -> Result<(), sqlx::Error> {
