@@ -48,7 +48,7 @@ DEPLOY_WINDOW_TTL=2400
 COMPOSE_OUTPUT=()
 [ -t 1 ] || COMPOSE_OUTPUT=(--ansi never --progress plain)   # plain lines for a caller that streams them
 BY=""
-REASON=""                                    # why wait_healthy failed, for the final error line
+REASON=""                                    # why the switch failed, for the final error line
 
 say() { printf '%s\n' "$*"; }
 # The final line, on stderr. A caller that isn't a terminal (Halite Deploy) shows it next to its own Failed badge, so
@@ -408,10 +408,10 @@ preflight() {
 switch_to() {
   local target=$1
   case $target in
-    main)   git switch -q main && git pull -q --ff-only origin main || return 1 ;;
-    main@*) git switch -q --detach "${target#main@}" || return 1 ;;
-    *)      git switch -q --detach "refs/tags/$target" || return 1 ;;
-  esac
+    main)   git switch -q main && git pull -q --ff-only origin main ;;
+    main@*) git switch -q --detach "${target#main@}" ;;
+    *)      git switch -q --detach "refs/tags/$target" ;;
+  esac || { REASON="Git couldn't check out $target here."; return 1; }
   # Halite's agent refuses a deploy.sh that others can write to. A checkout under umask 002 rewrites this file as
   # 775 when its content changes; git doesn't track that bit, so this leaves the tree clean.
   chmod go-w deploy/deploy.sh
@@ -459,7 +459,7 @@ deploy() {
   local why=${REASON:+ (${REASON%.})}
   [ -z "$is_revert" ] || return 1
   if [ -n "$from" ]; then
-    say "✖ $target didn't come up healthy: putting $from back."
+    say "✖ $target failed${why}: putting $from back."
     deploy "$from" revert && fail 1 "$target failed$why; $from is live again."
     fail 4 "$target failed$why, and so did putting $from back: check \`docker compose -p $PROJECT logs backend\` now."
   fi
