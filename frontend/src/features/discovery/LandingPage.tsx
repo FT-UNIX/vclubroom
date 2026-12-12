@@ -82,7 +82,7 @@ function ClubSection({ title, seeAll, clubs }: { title: string; seeAll: string; 
     <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-        <Link to={seeAll} className="text-sm font-medium text-primary hover:underline">See all</Link>
+        <Link to={seeAll} className="text-sm font-medium text-link hover:underline">See all</Link>
       </div>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {clubs.map((club) => <li key={club.clubId}><ClubCard club={club} /></li>)}

@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { communityKeys as keys } from "./keys";
 
 export type Topic = components["schemas"]["TopicView"];
 export type AdminTopic = components["schemas"]["AdminTopicView"];
@@ -11,14 +12,6 @@ export type CommunityThread = components["schemas"]["CommunityThread"];
 /** Characters and images a community post may have (backend CommunityService). */
 export const MAX_LENGTH = 500;
 export const MAX_IMAGES = 4;
-
-const keys = {
-  all: ["community"] as const,
-  topics: ["community", "topics"] as const,
-  posts: (topic: string, following = false) => ["community", "posts", topic, following] as const,
-  thread: (id: string) => ["community", "thread", id] as const,
-  adminTopics: ["community", "admin-topics"] as const,
-};
 
 export function useTopics() {
   return useQuery({
@@ -257,3 +250,5 @@ export function usePinToProfile() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community", "pinned"] }),
   });
 }
+
+export { communityKeys } from "./keys";

@@ -38,7 +38,7 @@ describe("ApprovalQueuePage", () => {
     const chess = await card("Chess Club");
     expect(within(chess).getByText("Blitz on Fridays")).toBeTruthy();
     fireEvent.click(within(chess).getByRole("button", { name: "Show description" }));
-    expect(within(chess).getByText("Welcome").tagName).toBe("STRONG");
+    expect((await within(chess).findByText("Welcome")).tagName).toBe("STRONG");
   });
 
   it("approves a club", async () => {

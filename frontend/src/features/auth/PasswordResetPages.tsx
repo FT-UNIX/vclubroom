@@ -32,7 +32,7 @@ export function ForgotPasswordPage() {
     return (
       <Frame title="Check your email" description="If an account with a password matches, we've sent it a link. It works once, for 30 minutes.">
         <p className="text-sm text-muted-foreground">Nothing after a few minutes? Check your spam folder, or ask again in two minutes.</p>
-        <Link to="/login" className="text-sm underline">Back to log in</Link>
+        <Link to="/login" className="text-link text-sm underline underline-offset-4">Back to log in</Link>
       </Frame>
     );
   }
@@ -47,7 +47,7 @@ export function ForgotPasswordPage() {
         <Button type="submit" className="w-full" disabled={!value.trim() || ask.isPending}>Send me a link</Button>
       </form>
       <p className="text-sm text-muted-foreground">
-        You log in with 42 only? Then there's no password to reset. <Link to="/cant-log-in" className="underline">Can't log in?</Link>
+        You log in with 42 only? Then there's no password to reset. <Link to="/cant-log-in" className="text-link underline underline-offset-4">Can't log in?</Link>
       </p>
     </Frame>
   );
@@ -84,7 +84,7 @@ export function ResetPasswordPage() {
         {again.length > 0 && again !== next && <p className="text-xs text-destructive">The two passwords differ.</p>}
         {reset.isError && (
           <p role="alert" className="text-sm text-destructive">
-            {reset.error.message} {invalid && <Link to="/forgot-password" className="underline">Ask for a new link</Link>}
+            {reset.error.message} {invalid && <Link to="/forgot-password" className="text-link underline underline-offset-4">Ask for a new link</Link>}
           </p>
         )}
         <Button type="submit" className="w-full" disabled={!token || next.length < MIN || again !== next || reset.isPending}>Set password</Button>

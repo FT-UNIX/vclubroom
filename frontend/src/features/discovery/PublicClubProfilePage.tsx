@@ -1,4 +1,4 @@
-import { HistoryIcon, SearchXIcon, UsersIcon } from "lucide-react";
+import { HistoryIcon, UsersIcon } from "lucide-react";
 import { Link, useParams, Navigate } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { useMyMembership } from "@/features/membership";
@@ -8,11 +8,11 @@ import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type PublicClub, usePublicClub } from "./api";
+import { ClubNotFoundPage } from "./ClubNotFoundPage";
 
 /** /clubs/:slug/about, public (R-24): what a visitor may know about a club, and the way in. */
 export function PublicClubProfilePage() {
@@ -23,14 +23,7 @@ export function PublicClubProfilePage() {
   if (isPending) return <FullPageSpinner />;
   if (error) {
     if (error instanceof ApiError && error.status === 404) {
-      return (
-        <EmptyState
-          icon={SearchXIcon}
-          title="Club not found"
-          description="There is no public club at this address."
-          action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
-        />
-      );
+      return <ClubNotFoundPage />;
     }
     throw error;
   }
@@ -44,18 +37,19 @@ export function PublicClubProfilePage() {
         {club.bannerUrl
           ? <img src={club.bannerUrl} alt="" className="h-32 w-full object-cover sm:h-44" />
           : <div className="h-32 bg-linear-to-r from-primary/25 via-primary/10 to-muted sm:h-44" aria-hidden="true" />}
-        <div className="flex flex-wrap items-end gap-4 px-4 pb-4 sm:px-6">
+        {/* A club's name is never cut (PT-8): stacked on phones, a row from 640 px where the name wraps first */}
+        <div className="flex flex-col gap-3 px-4 pb-4 sm:flex-row sm:items-end sm:gap-4 sm:px-6">
           <div className="-mt-5 self-start rounded-[26%] bg-card p-1">
             <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" shape="square" />
           </div>
-          <div className="min-w-0 flex-1 space-y-1 pt-3">
+          <div className="min-w-0 space-y-1 sm:flex-1 sm:pt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-2xl font-semibold tracking-tight">{club.name}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{club.name}</h1>
               {club.status === "ARCHIVED" && <StatusBadge status={club.status as ClubStatus} />}
             </div>
             {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2 *:w-full sm:shrink-0 sm:flex-row sm:*:w-auto">
             <JoinCta club={club} />
           </div>
         </div>
@@ -63,7 +57,8 @@ export function PublicClubProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>About</CardTitle>
+          {/* The page's outline: the club's name (h1), About (h2), then the description's own headings under it */}
+          <CardTitle role="heading" aria-level={2}>About</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -73,7 +68,7 @@ export function PublicClubProfilePage() {
             {(club.currentEra ?? 1) > 1 && <span>Era {club.currentEra}</span>}
           </p>
           {club.description
-            ? <Markdown>{club.description}</Markdown>
+            ? <Markdown headingsBelow={2}>{club.description}</Markdown>
             : <p className="text-sm text-muted-foreground">No description yet.</p>}
           {!!club.tags?.length && (
             <ul className="flex flex-wrap gap-2" aria-label="Tags">

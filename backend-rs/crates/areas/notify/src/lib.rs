@@ -2,6 +2,9 @@
 //! ([`dispatch`]), people's choices ([`preferences`]), the inbox ([`inbox`]) and the email outbox the `mail` role
 //! sends ([`email`]).
 //!
+//! Push to phones and computers (E46-S01) is [`push`]: devices, the push outbox and its sender, which the `push`
+//! role runs; [`webpush`] is its crypto.
+//!
 //! Every notification arrives as an outbox row ([`dispatch::REQUESTED`]): from Rust areas through
 //! [`dispatch::request`], and from Java's listeners, whose dispatcher writes the same row while they're there. Java's
 //! account merge (E37-S04) still moves someone's notifications and choices, with identity.
@@ -10,14 +13,19 @@ pub mod dispatch;
 pub mod email;
 pub mod inbox;
 pub mod preferences;
+pub mod push;
 pub mod types;
+pub mod webpush;
+
+use std::sync::OnceLock;
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
+use base64::Engine as _;
 use domain::problem::Problem;
 use platform::AppState;
-use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
+use platform::http::{Access, ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -37,6 +45,37 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/me/notification-preferences", NotificationsRead, my_preferences)
         .put("/api/me/notification-preferences", NotificationsWrite, save_preferences)
         .put("/api/me/notification-preferences/groups/{group}", NotificationsWrite, save_group)
+        .get("/api/me/notification-settings", NotificationsRead, my_settings)
+        .put("/api/me/notification-settings", NotificationsWrite, save_settings)
+        // A browser's own subscription: sessions only, never a token.
+        .get("/api/me/push-subscriptions", Access::SessionOnly, my_devices)
+        .post("/api/me/push-subscriptions", Access::SessionOnly, subscribe)
+        .delete("/api/me/push-subscriptions/{subscriptionId}", Access::SessionOnly, unsubscribe)
+        .post("/api/me/push-subscriptions/{subscriptionId}/test", Access::SessionOnly, send_test)
+}
+
+/// This area's routes for the `public` role: the VAPID public key, the same for everyone.
+pub fn public_routes() -> ApiRoutes<AppState> {
+    ApiRoutes::new().public_get("/api/public/push/key", push_key)
+}
+
+/// The VAPID public key, read once from `PUSH_VAPID_KEY` (an invalid key is the push role's error to log).
+fn public_key() -> Option<&'static str> {
+    static KEY: OnceLock<Option<String>> = OnceLock::new();
+    KEY.get_or_init(|| webpush::Vapid::from_vars(|k| std::env::var(k).ok()).ok().flatten().map(|v| v.public_key))
+        .as_deref()
+}
+
+/// The browser's session id: Spring Session's `SESSION` cookie is it in base64 (until S11 moves sessions here).
+fn session_id(headers: &HeaderMap) -> Option<String> {
+    let cookies = headers.get_all(header::COOKIE).into_iter().filter_map(|v| v.to_str().ok());
+    let value = cookies.flat_map(|c| c.split(';')).find_map(|pair| pair.trim().strip_prefix("SESSION="))?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(value).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+fn device_not_found() -> ApiProblem {
+    Problem::new(404, "PUSH_SUBSCRIPTION_NOT_FOUND", "No such device.").into()
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -119,6 +158,7 @@ async fn save_preferences(
 struct GroupRequest {
     in_app: Option<bool>,
     email: Option<bool>,
+    push: Option<bool>,
 }
 
 async fn save_group(
@@ -128,7 +168,94 @@ async fn save_group(
     Body(request): Body<GroupRequest>,
 ) -> Result<Json<Vec<preferences::View>>, ApiProblem> {
     let mut tx = state.pool.begin().await?;
-    let views = preferences::save_group(&mut tx, me.0, group, request.in_app, request.email).await?;
+    let views = preferences::save_group(&mut tx, me.0, group, request.in_app, request.email, request.push).await?;
     tx.commit().await?;
     Ok(Json(views))
+}
+
+async fn my_settings(State(state): State<AppState>, Me(me): Me) -> Result<Json<push::Settings>, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(push::settings(&mut conn, me.0).await?))
+}
+
+async fn save_settings(
+    State(state): State<AppState>,
+    Me(me): Me,
+    Body(new): Body<push::Settings>,
+) -> Result<Json<push::Settings>, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(push::save_settings(&mut conn, me.0, new).await?))
+}
+
+/// 404 `PUSH_UNAVAILABLE` without a key: the app then offers no push.
+async fn push_key() -> Result<Json<Value>, ApiProblem> {
+    let key = public_key().ok_or_else(|| {
+        ApiProblem::from(Problem::new(404, "PUSH_UNAVAILABLE", "Push notifications aren't set up here."))
+    })?;
+    Ok(Json(json!({ "publicKey": key })))
+}
+
+async fn my_devices(
+    State(state): State<AppState>,
+    Me(me): Me,
+    headers: HeaderMap,
+) -> Result<Json<Vec<push::Device>>, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(push::list(&mut conn, me.0, session_id(&headers).as_deref()).await?))
+}
+
+async fn subscribe(
+    State(state): State<AppState>,
+    Me(me): Me,
+    headers: HeaderMap,
+    Body(new): Body<push::NewSubscription>,
+) -> Result<(StatusCode, Json<push::Device>), ApiProblem> {
+    if public_key().is_none() {
+        return Err(Problem::new(409, "PUSH_UNAVAILABLE", "Push notifications aren't set up here.").into());
+    }
+    let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
+    let mut tx = state.pool.begin().await?;
+    let session = session_id(&headers);
+    let device =
+        match push::subscribe(&mut tx, me.0, session.as_deref(), &new, agent, OffsetDateTime::now_utc()).await? {
+            Ok(device) => device,
+            Err(push::Refused::Endpoint) => {
+                return Err(ApiProblem::bad_request("PUSH_ENDPOINT_NOT_ALLOWED", "This push service isn't supported."));
+            }
+            Err(push::Refused::Keys) => {
+                return Err(ApiProblem::bad_request("INVALID_PUSH_KEYS", "The subscription's keys aren't valid."));
+            }
+        };
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(device)))
+}
+
+async fn unsubscribe(
+    State(state): State<AppState>,
+    Me(me): Me,
+    PathParam(id): PathParam<Uuid>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    if push::remove(&mut conn, me.0, id).await? { Ok(StatusCode::NO_CONTENT) } else { Err(device_not_found()) }
+}
+
+async fn send_test(
+    State(state): State<AppState>,
+    Me(me): Me,
+    PathParam(id): PathParam<Uuid>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut tx = state.pool.begin().await?;
+    match push::queue_test(&mut tx, me.0, id, OffsetDateTime::now_utc()).await? {
+        Ok(()) => {
+            tx.commit().await?;
+            Ok(StatusCode::ACCEPTED)
+        }
+        Err(push::TestRefused::NotMine) => Err(device_not_found()),
+        Err(push::TestRefused::TooMany) => Err(Problem::new(
+            429,
+            "TOO_MANY_PUSH_TESTS",
+            "You've sent three tests to this device in the last hour. Try again later.",
+        )
+        .into()),
+    }
 }

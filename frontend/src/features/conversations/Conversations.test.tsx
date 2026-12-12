@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -9,6 +8,7 @@ import { ConversationPage } from "./ConversationPage";
 import { MessageButton } from "./MessageButton";
 import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
+import { TestRouter } from "@/shared/navigation/testing";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -31,9 +31,15 @@ function backend(answers: Record<string, unknown>) {
   for (const m of [api.POST, api.PUT, api.PATCH, api.DELETE]) vi.mocked(m).mockResolvedValue({ data: { id: "c1" } } as never);
 }
 
-function renderAt(path: string, routes: { path: string; element: React.ReactNode }[]) {
-  const router = createMemoryRouter([...routes, { path: "/messages/:id", element: <p>opened conversation</p> }], { initialEntries: [path] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+/** The first route is the page under test; the others, and an opened conversation, show where navigation went. */
+function renderAt(url: string, [page, ...others]: { path: string; element: React.ReactNode }[], layouts?: React.ReactNode[]) {
+  const routes = Object.fromEntries(others.map((route) => [route.path, route.element]));
+  if (page!.path !== "/messages/:id") routes["/messages/:id"] = <p>opened conversation</p>;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TestRouter url={url} path={page!.path} routes={routes} layouts={layouts}>{page!.element}</TestRouter>
+    </QueryClientProvider>,
+  );
 }
 
 afterEach(() => {
@@ -56,7 +62,7 @@ describe("MessagesPage (E27-S02)", () => {
   it("lists conversations with the other person, the last message and what's unread", async () => {
     backend({ "/api/conversations": [conversation], "/api/me/friends": [] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
-    const list = await screen.findByRole("list", { name: "Conversations" });
+    const list = await screen.findByRole("list", { name: "Chats" });
     const link = within(list).getByRole("link");
     expect(link.getAttribute("href")).toBe("/messages/c1");
     expect(within(link).getByText("Bob")).toBeTruthy();
@@ -71,26 +77,30 @@ describe("MessagesPage (E27-S02)", () => {
     const many = Array.from({ length: 7 }, (_, i) => ({ ...conversation, id: `d${i}`, people: [{ ...bob, id: `u-${i}`, displayName: `Person ${i}` }], unread: 0 }));
     backend({ "/api/conversations": [groupRow, ...many], "/api/me": me, "/api/me/friends": [], "/api/presence": [] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
-    const list = await screen.findByRole("list", { name: "Conversations" });
+    const list = await screen.findByRole("list", { name: "Chats" });
     const group = within(list).getAllByRole("link")[0]!;
     expect(within(group).getByText("Bob and Cy")).toBeTruthy();
     expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
-    expect(within(screen.getByRole("list", { name: "Conversations" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
+    expect(within(screen.getByRole("list", { name: "Chats" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
   });
 
   it("asks to pick a conversation in the right pane until one is open (E58-S06)", async () => {
     const { PickConversation } = await import("./MessagesPage");
     backend({ "/api/conversations": [conversation], "/api/me": me, "/api/me/friends": [] });
-    renderAt("/messages", [{ path: "/messages", element: <MessagesPage />, children: [{ index: true, element: <PickConversation /> }] } as never]);
+    renderAt("/messages", [{ path: "/messages", element: <PickConversation /> }], [<MessagesPage key="messages" />]);   // its right pane
     expect(await screen.findByText("Pick a conversation")).toBeTruthy();
-    expect(within(await screen.findByRole("list", { name: "Conversations" })).getByRole("link").getAttribute("aria-current")).toBeNull();
+    expect(within(await screen.findByRole("list", { name: "Chats" })).getByRole("link").getAttribute("aria-current")).toBeNull();
   });
 
   it("starts a conversation with a friend from New message", async () => {
     backend({ "/api/conversations": [], "/api/me/friends": [{ person: bob, since: "2026-12-01T09:00:00Z" }] });
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
-    expect(await screen.findByText("No messages yet")).toBeTruthy();
+    // PM-6: a new account's empty state, with a way to people and no Chats label (there's no list)
+    expect(await screen.findByText("No conversations yet")).toBeTruthy();
+    expect(screen.getByText("Find friends in your clubs, then message them here.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Find people" }).getAttribute("href")).toBe("/people/discover");
+    expect(screen.queryByText("Chats")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New message" }));
     fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("checkbox", { name: "Bob" }));
     expect(screen.queryByRole("textbox", { name: "Group name (optional)" })).toBeNull();             // one person: direct

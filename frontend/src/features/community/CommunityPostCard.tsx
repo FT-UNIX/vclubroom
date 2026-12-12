@@ -60,7 +60,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <PersonLink login={post.author?.login} name={name} className="font-medium" />
         {post.author?.login && <span className="text-muted-foreground">@{post.author.login}</span>}
-        <time dateTime={post.createdAt} title={post.createdAt ? formatDateTime(post.createdAt) : ""} className="text-xs text-muted-foreground">
+        <time suppressHydrationWarning dateTime={post.createdAt} title={post.createdAt ? formatDateTime(post.createdAt) : ""} className="text-xs text-muted-foreground">
           {post.createdAt ? formatRelative(post.createdAt) : ""}
         </time>
         {showTopic && post.topic && !post.rootId && (

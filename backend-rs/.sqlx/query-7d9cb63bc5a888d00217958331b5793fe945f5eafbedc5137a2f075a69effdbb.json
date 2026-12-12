@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM notification.push_subscriptions WHERE user_id = $1 AND session_hash = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d9cb63bc5a888d00217958331b5793fe945f5eafbedc5137a2f075a69effdbb"
+}

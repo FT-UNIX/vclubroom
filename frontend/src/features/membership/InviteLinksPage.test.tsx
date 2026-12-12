@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { InviteLinksPage } from "./InviteLinksPage";
+import { choose, optionsOf } from "@/shared/ui/selectTesting";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -28,14 +29,14 @@ afterEach(() => {
 describe("InviteLinksPage", () => {
   it("makes a link with an allowed expiry and an optional limit, and shows it once", async () => {
     renderPage();
-    fireEvent.change(await screen.findByLabelText("Works for"), { target: { value: "24" } });
+    await choose(await screen.findByRole("combobox", { name: "Works for" }), "1 day");
     fireEvent.change(screen.getByLabelText("Use limit (optional)"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Make a link" }));
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/invite-links",
       { params: { path: { clubId: "c1" } }, body: { expiresInHours: 24, maxUses: 5 } }));
     expect((await screen.findByLabelText("New invite link") as HTMLInputElement).value).toBe(`${window.location.origin}/invite/tok123`);
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["1 hour", "1 day", "7 days", "30 days"]);
+    expect(await optionsOf(screen.getByRole("combobox", { name: "Works for" }))).toEqual(["1 hour", "1 day", "7 days", "30 days"]);
   });
 
   it("refuses a use limit outside 1-1000", async () => {

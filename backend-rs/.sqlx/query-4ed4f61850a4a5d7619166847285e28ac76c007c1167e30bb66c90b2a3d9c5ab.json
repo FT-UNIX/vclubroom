@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.push_deliveries\n                 SET attempts = $2, last_error = $3, claimed_until = NULL, next_attempt_at = $4,\n                     failed_at = CASE WHEN $5 THEN $6::timestamptz ELSE NULL END\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Varchar",
+        "Timestamptz",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ed4f61850a4a5d7619166847285e28ac76c007c1167e30bb66c90b2a3d9c5ab"
+}

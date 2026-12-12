@@ -1,18 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { spaceKeys } from "./keys";
 
 export type Space = components["schemas"]["SpaceView"];
 export type Channel = components["schemas"]["ChannelView"];
 export type Rule = components["schemas"]["RuleRequest"];
 export type AccessLevel = Rule["level"];
-
-/** Query keys of this feature (08-frontend §5.1). Spaces sit under ["club", clubId], so joining refreshes them. */
-export const spaceKeys = {
-  ofClub: (clubId: string) => ["club", clubId, "spaces"] as const,
-  managed: (clubId: string) => ["club", clubId, "spaces", { includeArchived: true }] as const,
-  channel: (channelId: string) => ["channel", channelId] as const,
-};
 
 /** The spaces of a club the viewer can read, with their channels and flags (the sidebar). */
 export function useClubSpaces(clubId: string) {
@@ -110,9 +104,11 @@ export type BusyChannel = components["schemas"]["BusyChannel"];
 /** "Busy now" on the club Home (E34-S04): up to 5 channels with activity in the last hour, busiest first. */
 export function useBusyChannels(clubId: string, enabled = true) {
   return useQuery({
-    queryKey: ["club", clubId, "busy"],
+    queryKey: spaceKeys.busy(clubId),
     queryFn: async () => (await api.GET("/api/clubs/{clubId}/busy", { params: { path: { clubId } } })).data ?? [],
     enabled: enabled && !!clubId,
     refetchInterval: 60_000,
   });
 }
+
+export { spaceKeys } from "./keys";

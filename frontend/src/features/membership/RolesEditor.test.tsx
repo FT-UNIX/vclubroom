@@ -57,7 +57,7 @@ describe("RolesEditor", () => {
     renderEditor(["ROLE_MANAGE", "EVENT_MANAGE"]);
     fireEvent.click(await screen.findByRole("button", { name: "New role" }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
-    expect((within(dialog).getByRole("checkbox", { name: /Remove members/ }) as HTMLInputElement).disabled).toBe(true);
+    expect(within(dialog).getByRole("checkbox", { name: /Remove members/ }).hasAttribute("data-disabled")).toBe(true);
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " Board " } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /Manage events/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create role" }));

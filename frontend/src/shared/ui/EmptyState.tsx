@@ -6,18 +6,21 @@ import { Duck, type DuckPose } from "./Duck";
  * Friendly placeholder for empty lists, missing pages and errors: a duck pose (or an icon), a short title,
  * one sentence and at most one action. Show one duck per screen.
  */
-export function EmptyState({ icon: Icon, pose, title, description, action }: {
+export function EmptyState({ icon: Icon, pose, title, description, action, page = false }: {
   icon?: LucideIcon;
   /** Duck pose instead of the icon: clipboard (something to fill), nap (nothing new), confused (errors), idle. */
   pose?: DuckPose;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
+  /** A whole page (404, 403, an error): the title is the page's h1, in the display face even with an icon. */
+  page?: boolean;
 }) {
+  const Heading = page ? "h1" : "h2";
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-10 text-center">
       {pose ? <Duck pose={pose} size={80} /> : Icon && <Icon className="size-8 text-muted-foreground" aria-hidden="true" />}
-      <h2 className={pose ? "font-display text-[28px] leading-none font-normal" : "text-lg font-semibold"}>{title}</h2>
+      <Heading className={pose || page ? "font-display text-[28px] leading-none font-normal" : "text-lg font-semibold"}>{title}</Heading>
       {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
       {action}
     </div>

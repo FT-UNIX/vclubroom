@@ -127,11 +127,7 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(media::sizes::consume(pool.clone(), objects, outbox.clone(), stopped(stopping.clone())));
         tracing::info!("media: link icons, orphaned uploads, the buckets, storage's health and measuring uploads");
     }
-    if roles.has(Role::Mail)
-        && let Some(sending) = mail(&pool, var, stopped(stopping.clone()))
-    {
-        tasks.spawn(sending);
-    }
+    spawn_senders(&mut tasks, &roles, &pool, var, &stopping);
     // The worker role's tasks. Each is safe on several instances at once.
     if roles.has(Role::Worker) {
         let handlers = server::events::Handlers {
@@ -170,6 +166,32 @@ async fn run(roles: Roles) -> Result<(), String> {
     Ok(())
 }
 
+/// The mail and push roles' senders: the outboxes going out to people (E61-S08, E46-S01).
+fn spawn_senders(
+    tasks: &mut tokio::task::JoinSet<()>,
+    roles: &Roles,
+    pool: &platform::db::PgPool,
+    var: impl Fn(&str) -> Option<String> + Copy,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) {
+    let stopped = || {
+        let mut rx = stopping.clone();
+        async move {
+            let _ = rx.wait_for(|s| *s).await;
+        }
+    };
+    if roles.has(Role::Mail)
+        && let Some(sending) = mail(pool, var, stopped())
+    {
+        tasks.spawn(sending);
+    }
+    if roles.has(Role::Push)
+        && let Some(sending) = push(pool, var, stopped())
+    {
+        tasks.spawn(sending);
+    }
+}
+
 /// The mail role's sender (E61-S08), or None (and an error in the log) when the email settings aren't valid (a login
 /// without TLS, a login without its password). That doesn't stop the process: mail shares its service with media,
 /// which must keep running. The emails wait in the outbox and the status page says they're late.
@@ -185,6 +207,36 @@ fn mail(
         }
         Err(error) => {
             tracing::error!(%error, "mail: the email settings aren't valid, so no email is sent");
+            None
+        }
+    }
+}
+
+/// The push role's sender (E46-S01), or None: without `PUSH_VAPID_KEY` push is off (the app hides it, as the public
+/// key route says 404), and a key that isn't valid is logged and push stays off, as for mail's settings.
+fn push(
+    pool: &platform::db::PgPool,
+    var: impl Fn(&str) -> Option<String>,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> Option<impl Future<Output = ()> + Send + 'static> {
+    let vapid = match notify::webpush::Vapid::from_vars(&var) {
+        Ok(Some(vapid)) => vapid,
+        Ok(None) => {
+            tracing::info!("push: no PUSH_VAPID_KEY, so push is off");
+            return None;
+        }
+        Err(error) => {
+            tracing::error!(%error, "push: the VAPID key isn't valid, so no push is sent");
+            return None;
+        }
+    };
+    match notify::push::Sender::http() {
+        Ok(sender) => {
+            tracing::info!("push: the push outbox");
+            Some(notify::push::send_periodically(pool.clone(), sender, vapid, stop))
+        }
+        Err(error) => {
+            tracing::error!(%error, "push: couldn't set up TLS, so no push is sent");
             None
         }
     }

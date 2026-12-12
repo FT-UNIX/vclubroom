@@ -20,6 +20,7 @@ import { Switch } from "@/shared/ui/switch";
 import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess, useFortyTwoLoginVisibility, useOverrideLabel } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
+import { ChoiceSelect } from "@/shared/ui/select";
 
 type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
 
@@ -216,11 +217,8 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         </Field>
         <Field>
           <FieldLabel htmlFor="new-label">Label</FieldLabel>
-          <select id="new-label" value={label} onChange={(e) => setLabel(e.target.value as "GUEST" | "PARTNER")}
-                  className="h-9 rounded-md border bg-background px-2 text-sm">
-            <option value="GUEST">Guest</option>
-            <option value="PARTNER">Partner</option>
-          </select>
+          <ChoiceSelect id="new-label" value={label} onValueChange={(next) => setLabel(next || "GUEST")} className="w-full"
+                        options={[{ value: "GUEST", label: "Guest" }, { value: "PARTNER", label: "Partner" }] as const} />
           <p className="text-xs text-muted-foreground">Shown after their name. Once linked to 42, they get 42's label instead (Staff, Alumni or none).</p>
         </Field>
         <label className="flex items-center gap-3 text-sm">
@@ -350,19 +348,17 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
 }
 
 /** U-16: Automatic follows 42 (Staff, Alumni) or the local label; any other choice overrides it. */
+const LABEL_CHOICES = [
+  { value: "", label: "Label: automatic" }, { value: "STAFF", label: "Label: Staff" }, { value: "ALUMNI", label: "Label: Alumni" },
+  { value: "GUEST", label: "Label: Guest" }, { value: "PARTNER", label: "Label: Partner" }, { value: "NONE", label: "No label" },
+] as const;
+
 function LabelChoice({ user }: { user: AdminUser }) {
   const override = useOverrideLabel();
   return (
-    <select aria-label={`Label of ${user.displayName ?? user.login}`} value={user.labelOverride ?? ""} disabled={override.isPending}
-            onChange={(e) => override.mutate({ userId: user.id ?? "", labelOverride: e.target.value }, { onError: (err) => toast.error(err.message) })}
-            className="h-8 rounded-md border bg-background px-2 text-sm">
-      <option value="">Label: automatic</option>
-      <option value="STAFF">Label: Staff</option>
-      <option value="ALUMNI">Label: Alumni</option>
-      <option value="GUEST">Label: Guest</option>
-      <option value="PARTNER">Label: Partner</option>
-      <option value="NONE">No label</option>
-    </select>
+    <ChoiceSelect aria-label={`Label of ${user.displayName ?? user.login}`} value={user.labelOverride ?? ""} disabled={override.isPending}
+                  onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toast.error(err.message) })}
+                  options={LABEL_CHOICES} />
   );
 }
 

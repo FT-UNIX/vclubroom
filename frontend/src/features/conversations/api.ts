@@ -4,19 +4,11 @@ import { type Typist, useTypingSignal, useTypists } from "@/shared/realtime/typi
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
+import { conversationKeys } from "./keys";
 
 export type Conversation = components["schemas"]["ConversationView"];
 export type DirectMessage = components["schemas"]["DirectMessageView"];
 export type MessagingSettings = components["schemas"]["MessagingSettings"];
-
-export const conversationKeys = {
-  all: ["conversations"] as const,
-  list: ["conversations", "list"] as const,
-  one: (id: string) => ["conversations", "one", id] as const,
-  messages: (id: string) => ["conversations", "messages", id] as const,
-  canMessage: (userId: string) => ["conversations", "can-message", userId] as const,
-  settings: ["conversations", "settings"] as const,
-};
 
 /** My conversations, the most recently active first (E27-S02). */
 export function useConversations(enabled = true) {
@@ -27,10 +19,10 @@ export function useConversations(enabled = true) {
   });
 }
 
-/** The total of my unread direct messages, for the top bar. */
-export function useUnreadMessages(enabled = true): number {
+/** How many of my conversations have unread messages: the Messages badge (PM-1, E59-S10), not the messages in them. */
+export function useUnreadConversations(enabled = true): number {
   const { data } = useConversations(enabled);
-  return (Array.isArray(data) ? data : []).reduce((sum, c) => sum + (c.unread ?? 0), 0);
+  return (Array.isArray(data) ? data : []).filter((c) => (c.unread ?? 0) > 0).length;
 }
 
 export function useConversation(id: string) {
@@ -91,7 +83,7 @@ export function useConversationsLive() {
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     }
     void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
-  });
+  }, { resync: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.list }) });   // E43-S06: once listening
 }
 
 /**
@@ -230,3 +222,5 @@ export function useSaveMessagingSettings() {
     onSuccess: (data) => queryClient.setQueryData(conversationKeys.settings, data),
   });
 }
+
+export { conversationKeys } from "./keys";

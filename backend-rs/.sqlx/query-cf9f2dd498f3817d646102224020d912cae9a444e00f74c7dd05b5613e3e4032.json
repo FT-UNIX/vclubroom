@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT show_message_text FROM notification.settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "show_message_text",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification.settings",
+            "name": "show_message_text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cf9f2dd498f3817d646102224020d912cae9a444e00f74c7dd05b5613e3e4032"
+}

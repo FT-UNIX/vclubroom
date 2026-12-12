@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
-import { DeveloperSettings, PrivacySettings, SecuritySettings, SettingsIndex, SettingsLayout } from ".";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
+import { DeveloperSettings, PrivacySettings, SecuritySettings, SettingsIndex } from ".";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 
@@ -13,16 +13,15 @@ function renderAt(path: string, provider: "LOCAL" | "FORTY_TWO" = "LOCAL") {
       : p === "/api/me/two-factor" ? { available: true, enabled: true }
       : p === "/api/me/sign-in-methods" ? { passwordSet: provider === "LOCAL", fortyTwoLinked: provider === "FORTY_TWO" } : [],
   })) as never);
-  const router = createMemoryRouter([{
-    path: "/settings", element: <SettingsLayout />, children: [
-      { index: true, element: <SettingsIndex /> },
-      { path: "security", element: <SecuritySettings /> },
-      { path: "developer", element: <DeveloperSettings /> },
-      { path: "privacy", element: <PrivacySettings /> },
-    ],
-  }, { path: "/people/:tab", element: <p>People page</p> }], { initialEntries: [path] });
-  render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
-  return router;
+  // Each page on its own (on the shared TestRouter, so this runs in both apps): none of these is about the layout's list
+  let router!: TestRouterHandle;
+  render(<QueryClientProvider client={new QueryClient()}>
+    <TestRouter url={path} path="/settings" onReady={(r) => { router = r; }} routes={{
+      "/settings/security": <SecuritySettings />, "/settings/developer": <DeveloperSettings />,
+      "/settings/privacy": <PrivacySettings />, "/people/:tab": <p>People page</p>,
+    }}><SettingsIndex /></TestRouter>
+  </QueryClientProvider>);
+  return { get location() { return router.location(); } };
 }
 
 afterEach(() => {
@@ -43,8 +42,8 @@ describe("Settings (E34-S05)", () => {
 
   it("sends old one-page anchors to their new page", async () => {
     const router = renderAt("/settings#tokens");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/developer"));
-    expect(router.state.location.hash).toBe("#tokens");
+    await waitFor(() => expect(router.location.pathname).toBe("/settings/developer"));
+    expect(router.location.hash).toBe("#tokens");
     expect(screen.getByRole("heading", { name: "Tokens" })).toBeTruthy();       // E20-S02
     expect(screen.getByRole("heading", { name: "Your apps" })).toBeTruthy();    // E20-S04
   });
@@ -52,7 +51,7 @@ describe("Settings (E34-S05)", () => {
   it("sends old friend links to People's requests (E59-S04)", async () => {
     for (const old of ["/settings/privacy#friends", "/settings#friends"]) {
       const router = renderAt(old);
-      await waitFor(() => expect(router.state.location.pathname).toBe("/people/requests"));
+      await waitFor(() => expect(router.location.pathname).toBe("/people/requests"));
       cleanup();
     }
   });

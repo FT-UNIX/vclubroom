@@ -32,7 +32,7 @@ export function BioForm({ login }: { login: string }) {
       </Field>
       <div className="flex gap-2">
         <Button type="submit" disabled={length > MAX || bio === saved || change.isPending}>Save</Button>
-        <Link to={`/u/${login}`} className="self-center text-sm underline underline-offset-4">See my profile</Link>
+        <Link to={`/u/${login}`} className="text-link self-center text-sm underline underline-offset-4">See my profile</Link>
       </div>
     </form>
   );

@@ -1,4 +1,4 @@
-import { CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
+import { BanIcon, CrownIcon, FlagIcon, ImageIcon, MoreHorizontalIcon, UserRoundXIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import { BadgeList } from "@/features/goals";
 import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } from "./api";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ProfileLinks } from "./ProfileLinks";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -43,7 +44,7 @@ export function ProfilePage() {
 
   if (isPending) return <Skeleton className="h-48" />;
   if (error instanceof ApiError && error.status === 404) {
-    return <EmptyState icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
+    return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
   }
   if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
   const person = profile.person;
@@ -58,10 +59,14 @@ export function ProfilePage() {
   return (
     <div className="max-w-2xl space-y-8">
       {person.active && (
-        <div aria-hidden="true" className="h-28 overflow-hidden rounded-xl sm:h-36" style={{ backgroundColor: accentOf(look?.accent).fill }}>
-          {/* No banner: the accent with a pixel dither (as clubs have), never a flat block. */}
+        <div aria-hidden="true" className={cn("h-28 overflow-hidden rounded-xl sm:h-36", !look?.accent && !look?.bannerUrl && "border bg-card")}
+             style={look?.accent ? { backgroundColor: accentOf(look.accent).fill } : undefined}>
+          {/* No banner: a quiet pixel dither, never a flat block. Without a chosen accent it's the club banners' (the
+              card with the dither at 6% of the foreground, both themes); with one, the accent under a 6% white dither. */}
           {look?.bannerUrl ? <img src={look.bannerUrl} alt="" className="size-full object-cover" />
-            : <div className="size-full [background-image:repeating-conic-gradient(rgb(255_255_255/0.14)_0_25%,transparent_0_50%)] [background-size:8px_8px]" />}
+            : <div className={cn("size-full [background-size:8px_8px]", look?.accent
+                ? "[background-image:repeating-conic-gradient(rgb(255_255_255/0.06)_0_25%,transparent_0_50%)]"
+                : "[background-image:repeating-conic-gradient(color-mix(in_oklch,var(--foreground)_6%,transparent)_0_25%,transparent_0_50%)]")} />}
         </div>
       )}
       <header className="flex flex-wrap items-center gap-4">
@@ -87,15 +92,18 @@ export function ProfilePage() {
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
                 onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
               })}>Unblock</Button>
-            : <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Block</Button>)}
-          {!isMe && person.id && person.active && (
+            : null)}
+          {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
+          {!isMe && person.id && (person.active || !isBlocked) && (
             <DropdownMenu>
               <DropdownMenuTrigger aria-label={`More for ${name}`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
                 <MoreHorizontalIcon aria-hidden="true" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> Report {name}</DropdownMenuItem>
-                {person.avatarUrl && <DropdownMenuItem onClick={() => setReporting("PROFILE_PICTURE")}><ImageIcon /> Report picture</DropdownMenuItem>}
+              {/* Wide enough for "Block <name>" on one line, never wider than the screen; it opens toward the centre (S06 review) */}
+              <DropdownMenuContent align="end" className="w-auto min-w-[220px] max-w-[calc(100vw-32px)]">
+                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="truncate">Report {name}</span></DropdownMenuItem>}
+                {person.active && person.avatarUrl && <DropdownMenuItem onClick={() => setReporting("PROFILE_PICTURE")}><ImageIcon /> <span className="truncate">Report picture</span></DropdownMenuItem>}
+                {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {name}</span></DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

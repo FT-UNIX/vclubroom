@@ -1,6 +1,7 @@
 import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { calendarKeys } from "./keys";
 
 export type ClubEvent = components["schemas"]["EventView"];
 export type ScheduleEventInput = components["schemas"]["ScheduleEventRequest"];
@@ -10,13 +11,6 @@ export type RsvpStatus = NonNullable<ClubEvent["myRsvp"]>;
 export type CalendarRange = { from: string; to: string };
 
 /** Query keys of this feature (08-frontend §5.1): every calendar view lives under ["calendar"]. */
-export const calendarKeys = {
-  event: (eventId: string) => ["event", eventId] as const,
-  attendees: (eventId: string) => ["event", eventId, "attendees"] as const,
-  all: ["calendar"] as const,
-  campus: (scope: "all" | "mine", range: CalendarRange | null) => ["calendar", scope, range] as const,
-  club: (clubId: string, range: CalendarRange | null) => ["calendar", "club", clubId, range] as const,
-};
 
 /** The campus calendar for the visible range; the previous range stays on screen while the next one loads. */
 export function useCampusCalendar(scope: "all" | "mine", range: CalendarRange | null) {
@@ -136,3 +130,5 @@ export function useTurnOffCalendarFeed() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: feedKeys.mine }),
   });
 }
+
+export { calendarKeys } from "./keys";

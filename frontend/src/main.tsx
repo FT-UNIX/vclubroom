@@ -6,8 +6,10 @@ import { Providers } from "./app/providers";
 import { router } from "./app/router";
 import { bootstrapCsrf } from "./shared/api/client";
 import { listenForInstallPrompt } from "./shared/lib/installPrompt";
+import { trackVisualViewport } from "./shared/lib/visualViewport";
 listenForInstallPrompt(); // E42-S05: the event can come before the first render
 void bootstrapCsrf(); // ensures the XSRF-TOKEN cookie exists before the first POST
+trackVisualViewport(); // E57-S10: the chat and sheets stay above the iOS keyboard
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

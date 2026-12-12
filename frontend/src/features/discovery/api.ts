@@ -18,6 +18,23 @@ export interface DirectoryFilters {
   page: number;
 }
 
+/** The filters in a directory URL's query; the web server reads them the same way to send the first page (E43-S04). */
+export function readFilters(params: URLSearchParams): DirectoryFilters {
+  return {
+    q: params.get("q") ?? undefined,
+    category: params.get("category") ?? undefined,
+    tag: params.get("tag") ?? undefined,
+    sort: params.get("sort") ?? "active",
+    status: params.get("status") === "ALL" ? "ALL" : "ACTIVE",
+    page: Math.max(Number(params.get("page") ?? 0) || 0, 0),
+  };
+}
+
+/** The directory request's query for some filters (the browser's hook and the web server send the same one). */
+export function directoryQuery(filters: DirectoryFilters) {
+  return { ...filters, size: PAGE_SIZE };
+}
+
 /** Query keys of this feature (08-frontend §5.1): anonymous data lives under ["public"]. */
 export const discoveryKeys = {
   landing: () => ["public", "landing"] as const,
@@ -49,7 +66,7 @@ export function useDirectory(filters: DirectoryFilters) {
   return useQuery({
     queryKey: discoveryKeys.directory(filters),
     queryFn: async () => (await api.GET("/api/public/clubs", {
-      params: { query: { ...filters, size: PAGE_SIZE } },
+      params: { query: directoryQuery(filters) },
     })).data,
     placeholderData: keepPreviousData,
   });

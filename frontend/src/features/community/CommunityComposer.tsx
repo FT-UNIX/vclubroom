@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/textarea";
 import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { ChoiceSelect } from "@/shared/ui/select";
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
@@ -48,19 +49,17 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
                 aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
                 value={body} onChange={(e) => setBody(e.target.value)} />
       {emoji.list}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES}
+      {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES} compact
                        onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
           {!replyTo && !topicId && !quoteOf && (
-            <select aria-label="Topic" value={chosenTopic} onChange={(e) => setChosenTopic(e.target.value)}
-                    className="h-8 rounded-md border bg-background px-2 text-sm">
-              <option value="">Choose a topic…</option>
-              {(topics ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            <ChoiceSelect aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic} onValueChange={setChosenTopic}
+                          className="min-w-0 flex-1 sm:max-w-48 sm:flex-none" options={(topics ?? []).map((t) => ({ value: t.id ?? "", label: t.name ?? "" }))} />
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <span aria-live="polite" className={cn("text-xs tabular-nums text-muted-foreground", length > MAX_LENGTH && "text-destructive")}>
             {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
           </span>

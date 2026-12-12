@@ -3,13 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- E57-S10 (SA-1): drawn under the notch and home indicator, insets in theme.css; the keyboard resizes the layout.
+         Zoom stays (no maximum-scale), for WCAG 1.4.4. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <!-- E42-S05: installable -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6fb" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1222" />
     <meta name="apple-mobile-web-app-title" content="Clubroom" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Clubroom</title>
   </head>
   <body>

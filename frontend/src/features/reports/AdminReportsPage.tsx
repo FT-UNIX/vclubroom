@@ -59,7 +59,7 @@ function ClubContentQueue() {
                   <Link to={`/c/${row.clubSlug}`} className="hover:underline">{row.clubName}</Link>
                   {" · "}{(r.targetType ?? "").toLowerCase().replaceAll("_", " ")}
                   {" · "}{row.reporters ?? 1} {(row.reporters ?? 1) === 1 ? "report" : "reports"}
-                  {row.firstReportedAt && ` · since ${formatRelative(row.firstReportedAt)}`}
+                  {row.firstReportedAt && <> · since <span suppressHydrationWarning>{formatRelative(row.firstReportedAt)}</span></>}
                 </p>
                 <p className="font-semibold">{r.reason}</p>
                 {r.excerpt && <p className="line-clamp-3 text-sm break-words text-muted-foreground">{r.excerpt}</p>}

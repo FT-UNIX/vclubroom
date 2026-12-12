@@ -8,6 +8,7 @@ import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { CommunityTab } from "./CommunityTab";
 import { CommunityThreadPage } from "./CommunityThreadPage";
 import { CommunityTopicsPage } from "./CommunityTopicsPage";
+import { choose } from "@/shared/ui/selectTesting";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -46,7 +47,7 @@ describe("CommunityTab (E32-S01)", () => {
 
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Hello everyone" } });
     expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);    // no topic yet
-    fireEvent.change(screen.getByRole("combobox", { name: "Topic" }), { target: { value: "t1" } });
+    await choose(screen.getByRole("combobox", { name: "Topic" }), "General");
     fireEvent.click(screen.getByRole("button", { name: "Post" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts",
       { body: { body: "Hello everyone", mediaIds: [], topicId: "t1" } }));

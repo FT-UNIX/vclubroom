@@ -1,3 +1,4 @@
+import { CountBadge } from "@/shared/ui/CountBadge";
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
@@ -126,11 +127,7 @@ function ClubTile({ club }: { club: MyClub }) {
             aria-label={unread > 0 ? `${name}, ${unread} unread` : name}>
         <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
-        {unread > 0 && (
-          <span aria-hidden="true" className="absolute top-0 right-1 min-w-5 rounded-sm bg-destructive px-1 text-center text-[11px] leading-5 font-bold text-white">
-            {unread >= 100 ? "99+" : unread}
-          </span>
-        )}
+        <CountBadge count={unread} className="absolute top-0 right-1" />
       </Link>
     </li>
   );

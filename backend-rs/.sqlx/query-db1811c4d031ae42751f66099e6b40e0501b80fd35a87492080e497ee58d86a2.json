@@ -1,0 +1,126 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH claimed AS (\n               SELECT d.id FROM notification.push_deliveries d\n               WHERE d.failed_at IS NULL AND d.sent_at IS NULL AND d.next_attempt_at <= $1 AND (d.claimed_until IS NULL OR d.claimed_until <= $1)\n               ORDER BY d.next_attempt_at LIMIT $2 FOR UPDATE SKIP LOCKED)\n           UPDATE notification.push_deliveries d SET claimed_until = $3\n           FROM claimed, notification.push_subscriptions s\n           WHERE d.id = claimed.id AND s.id = d.subscription_id\n           RETURNING d.id, d.subscription_id AS subscription, s.user_id, s.endpoint, s.p256dh, s.auth, d.payload,\n                     d.urgency, d.attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.push_deliveries",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subscription",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.push_deliveries",
+            "name": "subscription_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "endpoint",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "endpoint"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "p256dh",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "p256dh"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "auth",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "auth"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "payload",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notification.push_deliveries",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "urgency",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.push_deliveries",
+            "name": "urgency"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "notification.push_deliveries",
+            "name": "attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "db1811c4d031ae42751f66099e6b40e0501b80fd35a87492080e497ee58d86a2"
+}

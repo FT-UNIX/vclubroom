@@ -1,22 +1,18 @@
 import { LockIcon } from "lucide-react";
-import { Navigate, NavLink, Outlet } from "@/shared/navigation";
+import { Navigate, NavLink, Outlet, useParams } from "@/shared/navigation";
 import { can, useJoinRequests, useMyMembership } from "@/features/membership";
-import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { PageHeader } from "@/shared/ui/PageHeader";
+import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCurrentClub } from "./currentClub";
 import { visibleSettingsTabs } from "./settingsTabs";
-
-const tabClass = ({ isActive }: { isActive: boolean }) => cn(
-  "-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-  isActive ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-);
 
 /** /c/:slug/settings/*: one tab per permission the viewer holds, the open tab below. */
 export function ClubSettingsLayout() {
   const club = useCurrentClub();
+  const { slug = "" } = useParams();   // the address's: ClubLayout already sent an old one to the club's current
   const { data: membership } = useMyMembership(club.id ?? "");
   const { data: requests } = useJoinRequests(club.id ?? "", can(membership, "MEMBER_APPROVE"));
 
@@ -29,14 +25,18 @@ export function ClubSettingsLayout() {
   return (
     <div className="space-y-6">
       <PageHeader level={2} title="Club settings" />
-      <nav aria-label="Club settings" className="flex overflow-x-auto border-b">
+      {/* The club tabs' look (TabRow): the current one has the 3 px bar and aria-current="page" (S05 design review).
+          Absolute addresses: the Next.js app's links don't resolve "roles" against the route as React Router does. */}
+      <TabRow label="Club settings">
         {tabs.map(({ path, label }) => (
-          <NavLink key={path} to={path} className={tabClass}>
-            {label}
-            {path === "requests" && pending > 0 && <Badge aria-label={`${pending} pending`}>{pending}</Badge>}
-          </NavLink>
+          <li key={path}>
+            <NavLink to={`/c/${slug}/settings/${path}`} className={({ isActive }) => tabClass(isActive)}>
+              {label}
+              {path === "requests" && pending > 0 && <Badge aria-label={`${pending} pending`}>{pending}</Badge>}
+            </NavLink>
+          </li>
         ))}
-      </nav>
+      </TabRow>
       <Outlet context={club} />
     </div>
   );
@@ -45,7 +45,8 @@ export function ClubSettingsLayout() {
 /** /c/:slug/settings: opens the first tab the viewer may use (the layout handles "none"). */
 export function ClubSettingsIndex() {
   const club = useCurrentClub();
+  const { slug = "" } = useParams();
   const { data: membership } = useMyMembership(club.id ?? "");
   const first = visibleSettingsTabs(membership)[0];
-  return first ? <Navigate to={first.path} replace /> : null;
+  return first ? <Navigate to={`/c/${slug}/settings/${first.path}`} replace /> : null;
 }

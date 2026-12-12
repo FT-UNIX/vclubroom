@@ -20,6 +20,11 @@ export interface RouterOptions {
   routes?: Record<string, ReactNode>;
   /** What the component's layout would give it through useOutletContext. */
   outletContext?: unknown;
+  /**
+   * The layouts every page here sits in, outermost first, each rendering its page with <Outlet />: the club frame,
+   * then club settings' tabs (E43 #825). As the app's routes nest them, they hold `routes` too.
+   */
+  layouts?: ReactNode[];
 }
 
 export interface TestRouterHandle {
@@ -47,15 +52,25 @@ export function match(pattern: string, pathname: string): Record<string, string>
 
 const BASE = "http://test.invalid";
 
+function showInAddressBar(location: Location) {
+  window.history.replaceState(window.history.state, "", location.pathname + location.search + location.hash);
+}
+
 /** Puts `children` on a page at `url`. Pass `onReady` to get a handle on the router. */
-export function TestRouter({ children, onReady, url = "/", path = "*", routes = {}, outletContext }:
+export function TestRouter({ children, onReady, url = "/", path = "*", routes = {}, outletContext, layouts = [] }:
   RouterOptions & { children?: ReactNode; onReady?: (router: TestRouterHandle) => void }) {
-  const [href, setHref] = useState(url);
+  // The address bar too, as the app router keeps it: useLocation reads the hash from window.location (E43-S07)
+  const [href, setHref] = useState(() => { showInAddressBar(locate(url, BASE)); return url; });
   const current = useRef(href);
+  useLayoutEffect(() => {
+    const before = window.location.pathname + window.location.search + window.location.hash;
+    return () => window.history.replaceState(window.history.state, "", before);
+  }, []);
   useLayoutEffect(() => { current.current = href; }, [href]);
   const router = useMemo(() => {
     const go = (to: string) => setHref((from) => {
       const next = locate(to, BASE + from);
+      showInAddressBar(next);
       current.current = next.pathname + next.search + next.hash;
       return current.current;
     });
@@ -81,6 +96,8 @@ export function TestRouter({ children, onReady, url = "/", path = "*", routes = 
     if (found && (!params || path === "*")) { params = found; page = element; break; }
   }
   if (page === children && outletContext !== undefined) page = <OutletProvider outlet={children}><Outlet context={outletContext} /></OutletProvider>;
+  // Each layout gets what's inside it as its <Outlet />, as the app's layouts do (OutletProvider)
+  if (page !== null) page = layouts.reduceRight<ReactNode>((inner, layout) => <OutletProvider outlet={inner}>{layout}</OutletProvider>, page);
 
   return (
     <AppRouterContext.Provider value={router}>

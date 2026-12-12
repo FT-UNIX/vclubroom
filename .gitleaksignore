@@ -15,3 +15,6 @@ f0c7c6d1442be9695e40edb5cf8c26e15dd8951f:backend/src/test/resources/application.
 # proxy secret in the nginx -t step, and a UUID token id in a unit test.
 6fe422e0ce792ca03c307c707dd58bfaa9caa4d7:.github/workflows/ci.yml:generic-api-key:137
 d7b301df766a00e9b0d9f398b65fb802ad8251c2:backend-rs/crates/platform/src/http/routes.rs:generic-api-key:288
+# 2026-12-09: E46-S01 public RFC 8291 appendix A test auth secret in its original commit, marked gitleaks:allow inline since.
+b4759944f9a362e06761c57f8fa9c88e334fce35:backend-rs/crates/areas/notify/src/webpush.rs:generic-api-key:189
+b4759944f9a362e06761c57f8fa9c88e334fce35:backend-rs/crates/contract/tests/scenarios/notify.rs:generic-api-key:228

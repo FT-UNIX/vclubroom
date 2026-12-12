@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
+import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
 
 type Mode = "SHOWN" | "HIDDEN";
 
@@ -21,16 +22,16 @@ export function PlatformSettingsPage() {
   return (
     <>
       <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />
-      <fieldset className="max-w-xl space-y-3">
-        <legend className="mb-2 text-lg font-bold">42 logins on profiles</legend>
+      {/* The choice asks first (SwitchDialog), so the group shows the saved mode until it's confirmed */}
+      <RadioFieldset legend="42 logins on profiles" legendClassName="mb-2 text-lg font-bold" className="max-w-xl" groupClassName="gap-3"
+                     value={data.mode} onValueChange={(mode) => { if (mode !== data.mode) setAsking(mode as typeof options[number]["mode"]); }}>
         {options.map((o) => (
-          <label key={o.mode} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm has-checked:border-primary">
-            <input type="radio" name="ft-logins" className="mt-0.5 size-4 accent-primary" checked={data.mode === o.mode}
-                   onChange={() => { if (data.mode !== o.mode) setAsking(o.mode); }} />
+          <label key={o.mode} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm has-data-checked:border-primary">
+            <Radio value={o.mode} className="mt-0.5" />
             <span><span className="font-medium">{o.label}</span><br /><span className="text-muted-foreground">{o.hint}</span></span>
           </label>
         ))}
-      </fieldset>
+      </RadioFieldset>
       {asking && <SwitchDialog mode={asking} toRename={data.toRename} onClose={() => setAsking(null)}
         onConfirm={async (reason) => {
           await switchTo.mutateAsync({ mode: asking, reason });

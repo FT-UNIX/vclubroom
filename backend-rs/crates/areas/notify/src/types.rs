@@ -166,6 +166,49 @@ impl Type {
     pub fn support(self) -> bool {
         self.name().starts_with("SUPPORT_")
     }
+
+    /// Whether it may push at all (push.md PU-3): never the email-only types (a link to sign in or reset a password,
+    /// and the confirmation of a ticket you just sent).
+    #[must_use]
+    pub const fn pushable(self) -> bool {
+        !matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived)
+    }
+
+    /// Push when nobody chose otherwise (PU-3's "On by default"). Locked types push whatever was stored.
+    #[must_use]
+    pub const fn push_default(self) -> bool {
+        matches!(
+            self,
+            Self::NewDirectMessage
+                | Self::DirectMessageMention
+                | Self::NewComment
+                | Self::NewReply
+                | Self::FriendRequestReceived
+                | Self::EventReminder
+                | Self::EventCancelled
+                | Self::JoinRequestDecided
+                | Self::JoinRequestReceived
+                | Self::OwnershipInvitationReceived
+                | Self::OwnershipChanged
+                | Self::SupportTicketReplied
+                | Self::SupportTicketUpdated
+                | Self::SupportTicketClosed
+                | Self::CommunityContentRemoved
+                | Self::ProfilePictureRemoved
+                | Self::SignInMethodChanged
+                | Self::TwoFactorReset
+                | Self::AccessRestored
+                | Self::AccountMerged
+                | Self::TwoFactorLockouts
+        )
+    }
+
+    /// Whether its notification rows push. Messages push from the message events instead (PU-7, #711, with E61-S09),
+    /// one per conversation; until then they don't push at all, rather than only the first unread one.
+    #[must_use]
+    pub const fn pushes_from_rows(self) -> bool {
+        self.pushable() && !matches!(self, Self::NewDirectMessage | Self::DirectMessageMention)
+    }
 }
 
 #[cfg(test)]
@@ -199,5 +242,16 @@ mod tests {
         assert!(Type::TwoFactorLockouts.security() && Type::SignInLink.security() && !Type::AccountMerged.security());
         assert!(Type::SupportTicketReceived.support() && !Type::NewPost.support());
         assert_eq!(Type::SupportTicketReceived.defaults(), (false, true));
+    }
+
+    #[test]
+    fn push_follows_pu_3() {
+        let on = Type::ALL.iter().filter(|t| t.push_default()).count();
+        let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
+        assert_eq!((on, never.len()), (21, 3));
+        assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
+        assert!(Type::ALL.iter().filter(|t| t.locked() && t.pushable()).all(|t| t.push_default()), "locked ones push");
+        assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());
+        assert!(!Type::NewPost.push_default() && !Type::GoalDueSoon.push_default());
     }
 }

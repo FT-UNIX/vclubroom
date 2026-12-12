@@ -27,8 +27,8 @@ export function FollowPrivacyForm({ login }: { login: string }) {
         <p className="text-sm text-muted-foreground">Your counts are hidden too when people can't see the lists.</p>
       </fieldset>
       <p className="flex gap-4 text-sm">
-        <Link to={`/u/${login}/followers`} className="underline underline-offset-4">See your followers</Link>
-        <Link to={`/u/${login}/following`} className="underline underline-offset-4">See who you follow</Link>
+        <Link to={`/u/${login}/followers`} className="text-link underline underline-offset-4">See your followers</Link>
+        <Link to={`/u/${login}/following`} className="text-link underline underline-offset-4">See who you follow</Link>
       </p>
     </div>
   );

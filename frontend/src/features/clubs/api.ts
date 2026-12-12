@@ -1,17 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { refreshPublicPages } from "@/shared/lib/publicPages";
 import type { components } from "@/shared/api/schema";
+import { clubKeys } from "./keys";
 
 export type Club = components["schemas"]["ClubResponse"];
 export type CreateClubInput = components["schemas"]["CreateClubRequest"];
 export type UpdateClubInput = components["schemas"]["UpdateClubRequest"];
-
-/** Query keys of this feature (08-frontend §5.1). */
-export const clubKeys = {
-  detail: (slugOrId: string) => ["club", slugOrId] as const,
-  myRequests: () => ["me", "club-requests"] as const,
-  categories: () => ["public", "categories"] as const,
-};
 
 /** The fixed category list (R-20), served by the discovery module. */
 export function useCategories() {
@@ -51,10 +46,13 @@ export function useUpdateClub(clubId: string) {
   return useMutation({
     mutationFn: async (body: UpdateClubInput) =>
       (await api.PATCH("/api/clubs/{clubId}", { params: { path: { clubId } }, body })).data as Club,
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["club"] }),
-      queryClient.invalidateQueries({ queryKey: ["public"] }),
-    ]),
+    onSuccess: () => {
+      refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["club"] }),
+        queryClient.invalidateQueries({ queryKey: ["public"] }),
+      ]);
+    },
   });
 }
 
@@ -67,10 +65,13 @@ export function useChangeClubSlug(clubId: string) {
       if (error) throw error;
       return data as Club;
     },
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["club"] }),
-      queryClient.invalidateQueries({ queryKey: ["public"] }),
-    ]),
+    onSuccess: () => {
+      refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["club"] }),
+        queryClient.invalidateQueries({ queryKey: ["public"] }),
+      ]);
+    },
   });
 }
 
@@ -90,3 +91,5 @@ export function useRequestClub() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: clubKeys.myRequests() }),
   });
 }
+
+export { clubKeys } from "./keys";

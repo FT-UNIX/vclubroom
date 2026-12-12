@@ -1,5 +1,7 @@
 //! People's choices (R-15), Java's `PreferenceService`: a stored choice wins over the type's defaults; only choices
 //! that differ from them are stored. Locked types (security alerts) ignore stored choices and aren't in the form.
+//! Push (E46-S01) is a third channel: its column is null where it equals the type's default (push.md PU-3), so rows
+//! from before push need nothing, and it applies to all of a person's devices.
 
 use std::collections::HashMap;
 
@@ -21,6 +23,10 @@ pub struct View {
     pub default_in_app: bool,
     pub default_email: bool,
     pub group: Group,
+    /// Push for this type; false for the email-only ones, which never push ([`View::pushable`]).
+    pub push: bool,
+    pub default_push: bool,
+    pub pushable: bool,
 }
 
 /// A choice for one type, as the form sends it.
@@ -31,9 +37,34 @@ pub struct Choice {
     pub kind: Type,
     pub in_app: bool,
     pub email: bool,
+    /// Left out (an app from before push): the stored choice stays.
+    #[serde(default)]
+    pub push: Option<bool>,
 }
 
-/// What applies to these people for one type: (in-app, email).
+/// What applies to someone for one type.
+#[allow(clippy::struct_excessive_bools, reason = "one flag per channel")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Channels {
+    pub in_app: bool,
+    pub email: bool,
+    pub push: bool,
+}
+
+impl Channels {
+    /// The type's defaults: push never for an email-only type.
+    #[must_use]
+    pub const fn defaults(kind: Type) -> Self {
+        let (in_app, email) = kind.defaults();
+        Self { in_app, email, push: kind.pushable() && kind.push_default() }
+    }
+
+    fn stored(kind: Type, in_app: bool, email: bool, push: Option<bool>) -> Self {
+        Self { in_app, email, push: kind.pushable() && push.unwrap_or(kind.push_default()) }
+    }
+}
+
+/// What applies to these people for one type.
 ///
 /// # Errors
 /// A database error.
@@ -41,30 +72,33 @@ pub async fn effective(
     conn: &mut PgConnection,
     people: &[Uuid],
     kind: Type,
-) -> Result<HashMap<Uuid, (bool, bool)>, sqlx::Error> {
-    let mut result: HashMap<Uuid, (bool, bool)> = people.iter().map(|p| (*p, kind.defaults())).collect();
+) -> Result<HashMap<Uuid, Channels>, sqlx::Error> {
+    let mut result: HashMap<Uuid, Channels> = people.iter().map(|p| (*p, Channels::defaults(kind))).collect();
     if kind.locked() {
         return Ok(result);
     }
     let rows = sqlx::query!(
-        "SELECT user_id, in_app, email FROM notification.preferences WHERE user_id = ANY($1) AND type = $2",
+        "SELECT user_id, in_app, email, push FROM notification.preferences WHERE user_id = ANY($1) AND type = $2",
         people,
         kind.name()
     )
     .fetch_all(conn)
     .await?;
     for row in rows {
-        result.insert(row.user_id, (row.in_app, row.email));
+        result.insert(row.user_id, Channels::stored(kind, row.in_app, row.email, row.push));
     }
     Ok(result)
 }
 
-async fn stored(conn: &mut PgConnection, me: Uuid) -> Result<HashMap<Type, (bool, bool)>, sqlx::Error> {
-    let rows = sqlx::query!("SELECT type, in_app, email FROM notification.preferences WHERE user_id = $1", me)
+async fn stored(conn: &mut PgConnection, me: Uuid) -> Result<HashMap<Type, Channels>, sqlx::Error> {
+    let rows = sqlx::query!("SELECT type, in_app, email, push FROM notification.preferences WHERE user_id = $1", me)
         .fetch_all(conn)
         .await?;
     // A type this build doesn't know (written by a newer one) is left alone.
-    Ok(rows.into_iter().filter_map(|r| Type::parse(&r.r#type).map(|t| (t, (r.in_app, r.email)))).collect())
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| Type::parse(&r.r#type).map(|t| (t, Channels::stored(t, r.in_app, r.email, r.push))))
+        .collect())
 }
 
 /// Every type but the locked ones, in Java's order.
@@ -77,9 +111,19 @@ pub async fn all_for(conn: &mut PgConnection, me: Uuid) -> Result<Vec<View>, sql
         .iter()
         .filter(|t| !t.locked())
         .map(|&kind| {
-            let (default_in_app, default_email) = kind.defaults();
-            let (in_app, email) = mine.get(&kind).copied().unwrap_or((default_in_app, default_email));
-            View { kind, in_app, email, default_in_app, default_email, group: kind.group() }
+            let defaults = Channels::defaults(kind);
+            let now = mine.get(&kind).copied().unwrap_or(defaults);
+            View {
+                kind,
+                in_app: now.in_app,
+                email: now.email,
+                default_in_app: defaults.in_app,
+                default_email: defaults.email,
+                group: kind.group(),
+                push: now.push,
+                default_push: defaults.push,
+                pushable: kind.pushable(),
+            }
         })
         .collect())
 }
@@ -90,8 +134,14 @@ pub async fn all_for(conn: &mut PgConnection, me: Uuid) -> Result<Vec<View>, sql
 /// # Errors
 /// A database error.
 pub async fn save(conn: &mut PgConnection, me: Uuid, choices: &[Choice]) -> Result<Vec<View>, sqlx::Error> {
+    let mine = stored(conn, me).await?;
     for choice in choices.iter().filter(|c| !c.kind.locked()) {
-        if (choice.in_app, choice.email) == choice.kind.defaults() {
+        let kind = choice.kind;
+        let push =
+            kind.pushable() && choice.push.unwrap_or_else(|| mine.get(&kind).map_or(kind.push_default(), |c| c.push));
+        // Null where push equals the default, so the stored row says only what differs.
+        let stored_push = (push != Channels::defaults(kind).push).then_some(push);
+        if (choice.in_app, choice.email) == kind.defaults() && stored_push.is_none() {
             sqlx::query!(
                 "DELETE FROM notification.preferences WHERE user_id = $1 AND type = $2",
                 me,
@@ -101,12 +151,14 @@ pub async fn save(conn: &mut PgConnection, me: Uuid, choices: &[Choice]) -> Resu
             .await?;
         } else {
             sqlx::query!(
-                "INSERT INTO notification.preferences (user_id, type, in_app, email) VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (user_id, type) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email",
+                "INSERT INTO notification.preferences (user_id, type, in_app, email, push) VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (user_id, type)
+                 DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email, push = EXCLUDED.push",
                 me,
-                choice.kind.name(),
+                kind.name(),
                 choice.in_app,
-                choice.email
+                choice.email,
+                stored_push
             )
             .execute(&mut *conn)
             .await?;
@@ -125,12 +177,18 @@ pub async fn save_group(
     group: Group,
     in_app: Option<bool>,
     email: Option<bool>,
+    push: Option<bool>,
 ) -> Result<Vec<View>, sqlx::Error> {
     let choices: Vec<Choice> = all_for(conn, me)
         .await?
         .into_iter()
         .filter(|v| v.group == group)
-        .map(|v| Choice { kind: v.kind, in_app: in_app.unwrap_or(v.in_app), email: email.unwrap_or(v.email) })
+        .map(|v| Choice {
+            kind: v.kind,
+            in_app: in_app.unwrap_or(v.in_app),
+            email: email.unwrap_or(v.email),
+            push: Some(push.unwrap_or(v.push)),
+        })
         .collect();
     save(conn, me, &choices).await
 }

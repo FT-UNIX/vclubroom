@@ -60,7 +60,7 @@ export function OpsCard() {
               <ul aria-label="Stuck listeners" className="mt-1 space-y-0.5">
                 {stuck.map((l) => (
                   <li key={`${l.listener}-${l.eventType}`} className="text-destructive">
-                    {l.listener} ({l.eventType}): {l.count}, oldest {formatRelative(l.oldest!)}
+                    {l.listener} ({l.eventType}): {l.count}, oldest <span suppressHydrationWarning>{formatRelative(l.oldest!)}</span>
                   </li>
                 ))}
               </ul>
@@ -79,12 +79,12 @@ export function OpsCard() {
               <p className="font-medium">Tickets</p>
               <p className="text-muted-foreground">
                 {waitingForTracker === 0 ? "The tracker has every ticket." : `${waitingForTracker} waiting for the tracker.`}
-                {tickets.lastRead && ` Read ${formatRelative(tickets.lastRead)}.`}
+                {tickets.lastRead && <> Read <span suppressHydrationWarning>{formatRelative(tickets.lastRead)}</span>.</>}
               </p>
               {trackerLate && <p className="text-destructive">The tracker hasn't answered for a while.</p>}
               {tickets.lastError && <p className="mt-1 break-words text-xs text-muted-foreground">Last error: {tickets.lastError}</p>}
               {tickets.trackerUrl && (
-                <a href={tickets.trackerUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">
+                <a href={tickets.trackerUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-link underline-offset-4 hover:underline">
                   Open the tracker <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
                 </a>
               )}

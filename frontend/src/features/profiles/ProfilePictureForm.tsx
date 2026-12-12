@@ -94,7 +94,7 @@ export function ProfilePictureForm() {
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Pictures follow the <Link to="/rules" className="underline underline-offset-4">community rules</Link>.
+        Pictures follow the <Link to="/rules" className="text-link underline underline-offset-4">community rules</Link>.
       </p>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Picture file"
              onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />

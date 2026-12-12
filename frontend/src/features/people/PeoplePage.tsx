@@ -1,15 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
+import { ArrowLeftIcon, EllipsisIcon, SearchIcon, UsersIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, useParams } from "@/shared/navigation";
+import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
-import { CommunitySections, PeopleView } from "@/features/community";
+import { PeopleView } from "@/features/community";
 import { MessageButton } from "@/features/conversations";
 import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
 import { FollowList, useBlock, useProfile } from "@/features/profiles";
 import { formatRelative } from "@/shared/lib/dates";
+import { previousPath } from "@/shared/lib/previousPath";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
@@ -61,13 +62,14 @@ export function PeoplePage() {
   ];
   return (
     <>
-      {/* E59-S03: one page at every width. On a phone it sits inside Community (the bottom bar keeps five places), so
-          the heading reads Community there, with Community's People · Posts chips under it. */}
-      <div className="mb-6 flex"><div className="space-y-1">{/* PageHeader's box, so the chips sit where Community's do */}
-        <h1 className="text-2xl font-semibold tracking-tight"><span className="sm:hidden">Community</span><span className="max-sm:hidden">People</span></h1>
-        <p className="text-sm text-muted-foreground"><span className="max-sm:hidden">Your friends, requests and the people you follow.</span></p>
-      </div></div>
-      <div className="mb-4 empty:hidden sm:hidden"><CommunitySections current="people" /></div>
+      {/* One page at every width (E59-S03). On a phone it opens from Messages (PM-5), so it has a way back there */}
+      <div className="mb-6 flex items-start gap-2">
+        <BackToMessages />
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">People</h1>
+          <p className="text-sm text-muted-foreground">Your friends, requests and the people you follow.</p>
+        </div>
+      </div>
       <TabRow label="People" className="mb-4">
         {tabs.map((t) => (
           <li key={t.id}>
@@ -264,7 +266,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
           <ul className="divide-y rounded-xl border bg-card">
             {sent.map((r) => (
               <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={r.person?.displayName ?? r.person?.login ?? "Someone"} login={r.person?.login}
-                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? `Sent ${formatRelative(r.sentAt)}` : "Sent"} actions={<>
+                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },
                                                   { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toast.error(e.message) })}>
@@ -276,5 +278,19 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
         </section>
       )}
     </div>
+  );
+}
+
+/**
+ * PM-5's back button, phones only: the browser's back when Messages is the page before (it restores the list's scroll
+ * and data, NX-2), else Messages itself (a notification, a link, a fresh load).
+ */
+function BackToMessages() {
+  const navigate = useNavigate();
+  return (
+    <Button variant="ghost" size="icon" aria-label="Back to Messages" className="-ml-2 size-11 shrink-0 sm:hidden"
+            onClick={() => (previousPath() === "/messages" ? window.history.back() : navigate("/messages"))}>
+      <ArrowLeftIcon aria-hidden="true" className="size-5" />
+    </Button>
   );
 }

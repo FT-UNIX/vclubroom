@@ -24,7 +24,7 @@ describe("Recovery through support (E37-S06)", () => {
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Your 42 login (if you have one)"), { target: { value: "alogin" } });
     fireEvent.change(screen.getByLabelText("Email we can reach you at"), { target: { value: "ana@example.test" } });
-    fireEvent.click(screen.getByLabelText("I forgot my password"));
+    fireEvent.click(screen.getByRole("radio", { name: "I forgot my password" }));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/public/support/cant-log-in",
       { body: expect.objectContaining({ fortyTwoLogin: "alogin", email: "ana@example.test", what: "FORGOT_PASSWORD" }) }));

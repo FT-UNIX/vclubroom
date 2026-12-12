@@ -19,6 +19,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 const PAGE = 30;
 
@@ -32,7 +33,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const person = profile?.person;
   if (loadingProfile) return <Skeleton className="h-48" />;
   if (profileError instanceof ApiError && profileError.status === 404 || !person?.id) {
-    return <EmptyState icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
+    return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
   }
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (
@@ -45,7 +46,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
         <ClubAvatar name={name} url={person.avatarUrl} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-bold">{name}</h1>
-          <Link to={`/u/${person.login}`} className="text-sm text-muted-foreground underline underline-offset-4">Back to profile</Link>
+          <Link to={`/u/${person.login}`} className="text-link text-sm underline underline-offset-4">Back to profile</Link>
         </div>
       </header>
       <nav aria-label="Lists" className="inline-flex rounded-lg border p-0.5">
@@ -106,7 +107,7 @@ export function FollowList({ person, kind, isMine, me }: {
 
   if (hidden) {
     return <EmptyState icon={LockIcon} title={`${name} keeps this list private.`}
-                       description={<Link to={`/u/${person.login}`} className="underline underline-offset-4">Back to profile</Link>} />;
+                       description={<Link to={`/u/${person.login}`} className="text-link underline underline-offset-4">Back to profile</Link>} />;
   }
   if (list.isPending) return <Skeleton className="h-40" />;
   if (list.isError && !list.data) return <ErrorState what={kind === "followers" ? "the followers" : "who's followed"} onRetry={list.refetch} retrying={list.isRefetching} />;

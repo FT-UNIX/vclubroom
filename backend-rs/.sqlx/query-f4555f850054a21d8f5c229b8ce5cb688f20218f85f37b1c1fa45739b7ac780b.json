@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.preferences (user_id, type, in_app, email, push) VALUES ($1, $2, $3, $4, $5)\n                 ON CONFLICT (user_id, type)\n                 DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email, push = EXCLUDED.push",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f4555f850054a21d8f5c229b8ce5cb688f20218f85f37b1c1fa45739b7ac780b"
+}

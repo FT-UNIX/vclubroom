@@ -155,6 +155,73 @@ pub fn allowed(url: &Url) -> bool {
         && url.host_str().is_some_and(valid_host)
 }
 
+/// The push services a browser's subscription may point at (E46-S01): Google's (Chrome, Android), Mozilla's,
+/// Apple's (Safari) and Microsoft's (Edge, `wns2-*.notify.windows.com`). A subscription anywhere else is refused, so
+/// push can't be turned into a way to POST to any site.
+const PUSH_HOSTS: &[&str] = &["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"];
+const PUSH_HOST_SUFFIXES: &[&str] = &[".notify.windows.com", ".push.apple.com"];
+
+/// Whether a push subscription's endpoint is one we send to: [`allowed`], and a known push service's host.
+#[must_use]
+pub fn push_allowed(url: &Url) -> bool {
+    allowed(url)
+        && url.host_str().is_some_and(|host| {
+            let host = host.to_ascii_lowercase();
+            PUSH_HOSTS.contains(&host.as_str()) || PUSH_HOST_SUFFIXES.iter().any(|s| host.ends_with(s))
+        })
+}
+
+/// What a push service answered: its status, and `Retry-After` in seconds when it asked for a wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PushAnswer {
+    pub status: u16,
+    pub retry_after: Option<u64>,
+}
+
+/// The way out for push (E46-S01): POST only, to [`push_allowed`] endpoints, through the same public-only resolver,
+/// no redirects, 10 seconds for all of it. The body is already encrypted for the device.
+#[derive(Debug, Clone)]
+pub struct PushClient {
+    http: reqwest::Client,
+}
+
+impl PushClient {
+    /// # Errors
+    /// The TLS configuration can't be built.
+    pub fn new(user_agent: &str) -> Result<Self, String> {
+        Ok(Self { http: client(user_agent)? })
+    }
+
+    /// Posts an encrypted push.
+    ///
+    /// # Errors
+    /// The endpoint isn't a push service's, or no answer came in time (the step and the reason, never a body).
+    pub async fn post(&self, url: &Url, headers: &[(&str, String)], body: Vec<u8>) -> Result<PushAnswer, String> {
+        if !push_allowed(url) {
+            return Err("not a push service".to_owned());
+        }
+        let mut request = self.http.post(url.clone()).timeout(Duration::from_secs(10)).body(body);
+        for (name, value) in headers {
+            request = request.header(*name, value);
+        }
+        let answer = request.send().await.map_err(|e| {
+            if e.is_timeout() {
+                "timed out".to_owned()
+            } else if e.is_connect() {
+                "couldn't connect".to_owned()
+            } else {
+                "the request failed".to_owned()
+            }
+        })?;
+        let retry_after = answer
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok());
+        Ok(PushAnswer { status: answer.status().as_u16(), retry_after })
+    }
+}
+
 /// A page or an icon: the URL it finally came from, and its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
@@ -207,6 +274,26 @@ async fn get(client: &reqwest::Client, url: Url, max: usize, accept: &str, deadl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_push_services_receive_pushes() {
+        for (url, ok) in [
+            ("https://fcm.googleapis.com/fcm/send/abc", true),
+            ("https://updates.push.services.mozilla.com/wpush/v2/abc", true),
+            ("https://web.push.apple.com/QGv", true),
+            ("https://wns2-par02p.notify.windows.com/w/?token=x", true),
+            ("https://FCM.googleapis.com/fcm/send/abc", true),
+            ("http://fcm.googleapis.com/fcm/send/abc", false),
+            ("https://fcm.googleapis.com:8443/x", false),
+            ("https://evilnotify.windows.com/x", false),
+            ("https://notify.windows.com.evil.example/x", false),
+            ("https://example.com/x", false),
+            ("https://user@fcm.googleapis.com/x", false),
+            ("https://10.0.0.1/x", false),
+        ] {
+            assert_eq!(push_allowed(&Url::parse(url).unwrap()), ok, "{url}");
+        }
+    }
 
     #[test]
     fn only_public_addresses_pass() {

@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { emojiKeys } from "./keys";
+
+export { emojiKeys };
 
 export type Emoji = components["schemas"]["EmojiView"];
 export type EmojiSet = components["schemas"]["EmojiSet"];
-
-/** clubId null: the Community's set. */
-export const emojiKeys = { set: (clubId: string | null) => ["emoji", clubId ?? "community"] as const };
 
 /** A club's emoji (E39), or the Community's (clubId null); "" waits. */
 export function useEmojiSet(clubId: string | null) {

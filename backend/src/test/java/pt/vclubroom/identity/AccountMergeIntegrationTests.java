@@ -153,6 +153,12 @@ class AccountMergeIntegrationTests {
         report(cy, "USER", dup, null);                     // reports about both accounts, and dup's picture, follow to keep
         report(cy, "USER", keep, null);
         report(cy, "PROFILE_PICTURE", dup, "https://cdn.intra.42.fr/users/dup.jpg");
+        // E46-S01: dup's phone keeps getting pushes, as keep; keep's own settings win.
+        jdbc.update("""
+            insert into notification.push_subscriptions (id, user_id, platform, endpoint, p256dh, auth, created_at)
+            values (gen_random_uuid(), ?, 'web', ?, 'k', 'a', now())""", dup.id(), "https://fcm.googleapis.com/fcm/send/" + dup.id());
+        jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, false)", dup.id());
+        jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, true)", keep.id());
 
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
             .andExpect(status().isOk())
@@ -195,6 +201,9 @@ class AccountMergeIntegrationTests {
         assertThat(count("select count(*) from conversation.messages where conversation_id = ?::uuid", kept)).isEqualTo(2);
         assertThat(count("select count(*) from conversation.conversations where direct_key like ?", "%" + dup.id() + "%")).isZero();
         assertThat(count("select count(*) from identity.blocks where blocker_id = ? and blocked_id = ?", keep.id(), eve.id())).isEqualTo(1);
+        assertThat(count("select count(*) from notification.push_subscriptions where user_id = ?", keep.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select show_message_text from notification.settings where user_id = ?", Boolean.class, keep.id())).isTrue();
+        assertThat(count("select count(*) from notification.settings where user_id = ?", dup.id())).isZero();
         assertThat(jdbc.queryForObject("""
             select details->>'reason' from audit.entries where action = 'ACCOUNT_MERGED' and target_id = ?""", String.class, keep.id().toString()))
             .isEqualTo("T-7, same person");

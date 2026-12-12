@@ -11,12 +11,9 @@ export type TicketType = components["schemas"]["CreateTicketRequest"]["type"];
 export type TicketStatus = NonNullable<Ticket["status"]>;
 export type NewTicket = components["schemas"]["CreateTicketRequest"];
 
-/** Query keys of this feature (08-frontend §5.1): ["support", "tickets"] and ["support", "tickets", number]. */
-export const supportKeys = {
-  all: ["support"] as const,
-  mine: ["support", "tickets"] as const,
-  ticket: (number: number) => ["support", "tickets", number] as const,
-};
+import { supportKeys } from "./keys";
+
+export { supportKeys };
 
 /** My tickets, newest first. */
 export function useMyTickets() {

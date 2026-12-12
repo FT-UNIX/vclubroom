@@ -10,9 +10,11 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "size": "node scripts/size-budget.mjs"
+    "size": "node scripts/size-budget.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource/figtree": "^5.3.1",
     "next": "^16.5.1",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",

@@ -1,16 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { goalKeys } from "./keys";
 
 export type Goal = components["schemas"]["GoalView"];
 export type GoalItem = components["schemas"]["GoalItemView"];
 export type NewGoal = components["schemas"]["NewGoal"];
 
-const keys = {
-  all: ["goals"] as const,
-  club: (clubId: string, archived: boolean) => ["goals", "club", clubId, archived] as const,
-  one: (goalId: string) => ["goals", "one", goalId] as const,
-};
 
 function problem(error: unknown, fallback: string): Error {
   return new Error((error as { detail?: string } | undefined)?.detail ?? fallback);
@@ -19,7 +15,7 @@ function problem(error: unknown, fallback: string): Error {
 /** A club's goals (E36-S01), the featured one first; members only (others get nothing). */
 export function useClubGoals(clubId: string, archived = false) {
   return useQuery({
-    queryKey: keys.club(clubId, archived),
+    queryKey: goalKeys.club(clubId, archived),
     queryFn: async () => {
       const { data, error } = await api.GET("/api/clubs/{clubId}/goals", { params: { path: { clubId }, query: { archived } } });
       if (error) throw problem(error, "Couldn't load the goals.");
@@ -32,7 +28,7 @@ export function useClubGoals(clubId: string, archived = false) {
 
 export function useGoal(goalId: string) {
   return useQuery({
-    queryKey: keys.one(goalId),
+    queryKey: goalKeys.one(goalId),
     queryFn: async () => {
       const { data, error } = await api.GET("/api/goals/{goalId}", { params: { path: { goalId } } });
       if (error) throw problem(error, "This goal doesn't exist any more.");
@@ -51,7 +47,7 @@ function useGoalAction<T>(run: (input: T) => Promise<{ data?: unknown; error?: u
       if (error) throw problem(error, fallback);
       return data as Goal | undefined;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: goalKeys.all }),
   });
 }
 
@@ -165,3 +161,5 @@ export function useShowBadges(userId: string) {
     onSuccess: (badges) => queryClient.setQueryData(["goals", "badges", userId], badges),
   });
 }
+
+export { goalKeys } from "./keys";

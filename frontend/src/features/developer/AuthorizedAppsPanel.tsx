@@ -23,7 +23,7 @@ export function AuthorizedAppsPanel() {
             <div className="space-y-1">
               <p className="font-medium">
                 {app.homepageUrl
-                  ? <a href={app.homepageUrl} target="_blank" rel="noopener noreferrer" className="underline">{app.name}</a>
+                  ? <a href={app.homepageUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">{app.name}</a>
                   : app.name}
                 {app.verified && <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
                   <BadgeCheckIcon aria-hidden="true" className="size-3.5 text-primary" /> Verified</span>}

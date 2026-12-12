@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { recordPath } from "@/shared/lib/previousPath";
 import { PeoplePage } from "./PeoplePage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
@@ -138,15 +139,38 @@ describe("People: following, followers and Discover (E59-S02)", () => {
   });
 });
 
-describe("People inside Community on a phone (E59-S03)", () => {
-  it("carries Community's People · Posts chips, People current with the waiting requests counted", async () => {
+describe("People on a phone (PM-7, E59-S11)", () => {
+  it("is People at every width, without Community's old chips", async () => {
     backend({ "/api/me/friends": [], "/api/me/friend-requests": requests });
     renderAt("/people/requests");
-    const sections = screen.getByRole("navigation", { name: "Community" });
-    const people = await within(sections).findByRole("link", { name: "People, 1 request" });
-    expect(people.getAttribute("href")).toBe("/people");
-    expect(people.getAttribute("aria-current")).toBe("page");
-    expect(within(sections).getByRole("link", { name: "Posts" }).getAttribute("href")).toBe("/community");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("CommunityPeople");   // Community on a phone, People from sm up
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("People");
+    expect(screen.queryByRole("navigation", { name: "Community" })).toBeNull();
+  });
+});
+
+describe("People's back button (PM-5, E59-S12)", () => {
+  function renderWithMessages() {
+    backend({ "/api/me/friends": [], "/api/me/friend-requests": requests });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TestRouter url="/people/requests" path="/people/:tab?" routes={{ "/messages": <p>messages page</p> }}><PeoplePage /></TestRouter>
+    </QueryClientProvider>);
+  }
+
+  it("goes to Messages when it didn't come from there (a notification, a link, a fresh load)", async () => {
+    recordPath("/notifications");
+    recordPath("/people/requests");
+    renderWithMessages();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Messages" }));
+    expect(await screen.findByText("messages page")).toBeTruthy();
+  });
+
+  it("goes back in the browser's history when Messages is the page before, so its scroll and data come back", () => {
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    recordPath("/messages");
+    recordPath("/people/requests");
+    renderWithMessages();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Messages" }));
+    expect(back).toHaveBeenCalledOnce();
+    back.mockRestore();
   });
 });

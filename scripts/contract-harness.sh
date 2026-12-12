@@ -28,7 +28,7 @@ write_env() {
   fi
   {
     echo "$MARK"
-    grep -vE '^(APP_PUBLIC_URL|COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|MAILPIT_PORT|SMTP_[A-Z]*|MAIL_TRANSPORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|APP_TWO_FACTOR_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
+    grep -vE '^(APP_PUBLIC_URL|COOKIE_SECURE|DB_PASSWORD|APP_BOOTSTRAP_ADMIN_PASSWORD|S3_ACCESS_KEY|S3_SECRET_KEY|HTTP_PORT|MAILPIT_PORT|SMTP_[A-Z]*|MAIL_TRANSPORT|IMAGE_REPO|APP_VERSION|BACKEND_REPLICAS|APP_OIDC_SIGNING_KEY|APP_TWO_FACTOR_KEY|PUSH_VAPID_KEY|BACKEND_RS_[A-Z_]*)=' .env.example
     echo "APP_PUBLIC_URL=http://127.0.0.1:${HTTP_PORT:-18080}"   # the WebSocket Origin check and the OIDC issuer
     echo "COOKIE_SECURE=false"
     echo "BACKEND_REPLICAS=1"
@@ -51,6 +51,7 @@ write_env() {
     echo "BACKEND_RS_PROXY_SECRET=$(secret)"
     # Two-factor sign-in on, as in production (#708): 32 bytes in base64, as deploy.sh's ensure_secret writes it.
     echo "APP_TWO_FACTOR_KEY=$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+    echo "PUSH_VAPID_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"   # E46-S01, as deploy.sh makes it
     # OpenID Connect is on only with a signing key: inline PKCS#8 PEM, newlines as \n.
     echo "APP_OIDC_SIGNING_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | awk '{printf "%s\\n", $0}')"
   } > .env.tmp

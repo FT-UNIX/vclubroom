@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use contract::{Person, SETTINGS, person, run};
+use contract::{Mode, Person, SETTINGS, person, run};
 use serde_json::{Value, json};
 
 /// The inbox's items of one type, waiting up to 20 seconds for the worker to tell them.
@@ -184,5 +184,71 @@ fn emails_go_out_as_club_news_or_from_support() {
             news.2.contains("Choose which emails you get: ") && news.2.contains("/settings/notifications"),
             "{news:?}"
         );
+    });
+}
+
+/// Push (E46-S01, only in Rust, so not in the Java-only run): the key route, a device's life, and push in the
+/// preferences. The device is removed at once and nobody is notified meanwhile, so nothing is posted to a real push
+/// service.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn push_devices_and_choices() {
+    if SETTINGS.mode == Mode::Java {
+        return;
+    }
+    run(async {
+        let me = person("npu").await;
+        let key = contract::Client::anonymous().get("/api/public/push/key").await;
+        let configured = key.status.as_u16() == 200;
+        if configured {
+            let public = key.body["publicKey"].as_str().expect("a key");
+            assert_eq!(public.len(), 87, "a P-256 point, base64url: {public}");
+        } else {
+            key.problem(404, "PUSH_UNAVAILABLE");
+        }
+
+        let form = me.browser.get("/api/me/notification-preferences").await;
+        form.status(200);
+        let rows = form.body.as_array().expect("a list");
+        let comment = rows.iter().find(|p| p["type"] == "NEW_COMMENT").expect("NEW_COMMENT");
+        assert_eq!((comment["push"].clone(), comment["pushable"].clone()), (json!(true), json!(true)));
+        let saved = me
+            .browser
+            .put(
+                "/api/me/notification-preferences",
+                json!([{"type": "NEW_COMMENT", "inApp": true, "email": false, "push": false}]),
+            )
+            .await;
+        saved.status(200);
+        let comment = saved.body.as_array().expect("a list").iter().find(|p| p["type"] == "NEW_COMMENT").cloned();
+        assert_eq!(comment.map(|c| c["push"].clone()), Some(json!(false)));
+
+        let settings = me.browser.put("/api/me/notification-settings", json!({"showMessageText": false})).await;
+        settings.status(200);
+        assert_eq!(me.browser.get("/api/me/notification-settings").await.body["showMessageText"], json!(false));
+
+        let keys = json!({
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg", // gitleaks:allow (RFC 8291 appendix A test vector)
+        });
+        let elsewhere = json!({"endpoint": "https://example.com/push/1", "keys": keys});
+        let device = json!({"endpoint": "https://fcm.googleapis.com/fcm/send/contract-npu", "keys": keys});
+        if !configured {
+            me.browser.post("/api/me/push-subscriptions", device).await.problem(409, "PUSH_UNAVAILABLE");
+            return;
+        }
+        me.browser.post("/api/me/push-subscriptions", elsewhere).await.problem(400, "PUSH_ENDPOINT_NOT_ALLOWED");
+        let added = me.browser.post("/api/me/push-subscriptions", device).await;
+        added.status(201);
+        assert_eq!(added.body["thisDevice"], json!(true));
+        let id = added.body["id"].as_str().expect("an id").to_owned();
+        let mine = me.browser.get("/api/me/push-subscriptions").await;
+        assert_eq!(mine.body.as_array().map(Vec::len), Some(1));
+        me.browser.delete(&format!("/api/me/push-subscriptions/{id}")).await.status(204);
+        me.browser
+            .delete(&format!("/api/me/push-subscriptions/{id}"))
+            .await
+            .problem(404, "PUSH_SUBSCRIPTION_NOT_FOUND");
+        assert_eq!(me.browser.get("/api/me/push-subscriptions").await.body, json!([]));
     });
 }

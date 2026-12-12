@@ -31,7 +31,7 @@ describe("NewTicketPage", () => {
     renderPage();
 
     expect(send().disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText(/Something doesn't work/));
+    fireEvent.click(screen.getByRole("radio", { name: /Something doesn't work/ }));
     fill("Title", "The Join button does nothing");
     fill("Details", "I click it and nothing happens.");
     expect(screen.getByText("Your browser's name and version are sent with it.")).toBeTruthy();
@@ -49,10 +49,10 @@ describe("NewTicketPage", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { number: 18, ref: "T-18" } } as never);
     renderPage();
 
-    fireEvent.click(screen.getByLabelText(/Suggestion/));
+    fireEvent.click(screen.getByRole("radio", { name: /Suggestion/ }));
     fill("Title", "Dark calendar");
     fill("Details", "Please.");
-    fireEvent.click(screen.getByLabelText(/Include the page I was on/));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Include the page I was on/ }));
     fireEvent.click(send());
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/support/tickets", { body: {
@@ -69,7 +69,7 @@ describe("NewTicketPage", () => {
     vi.mocked(api.POST).mockRejectedValue(new Error("You have sent 10 tickets in the last 24 hours. Please try again tomorrow."));
     renderPage("/support/new");
 
-    fireEvent.click(screen.getByLabelText(/Question/));
+    fireEvent.click(screen.getByRole("radio", { name: /Question/ }));
     fill("Title", "How do I leave a club?");
     fill("Details", "I can't find it.");
     fireEvent.click(send());

@@ -21,6 +21,7 @@ import {
   useUpdateChannel,
 } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
+import { ChoiceSelect } from "@/shared/ui/select";
 
 type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
 
@@ -161,11 +162,8 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
       )}
       {!space.archived && (
         <form onSubmit={onAdd} className="flex flex-wrap gap-2">
-          <select aria-label={`New channel type in ${space.name}`} value={type} onChange={(e) => setType(e.target.value as "FORUM" | "CHAT")}
-                  className="h-8 rounded-lg border bg-background px-2 text-sm">
-            <option value="FORUM">Forum</option>
-            <option value="CHAT">Chat</option>
-          </select>
+          <ChoiceSelect aria-label={`New channel type in ${space.name}`} value={type} onValueChange={(next) => next && setType(next)}
+                        options={[{ value: "FORUM", label: "Forum" }, { value: "CHAT", label: "Chat" }] as const} />
           <Input aria-label={`New channel name in ${space.name}`} placeholder="Channel name" maxLength={60} className="h-8 max-w-48"
                  value={name} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" size="sm" variant="outline" disabled={!name.trim() || add.isPending}>Add channel</Button>

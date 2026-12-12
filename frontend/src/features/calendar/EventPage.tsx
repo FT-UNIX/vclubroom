@@ -15,7 +15,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
 import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
-import { EventDialog } from "./EventDialog";
+import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
@@ -29,7 +29,7 @@ function when(event: ClubEvent): string {
 export function EventPage() {
   const { eventId = "" } = useParams();
   const { data: event, error, isPending } = useEvent(eventId);
-  usePageTitle(event?.title);
+  usePageTitle(error instanceof ApiError && error.status === 404 ? "Event not found" : event?.title);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
@@ -47,7 +47,7 @@ export function EventPage() {
     <article className="mx-auto max-w-2xl space-y-6">
       {event.cover && <MediaView media={event.cover} />}
       <header className="space-y-2">
-        <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-primary hover:underline">{event.clubName}</Link>
+        <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-link hover:underline">{event.clubName}</Link>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className={cn("text-2xl font-semibold tracking-tight", cancelled && "text-muted-foreground line-through")}>
             {event.title}
@@ -67,7 +67,7 @@ export function EventPage() {
         {event.onlineUrl && (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
-            <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">{event.onlineUrl}</a></dd>
+            <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">{event.onlineUrl}</a></dd>
           </div>
         )}
       </dl>
@@ -80,7 +80,7 @@ export function EventPage() {
           <Button variant="destructive" onClick={() => setCancelling(true)}>Cancel event</Button>
         </div>
       )}
-      <EventDialog clubId={event.clubId ?? ""} event={event} open={editing} onOpenChange={setEditing} />
+      <LazyEventDialog clubId={event.clubId ?? ""} event={event} open={editing} onOpenChange={setEditing} />
       <CancelDialog event={event} open={cancelling} onClose={() => setCancelling(false)} />
     </article>
   );

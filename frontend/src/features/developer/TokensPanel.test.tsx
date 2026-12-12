@@ -51,9 +51,9 @@ describe("TokensPanel", () => {
     expect(create.disabled).toBe(true);
 
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "  Discord bot " } });
-    fireEvent.click(within(dialog).getByLabelText("Events: write"));                 // ticks read too
-    expect((within(dialog).getByLabelText("Events: read") as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(dialog).getByLabelText("Never"));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Events: write" }));                 // ticks read too
+    expect(within(dialog).getByRole("checkbox", { name: "Events: read" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Never" }));
     expect(within(dialog).getByRole("note").textContent).toContain("works until you revoke it");
     fireEvent.click(create);
 

@@ -44,7 +44,7 @@ describe("TicketPage", () => {
     expect(screen.getByText(/T-17 · Something doesn't work/)).toBeTruthy();
     expect(screen.getAllByText("Waiting for you")).toHaveLength(1);
     expect(screen.getByRole("status").textContent).toBe("The team is waiting for your answer.");
-    expect(screen.getByText("browser").tagName).toBe("STRONG");
+    expect((await screen.findByText("browser")).tagName).toBe("STRONG");
     expect(screen.getByText(/on its way to the team/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "/c/chess" }).getAttribute("href")).toBe("/c/chess");
   });

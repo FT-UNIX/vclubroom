@@ -5,11 +5,11 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { BusyBanner } from "@/features/presence";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
 import { toast } from "sonner";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 
 /** /notifications: the whole inbox, newest first; All or Unread; a click opens the target and marks it read. */
 export function NotificationsPage() {
@@ -32,12 +32,8 @@ export function NotificationsPage() {
       <PageHeader title="Notifications" />
       <div className="mb-4"><BusyBanner /></div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <Tabs value={unreadOnly ? "unread" : "all"} onValueChange={(value) => setUnreadOnly(value === "unread")}>
-          <TabsList>
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="unread">Unread{unread > 0 && ` (${unread})`}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <SegmentedControl label="Show" value={unreadOnly ? "unread" : "all"} onValueChange={(value) => setUnreadOnly(value === "unread")}
+                          options={[{ value: "all", label: "All" }, { value: "unread", label: unread > 0 ? `Unread (${unread})` : "Unread" }]} />
         {/* #712: only while something is unread; a live notification brings it back with the count */}
         {unread > 0 && (
           <Button variant="outline" size="sm" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>

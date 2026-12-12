@@ -36,7 +36,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         <div className="min-w-0 text-sm">
           <p className="truncate font-medium"><PersonLink login={post.author?.login} name={author} /></p>
           {post.createdAt && (
-            <time dateTime={post.createdAt} title={formatDateTime(post.createdAt)} className="text-muted-foreground">
+            <time suppressHydrationWarning dateTime={post.createdAt} title={formatDateTime(post.createdAt)} className="text-muted-foreground">
               {formatRelative(post.createdAt)}{post.editedAt && " · edited"}
             </time>
           )}

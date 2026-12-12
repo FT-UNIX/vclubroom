@@ -32,7 +32,7 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
             <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
             <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>
             <span className="text-muted-foreground">
-              by {r.targetAuthor?.displayName ?? "someone"}{r.createdAt ? ` · reported ${formatRelative(r.createdAt)}` : ""}
+              by {r.targetAuthor?.displayName ?? "someone"}{r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
             </span>
           </p>
           {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
@@ -43,7 +43,7 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
             : r.excerpt && <blockquote className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
           {r.details && <p className="text-muted-foreground">“{r.details}”</p>}
           <div className="flex flex-wrap gap-2">
-            {r.link && <Link to={r.link} className="self-center underline underline-offset-4">Open</Link>}
+            {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}
             <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => act(r.id ?? "", false)}>Dismiss</Button>
             {r.targetType === "PROFILE_PICTURE"
               ? <Button size="sm" variant="destructive" onClick={() => setRemoving(r)}>Remove picture</Button>

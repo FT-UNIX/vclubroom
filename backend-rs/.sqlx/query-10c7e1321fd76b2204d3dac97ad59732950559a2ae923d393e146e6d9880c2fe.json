@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.settings (user_id, show_message_text) VALUES ($1, $2)\n         ON CONFLICT (user_id) DO UPDATE SET show_message_text = EXCLUDED.show_message_text",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10c7e1321fd76b2204d3dac97ad59732950559a2ae923d393e146e6d9880c2fe"
+}

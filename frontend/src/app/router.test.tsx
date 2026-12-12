@@ -135,7 +135,7 @@ describe("routes", () => {
         <RouterProvider router={createMemoryRouter(crashing, { initialEntries: ["/anything"] })} />
       </QueryClientProvider>,
     );
-    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText("Something went wrong on our side.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Clubroom, home" })).toBeTruthy();
     vi.restoreAllMocks();
   });

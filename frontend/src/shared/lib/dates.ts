@@ -34,7 +34,11 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 31_536_000], ["month", 2_592_000], ["week", 604_800], ["day", 86_400], ["hour", 3_600], ["minute", 60],
 ];
 
-/** "5 minutes ago", "yesterday", "in 2 hours"; under a minute: "now". */
+/**
+ * "5 minutes ago", "yesterday", "in 2 hours"; under a minute: "now". It depends on the clock, so the server's HTML and
+ * the browser's first render can differ by a step: put it in an element of its own (a <time> or <span>) with
+ * suppressHydrationWarning, never on a wrapper with other text, which it would hide too (E43-S06).
+ */
 export function formatRelative(value: DateInput, now: Date = new Date()): string {
   const seconds = Math.round((toDate(value).getTime() - now.getTime()) / 1000);
   for (const [unit, size] of UNITS) {

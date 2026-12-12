@@ -27,7 +27,7 @@ export function MyClubRequests() {
               <span className="font-medium">{club.name}</span>
               <StatusBadge status={club.status as ClubStatus} />
             </div>
-            {club.createdAt && <p className="text-xs text-muted-foreground">Requested {formatRelative(club.createdAt)}</p>}
+            {club.createdAt && <p className="text-xs text-muted-foreground">Requested <span suppressHydrationWarning>{formatRelative(club.createdAt)}</span></p>}
             {club.status === "REJECTED" && club.reviewNote && (
               <p className="text-sm text-muted-foreground">Reason: {club.reviewNote}</p>
             )}

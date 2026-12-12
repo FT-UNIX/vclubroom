@@ -30,7 +30,7 @@ describe("NotificationsPage", () => {
 
     expect(await screen.findByText("Chess Club is approved")).toBeTruthy();
     expect(screen.getByText("Unread:")).toBeTruthy();                                   // screen readers hear which
-    fireEvent.click(screen.getByRole("tab", { name: "Unread (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unread (1)" }));
     await waitFor(() => expect(screen.queryByText("Chess Club is approved")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/notifications/read-all"));

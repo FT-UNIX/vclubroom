@@ -61,4 +61,22 @@ describe("ChatView (E58-S01)", () => {
     render(<TestRouter><ul><MessageRow author={dave} createdAt={items[0]!.at} first mine>hi</MessageRow></ul></TestRouter>);
     expect(screen.getByRole("link", { name: "Profile of Dave Costa" }).textContent).toBe("You");
   });
+
+describe("a message that wasn't sent (PT-12)", () => {
+  const failed = (error: string) => render(<TestRouter><ul>
+    <MessageRow author={dave} first mine status={{ error, onRetry: () => {}, onDiscard: () => {} }}>hi</MessageRow>
+  </ul></TestRouter>);
+
+  it("doesn't show people a bare status code", () => {
+    failed("HTTP 500");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/^Not sent\.Retry/);
+    expect(alert.textContent).not.toContain("500");
+  });
+
+  it("shows the server's own reason", () => {
+    failed("You can't message this person.");
+    expect(screen.getByRole("alert").textContent).toContain("You can't message this person.");
+  });
+});
 });

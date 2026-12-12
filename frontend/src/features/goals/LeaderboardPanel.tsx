@@ -31,7 +31,7 @@ export function LeaderboardPanel({ goal }: { goal: Goal }) {
       <div className="flex items-center justify-between gap-2">
         <h3 id="leaderboard-heading" className="text-sm font-semibold">Leaderboard</h3>
         {goal.joined && (
-          <button type="button" className="text-xs text-muted-foreground underline" disabled={hide.isPending}
+          <button type="button" className="text-link text-xs underline underline-offset-4" disabled={hide.isPending}
                   onClick={() => hide.mutate(!board.hidden, { onError: (e) => toast.error(e.message) })}>
             {board.hidden ? "Show me on the leaderboard" : "Hide me from the leaderboard"}
           </button>

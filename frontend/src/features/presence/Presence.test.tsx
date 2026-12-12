@@ -5,7 +5,8 @@ import { api } from "@/shared/api/client";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { CustomStatus, PresenceDot } from "./PresenceDot";
 import { IDLE_AFTER_MS, PresenceHeartbeat } from "./PresenceHeartbeat";
-import { CustomStatusDialog, StatusMenuItems } from "./StatusMenuItems";
+import { StatusMenuItems } from "./StatusMenuItems";
+import { CustomStatusDialog } from "./CustomStatusDialog";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));

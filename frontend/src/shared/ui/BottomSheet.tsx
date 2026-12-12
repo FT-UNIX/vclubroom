@@ -17,7 +17,7 @@ export function BottomSheet({ open, onOpenChange, title, titleVisible = false, c
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} {...rest}
                      overlayClassName="bg-[rgb(5_6_14/0.55)] supports-backdrop-filter:backdrop-blur-none"
-                     className="top-auto bottom-0 left-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
+                     className="top-auto bottom-[var(--keyboard-inset,0px)] left-0 max-h-[calc(85dvh-var(--sa-top))] max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-t-2xl rounded-b-none p-0 pt-2 pb-[max(1rem,var(--sa-bottom))] pl-[var(--sa-left)] pr-[var(--sa-right)] sm:max-w-none data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100">
         <span aria-hidden="true" className="mx-auto mb-2 block h-1.5 w-9 rounded-full bg-border" />
         <DialogTitle className={titleVisible ? "px-5 pb-2 text-sm font-semibold text-muted-foreground" : "sr-only"}>{title}</DialogTitle>
         {children}

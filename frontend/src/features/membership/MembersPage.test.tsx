@@ -77,7 +77,7 @@ describe("MembersPage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Roles of Bob Martins" }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
-    expect((await within(dialog).findByRole("checkbox", { name: /Treasurer/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((await within(dialog).findByRole("checkbox", { name: /Treasurer/ })).hasAttribute("data-disabled")).toBe(true);
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /Event lead/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save roles" }));
 

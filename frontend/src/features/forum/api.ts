@@ -2,6 +2,7 @@ import { type InfiniteData, type QueryClient, type QueryKey, useInfiniteQuery, u
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
+import { forumKeys } from "./keys";
 
 export type Post = components["schemas"]["PostResponse"];
 export type NewPost = components["schemas"]["CreatePostRequest"];
@@ -15,15 +16,6 @@ type PostPage = components["schemas"]["CursorPagePostResponse"];
  * "pinned"], ["feed", clubId, { era }], ["post", postId, "comments"]. A post can sit in its channel's pages, its
  * pinned list and a club feed: changes go to all of them.
  */
-export const forumKeys = {
-  allPosts: (channelId: string) => ["channel", channelId, "posts"] as const,
-  posts: (channelId: string, era: number | null) => ["channel", channelId, "posts", { era }] as const,
-  pinned: (channelId: string) => ["channel", channelId, "pinned"] as const,
-  allFeeds: ["feed"] as const,
-  feed: (clubId: string, era: number | null) => ["feed", clubId, { era }] as const,
-  comments: (postId: string) => ["post", postId, "comments"] as const,
-  reactionOptions: ["reactions"] as const,
-};
 
 /** Newest first, 20 per page; each page carries the cursor of the next (older) one. era = null: every era. */
 export function useChannelPosts(channelId: string, era: number | null) {
@@ -292,3 +284,5 @@ export function useMarkForumRead() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["forum-unread"] }),
   });
 }
+
+export { forumKeys } from "./keys";

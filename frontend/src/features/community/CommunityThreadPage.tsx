@@ -12,7 +12,7 @@ import { CommunityPostCard } from "./CommunityPostCard";
 export function CommunityThreadPage() {
   const { postId = "" } = useParams();
   const { data, isPending, isError, error } = useCommunityThread(postId);
-  usePageTitle("Community post");
+  usePageTitle(!isPending && (isError || !data?.post) ? "Post not found" : "Community post");
   return (
     <CustomEmojiProvider clubId={null} label="Community">
     <div className="max-w-2xl space-y-4">

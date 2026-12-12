@@ -45,7 +45,7 @@ describe("PublicClubProfilePage", () => {
     renderProfile();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Chess Club" })).toBeTruthy();
-    expect(screen.getByText("Welcome").tagName).toBe("STRONG");
+    expect((await screen.findByText("Welcome")).tagName).toBe("STRONG");
     expect(screen.getByText("3 members")).toBeTruthy();
     expect(href("#chess")).toBe("/clubs?tag=chess");
     expect((await screen.findByRole("link", { name: "Join club" })).getAttribute("href"))
@@ -81,6 +81,7 @@ describe("PublicClubProfilePage", () => {
     backend(null, new ApiError(404, { status: 404, code: "CLUB_NOT_FOUND" }));
     renderProfile();
 
-    expect(await screen.findByText("Club not found")).toBeTruthy();
+    expect(await screen.findByText("We couldn't find that club.")).toBeTruthy();   // NX-3: the same for any club not public
+    expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
   });
 });

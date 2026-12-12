@@ -28,7 +28,7 @@ describe("GroupPicker", () => {
     renderPicker(["g1"], onChange);
 
     const boardBox = await screen.findByRole("checkbox", { name: /Board/ }, { timeout: 3000 });
-    expect((boardBox as HTMLInputElement).checked).toBe(true);
+    expect(boardBox.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("checkbox", { name: /Robotics team/ }));
     expect(onChange).toHaveBeenLastCalledWith(["g1", "g2"]);
     fireEvent.click(boardBox);

@@ -7,6 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useStartConversation } from "./api";
+import { Checkbox } from "@/shared/ui/checkbox";
 
 /** The most people in a group, me included (E27-S03). */
 const MAX_PEOPLE = 20;
@@ -48,7 +49,7 @@ export function NewMessageButton() {
                 return (
                   <li key={id}>
                     <label className="flex cursor-pointer items-center gap-3 p-3 text-sm hover:bg-accent">
-                      <input type="checkbox" checked={chosen.includes(id)} onChange={() => toggle(id)} />
+                      <Checkbox checked={chosen.includes(id)} onCheckedChange={() => toggle(id)} />
                       {f.person?.displayName ?? f.person?.login}
                     </label>
                   </li>

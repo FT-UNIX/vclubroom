@@ -1,7 +1,7 @@
 "use client";
 import NextLink from "next/link";
 import { useParams as useNextParams, usePathname, useRouter, useSearchParams as useNextSearchParams } from "next/navigation";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, SetSearchParams } from "@/shared/navigation/contract";
 
 /*
@@ -31,19 +31,45 @@ export function guarded(next: Location, go: () => void): boolean {
   return false;
 }
 
+// --- Navigations in progress (E57-S08: the loading bar) -----------------------------------------------------------
+// The App Router runs a navigation as a React transition: started inside this one, its isPending stays true until the
+// new page has rendered, which is what useNavigationPending() reports.
+const Pending = createContext<{ pending: boolean; start: (go: () => void) => void }>({ pending: false, start: (go) => go() });
+
+/** Around the app (web/app/shell.tsx), so links and useNavigate share one transition. */
+export function NavigationProvider({ children }: { children: ReactNode }) {
+  const [pending, startTransition] = useTransition();
+  const value = useMemo(() => ({ pending, start: startTransition }), [pending]);
+  return <Pending.Provider value={value}>{children}</Pending.Provider>;
+}
+
+/** Whether a page is on its way (the SPA's says the same from React Router). */
+export function useNavigationPending(): boolean {
+  return useContext(Pending).pending;
+}
+
+function useGo() {
+  const router = useRouter();
+  const { start } = useContext(Pending);
+  return useCallback((to: string, replace?: boolean) => start(() => { if (replace) router.replace(to); else router.push(to); }), [router, start]);
+}
+
 // --- Links ---------------------------------------------------------------------------------------------------------
 export function Link({ to, replace, onClick, ...rest }: LinkProps) {
-  const router = useRouter();
+  const go = useGo();
   return (
-    <NextLink href={to} replace={replace} {...rest} onClick={(event) => {
-      onClick?.(event);
-      if (event.defaultPrevented || !guards.size || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
-          || event.altKey || rest.target === "_blank") return;
-      // Not held: next/link navigates as usual. Held: the guard asks, and navigates on proceed.
-      let held = false;
-      held = guarded(locate(to, window.location.href), () => { if (held) { if (replace) router.replace(to); else router.push(to); } });
-      if (held) event.preventDefault();
-    }} />
+    <NextLink href={to} replace={replace} {...rest}
+      // next/link's own client navigation, made inside the shared transition (a new tab or a modified click isn't one)
+      onNavigate={(event) => { event.preventDefault(); go(to, replace); }}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || !guards.size || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey
+            || event.altKey || rest.target === "_blank") return;
+        // Not held: the link navigates as usual. Held: the guard asks, and navigates on proceed.
+        let held = false;
+        held = guarded(locate(to, window.location.href), () => { if (held) go(to, replace); });
+        if (held) event.preventDefault();
+      }} />
   );
 }
 
@@ -65,10 +91,10 @@ export function NavLink({ to, end, className, style, children, ...rest }: NavLin
 
 // --- Navigating ----------------------------------------------------------------------------------------------------
 export function useNavigate(): NavigateFn {
-  const router = useRouter();
+  const go = useGo();
   return useCallback((to, options) => {
-    guarded(locate(to, window.location.href), () => { if (options?.replace) router.replace(to); else router.push(to); });
-  }, [router]);
+    guarded(locate(to, window.location.href), () => go(to, options?.replace));
+  }, [go]);
 }
 
 /** Goes to `to` as soon as it renders (a redirect). */

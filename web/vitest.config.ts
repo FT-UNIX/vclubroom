@@ -17,14 +17,12 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    setupFiles: ["../frontend/src/test-setup.ts"],   // menus and dialogs preloaded, as in the frontend (E43-S15)
     include: [
       "**/*.test.{ts,tsx}",
-      // Features' own tests, run here on this app's navigation: proof that one copy of a feature works in both apps.
-      // Each area move adds its features (E43-S03…S07).
-      "../frontend/src/features/people/PeopleNavLink.test.tsx",
-      "../frontend/src/features/auth/guards.test.tsx",
-      "../frontend/src/features/admin/CommunityRulesPage.test.tsx",
-      "../frontend/src/features/membership/JoinButton.test.tsx",
+      // Every feature's tests, run here on this app's navigation too (E43 #825): proof that one copy of a feature works
+      // in both apps, until the SPA goes (E43-S17)
+      "../frontend/src/features/**/*.test.{ts,tsx}",
     ],
     exclude: ["node_modules/**", ".next/**"],
   },

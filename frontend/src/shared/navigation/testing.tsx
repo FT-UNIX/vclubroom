@@ -17,6 +17,11 @@ export interface RouterOptions {
   routes?: Record<string, ReactNode>;
   /** What the component's layout would give it through useOutletContext. */
   outletContext?: unknown;
+  /**
+   * The layouts every page here sits in, outermost first, each rendering its page with <Outlet />: the club frame,
+   * then club settings' tabs (E43 #825). As the app's routes nest them, they hold `routes` too.
+   */
+  layouts?: ReactNode[];
 }
 
 /** A handle on the test's router: where it is now, and going somewhere else as a link would. */
@@ -30,13 +35,15 @@ function CurrentPage() {
   return <>{useContext(Page)}</>;
 }
 
-function createRouter({ url = "/", path = "*", routes = {}, outletContext }: RouterOptions) {
+function createRouter({ url = "/", path = "*", routes = {}, outletContext, layouts = [] }: RouterOptions) {
   // The page reads its element from context, so a test's rerender() with new children shows them
   const page: RouteObject = outletContext === undefined
     ? { path, element: <CurrentPage /> }
     : { element: <RouterOutlet context={outletContext} />, children: [{ path, element: <CurrentPage /> }] };
-  return createMemoryRouter([page, ...Object.entries(routes).map(([pattern, element]) => ({ path: pattern, element }))],
-                            { initialEntries: [url] });
+  const pages = [page, ...Object.entries(routes).map(([pattern, element]) => ({ path: pattern, element }))];
+  // Each layout a pathless route around the pages, as router.tsx nests them
+  const tree = layouts.reduceRight<RouteObject[]>((children, element) => [{ element, children }], pages);
+  return createMemoryRouter(tree, { initialEntries: [url] });
 }
 
 function handleOf(router: ReturnType<typeof createRouter>): TestRouterHandle {

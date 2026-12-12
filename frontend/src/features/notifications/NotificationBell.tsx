@@ -1,66 +1,41 @@
+import { lazy } from "react";
 import { BellIcon } from "lucide-react";
-import { useNavigate } from "@/shared/navigation";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu";
-import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useNotificationsLive, useUnreadCount } from "./api";
-import { NotificationItem } from "./NotificationItem";
-import { toast } from "sonner";
+import { CountBadge } from "@/shared/ui/CountBadge";
+import { DeferredMenu } from "@/shared/ui/deferredMenu";
+import { useNotifications, useNotificationsLive, useUnreadCount } from "./api";
+
+const load = () => import("./NotificationBellMenu");
+const Menu = lazy(() => load().then((m) => ({ default: m.NotificationBellMenu })));
+
+/** The trigger's look, shared with the menu's own trigger (NotificationBellMenu.tsx). */
+export const BELL_TRIGGER_CLASS = "relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
- * The bell in the top bar (08-frontend §9.3): the unread count, live, and the five newest notifications. A click
- * marks one read and opens its target; "See all" opens the inbox.
+ * The count's place on the bell: its top right corner, or higher for "99+" (#822), so the wider badge leaves the bell
+ * itself in view. Not further right: the account menu is 4 px away.
+ */
+export function bellBadgeClass(unread: number): string {
+  return unread > 99 ? "absolute -top-2.5 -right-1.5" : "absolute -top-1 -right-1.5";
+}
+
+/**
+ * The bell in the top bar (08-frontend §9.3): the unread count, live, from the first paint. Its menu (the five newest
+ * notifications) loads on first use (E43-S03b); the list itself is fetched now, so it opens filled.
  */
 export function NotificationBell() {
-  const navigate = useNavigate();
   const { data: unread = 0 } = useUnreadCount();
-  const { data } = useNotifications(false);
-  const markRead = useMarkRead();
-  const markAllRead = useMarkAllRead();
+  useNotifications(false);
   useNotificationsLive();
-  const latest = data?.pages[0]?.items?.slice(0, 5) ?? [];
-
-  function open(notification: Notification) {
-    // errors: opening still works; if marking fails it just stays unread
-    if (!notification.read && notification.id) markRead.mutate(notification.id);
-    if (notification.link) void navigate(notification.link);
-  }
-
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-        className="relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <BellIcon className="size-4" />
-        {unread > 0 && (
-          <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-            {unread > 9 ? "9+" : unread}
-          </span>
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center justify-between">
-            Notifications
-            {unread > 0 && (
-              <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
-                Mark all as read
-              </button>
-            )}
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        {latest.length === 0
-          ? <p className="px-2 py-4 text-center text-sm text-muted-foreground">Nothing yet.</p>
-          : latest.map((notification) => (
-            <DropdownMenuItem key={notification.id} onClick={() => open(notification)}>
-              <NotificationItem notification={notification} />
-            </DropdownMenuItem>
-          ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void navigate("/notifications")} className="justify-center text-primary">See all</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <DeferredMenu
+      load={load}
+      menu={<Menu defaultOpen />}
+      trigger={(props) => (
+        <button {...props} aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} className={BELL_TRIGGER_CLASS}>
+          <BellIcon className="size-4" />
+          <CountBadge count={unread} className={bellBadgeClass(unread)} />
+        </button>
+      )}
+    />
   );
 }

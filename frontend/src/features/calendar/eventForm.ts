@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/mini";   // the tree-shakable build: a form pays for the checks it uses (E43-S15)
 import { fromLisbonInput, toLisbonInput } from "@/shared/lib/dates";
 import type { ClubEvent, EditEventInput, ScheduleEventInput } from "./api";
 
@@ -6,16 +6,16 @@ const URL = /^https?:\/\/.+/;
 
 /** Same limits as the backend's ScheduleEventRequest; times are datetime-local values in Lisbon time. */
 export const eventFormSchema = z.object({
-  spaceId: z.string().min(1, "Choose a space."),
-  title: z.string().trim().min(1, "Give the event a title.").max(140, "Use at most 140 characters."),
-  description: z.string().trim().max(5000, "Use at most 5000 characters."),
-  location: z.string().trim().max(200, "Use at most 200 characters."),
-  onlineUrl: z.string().trim().max(500, "Use at most 500 characters.")
-    .refine((value) => value === "" || URL.test(value), "Use a link that starts with http:// or https://."),
-  startsAt: z.string().min(1, "Choose when it starts."),
-  endsAt: z.string().min(1, "Choose when it ends."),
-}).refine((values) => !values.startsAt || !values.endsAt || values.endsAt > values.startsAt,   // same format: text order is time order
-  { path: ["endsAt"], message: "The event must end after it starts." });
+  spaceId: z.string().check(z.minLength(1, "Choose a space.")),
+  title: z.string().check(z.trim(), z.minLength(1, "Give the event a title."), z.maxLength(140, "Use at most 140 characters.")),
+  description: z.string().check(z.trim(), z.maxLength(5000, "Use at most 5000 characters.")),
+  location: z.string().check(z.trim(), z.maxLength(200, "Use at most 200 characters.")),
+  onlineUrl: z.string().check(z.trim(), z.maxLength(500, "Use at most 500 characters."),
+    z.refine((value) => value === "" || URL.test(value), "Use a link that starts with http:// or https://.")),
+  startsAt: z.string().check(z.minLength(1, "Choose when it starts.")),
+  endsAt: z.string().check(z.minLength(1, "Choose when it ends.")),
+}).check(z.refine((values) => !values.startsAt || !values.endsAt || values.endsAt > values.startsAt,   // same format: text order is time order
+  { path: ["endsAt"], message: "The event must end after it starts." }));
 
 export type EventFormValues = z.input<typeof eventFormSchema>;
 

@@ -11,6 +11,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
+import { ChoiceSelect } from "@/shared/ui/select";
 
 /** The only expiries the backend accepts: never "no expiry" (E07-S05). */
 const EXPIRIES = [
@@ -61,10 +62,8 @@ export function InviteLinksPage() {
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
         <Field className="w-auto">
           <FieldLabel htmlFor="invite-expiry">Works for</FieldLabel>
-          <select id="invite-expiry" className="h-9 rounded-md border bg-background px-2 text-sm" value={hours}
-                  onChange={(event) => setHours(Number(event.target.value))}>
-            {EXPIRIES.map((e) => <option key={e.hours} value={e.hours}>{e.label}</option>)}
-          </select>
+          <ChoiceSelect id="invite-expiry" value={String(hours)} onValueChange={(next) => setHours(Number(next))}
+                        options={EXPIRIES.map((e) => ({ value: String(e.hours), label: e.label }))} />
         </Field>
         <Field className="w-36">
           <FieldLabel htmlFor="invite-limit">Use limit (optional)</FieldLabel>

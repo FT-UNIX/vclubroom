@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.push_deliveries (id, subscription_id, payload, urgency, next_attempt_at, created_at)\n         VALUES ($1, $2, $3, 'high', $4, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbed4c46ee0f6bb62bd2a203a21dfe65fc7ec4a48c1c4c162a23f0bb524584ad"
+}

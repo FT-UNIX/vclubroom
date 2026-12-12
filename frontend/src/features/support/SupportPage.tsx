@@ -34,7 +34,7 @@ export function SupportPage() {
                   {ticket.status && <TicketStatusBadge status={ticket.status} />}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {ticket.ref} · {typeLabel(ticket.type)}{ticket.createdAt && ` · sent ${formatRelative(ticket.createdAt)}`}
+                  {ticket.ref} · {typeLabel(ticket.type)}{ticket.createdAt && <> · sent <span suppressHydrationWarning>{formatRelative(ticket.createdAt)}</span></>}
                 </span>
               </Link>
             </li>

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { refreshPublicPages } from "@/shared/lib/publicPages";
 import type { components } from "@/shared/api/schema";
 
 export type AdminClub = components["schemas"]["ClubResponse"];
@@ -54,7 +55,10 @@ export function useApproveClub() {
   return useMutation({
     mutationFn: async (clubId: string) =>
       (await api.POST("/api/admin/clubs/{clubId}/approve", { params: { path: { clubId } } })).data as AdminClub,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+    onSuccess: () => {
+      refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
+      return queryClient.invalidateQueries({ queryKey: adminKeys.all() });
+    },
   });
 }
 
@@ -64,11 +68,14 @@ export function useArchiveClub() {
   return useMutation({
     mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) =>
       (await api.POST("/api/admin/clubs/{clubId}/archive", { params: { path: { clubId } }, body: { reason } })).data as AdminClub,
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
-      queryClient.invalidateQueries({ queryKey: ["club"] }),
-      queryClient.invalidateQueries({ queryKey: ["public"] }),
-    ]),
+    onSuccess: () => {
+      refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+        queryClient.invalidateQueries({ queryKey: ["club"] }),
+        queryClient.invalidateQueries({ queryKey: ["public"] }),
+      ]);
+    },
   });
 }
 
@@ -91,11 +98,14 @@ export function useApproveRevival() {
   return useMutation({
     mutationFn: async (requestId: string) =>
       (await api.POST("/api/admin/revival-requests/{requestId}/approve", { params: { path: { requestId } } })).data as AdminClub,
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
-      queryClient.invalidateQueries({ queryKey: ["club"] }),
-      queryClient.invalidateQueries({ queryKey: ["public"] }),
-    ]),
+    onSuccess: () => {
+      refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+        queryClient.invalidateQueries({ queryKey: ["club"] }),
+        queryClient.invalidateQueries({ queryKey: ["public"] }),
+      ]);
+    },
   });
 }
 
@@ -406,10 +416,13 @@ export function usePublishRules() {
   return useMutation({
     mutationFn: async (body: { baseVersion: number; body: string; note?: string; tellEveryone: boolean }) =>
       (await api.PUT("/api/admin/community-rules", { body })).data,
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
-      queryClient.invalidateQueries({ queryKey: ["public", "community-rules"] }),
-    ]),
+    onSuccess: () => {
+      refreshPublicPages();             // the Next.js app's cached public pages too (E43-S04)
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+        queryClient.invalidateQueries({ queryKey: ["public", "community-rules"] }),
+      ]);
+    },
   });
 }
 

@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Markdown } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
@@ -15,6 +14,7 @@ import { type Message, useReply, useSupportLive, useTicket } from "./api";
 import { LinkedWork } from "./LinkedWork";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /** One message: the team's answers render their Markdown; mine show as typed. */
 function MessageItem({ message }: { message: Message }) {
@@ -41,8 +41,8 @@ export function TicketPage() {
 
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
   if (isError || !ticket) {
-    return <EmptyState title="Ticket not found" description="It doesn't exist, or it isn't yours."
-                       action={<Link to="/support" className="text-sm underline">My tickets</Link>} />;
+    return <NotFoundState pageTitle="Ticket not found" title="Ticket not found" description="It doesn't exist, or it isn't yours."
+                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4">My tickets</Link>} />;
   }
 
   function onSubmit(event: React.FormEvent) {
@@ -58,13 +58,15 @@ export function TicketPage() {
       <Link to="/support" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" aria-hidden="true" /> My tickets
       </Link>
-      <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}
-                  description={`${ticket.ref} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
-                  actions={ticket.status && <TicketStatusBadge status={ticket.status} />} />
+      <div className="max-w-3xl">{/* the status sits with the ticket, not at the window's edge (#822) */}
+        <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}
+                    description={`${ticket.ref} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
+                    actions={ticket.status && <TicketStatusBadge status={ticket.status} />} />
+      </div>
       <div className="max-w-3xl space-y-6">
         <div className="space-y-3">
           <p className="whitespace-pre-wrap rounded-lg border p-4 text-sm">{ticket.description}</p>
-          {ticket.pageUrl && <p className="text-sm text-muted-foreground">Page: <Link to={ticket.pageUrl} className="underline">{ticket.pageUrl}</Link></p>}
+          {ticket.pageUrl && <p className="text-sm text-muted-foreground">Page: <Link to={ticket.pageUrl} className="text-link underline underline-offset-4">{ticket.pageUrl}</Link></p>}
         </div>
         {!!ticket.linkedWork?.length && <LinkedWork items={ticket.linkedWork} />}
         {ticket.status === "WAITING_ON_REPORTER" && (
@@ -86,7 +88,7 @@ export function TicketPage() {
             </form>
           ) : (
             <p className="text-sm text-muted-foreground">
-              This ticket is closed. <Link to="/support/new" className="underline">Send a new one</Link> if you need more help.
+              This ticket is closed. <Link to="/support/new" className="text-link underline underline-offset-4">Send a new one</Link> if you need more help.
             </p>
           )}
         </section>
