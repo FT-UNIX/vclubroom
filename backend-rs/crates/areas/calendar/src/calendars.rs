@@ -96,6 +96,8 @@ async fn readable(conn: &mut PgConnection, actor: Actor, candidates: Vec<Event>)
                 club_id: club.id,
                 club_slug: club.slug.clone(),
                 club_name: club.name.clone(),
+                location: e.location,
+                online: e.online_url.is_some(),
                 status: e.status,
                 going: a.going,
                 interested: a.interested,

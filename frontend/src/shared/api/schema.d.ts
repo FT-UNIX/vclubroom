@@ -5613,6 +5613,8 @@ export interface components {
             clubId?: string;
             clubSlug?: string;
             clubName?: string;
+            location?: string;
+            online?: boolean;
             /** @enum {string} */
             status?: "SCHEDULED" | "CANCELLED";
             /** Format: int64 */

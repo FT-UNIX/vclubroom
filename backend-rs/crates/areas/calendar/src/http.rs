@@ -36,7 +36,8 @@ pub struct EventView {
     pub can_rsvp: bool,
 }
 
-/// One event in a calendar (Java's `CalendarItem`): `start` and `end`, as `FullCalendar` reads them.
+/// One event in a calendar (Java's `CalendarItem`): `start` and `end`, as `FullCalendar` reads them. `location` and
+/// `online` (the event has an online link) are for the List view's second line (#739); the link stays on the event.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarItem {
@@ -49,6 +50,8 @@ pub struct CalendarItem {
     pub club_id: Uuid,
     pub club_slug: String,
     pub club_name: String,
+    pub location: Option<String>,
+    pub online: bool,
     pub status: String,
     pub going: i64,
     pub interested: i64,

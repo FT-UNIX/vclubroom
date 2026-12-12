@@ -3,6 +3,7 @@ package pt.vclubroom.calendar;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -84,9 +85,13 @@ class CalendarIntegrationTests {
     }
 
     private UUID event(UUID clubId, UUID founder, UUID spaceId, String title, int day) {
+        return event(clubId, founder, spaceId, title, day, null, null);
+    }
+
+    private UUID event(UUID clubId, UUID founder, UUID spaceId, String title, int day, String location, String onlineUrl) {
         Instant start = monday.plus(Duration.ofDays(day)).plus(Duration.ofHours(18));
         return events.schedule(new Actor(founder, false), clubId,
-            new EventCommand(spaceId, title, null, null, null, start, start.plus(Duration.ofHours(2)), null)).id();
+            new EventCommand(spaceId, title, null, location, onlineUrl, start, start.plus(Duration.ofHours(2)), null)).id();
     }
 
     /**
@@ -102,9 +107,9 @@ class CalendarIntegrationTests {
         UUID general = spaces.findByClubIdOrderByPositionAsc(chess).getFirst().id();
         UUID board = spaces.save(Space.create(chess, "Board room", null, 1, AccessRule.clubMembers(), AccessRule.clubMembers(),
             Instant.now())).id();
-        event(chess, chessFounder, general, "Blitz night", 1);
+        event(chess, chessFounder, general, "Blitz night", 1, "Lab 2", null);
         event(chess, chessFounder, board, "Board meeting", 2);
-        UUID simul = event(chess, chessFounder, general, "Simul", 3);
+        UUID simul = event(chess, chessFounder, general, "Simul", 3, null, "https://meet.example/simul");
         events.cancel(new Actor(chessFounder, false), simul, "Too few players");
         event(chess, chessFounder, general, "Next month", 30);
         event(go, goFounder, spaces.findByClubIdOrderByPositionAsc(go).getFirst().id(), "Go night", 1);
@@ -148,7 +153,13 @@ class CalendarIntegrationTests {
     void aClubCalendarIsThatClubOnly() throws Exception {
         week("/api/clubs/{id}/events", stranger, chess)
             .andExpect(jsonPath("$[*].title", contains("Blitz night", "Simul")))
-            .andExpect(jsonPath("$[0].clubSlug").value(startsWith("chess")));
+            .andExpect(jsonPath("$[0].clubSlug").value(startsWith("chess")))
+            // The List view's second line (#739): where, and whether it's online, but not the link.
+            .andExpect(jsonPath("$[0].location").value("Lab 2"))
+            .andExpect(jsonPath("$[0].online").value(false))
+            .andExpect(jsonPath("$[1].location").value(nullValue()))
+            .andExpect(jsonPath("$[1].online").value(true))
+            .andExpect(jsonPath("$[1].onlineUrl").doesNotExist());
         week("/api/clubs/{id}/events", member, chess)
             .andExpect(jsonPath("$[*].title", contains("Blitz night", "Board meeting", "Simul")));
     }
