@@ -88,7 +88,8 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
  * Twice (#753): at once, for a quick first answer, and again once the server has the subscription. SUBSCRIBE goes over
  * the socket and the resync over HTTP, so the server can answer the resync before it registers the subscription, and
  * whatever happens in between is neither counted nor pushed. The second resync waits for the server's RECEIPT (from
- * then on everything is pushed), or RECEIPT_WAIT_MS where the server sends none. A resync refetches the server's
+ * then on everything is pushed), or RECEIPT_WAIT_MS where the server sends none; a RECEIPT later than that asks a
+ * third time (#874). A resync refetches the server's
  * current state and the newest request wins (TanStack cancels the one in flight), so it never undoes a newer push.
  */
 export function useTopic<T>(destination: string | null, onMessage: (envelope: RealtimeEnvelope<T>) => void,
@@ -105,14 +106,16 @@ export function useTopic<T>(destination: string | null, onMessage: (envelope: Re
   useEffect(() => {
     if (!client || !connected || !destination) return;
     const receipt = `sub-${++receipts}`;
-    let waiting = true;
-    const listening = () => {
+    let waiting = true;                                  // for the RECEIPT: until it comes, or this subscription ends
+    const listening = () => {                            // the server has the subscription: ask once more, and stop
       if (!waiting) return;
       waiting = false;
       clearTimeout(fallback);
       catchUp.current?.();
     };
-    const fallback = setTimeout(listening, RECEIPT_WAIT_MS);
+    // Where the server sends no RECEIPT, ask again after a while anyway. Not the end of the wait: a slow server may
+    // still be registering it, and what came in until then would be missed, so its RECEIPT still asks once more (#874)
+    const fallback = setTimeout(() => catchUp.current?.(), RECEIPT_WAIT_MS);
     client.watchForReceipt(receipt, listening);
     const subscription: StompSubscription = client.subscribe(destination, (message: IMessage) => {
       handler.current(JSON.parse(message.body) as RealtimeEnvelope<T>);

@@ -118,6 +118,28 @@ describe("RealtimeProvider", () => {
     vi.useRealTimers();
   });
 
+  it("asks once more on a RECEIPT that comes after the wait: a slow server had not registered it yet (#874)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const resync = vi.fn();
+    function Resyncing() {
+      useTopic<unknown>("/user/queue/notifications", () => {}, { resync });
+      return null;
+    }
+    render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Resyncing /></RealtimeProvider></QueryClientProvider>);
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
+    const client = stomp.clients[0]!;
+    act(() => client.onConnect?.());
+    expect(resync).toHaveBeenCalledTimes(1);                            // at once
+    act(() => vi.advanceTimersByTime(RECEIPT_WAIT_MS));
+    expect(resync).toHaveBeenCalledTimes(2);                            // no RECEIPT yet: after the wait
+    act(() => client.receive("/user/queue/notifications"));
+    expect(resync).toHaveBeenCalledTimes(3);                            // the server has it now: what came in meanwhile
+    act(() => client.receive("/user/queue/notifications"));
+    act(() => vi.advanceTimersByTime(RECEIPT_WAIT_MS * 2));
+    expect(resync).toHaveBeenCalledTimes(3);                            // and that's the last
+    vi.useRealTimers();
+  });
+
   it("refreshes every query after a reconnect, not after the first connection", async () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
