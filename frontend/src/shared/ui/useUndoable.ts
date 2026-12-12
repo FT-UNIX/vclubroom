@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-/** How long Undo stays on offer (AUDIT P-4, DA-1). */
-export const UNDO_MS = 5000;
+/** How long Undo stays on offer (AUDIT P-4, DA-1): 10 s since #954 (PT-1), long enough to read the toast and reach it. Every Undo toast uses it. */
+export const UNDO_MS = 10_000;
 
 /**
- * Reversible destructive actions (E57-S03, AUDIT P-4): the thing hides at once, a toast offers Undo for 5 seconds
+ * Reversible destructive actions (E57-S03, AUDIT P-4): the thing hides at once, a toast offers Undo for 10 seconds
  * (paused while it's hovered or focused, WCAG 2.2.1), and the server call only happens when the toast goes, or at once
  * when the page or the tab is left. Undo just shows it again; a
  * failed call shows it again with the error. Nothing is asked first.
