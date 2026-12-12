@@ -24,12 +24,14 @@ class WebSocketConfig extends AbstractSessionWebSocketMessageBrokerConfigurer<Se
     private final RealtimeProperties properties;
     private final SubscriptionAuthorizationInterceptor authorizationInterceptor;
     private final LiveAccessInterceptor liveAccessInterceptor;
+    private final SubscriptionReceiptInterceptor receiptInterceptor;
 
     WebSocketConfig(RealtimeProperties properties, SubscriptionAuthorizationInterceptor authorizationInterceptor,
-                    LiveAccessInterceptor liveAccessInterceptor) {
+                    LiveAccessInterceptor liveAccessInterceptor, SubscriptionReceiptInterceptor receiptInterceptor) {
         this.properties = properties;
         this.authorizationInterceptor = authorizationInterceptor;
         this.liveAccessInterceptor = liveAccessInterceptor;
+        this.receiptInterceptor = receiptInterceptor;
     }
 
     @Override
@@ -49,7 +51,7 @@ class WebSocketConfig extends AbstractSessionWebSocketMessageBrokerConfigurer<Se
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         super.configureClientInboundChannel(registration);                 // Spring Session: frames refresh the session
-        registration.interceptors(authorizationInterceptor);
+        registration.interceptors(authorizationInterceptor, receiptInterceptor);   // RECEIPT once a SUBSCRIBE is registered
     }
 
     @Override
