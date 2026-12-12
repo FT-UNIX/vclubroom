@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Measures how long the site stops answering while something changes it, a deploy most of all (E66-S01): asks a few
 # routes through the proxy every 200 ms and reports, per route, the longest run of failed answers. Not for production:
-# it sends a request every 200 ms per route, and its POSTs are refused sign-ins.
-#   scripts/measure-deploy-gap.sh http://127.0.0.1:8080 [seconds]     (stops after the seconds, or on Ctrl-C)
+# it sends a request every 200 ms per route. Its POSTs carry no session, so they're refused (401/403) and change nothing;
+# they avoid the sign-in route, whose rate limit answers 503 after a few tries.
+#   scripts/measure-deploy-gap.sh http://127.0.0.1:8080 [seconds]     (stops after the seconds, on Ctrl-C or SIGTERM)
 # A failed answer is no answer at all (refused, timed out) or a 502, 503 or 504 from the proxy. A 401, 403 or 429 is
 # an answer: the backend was there to give it. The routes: one served by each backend, a GET and a POST each.
 set -uo pipefail
 
 base=${1:?usage: scripts/measure-deploy-gap.sh <base-url> [seconds]}; base=${base%/}
 duration=${2:-0}
-names=("GET /api/status (rust public)" "GET /api/me (java)" "POST /api/auth/login (java)" "POST /api/clubs/…/goals (rust api)")
+names=("GET /api/status (rust public)" "GET /api/me (java)" "POST /api/channels/…/messages (java)" "POST /api/clubs/…/goals (rust api)")
 args=(
   "$base/api/status"
   "$base/api/me"
-  "-X POST -H Content-Type:application/json --data {\"username\":\"nobody\",\"password\":\"wrong\"} $base/api/auth/login"
+  "-X POST -H Content-Type:application/json --data {} $base/api/channels/00000000-0000-0000-0000-000000000000/messages"
   "-X POST -H Content-Type:application/json --data {} $base/api/clubs/00000000-0000-0000-0000-000000000000/goals"
 )
 now() { date +%s%3N; }

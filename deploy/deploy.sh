@@ -168,10 +168,10 @@ wait_healthy() {
 }
 
 # The seconds one health wait may take: its own limit, but not past the switch's deadline (HEALTH_TIMEOUT for all its
-# waits together). Past the deadline a wait still gets 10 s: enough to see a service that is already healthy.
+# waits together). Past the deadline a wait looks once: a service that is already healthy passes, any other fails.
 budget() {
   local left=$((DEADLINE - SECONDS))
-  [ "$left" -ge 10 ] || left=10
+  [ "$left" -ge 0 ] || left=0
   if [ "$1" -lt "$left" ]; then printf '%s' "$1"; else printf '%s' "$left"; fi
 }
 
