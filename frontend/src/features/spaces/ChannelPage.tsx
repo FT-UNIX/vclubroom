@@ -63,7 +63,8 @@ export function ChannelPage() {
         </p>
       )}
       {channel.type === "CHAT"
-        ? <ChatRoom channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />
+        // One room per channel (#951): its own sent nonces and announcements, never the last channel's
+        ? <ChatRoom key={channel.id} channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />
         : <ChannelFeed channel={channel} />}
     </div>
   );

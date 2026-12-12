@@ -23,10 +23,16 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
   const [pending, setPending] = useState<PendingSend<P>[]>([]);
   const latest = useRef(send);
   useEffect(() => { latest.current = send; });
+  // Each message goes, and goes again on Retry, to the place it was written in: the `send` of that moment, never a
+  // later one (#951). The thread is keyed by its place, so this is the second guard, not the first.
+  const sendOf = useRef(new Map<string, (payload: P, nonce: string) => Promise<unknown>>());
 
   function deliver(item: PendingSend<P>) {
+    if (!sendOf.current.has(item.nonce)) sendOf.current.set(item.nonce, latest.current);
+    const to = sendOf.current.get(item.nonce)!;
     setPending((list) => [...list.filter((p) => p.nonce !== item.nonce), { ...item, error: undefined }]);
-    latest.current(item.payload, item.nonce).then(() => {
+    to(item.payload, item.nonce).then(() => {
+      sendOf.current.delete(item.nonce);
       // The place has put the server's copy among its messages by now: the pending row can go, nonce echoed or not.
       setPending((list) => list.filter((p) => p.nonce !== item.nonce));
     }, (e: unknown) => {
@@ -46,6 +52,9 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
       const item = pending.find((p) => p.nonce === nonce);
       if (item) deliver(item);
     },
-    discard: (nonce: string) => setPending((list) => list.filter((p) => p.nonce !== nonce)),
+    discard: (nonce: string) => {
+      sendOf.current.delete(nonce);
+      setPending((list) => list.filter((p) => p.nonce !== nonce));
+    },
   };
 }

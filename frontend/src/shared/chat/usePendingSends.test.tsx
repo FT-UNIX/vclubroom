@@ -56,4 +56,17 @@ describe("usePendingSends (E58-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.queryByText(/hello/)).toBeNull();
   });
+
+  it("Retry sends to where it was written, even if the place has changed since (#951)", async () => {
+    const toA = vi.fn().mockRejectedValueOnce(new Error("offline"));
+    const toB = vi.fn(() => new Promise(() => {}));
+    const { rerender } = render(<Outbox send={toA} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(/failed: offline/)).toBeTruthy();
+    rerender(<Outbox send={toB} />);                                   // the same outbox, now for another place
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(toA).toHaveBeenCalledTimes(2);
+    expect(toB).not.toHaveBeenCalled();
+  });
 });
