@@ -29,3 +29,5 @@ mod outbox;
 mod presence;
 #[path = "scenarios/probes.rs"]
 mod probes;
+#[path = "scenarios/realtime.rs"]
+mod realtime;
