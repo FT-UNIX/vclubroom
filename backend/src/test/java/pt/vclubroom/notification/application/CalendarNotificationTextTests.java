@@ -5,32 +5,49 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import pt.vclubroom.club.api.ClubCatalog;
+import pt.vclubroom.club.api.ClubSnapshot;
+import pt.vclubroom.club.api.ClubStatus;
+import pt.vclubroom.club.api.JoinPolicy;
 import pt.vclubroom.calendar.events.EventCancelled;
 import pt.vclubroom.calendar.events.EventReminderDue;
 
 /** #1019: a reminder says when and where; a cancellation says when it was to be, and why. */
 class CalendarNotificationTextTests {
 
-    private final CalendarNotificationListener listener =
-        new CalendarNotificationListener(null, null, null, null, ZoneId.of("Europe/Lisbon"));
+    private static final UUID CHESS = UUID.randomUUID();
+
+    private final CalendarNotificationListener listener = new CalendarNotificationListener(null, null, null, null, clubs(),
+        ZoneId.of("Europe/Lisbon"));
+
+    private static ClubCatalog clubs() {
+        ClubCatalog clubs = Mockito.mock(ClubCatalog.class);
+        ClubSnapshot chess = new ClubSnapshot(CHESS, "chess", "Chess Club", ClubStatus.ACTIVE, JoinPolicy.values()[0], 1);
+        Mockito.when(clubs.findById(CHESS)).thenReturn(Optional.of(chess));
+        return clubs;
+    }
 
     /** Saturday 19 December 2026, 18:00 in Lisbon (UTC+0 in winter). */
     private static final Instant SATURDAY = Instant.parse("2026-12-19T18:00:00Z");
 
     private static EventReminderDue reminder(String location, boolean online) {
-        return new EventReminderDue(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Chess night", SATURDAY,
+        return new EventReminderDue(UUID.randomUUID(), CHESS, UUID.randomUUID(), "Chess night", SATURDAY,
             "DAY_BEFORE", Instant.now(), location, online);
     }
 
     @Test
     void aReminderSaysWhenAndWhere() {
-        assertThat(listener.whenAndWhere(reminder(" Lab 2 ", false))).isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Lab 2");
-        assertThat(listener.whenAndWhere(reminder(null, true))).isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Online");
+        assertThat(listener.whenAndWhere(reminder(" Lab 2 ", false)))
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club · Lab 2");
+        assertThat(listener.whenAndWhere(reminder(null, true)))
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club · Online");
         assertThat(listener.whenAndWhere(reminder("Lab 2", true)))
-            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Lab 2 and online");
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club · Lab 2 and online");
         assertThat(listener.whenAndWhere(reminder(" ", false))).as("an older row: no place")
-            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time)");
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club");
     }
 
     @Test

@@ -198,6 +198,34 @@ async fn addresses(pool: &PgPool, due: &[Due]) -> Result<HashMap<Uuid, (Option<S
     Ok(rows.into_iter().map(|r| (r.id, (r.email, r.status == "ACTIVE"))).collect())
 }
 
+/// The reminders among `due` that no longer have a point (#1019): their event has started or was cancelled. A
+/// reminder retried for two hours would otherwise arrive after the start. The event is the link's (`/events/{id}`).
+async fn past_reminders(pool: &PgPool, due: &[Due], now: OffsetDateTime) -> Result<Vec<Uuid>, sqlx::Error> {
+    let reminders: Vec<(Uuid, Uuid)> = due
+        .iter()
+        .filter(|d| d.kind == Some(Type::EventReminder))
+        .filter_map(|d| Some((d.id, event_of(d.link.as_deref()?)?)))
+        .collect();
+    if reminders.is_empty() {
+        return Ok(Vec::new());
+    }
+    let events: Vec<Uuid> = reminders.iter().map(|(_, e)| *e).collect();
+    let over: std::collections::HashSet<Uuid> = sqlx::query_scalar!(
+        "SELECT id FROM calendar.events WHERE id = ANY($1) AND (starts_at <= $2 OR status = 'CANCELLED')",
+        &events,
+        now
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+    Ok(reminders.into_iter().filter(|(_, e)| over.contains(e)).map(|(row, _)| row).collect())
+}
+
+fn event_of(link: &str) -> Option<Uuid> {
+    link.strip_prefix("/events/")?.parse().ok()
+}
+
 /// What became of one row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mark {
@@ -294,13 +322,14 @@ pub async fn send_due(
         tracing::warn!(tried, refused, "the mail server refuses most addresses: refusals count as failures");
     }
     let people = addresses(pool, &due).await?;
+    let past = past_reminders(pool, &due, now).await?;
     let mut session = mailer.session();
     let mut marks = Vec::with_capacity(due.len());
     for row in &due {
         let (address, active) = people.get(&row.recipient_id).cloned().unwrap_or((None, false));
         // E37-S04: the account merged into another is closed, and still told.
         let reachable = active || row.kind == Some(Type::AccountMerged);
-        let Some(address) = address.filter(|a| reachable && !a.trim().is_empty()) else {
+        let Some(address) = address.filter(|a| reachable && !a.trim().is_empty() && !past.contains(&row.id)) else {
             stop(pool, row.id).await?;
             marks.push(Mark::Stopped);
             continue;
@@ -410,6 +439,14 @@ mod tests {
         );
         assert_eq!(club.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
         assert_eq!(ticket.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
+    }
+
+    #[test]
+    fn a_reminder_names_its_event_by_its_link() {
+        let id = Uuid::now_v7();
+        assert_eq!(event_of(&format!("/events/{id}")), Some(id));
+        assert_eq!(event_of("/events/x"), None);
+        assert_eq!(event_of("/c/chess"), None);
     }
 
     #[test]

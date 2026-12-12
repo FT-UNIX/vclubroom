@@ -285,6 +285,50 @@ async fn emails_are_sent_and_marked_one_by_one() {
     assert!(email::send_due(&pool, &mailer, &links(), NOW).await.unwrap().is_empty(), "nothing left");
 }
 
+/// #1019: a reminder whose event has started, or was cancelled, isn't sent late; one still to come is.
+#[tokio::test]
+async fn a_reminder_is_not_sent_once_its_event_has_started() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "rem").await;
+    let mut rows = Vec::new();
+    for (key, starts_in, status) in [
+        ("R1", time::Duration::minutes(30), "SCHEDULED"),
+        ("R2", -time::Duration::minutes(5), "SCHEDULED"),
+        ("R3", time::Duration::minutes(30), "CANCELLED"),
+    ] {
+        let event = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status,
+                                          created_at, updated_at)
+             VALUES ($1, $2, $2, 1, $3, 'Chess night', $4, $4 + interval '1 hour', $5, $6, $6)",
+        )
+        .bind(event)
+        .bind(Uuid::now_v7())
+        .bind(ana)
+        .bind(NOW + starts_in)
+        .bind(status)
+        .bind(NOW)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let id = email_requested(&pool, ana, Type::EventReminder, key).await;
+        sqlx::query("UPDATE notification.notifications SET link = $2 WHERE id = $1")
+            .bind(id)
+            .bind(format!("/events/{event}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        rows.push(id);
+    }
+    let (mailer, _) = Mailer::memory();
+    email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
+    assert!(state(&pool, rows[0]).await.sent, "still to come");
+    for (id, why) in [(rows[1], "started"), (rows[2], "cancelled")] {
+        let s = state(&pool, id).await;
+        assert!(!s.sent && !s.email_requested && !s.claimed, "{why}: {s:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_failing_server_is_tried_8_times_over_about_two_hours() {
     let Some(pool) = db().await else { return };

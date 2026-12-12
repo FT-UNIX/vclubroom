@@ -149,11 +149,11 @@ class ReminderIntegrationTests {
         scheduler.sendDueReminders();                                                 // already sent: nothing more
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ada, false)))
-            .andExpect(jsonPath("$.items[*].title", hasItem("Tomorrow: Go night"))));
+            .andExpect(jsonPath("$.items[*].title", hasItem("Reminder: Go night"))));
         assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'EVENT_REMINDER'",
             Integer.class, ada)).isOne();
         mvc.perform(get("/api/notifications").with(user(bob, false)))                // didn't answer
-            .andExpect(jsonPath("$.items[*].title", not(hasItem("Tomorrow: Go night"))));
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Reminder: Go night"))));
         assertThat(reminders.findByEventIdOrderByRemindAtAsc(UUID.fromString(id))).extracting(EventReminder::sentAt)
             .satisfiesExactly(sent -> assertThat(sent).isNotNull(), unsent -> assertThat(unsent).isNull());
     }
