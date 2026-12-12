@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
+import { useAsServerRendered } from "@/shared/api/serverSeeds";
 import { notificationKeys } from "./keys";
 
 export type Notification = components["schemas"]["NotificationView"];
@@ -9,22 +10,22 @@ export type Notification = components["schemas"]["NotificationView"];
 export { notificationKeys };
 
 export function useUnreadCount() {
-  return useQuery({
+  return useAsServerRendered(useQuery({                    // the bell's and the page's: hydrates as the server rendered (#834)
     queryKey: notificationKeys.unreadCount,
     queryFn: async () => (await api.GET("/api/notifications/unread-count")).data?.count ?? 0,
-  });
+  }), notificationKeys.unreadCount);
 }
 
 /** Newest first, 20 per page. */
 export function useNotifications(unreadOnly: boolean) {
-  return useInfiniteQuery({
+  return useAsServerRendered(useInfiniteQuery({            // the bell asks for the page's list too (#834)
     queryKey: notificationKeys.list(unreadOnly),
     queryFn: async ({ pageParam }) => (await api.GET("/api/notifications", {
       params: { query: { unreadOnly, cursor: pageParam, limit: 20 } },
     })).data ?? { items: [] },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-  });
+  }), notificationKeys.list(unreadOnly));
 }
 
 /** A new notification arrives live: the badge and the lists ask again (and once on subscribing, E43-S06). */

@@ -26,6 +26,14 @@ let member: APIRequestContext;
 const PAGES = () => ["/", "/calendar", "/community", "/messages", "/people", "/notifications", "/settings/profile", "/support",
   `/c/${club.slug}`, "/clubs", "/rules"];
 
+/**
+ * How soon each page's HTML must come with the API down: the server's 2 s limit on the API, then the render. Before the
+ * limit, pages took 60 to 90 s. The render's share is up to 1 s on a quiet machine, but over 2 s under load (load 25 on
+ * the harness), so the bar has room for that. It still fails a page left waiting on nginx, as before the limit. That each
+ * call waits once, and the calls together, shows in the server's log: one "after 2000 ms" line a call.
+ */
+const PAGE_LIMIT_MS = 6_000;
+
 const docker = (...args: string[]) => execFileSync("docker", args, { stdio: "ignore" });
 
 /** Until Java answers again, as a visitor would ask it. */
@@ -74,10 +82,11 @@ test("a hung API holds no page: each comes in time, and all is back once the API
   const from = new Date();
   try {
     docker("pause", BACKEND!);
-    await pagesStillCome(browser, 4_000);                                     // 2 s for the API, then the render
+    await pagesStillCome(browser, PAGE_LIMIT_MS);
   } finally {
     try { docker("unpause", BACKEND!); } catch { /* wasn't paused */ }
     allowDuring(EXPECTED_LINES, from, new Date(Date.now() + 2_000));         // also when a page failed; a line comes just after
+    await untilJavaAnswers(baseURL!);              // even when a page was late: the next suites never meet a Java still waking
   }
   if (FRONTEND) {
     await new Promise((ok) => setTimeout(ok, 2_000));
@@ -87,7 +96,6 @@ test("a hung API holds no page: each comes in time, and all is back once the API
     expect(log).not.toMatch(/^\s+at /m);
   }
 
-  await untilJavaAnswers(baseURL!);
   const page = await (await browser.newContext({ storageState: await member.storageState() })).newPage();
   await page.goto("/settings/profile", { waitUntil: "networkidle" });
   await expect(page.getByLabel("About you")).toBeVisible();                 // the page's own data, from the API again
@@ -101,13 +109,13 @@ test("a stopped API: each page still comes in time, and all is back once it star
     docker("stop", BACKEND!);
     // Not refused at once: nginx connects to the stopped container's address, which doesn't answer, and waits its
     // connect timeout (60 s by default for Java, flagged from #828). So it's the hung case again, held to the same 2 s by the app
-    await pagesStillCome(browser, 4_000);
+    await pagesStillCome(browser, PAGE_LIMIT_MS);
   } finally {
     docker("start", BACKEND!);
     allowDuring(EXPECTED_LINES, from, new Date(Date.now() + 2_000));
+    await untilJavaAnswers(baseURL!);              // even when a page was late: the next suites never meet a Java still starting
   }
 
-  await untilJavaAnswers(baseURL!);
   const page = await (await browser.newContext({ storageState: await member.storageState() })).newPage();
   await page.goto("/settings/profile", { waitUntil: "networkidle" });
   await expect(page.getByLabel("About you")).toBeVisible();                 // the session outlived the restart (Redis)

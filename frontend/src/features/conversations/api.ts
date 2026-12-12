@@ -5,6 +5,7 @@ import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { conversationKeys } from "./keys";
+import { useAsServerRendered } from "@/shared/api/serverSeeds";
 
 export type Conversation = components["schemas"]["ConversationView"];
 export type DirectMessage = components["schemas"]["DirectMessageView"];
@@ -12,11 +13,11 @@ export type MessagingSettings = components["schemas"]["MessagingSettings"];
 
 /** My conversations, the most recently active first (E27-S02). */
 export function useConversations(enabled = true) {
-  return useQuery({
+  return useAsServerRendered(useQuery({                    // shared with the shell's Messages badge (#834)
     queryKey: conversationKeys.list,
     queryFn: async () => (await api.GET("/api/conversations")).data ?? [],
     enabled,
-  });
+  }), conversationKeys.list);
 }
 
 /** How many of my conversations have unread messages: the Messages badge (PM-1, E59-S10), not the messages in them. */
