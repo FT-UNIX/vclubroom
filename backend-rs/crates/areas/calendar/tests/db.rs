@@ -130,7 +130,9 @@ async fn answers_count_and_close_when_the_event_ends_or_is_cancelled() {
 async fn a_group_space_s_events_are_for_its_groups() {
     let Some(w) = world().await else { return };
     let now = OffsetDateTime::now_utc();
-    let group = clubs::testing::group(&w.pool, w.club, &[w.owner.user]).await;
+    // #1082: someone in the group who isn't in the club stays out.
+    let stranger = Actor { user: identity::test_person(&w.pool, "stranger", None).await, admin: false };
+    let group = clubs::testing::group(&w.pool, w.club, &[w.owner.user, stranger.user]).await;
     let space = clubs::testing::space(&w.pool, w.club, "GROUPS", &[group]).await;
     let mut tx = w.pool.begin().await.unwrap();
     let event = events::schedule(
@@ -150,6 +152,7 @@ async fn a_group_space_s_events_are_for_its_groups() {
     let mut conn = w.pool.acquire().await.unwrap();
     assert!(events::get(&mut conn, &files(), w.owner, event, now).await.is_ok(), "in the group");
     assert_eq!(refused(events::get(&mut conn, &files(), w.member, event, now).await), Refusal::SpaceReadDenied);
+    assert_eq!(refused(events::get(&mut conn, &files(), stranger, event, now).await), Refusal::SpaceReadDenied);
 }
 
 #[tokio::test]

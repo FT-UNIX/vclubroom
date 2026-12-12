@@ -100,10 +100,12 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     public Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type) {
         ClubSnapshot club = clubs.require(clubId);
         Set<UUID> result = new HashSet<>();
+        boolean seesArchived = seesArchived(clubId, actor);
         for (Space space : spaces.findByClubIdOrderByPositionAsc(clubId)) {
             if (evaluate(space, actor, club).canRead()) {
                 space.channels().stream()
                     .filter(c -> c.type() == type)
+                    .filter(c -> !c.isArchived() || seesArchived)               // #1078: as forChannel reads it
                     .forEach(c -> result.add(c.id()));
             }
         }
@@ -169,8 +171,10 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
         return switch (rule.level()) {
             case PUBLIC -> true;                                                  // any logged-in user
             case CLUB_MEMBERS -> clubAuthorization.isActiveMember(club.id(), actor.userId());
-            // A GROUPS rule without groups fails closed here too, whatever the group module answers.
-            case GROUPS -> !rule.groupIds().isEmpty() && groupMembership.isMemberOfAny(actor.userId(), rule.groupIds());
+            // A GROUPS rule without groups fails closed here too, whatever the group module answers. A rule only narrows
+            // who reads among the club's members (#1082): a campus group alone doesn't let an outsider in.
+            case GROUPS -> !rule.groupIds().isEmpty() && clubAuthorization.isActiveMember(club.id(), actor.userId())
+                && groupMembership.isMemberOfAny(actor.userId(), rule.groupIds());
         };
     }
 }
