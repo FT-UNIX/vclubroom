@@ -248,6 +248,7 @@ services:
       resources:
         limits:
           memory: 256m                       # D4: measured 93–137 MB at rest, 220 MB peak under 20 visitors (E43-S01)
+                                             # E43-S08: 154 MB peak, 20 visitors for 90 s (web/scripts/visitors.mjs)
     restart: unless-stopped
 
   forgejo:                                   # the ticket tracker (E17): the team on TICKETS_PUBLIC_URL, the backend on this network
