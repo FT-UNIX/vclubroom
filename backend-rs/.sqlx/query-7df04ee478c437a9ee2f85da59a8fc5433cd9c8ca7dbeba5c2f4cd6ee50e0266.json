@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE forum.posts SET comment_count = comment_count + 1, last_activity_at = $2, version = version + 1\n         WHERE id = $1 RETURNING comment_count",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "comment_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "forum.posts",
+            "name": "comment_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7df04ee478c437a9ee2f85da59a8fc5433cd9c8ca7dbeba5c2f4cd6ee50e0266"
+}

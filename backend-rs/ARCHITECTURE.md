@@ -42,9 +42,9 @@ Each crate is one cohesive part of the product:
 | Crate | What it owns | From the Java modules |
 |---|---|---|
 | `identity` | accounts, sign-in (42, password), sessions, tokens, two-factor, OAuth for apps | identity |
-| `clubs` | clubs, spaces, membership, groups, roles (from S06: read-only lookups and club permissions over Java's tables, until the area moves) | club, space, membership, group |
+| `clubs` | clubs, spaces, membership, groups, roles (from S06: read-only lookups and club permissions over Java's tables, until the area moves; from S09 a channel's access too, `clubs::spaces::channel`) | club, space, membership, group |
 | `social` | people to people: presence and status, profile look and links (with their icons), friends, follows, blocks, the activity feed | social |
-| `posts` | threads and comments: community posts and the forum | community (posts), forum |
+| `posts` | threads and comments: community posts and the forum (the forum moved in S09: posts, comments, reactions, pins, the club feed, unread counts) | community (posts), forum |
 | `messages` | real-time conversation: club chat, direct messages, community rooms | chat, conversation, community (rooms) |
 | `moderation` | reports, community rules, moderators' actions on content (from S06: the community rules and appointing the community's moderators; reports and removing content move with posts, messages and profile) | report, community (moderation) |
 | `emoji` | the custom emoji catalogue (the token syntax itself is in `domain`); moved in S06 | emoji |
@@ -52,7 +52,7 @@ Each crate is one cohesive part of the product:
 | `goals` | goals and their calendar | goals |
 | `discovery` | the public directory, landing page and club cards | discovery |
 | `history` | the timeline | history |
-| `media` | uploads (slots and completion), object storage (`platform::objects`: rusty-s3 signs, reqwest sends), the orphan cleanup, attaching an upload and public files' addresses. Private files' signed download addresses stay in Java with their callers | media |
+| `media` | uploads (slots and completion), object storage (`platform::objects`: rusty-s3 signs, reqwest sends), the orphan cleanup, attaching an upload and public files' addresses. Private files' signed download addresses go with their callers: the forum's attachments since S09 (`media::views`) | media |
 | `notify` | notifications and email | notification |
 | `realtime` | the WebSocket gateway | realtime |
 | `ops` | the public status page, the changelog, the operators' report | ops |
@@ -307,7 +307,10 @@ are built from, each row the whole Java record: `club.profile_updated`, `club.ap
 `membership.member_joined`, `forum.post_published` (Java's `DiscoveryBridge`); `club.creation_requested`,
 `club.revived`, `membership.owner_added`, `membership.owner_stepped_down`, `membership.owner_removed` (Java's
 `HistoryBridge`); and the rows above, `membership.member_left` (discovery recounts) and `club.archived` (now the whole
-record, for the timeline; an older `{clubId}` row is left to Java's projector). Java's projectors write the same
+record, for the timeline; an older `{clubId}` row is left to Java's projector). Forum's (S09): `forum.post_published` and `forum.comment_added` (notification's, the activity feed's and the
+operators' counters; Java's `ForumBridge`), for Java only: discovery still gets `forum.post_published` from Java's
+`DiscoveryBridge`, so a post reaches Rust's club cards once. A goal's milestone marker in its thread is still written
+by Java (`GoalThreadMarkers`), in the same tables. Java's projectors write the same
 tables during the overlap: profiles are guarded by `updated_at`, counts recounted, activity only moves forward, and
 timeline rows keep Java's dedup keys, whose instants `platform::instant::format` writes as `Instant.toString` does.
 

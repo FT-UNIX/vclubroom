@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT channel_id, era FROM forum.posts WHERE id = $1 AND status = 'PUBLISHED'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "forum.posts",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "era",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "forum.posts",
+            "name": "era"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9b2993eced6792c67a00d303e8390f9c2568d85cbec1c381b1eb02ee490c7a1c"
+}

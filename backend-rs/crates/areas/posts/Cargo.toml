@@ -1,0 +1,34 @@
+[package]
+name = "posts"
+description = "Forum channels: posts, comments, reactions, pins, the club feed and unread counts; moved from Java in E61-S09"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["json", "query"] }
+base64.workspace = true
+clubs.workspace = true
+domain.workspace = true
+emoji.workspace = true
+identity.workspace = true
+media.workspace = true
+platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time", "json"] }
+time = { workspace = true, features = ["macros"] }
+uuid = { workspace = true, features = ["serde", "v4"] }
+
+[dev-dependencies]
+clubs = { workspace = true, features = ["testing"] }
+identity = { workspace = true, features = ["testing"] }
+media = { workspace = true, features = ["testing"] }
+platform = { workspace = true, features = ["testing"] }
+time = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -40,6 +40,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(history::routes())
         .merge(media::routes())
         .merge(notify::routes())
+        .merge(posts::routes())
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or

@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"channel_id!\",\n                  (SELECT count(*) FROM (\n                       SELECT 1 FROM forum.posts p\n                       WHERE p.channel_id = c.id AND p.era = $1 AND p.status = 'PUBLISHED' AND p.author_id <> $2\n                         AND p.created_at > coalesce(\n                             (SELECT r.read_at FROM forum.read_positions r WHERE r.user_id = $2 AND r.channel_id = c.id),\n                             now() - interval '7 days')\n                       LIMIT $3) unread_posts) AS \"unread!\"\n           FROM unnest($4::uuid[]) AS c(id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "unread!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Uuid",
+        "Int8",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "747df703c0d85d5182b871a7a81c69af817ccc91897c9d262107797e3a6a6988"
+}
