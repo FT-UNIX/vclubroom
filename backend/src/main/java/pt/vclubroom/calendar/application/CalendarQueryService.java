@@ -73,7 +73,7 @@ public class CalendarQueryService {
                 ClubSnapshot club = clubById.get(e.clubId());
                 RsvpSummary.Of a = answers.getOrDefault(e.id(), RsvpSummary.Of.NONE);
                 return new CalendarItem(e.id(), e.title(), e.startsAt(), e.endsAt(), club.id(), club.slug(), club.name(),
-                    e.status(), a.going(), a.interested(), a.mine());
+                    e.location(), e.onlineUrl() != null, e.status(), a.going(), a.interested(), a.mine());
             })
             .toList();
     }

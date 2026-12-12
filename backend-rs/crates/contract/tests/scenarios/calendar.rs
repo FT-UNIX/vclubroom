@@ -93,6 +93,9 @@ async fn calendars(member: &Person, club: &str, event: &str) {
         (item["going"].clone(), item["myRsvp"].clone(), item["clubId"].clone()),
         (json!(1), json!("GOING"), json!(club))
     );
+    // The List view's second line (#739): where, and whether it's online, but not the link.
+    assert_eq!((item["location"].clone(), item["online"].clone()), (json!("Room 2"), json!(true)));
+    assert!(item.get("onlineUrl").is_none(), "the link stays on the event: {item}");
     let mine = member.browser.get(&format!("/api/calendar?{range}&scope=MINE")).await;
     assert!(ids(&mine.body).contains(&event));
     let theirs = cast().await.eva.browser.get(&format!("/api/calendar?{range}&scope=mine")).await;
@@ -100,6 +103,10 @@ async fn calendars(member: &Person, club: &str, event: &str) {
     let of_club = member.browser.get(&format!("/api/clubs/{club}/events?{range}")).await;
     of_club.status(200).matches_schema("/api/clubs/{clubId}/events");
     assert_eq!(ids(&of_club.body), [event]);
+    assert_eq!(
+        (of_club.body[0]["location"].clone(), of_club.body[0]["online"].clone()),
+        (json!("Room 2"), json!(true))
+    );
     let too_long = format!("from={}&to={}", at(0), at(24 * 63));
     member.browser.get(&format!("/api/calendar?{too_long}")).await.problem(400, "INVALID_RANGE");
     // FullCalendar's offsets ("+01:00"), encoded as browsers do.
@@ -184,6 +191,9 @@ fn an_event_is_scheduled_answered_changed_and_cancelled() {
         let moved = owner.browser.send(Method::PATCH, &format!("/api/events/{event}"), Some(change)).await;
         moved.status(200).matches_schema("/api/events/{eventId}");
         assert_eq!((moved.body["title"].clone(), moved.body["location"].clone()), (json!("Chess"), Value::Null));
+        let range = format!("from={}&to={}", at(-24), at(24 * 30));
+        let listed = member.browser.get(&format!("/api/clubs/{club}/events?{range}")).await;
+        assert_eq!((listed.body[0]["location"].clone(), listed.body[0]["online"].clone()), (Value::Null, json!(false)));
         assert_eq!(moved.body["going"], 1, "answers stay");
 
         // Withdrawn, then cancelled: no more answers or changes.

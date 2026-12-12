@@ -541,9 +541,15 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "location" : {
+            "type" : "string"
+          },
           "myRsvp" : {
             "enum" : [ "GOING", "INTERESTED", "NOT_GOING" ],
             "type" : "string"
+          },
+          "online" : {
+            "type" : "boolean"
           },
           "start" : {
             "format" : "date-time",
