@@ -6,7 +6,7 @@ import {
 } from "@/shared/ui/dropdown-menu-real";   // already loaded on demand (#718): no second step
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
-import { BELL_TRIGGER_CLASS } from "./NotificationBell";
+import { BELL_TRIGGER_CLASS, bellBadgeClass } from "./NotificationBell";
 import { toast } from "sonner";
 
 /**
@@ -34,7 +34,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
         className={BELL_TRIGGER_CLASS}
       >
         <BellIcon className="size-4" />
-        <CountBadge count={unread} appear={false} className="absolute -top-1 -right-1.5" />{/* it replaces the light trigger's, already shown */}
+        <CountBadge count={unread} appear={false} className={bellBadgeClass(unread)} />{/* it replaces the light trigger's, already shown */}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuGroup>

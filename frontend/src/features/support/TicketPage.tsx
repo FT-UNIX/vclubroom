@@ -58,9 +58,11 @@ export function TicketPage() {
       <Link to="/support" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" aria-hidden="true" /> My tickets
       </Link>
-      <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}
-                  description={`${ticket.ref} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
-                  actions={ticket.status && <TicketStatusBadge status={ticket.status} />} />
+      <div className="max-w-3xl">{/* the status sits with the ticket, not at the window's edge (#822) */}
+        <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}
+                    description={`${ticket.ref} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
+                    actions={ticket.status && <TicketStatusBadge status={ticket.status} />} />
+      </div>
       <div className="max-w-3xl space-y-6">
         <div className="space-y-3">
           <p className="whitespace-pre-wrap rounded-lg border p-4 text-sm">{ticket.description}</p>

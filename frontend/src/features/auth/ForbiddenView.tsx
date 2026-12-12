@@ -13,6 +13,7 @@ export function ForbiddenView() {
       icon={ShieldAlertIcon}
       page
       title="You don't have access to this page."
+      description="Ask an admin if you think you should have access."
       action={<Link to="/" className={buttonVariants()}>Go home</Link>}
     />
   );

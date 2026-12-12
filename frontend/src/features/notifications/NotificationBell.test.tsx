@@ -64,6 +64,16 @@ describe("NotificationBell", () => {
     expect(await screen.findByRole("button", { name: "Notifications, 2 unread" }, underLoad)).toBeTruthy();
   }, testUnderLoad);
 
+  it("lifts \"99+\" above the bell, so the bell stays in view (#822)", async () => {
+    backend(1);
+    unreadCount = 204;
+    renderBell();
+    const bell = await screen.findByRole("button", { name: "Notifications, 204 unread" }, underLoad);
+    const badge = bell.querySelector("[data-slot=count-badge]")!;
+    expect(badge.textContent).toBe("99+");
+    expect(badge.className).toContain("-top-2.5");
+  }, testUnderLoad);
+
   it("opens a notification: marks it read and goes to its target", async () => {
     backend(1);
     const router = renderBell();
