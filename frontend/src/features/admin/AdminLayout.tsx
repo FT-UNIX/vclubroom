@@ -65,8 +65,8 @@ export function AdminLayout() {
                              : "text-muted-foreground hover:text-foreground lg:hover:bg-muted",
                          )}>
                   {label}
-                  {n > 0 && <span aria-hidden="true" className="ml-auto min-w-5 rounded-sm bg-destructive px-1 text-center text-[11px] leading-5 font-bold text-white">{n}</span>}
-                  {warn && <span aria-hidden="true" className="ml-auto rounded-sm bg-destructive px-1.5 text-[11px] leading-5 font-bold text-white">!</span>}
+                  {n > 0 && <span aria-hidden="true" className="ml-auto min-w-5 rounded-sm bg-destructive px-1 text-center text-xs leading-5 font-bold text-white">{n}</span>}
+                  {warn && <span aria-hidden="true" className="ml-auto rounded-sm bg-destructive px-1.5 text-xs leading-5 font-bold text-white">!</span>}
                 </Link>
               </li>
             );

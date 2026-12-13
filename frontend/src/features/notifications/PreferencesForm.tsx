@@ -137,7 +137,7 @@ export function PreferencesForm() {
                       <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
                               checked={state === "on"} disabled={saveGroup.isPending}
                               onCheckedChange={() => saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
-                      <span>{name}{state === "some" && <span className="block font-mono text-[11px] font-normal text-muted-foreground">some</span>}</span>
+                      <span>{name}{state === "some" && <span className="block font-mono text-xs font-normal text-muted-foreground">some</span>}</span>
                     </label>
                   );
                 })}

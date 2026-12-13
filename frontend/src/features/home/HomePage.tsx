@@ -168,7 +168,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
               <li key={event.id}>
                 <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
-                    <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
+                    <span className="font-mono text-xs leading-3 lowercase">{weekday.format(start)}</span>
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
                   </span>
                   <span className="min-w-0">

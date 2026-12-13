@@ -59,7 +59,8 @@ export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | nu
   });
 }
 
-const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+// PW-72 (#1074): 44 px on touch, so neighbouring buttons' hit areas don't overlap (a tap meant for Send opened emoji)
+const iconButton = "inline-flex size-9 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
 

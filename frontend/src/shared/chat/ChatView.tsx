@@ -178,7 +178,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
         <span className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
-            <time dateTime={createdAt} title={full} className="font-mono text-[0.625rem] text-muted-foreground tabular-nums">
+            <time dateTime={createdAt} title={full} className="font-mono text-xs tracking-tighter text-muted-foreground tabular-nums">
               {formatTime(createdAt)}
             </time>
           )}

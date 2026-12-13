@@ -114,7 +114,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
         ) : (
           <>
           {/* PM-2: each block has its own label; this one starts the list */}
-          <h2 id="chats-label" className="px-4 pt-1 pb-1.5 font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">Chats</h2>
+          <h2 id="chats-label" className="px-4 pt-1 pb-1.5 font-mono text-xs tracking-[0.06em] text-muted-foreground uppercase">Chats</h2>
           <ul aria-labelledby="chats-label" className="px-1.5">
             {shown.map((c) => {
               const name = conversationName(c, me?.id);
