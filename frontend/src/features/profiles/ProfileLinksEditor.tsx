@@ -97,8 +97,9 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
           {styleSave.note}
         </div>
         <RadioGroup aria-labelledby="link-style-label" className="flex flex-wrap gap-x-4 gap-y-0 text-sm" value={style}
-                    // FC2-5: aria-disabled while the style saves; errors: useInstantSave says so, with Try again (SM-2)
+                    // FC2-5: aria-disabled while the style saves
                     disabled={save.isPending && !styleSave.pending} aria-disabled={styleSave.pending || undefined}
+                    // errors: useInstantSave says so, with Try again (SM-2)
                     onValueChange={(next) => { if (next !== style && !styleSave.pending) styleSave.run(() => save.mutateAsync({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links, linkStyle: next as LinkStyle })); }}>
           {STYLES.map((s) => <RadioOption key={s.value} value={s.value} label={s.label} />)}
         </RadioGroup>

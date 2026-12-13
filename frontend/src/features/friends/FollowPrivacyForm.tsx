@@ -23,8 +23,9 @@ export function FollowPrivacyForm({ login }: { login: string }) {
           {note}
         </div>
         <RadioGroup aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} className="flex flex-wrap gap-x-4 gap-y-0 text-sm"
-                    // FC2-5: aria-disabled while it saves, so focus stays put; errors: useInstantSave says so, with Try again (SM-2)
+                    // FC2-5: aria-disabled while it saves, so focus stays put
                     value={visibility ?? ""} disabled={!visibility} aria-disabled={pending || undefined}
+                    // errors: useInstantSave says so, with Try again (SM-2)
                     onValueChange={(next) => { if (next !== visibility && !pending) run(() => choose.mutateAsync(next as FollowVisibility)); }}>
           {OPTIONS.map((o) => <RadioOption key={o.value} value={o.value} label={o.label} />)}
         </RadioGroup>
