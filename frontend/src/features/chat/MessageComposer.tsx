@@ -1,6 +1,6 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useChatAttachments } from "@/features/media";
-import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, type Mentionable, MentionOptions, messageKeys, useMentionPicker } from "@/shared/chat";
+import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, type Mentionable, MentionOptions, messageKeys, readDraft, useMentionPicker, writeDraft } from "@/shared/chat";
 import { Textarea } from "@/shared/ui/textarea";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 
@@ -12,7 +12,7 @@ const MAX_ATTACHMENTS = 4;
  * attachment, and waits for its uploads. The paperclip inside the field at the left, the emoji button and Send at the
  * right. `:name` suggests the place's emoji; in a group DM, `@` suggests its people (E38-S03).
  */
-export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…", maxLength = 4000, attachments = true, people = [], above }: {
+export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…", maxLength = 4000, attachments = true, people = [], above, draftKey }: {
   onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; placeholder?: string; maxLength?: number;
   /** The paperclip (U-44: in every chat). */
   attachments?: boolean;
@@ -20,8 +20,11 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
   people?: Mentionable[];
   /** Over the field: "Replying to…". */
   above?: ReactNode;
+  /** The place, whose draft this is: kept for the tab, back when the place is (WA-2, WA-3). */
+  draftKey?: string;
 }) {
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(() => readDraft(draftKey));
+  useEffect(() => writeDraft(draftKey, body), [draftKey, body]);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const mentions = useMentionPicker(people);
   const field = emoji.fieldProps.ref;

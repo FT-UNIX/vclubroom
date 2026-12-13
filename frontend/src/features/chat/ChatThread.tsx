@@ -1,12 +1,12 @@
 import { CornerUpLeftIcon, XIcon } from "lucide-react";
-import { type HTMLAttributes, type ReactNode, useRef, useState } from "react";
+import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MediaGallery, type MediaItem } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
   ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
-  plainText, useChatScroll, usePendingSends, withTokens, EditedMark, messageKeys,
+  plainText, readReply, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
 } from "@/shared/chat";
 import { TypingLine } from "@/shared/realtime/typing";
 import { Button } from "@/shared/ui/button";
@@ -64,8 +64,8 @@ export function ChatThread<M extends ThreadMessage>({
   loading?: boolean;
   older: { has: boolean; loading: boolean; load: () => unknown };
   /**
-   * A new place starts from its own scroll state. Give the element a `key` per place as well (#951): the draft, the
-   * reply and the unsent messages live in here, and a reused thread would carry them, and their Retry, to the next one.
+   * The place. A new one starts from its own scroll state; give the element a `key` per place as well (#951). Its
+   * draft, reply and unsent messages are kept under this key, so they come back with the place (WA-2, #1155).
    */
   resetKey: string;
   firstNewId?: number;
@@ -101,12 +101,14 @@ export function ChatThread<M extends ThreadMessage>({
   announce?: string;
 }) {
   const undo = useUndoable();
-  const [replyingTo, setReplyingTo] = useState<M | null>(null);
+  // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
+  const [replyingTo, setReplyingTo] = useState<M | null>(() => readReply<M>(resetKey));
+  useEffect(() => writeReply(resetKey, replyingTo), [resetKey, replyingTo]);
   const [reporting, setReporting] = useState<M | null>(null);
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
   const writing = write && "send" in write ? write : undefined;
-  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce), (nonce) => known.has(nonce));
+  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce), (nonce) => known.has(nonce), resetKey);
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
@@ -135,7 +137,7 @@ export function ChatThread<M extends ThreadMessage>({
   const footer = writing ? (
     <>
       <TypingLine names={typing?.names ?? []} />
-      <MessageComposer placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
+      <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
                        above={replyingTo && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
