@@ -68,6 +68,21 @@ class DefaultSpaceModuleTests {
             .andVerify(list -> assertThat(list).containsExactly("General PUBLIC/CLUB_MEMBERS Posts:FORUM Lounge:CHAT"));
     }
 
+    /** #1350 (U-288): General follows the join setting at approval: open → everyone, approval → members. */
+    @Test
+    void generalFollowsTheJoinSettingAtApproval(Scenario scenario) {
+        UUID open = UUID.randomUUID();
+        UUID approval = UUID.randomUUID();
+        scenario.publish(new ClubApproved(open, "o-" + open, "Open", UUID.randomUUID(), UUID.randomUUID(), 1, Instant.now(),
+                pt.vclubroom.club.api.JoinPolicy.OPEN))
+            .andWaitForStateChange(() -> spacesOf(open), list -> !list.isEmpty())
+            .andVerify(list -> assertThat(list).containsExactly("General PUBLIC/CLUB_MEMBERS Posts:FORUM Lounge:CHAT"));
+        scenario.publish(new ClubApproved(approval, "a-" + approval, "Asked", UUID.randomUUID(), UUID.randomUUID(), 1, Instant.now(),
+                pt.vclubroom.club.api.JoinPolicy.APPROVAL))
+            .andWaitForStateChange(() -> spacesOf(approval), list -> !list.isEmpty())
+            .andVerify(list -> assertThat(list).containsExactly("General CLUB_MEMBERS/CLUB_MEMBERS Posts:FORUM Lounge:CHAT"));
+    }
+
     @Test
     void processingTheSameEventTwiceCreatesNothingNew(Scenario scenario) {
         UUID clubId = UUID.randomUUID();

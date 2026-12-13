@@ -17,6 +17,9 @@ pub enum Caller {
     Anonymous,
     /// A session whose password step is done, waiting for the second factor: it can do nothing here.
     SecondFactorPending { user: UserId },
+    /// A session or token of someone still on a temporary password (#1081): until they choose their own, nothing
+    /// served here is for them (the change screen's routes are Java's).
+    PasswordChangeRequired { user: UserId },
     /// A signed-in browser. `admin` is false for an administrator held back until their second factor is set up,
     /// and `admin_held_back` says so.
     Session { user: UserId, admin: bool, admin_held_back: bool },
@@ -51,6 +54,7 @@ impl Caller {
             Some("anonymous") => Ok(Self::Anonymous),
             Some("invalid-token") => Ok(Self::InvalidToken),
             Some("second-factor-pending") => Ok(Self::SecondFactorPending { user: user()? }),
+            Some("password-change-required") => Ok(Self::PasswordChangeRequired { user: user()? }),
             Some("session") => Ok(Self::Session {
                 user: user()?,
                 admin: flag("x-vc-admin")?,
@@ -118,6 +122,13 @@ mod tests {
         assert_eq!(
             Caller::from_trusted_headers(&headers(&[("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)])),
             Ok(Caller::SecondFactorPending { user })
+        );
+        assert_eq!(
+            Caller::from_trusted_headers(&headers(&[
+                ("x-vc-auth", "password-change-required"),
+                ("x-vc-user-id", USER)
+            ])),
+            Ok(Caller::PasswordChangeRequired { user })
         );
         assert_eq!(
             Caller::from_trusted_headers(&headers(&[

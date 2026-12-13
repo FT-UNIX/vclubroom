@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TicketPage } from "./TicketPage";
+import { ApiError } from "@/shared/api/errors";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -74,9 +75,17 @@ describe("TicketPage", () => {
     expect(screen.getByRole("link", { name: "Send a new one" }).getAttribute("href")).toBe("/support/new");
   });
 
-  it("says when the ticket isn't there", async () => {
-    vi.mocked(api.GET).mockRejectedValue(new Error("No such ticket."));
+  it("says when the ticket isn't there, the same for missing and not mine (R3A-2)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404, code: "TICKET_NOT_FOUND" } as never));
     renderPage();
-    expect(await screen.findByText("Ticket not found")).toBeTruthy();
+    expect(await screen.findByText("This ticket isn't available.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "My tickets" })).toBeTruthy();
+  });
+
+  it("says it couldn't load, with Try again, when the server fails (IV2-6)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(500, { status: 500, code: "INTERNAL" } as never));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Couldn't load this ticket" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
   });
 });

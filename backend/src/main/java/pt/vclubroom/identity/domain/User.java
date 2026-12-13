@@ -102,6 +102,10 @@ public class User {
     @Column(name = "ft_staff", nullable = false)
     private boolean ftStaff;
 
+    /** #1323: the primary 42 campus (42's id); null until the next 42 login. */
+    @Column(name = "ft_campus_id")
+    private Long ftCampusId;
+
     @Column(name = "local_label", nullable = false)
     private String localLabel = "GUEST";                         // U-16: GUEST or PARTNER, for accounts not linked to 42
 
@@ -166,6 +170,14 @@ public class User {
     }
 
     public void syncFromFortyTwo(FortyTwoProfile p, Instant now) {
+        syncFromFortyTwo(p, now, true);
+    }
+
+    /**
+     * campusKnown false (#1323, F401-1): 42 sent no primary campus, so the campus, staff and alumni facts stay as they
+     * were; only a known campus changes them.
+     */
+    public void syncFromFortyTwo(FortyTwoProfile p, Instant now, boolean campusKnown) {
         this.ftLogin = p.login();
         this.email = p.email();
         this.displayName = p.displayName();
@@ -176,8 +188,11 @@ public class User {
         showChosenPicture();
         this.ftPoolYear = p.poolYear();
         this.ftPoolMonth = p.poolMonth();
-        this.ftAlumni = p.alumni();
-        this.ftStaff = p.staff();
+        if (campusKnown) {
+            this.ftAlumni = p.alumni();
+            this.ftStaff = p.staff();
+            this.ftCampusId = p.campusId();
+        }
         if (p.active() != null) {
             this.ftActive = p.active();
         }
@@ -334,6 +349,20 @@ public class User {
         }
         this.passwordHash = null;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /**
+     * A 42 login reached an account an admin prepared with a temporary password nobody used: it goes, so no password an
+     * admin knows survives. The account signs in with 42 from now on; its owner can add a password in Settings.
+     */
+    public boolean dropUnusedTemporaryPassword(Instant now) {
+        if (!passwordMustChange || passwordHash == null) {
+            return false;
+        }
+        this.passwordHash = null;
+        this.passwordMustChange = false;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+        return true;
     }
 
     /** E37-S02: an admin expects this 42 login to land here (null clears it); only while no 42 account is linked. */

@@ -7,12 +7,17 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
+import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 
 export interface JoinableClub {
   id: string;
   name: string;
   status: string;
   joinPolicy: string;
+  /** For the landing after leaving (#1288); without it the page stays where it is. */
+  slug?: string;
+  /** A hidden club's home is for members only (#888): leaving lands on Clubs instead (F392-2). */
+  hidden?: boolean;
 }
 
 /**
@@ -49,7 +54,9 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
     return <Button onClick={() => navigate(`/login?returnTo=${returnTo}`)}>Log in to join</Button>;
   }
-  if (!membership || club.status !== "ACTIVE") return null;
+  // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
+  const archived = club.status === "ARCHIVED";
+  if (!membership || (club.status !== "ACTIVE" && !(archived && membership.member))) return null;
 
   const action = membership.member ? (
     <DropdownMenu>
@@ -104,11 +111,19 @@ function joinFeedback(clubName: string) {
 
 function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
   const leave = useLeaveClub(club.id);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
-                   description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
+                   description={club.status === "ARCHIVED" ? "It's archived, so you can't join again unless it's revived."
+                     : club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again."}
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
-                   onConfirm={() => leave.mutateAsync(undefined).then(() => { toast.success(`You left ${club.name}.`); })} />
+                   onConfirm={() => leave.mutateAsync(undefined).then(() => {
+                     // #1288: a channel, settings or members page is for members; the club's home is for everyone
+                     if (home && pathname !== home) navigate(home, { replace: true });
+                     arriveThenSay(() => toast.success(`You left ${club.name}.`));
+                   })} />
   );
 }

@@ -17,6 +17,7 @@ import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
+import { copyText } from "@/shared/lib/copyText";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -63,11 +64,25 @@ export function EventPage() {
       )}
       <dl className="space-y-2 text-sm">
         <div className="flex items-center gap-2"><dt><CalendarClockIcon className="size-4" aria-label="When" /></dt><dd>{when(event)}</dd></div>
-        {event.location && <div className="flex items-center gap-2"><dt><MapPinIcon className="size-4" aria-label="Where" /></dt><dd>{event.location}</dd></div>}
-        {event.onlineUrl && (
+        {event.location && (
+          <div className="flex items-center gap-2">
+            <dt><MapPinIcon className="size-4" aria-label="Where" /></dt>
+            <dd className="flex flex-wrap items-center gap-x-2">{event.location}<PlaceActions place={event.location} /></dd>
+          </div>
+        )}
+        {event.onlineUrl ? (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
             <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">{event.onlineUrl}</a></dd>
+          </div>
+        ) : event.hasOnlineUrl && (
+          // #1119: the link is only for people going (and the host and managers). F352-1: say so only while answering
+          // Going can still get it; an ended or closed event is just "Online"
+          <div className="flex items-center gap-2">
+            <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
+            <dd className="text-muted-foreground">
+              {event.canRsvp && event.status !== "CANCELLED" && (!event.endsAt || new Date(event.endsAt) > new Date()) ? "Answer Going to see the link" : "Online"}
+            </dd>
           </div>
         )}
       </dl>
@@ -94,5 +109,37 @@ function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolea
                    reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
                    confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"
                    onConfirm={(reason) => cancel.mutateAsync(reason ?? "").then(() => { toast.success("Event cancelled."); })} />
+  );
+}
+
+/**
+ * A street address rather than a room on campus ("Cluster 2", "Auditorium"), which a maps search would send somewhere
+ * else entirely (design QA, #343): a street word at the start of a word, a postal code (1100-148), or "number, town".
+ * Never a link or an empty place. "Getting there" and campus-room coordinates (#1176) replace this later.
+ */
+const STREET_WORD = /(?:^|[^\p{L}.])(?:rua|r\.|avenida|av\.|praça|largo|travessa|tv\.|calçada|estrada|alameda|rotunda|beco|street|road)(?=\s|$)/iu;
+
+export function isStreetAddress(place: string): boolean {
+  const text = place.trim();
+  if (!text || /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^www\./i.test(text)) return false;
+  return STREET_WORD.test(text) || /(?:^|\D)\d{4}-\d{3}(?!\d)/.test(text) || /\d+\s*,\s*\p{L}/u.test(text);
+}
+
+/**
+ * Maps and Copy beside an event's place (#1176). Maps searches the place as written, in the phone's own maps app when
+ * it has one (an https link the system hands over), only for a street address; Copy is always there.
+ */
+function PlaceActions({ place }: { place: string }) {
+  const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+  const copy = () => copyText(place, "Place");
+  return (
+    <span className="inline-flex gap-1">
+      {isStreetAddress(place) && (
+        <a href={maps} target="_blank" rel="noopener noreferrer" aria-label={`Open ${place} in Maps`}
+           className="inline-flex min-h-11 items-center rounded-md px-2 text-link hover:underline pointer-fine:min-h-8">Maps</a>
+      )}
+      <Button type="button" variant="ghost" size="sm" onClick={() => void copy()} aria-label={`Copy the place: ${place}`}
+              className="pointer-coarse:min-h-11">Copy</Button>
+    </span>
   );
 }

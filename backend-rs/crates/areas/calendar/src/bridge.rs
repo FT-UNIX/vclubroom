@@ -167,3 +167,81 @@ pub async fn club_archived(pool: &PgPool, archived: ClubArchived, now: OffsetDat
     tx.commit().await?;
     Ok(cancelled.len())
 }
+
+/// Java's `AccountDisabled` (#1215, MO-4), raised by its identity bridge.
+pub const ACCOUNT_DISABLED: &str = "identity.account_disabled";
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDisabled {
+    pub user_id: Uuid,
+}
+
+/// MO-4 (#1215): on every disable, the account's upcoming events go to their club's longest-standing owner who can still
+/// sign in (there are no co-hosts yet), and the new host is told, never why. When they were the club's only owner, the
+/// events stay as they are and the club shows as ownerless (AW-5). Idempotent: a replay finds nothing still theirs.
+pub async fn account_disabled(pool: &PgPool, e: AccountDisabled, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let moved = sqlx::query!(
+        "UPDATE calendar.events ev SET created_by = o.user_id, updated_at = $2, version = ev.version + 1
+         FROM (SELECT DISTINCT ON (m.club_id) m.club_id, m.user_id
+               FROM membership.memberships m
+               JOIN membership.membership_roles mr ON mr.membership_id = m.id
+               JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'
+               WHERE m.status = 'ACTIVE' AND m.user_id <> $1
+                 AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts)
+               ORDER BY m.club_id, m.joined_at, m.user_id) o
+         WHERE ev.club_id = o.club_id AND ev.created_by = $1 AND ev.status = 'SCHEDULED' AND ev.starts_at > $2
+         RETURNING ev.id, ev.club_id, ev.title, ev.starts_at, o.user_id AS \"host!\"",
+        e.user_id,
+        micros(now)
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    if !moved.is_empty() {
+        let before = identity::summaries(&mut *tx, &[e.user_id]).await?;
+        let name = before.get(&e.user_id).map_or("Their host", |p| p.display_name.as_str()).to_owned();
+        let club_ids: Vec<Uuid> = moved.iter().map(|m| m.club_id).collect();
+        let names = clubs::find_many(&mut *tx, &club_ids).await?;
+        for m in &moved {
+            let club = names.get(&m.club_id).map_or("the club", |c| c.name.as_str());
+            let draft = notify::Draft {
+                kind: notify::Type::EventHostChanged,
+                title: format!("You're now hosting {}", m.title),
+                body: Some(host_notice(&m.title, m.starts_at, club, &name)),
+                link: Some(format!("/events/{}", m.id)),
+                data: serde_json::json!({ "eventId": m.id, "clubId": m.club_id }),
+                dedup_key: format!("EVENT_HOST_CHANGED:{}:{}", m.id, m.host),
+            };
+            let request = notify::Request { draft, recipients: vec![m.host], actor_id: None, through_busy: false };
+            notify::request(&mut tx, &request).await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(moved.len() as u64)
+}
+
+/// "Robot night (Thu 17 Dec, 18:00) in Robot Lab is yours to run now. Ana can't host it any more.", in Lisbon's time.
+fn host_notice(title: &str, starts_at: OffsetDateTime, club: &str, name: &str) -> String {
+    let when = jiff::Timestamp::from_second(starts_at.unix_timestamp())
+        .ok()
+        .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
+        .map_or_else(String::new, |z| z.strftime("%a %-d %b, %H:%M").to_string());
+    format!("{title} ({when}) in {club} is yours to run now. {name} can't host it any more.")
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::*;
+
+    #[test]
+    fn the_notice_gives_lisbon_time_and_never_why() {
+        let starts = time::macros::datetime!(2026-12-17 18:00 UTC);
+        assert_eq!(
+            host_notice("Robot night", starts, "Robot Lab", "Ana"),
+            "Robot night (Thu 17 Dec, 18:00) in Robot Lab is yours to run now. Ana can't host it any more."
+        );
+        let summer = time::macros::datetime!(2027-07-01 17:00 UTC);
+        assert!(host_notice("X", summer, "C", "A").contains("(Thu 1 Jul, 18:00)"));
+    }
+}

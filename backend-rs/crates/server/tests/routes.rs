@@ -149,10 +149,7 @@ async fn signed_out_pending_and_bad_tokens_get_the_apis_errors() {
     let anonymous =
         send(via_nginx("GET", "/api/v2-probe/caller", &[("x-vc-auth", "anonymous")]).body(Body::empty()).unwrap())
             .await;
-    assert_eq!(
-        (anonymous.status, anonymous.body["code"].as_str()),
-        (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED"))
-    );
+    assert_eq!((anonymous.status, anonymous.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED")));
     assert_eq!(anonymous.headers["content-type"], "application/problem+json");
 
     let pending = [("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)];
@@ -174,7 +171,7 @@ async fn without_the_secret_nobody_can_claim_to_be_someone() {
     let forged = Request::get("/api/v2-probe/caller").header("x-vc-proxy-secret", "guess-guess-guess-guess");
     let forged = session(true).into_iter().fold(forged, |r, (k, v)| r.header(k, v));
     let a = send(forged.body(Body::empty()).unwrap()).await;
-    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED")));
+    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED")));
 
     let none = session(true).into_iter().fold(Request::get("/api/v2-probe/caller"), |r, (k, v)| r.header(k, v));
     let a = send(none.body(Body::empty()).unwrap()).await;
@@ -345,6 +342,8 @@ async fn every_api_route_declares_its_access() {
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),
+            ("GET", "/api/calendar/next", events_read), // #1180: next events however far ahead
+            ("GET", "/api/clubs/{clubId}/events/next", events_read),
             ("POST", "/api/clubs/{clubId}/events", events_write),
             ("GET", "/api/events/{eventId}", events_read),
             ("PATCH", "/api/events/{eventId}", events_write),

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use contract::{Answer, Client, Person, person, run};
+use contract::{Answer, Client, Person, RUN, cast, person, run};
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -349,6 +349,71 @@ fn unread_counts_archived_channels_and_members_only_spaces() {
         kept.status(200);
         assert_eq!(kept.body["items"][0]["readOnly"], true);
         publish(&owner.browser, &inner, json!({"body": "Too late"})).await.problem(403, "CHANNEL_WRITE_DENIED");
+        // #1078: nor through the club's feed or its counts; the owner still sees it there.
+        let theirs = member.browser.get(&format!("/api/clubs/{club}/feed")).await;
+        assert!(!ids(&theirs.body).contains(&secret.as_str()), "{}", theirs.body);
+        let counts = member.browser.get(&format!("/api/clubs/{club}/forum-unread")).await;
+        assert_eq!(counts.body.as_array().map(Vec::len), Some(1), "the public forum only: {}", counts.body);
+        let owners = owner.browser.get(&format!("/api/clubs/{club}/feed")).await;
+        assert!(ids(&owners.body).contains(&secret.as_str()), "{}", owners.body);
+        let counts = owner.browser.get(&format!("/api/clubs/{club}/forum-unread")).await;
+        assert_eq!(counts.body.as_array().map(Vec::len), Some(2), "{}", counts.body);
+
+        // An unknown club.
+        let nowhere = "00000000-0000-0000-0000-000000000000";
+        member.browser.get(&format!("/api/clubs/{nowhere}/feed")).await.problem(404, "CLUB_NOT_FOUND");
+        member.browser.get(&format!("/api/clubs/{nowhere}/forum-unread")).await.problem(404, "CLUB_NOT_FOUND");
+    });
+}
+
+/// #1082: a `GROUPS` rule narrows who reads among the club's members. A campus group may hold anyone, and still lets
+/// no one who isn't in the club in.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn a_campus_group_does_not_let_an_outsider_in() {
+    run(async {
+        let p = people().await;
+        let (owner, member, outsider) = (&p.flo, &p.fay, &p.ozzie);
+        let admin = &cast().await.admin;
+        let club = club(owner, &[member]).await;
+        let group = admin.post("/api/admin/campus-groups", json!({"name": format!("Tutors {}", *RUN)})).await;
+        group.status(201);
+        let group = id(&group.body);
+        for who in [member, outsider] {
+            admin
+                .send(Method::PUT, &format!("/api/admin/campus-groups/{group}/members/{}", who.id), None)
+                .await
+                .status(204);
+        }
+        let rule = json!({"level": "GROUPS", "groupIds": [group]});
+        let space = owner
+            .browser
+            .post(
+                &format!("/api/clubs/{club}/spaces"),
+                json!({"name": "Tutoring", "readRule": rule, "writeRule": rule}),
+            )
+            .await;
+        space.status(201);
+        let space = id(&space.body);
+        let forum = owner
+            .browser
+            .post(&format!("/api/spaces/{space}/channels"), json!({"type": "FORUM", "name": "Help"}))
+            .await;
+        forum.status(201);
+        let forum = id(&forum.body);
+        let post = id(&publish(&member.browser, &forum, json!({"body": "For tutors"})).await.body);
+
+        outsider.browser.get(&format!("/api/channels/{forum}/posts")).await.problem(403, "CHANNEL_READ_DENIED");
+        outsider.browser.get(&format!("/api/posts/{post}")).await.problem(403, "CHANNEL_READ_DENIED");
+        let feed = outsider.browser.get(&format!("/api/clubs/{club}/feed")).await;
+        assert!(!ids(&feed.body).contains(&post.as_str()), "{}", feed.body);
+        let counts = outsider.browser.get(&format!("/api/clubs/{club}/forum-unread")).await;
+        assert!(
+            counts.body.as_array().into_iter().flatten().all(|c| c["channelId"] != forum.as_str()),
+            "{}",
+            counts.body
+        );
+        member.browser.get(&format!("/api/posts/{post}")).await.status(200);
     });
 }
 

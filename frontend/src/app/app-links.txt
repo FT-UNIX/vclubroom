@@ -5,6 +5,7 @@
 /
 /login
 /login/two-factor
+/sign-in-link
 /reset-password
 /oauth/consent
 /posts/:postId
@@ -19,6 +20,7 @@
 /invite/:token
 /u/:handle
 /people/:tab
+/messages
 /messages/:id
 /support/:number
 /community

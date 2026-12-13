@@ -78,7 +78,8 @@ class SecurityConfig {
     @Bean
     @Order(1)
     SecurityFilterChain tokenFilterChain(HttpSecurity http, List<BearerTokens> tokens, RateLimiter limiter,
-                                         RateLimitProperties limits, ObjectMapper json) throws Exception {
+                                         RateLimitProperties limits, ObjectMapper json, TemporaryPasswords temporary)
+        throws Exception {
         TokenErrors errors = new TokenErrors(json);
         http
             .securityMatcher(TOKEN_API)
@@ -87,6 +88,7 @@ class SecurityConfig {
                 .anyRequest().access(new ScopeAuthorizationManager()))
             .addFilterBefore(new BearerTokenFilter(tokens, errors), AuthorizationFilter.class)
             .addFilterAfter(RateLimitFilter.forTokens(limiter, errors, limits), BearerTokenFilter.class)
+            .addFilterAfter(new PasswordChangeFilter(temporary, json), BearerTokenFilter.class)       // #1081
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .securityContext(ctx -> ctx.securityContextRepository(new RequestAttributeSecurityContextRepository()))
             .requestCache(cache -> cache.requestCache(new NullRequestCache()))
@@ -125,9 +127,11 @@ class SecurityConfig {
                                             SecurityContextRepository securityContextRepository,
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
-                                            SessionRevocationService revocation) throws Exception {
+                                            SessionRevocationService revocation, TemporaryPasswords temporary)
+        throws Exception {
         http
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
+            .addFilterBefore(new PasswordChangeFilter(temporary, json), AuthorizationFilter.class)   // #1081
             .addFilterAfter(RateLimitFilter.forBrowsers(limiter, new TokenErrors(json), limits), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/public/**", "/api/auth/login", "/api/auth/csrf", "/api/auth/two-factor").permitAll()
@@ -190,6 +194,17 @@ class SecurityConfig {
                                                      PasswordEncoder passwordEncoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
+        // #1215 (FD-1): "disabled" only once the password was right, so a wrong guess learns nothing about the account.
+        provider.setPreAuthenticationChecks(user -> {
+            if (!user.isAccountNonLocked()) {
+                throw new org.springframework.security.authentication.LockedException("locked");
+            }
+        });
+        provider.setPostAuthenticationChecks(user -> {
+            if (!user.isEnabled()) {
+                throw new org.springframework.security.authentication.DisabledException("disabled");
+            }
+        });
         return new ProviderManager(provider);
     }
 }

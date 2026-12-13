@@ -35,7 +35,8 @@ class S3ObjectStorageTests {
 
     @Container
     static final GenericContainer<?> seaweed = new GenericContainer<>("chrislusf/seaweedfs:4.48")
-        .withCommand("server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json")
+        // Small volumes: by default SeaweedFS makes 30 GB ones and won't grow a bucket on a disk with less free space
+        .withCommand("server -dir=/data -master.volumeSizeLimitMB=64 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json")
         .withCopyToContainer(Transferable.of(S3_JSON), "/etc/seaweedfs/s3.json")
         .withExposedPorts(8333)
         .waitingFor(Wait.forHttp("/").forPort(8333).forStatusCodeMatching(code -> code < 500))
@@ -76,10 +77,12 @@ class S3ObjectStorageTests {
         String key = "test/" + UUID.randomUUID() + ".txt";
         PresignedUpload upload = storage.presignUpload("media-private", key, "text/plain", Duration.ofMinutes(5));
 
-        HttpResponse<String> put = http.send(HttpRequest.newBuilder(URI.create(upload.url()))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(upload.url()))
             .header("Content-Type", "text/plain")                  // a signed header: must match exactly
-            .PUT(HttpRequest.BodyPublishers.ofString("hello clubroom")).build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(put.statusCode()).isEqualTo(200);
+            .PUT(HttpRequest.BodyPublishers.ofString("hello clubroom")).build();
+        HttpResponse<String> put = http.send(request, HttpResponse.BodyHandlers.ofString());
+        // The storage's own error, e.g. InternalError when the machine's disk is nearly full (#1220).
+        assertThat(put.statusCode()).as(put.body()).isEqualTo(200);
 
         assertThat(storage.head("media-private", key)).hasValueSatisfying(stored -> {
             assertThat(stored.sizeBytes()).isEqualTo(14);

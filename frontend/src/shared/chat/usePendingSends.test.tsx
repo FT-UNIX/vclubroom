@@ -1,19 +1,20 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { usePendingSends } from "./usePendingSends";
+import { SEND_TIMEOUT_MS, usePendingSends } from "./usePendingSends";
 
 afterEach(cleanup);
 
-function Outbox({ send, known = [] }: { send: (body: string, nonce: string) => Promise<unknown>; known?: string[] }) {
+function Outbox({ send, known = [], text = "hello" }: { send: (body: string, nonce: string) => Promise<unknown>; known?: string[]; text?: string }) {
   const outbox = usePendingSends<string>(send, (nonce) => known.includes(nonce));
   return (
     <>
-      <button onClick={() => outbox.send("hello")}>Send</button>
+      <button onClick={() => outbox.send(text)}>Send</button>
+      <button onClick={outbox.retryAll}>Try all again ({outbox.failed})</button>
       <ul>
         {outbox.waiting.map((p) => (
           <li key={p.nonce} data-nonce={p.nonce}>
             {p.payload} {p.error === undefined ? "sending" : `failed: ${p.error}`}
-            <button onClick={() => outbox.retry(p.nonce)}>Retry</button>
+            <button onClick={() => outbox.retry(p.nonce)}>Try again</button>
             <button onClick={() => outbox.discard(p.nonce)}>Delete</button>
           </li>
         ))}
@@ -49,7 +50,7 @@ describe("usePendingSends (E58-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText(/failed: You can't message Carol\./)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText(/hello sending/)).toBeTruthy();
     expect(send.mock.calls[1]![1]).toBe(send.mock.calls[0]![1]);
 
@@ -66,8 +67,51 @@ describe("usePendingSends (E58-S02)", () => {
     expect(await screen.findByText(/failed: offline/)).toBeTruthy();
     rerender(<Outbox send={toB} />);                                   // the same outbox, now for another place
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(toA).toHaveBeenCalledTimes(2);
     expect(toB).not.toHaveBeenCalled();
+  });
+
+  it("sends one at a time, in order (PK-2)", async () => {
+    const answers: (() => void)[] = [];
+    const send = vi.fn<(body: string, nonce: string) => Promise<void>>(() => new Promise<void>((resolve) => { answers.push(resolve); }));
+    const { rerender } = render(<Outbox send={send} text="one" />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    rerender(<Outbox send={send} text="two" />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(send.mock.calls.map(([body]) => body)).toEqual(["one"]);      // two waits its turn
+    await act(async () => answers[0]!());
+    expect(send.mock.calls.map(([body]) => body)).toEqual(["one", "two"]);
+  });
+
+  it("no answer in 15 s is Not sent, and the ones after it are held; Retry all sends them in order (PK-2)", async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn<(body: string, nonce: string) => Promise<void>>(() => new Promise<void>(() => {}));
+      const { rerender } = render(<Outbox send={send} text="one" />);
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      rerender(<Outbox send={send} text="two" />);
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS); });
+      expect(screen.getByText("one failed:")).toBeTruthy();
+      expect(screen.getByText("two failed:")).toBeTruthy();                // held, not sent behind it
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Try all again (2)" })).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "Try all again (2)" }));
+      expect(send.mock.calls.map(([body]) => body)).toEqual(["one", "one"]);   // the first again, the second after it
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends again by itself when the browser is back online (PK-2)", async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockReturnValue(new Promise(() => {}));
+    render(<Outbox send={send} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(/failed: offline/)).toBeTruthy();
+    act(() => { window.dispatchEvent(new Event("online")); });
+    expect(screen.getByText(/hello sending/)).toBeTruthy();
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });

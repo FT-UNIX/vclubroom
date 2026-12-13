@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (\n                   SELECT id FROM notification.notifications WHERE created_at < $1\n                   ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED),\n               removed AS (DELETE FROM notification.notifications n USING gone WHERE n.id = gone.id RETURNING n.id)\n               SELECT count(*) AS \"rows!\" FROM removed",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "aeb38a767c8e48e15b1818ced70e9073af98cc5c75c9d10a5fa406f65a965290"
+}
