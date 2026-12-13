@@ -3,6 +3,7 @@
 //! of a file: a public one's plain address, a private one's signed download address ([`views`], for the forum's
 //! attachments since E61-S09; the other private callers are still Java's).
 
+pub mod retention;
 pub mod uploads;
 
 pub mod dimensions;
