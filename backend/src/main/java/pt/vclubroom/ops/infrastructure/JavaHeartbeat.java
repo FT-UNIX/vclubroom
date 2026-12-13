@@ -46,6 +46,7 @@ class JavaHeartbeat implements SmartLifecycle {
     private final JdbcTemplate jdbc;
     private final ObjectProvider<SimpUserRegistry> sockets;
     private final ObjectMapper json;
+    private final ObjectProvider<pt.vclubroom.identity.api.FortyTwoApp> fortyTwoApp;
     private final Clock clock;
     private final String instance;
     private final String version;
@@ -58,13 +59,15 @@ class JavaHeartbeat implements SmartLifecycle {
     private boolean running;
 
     JavaHeartbeat(StringRedisTemplate redis, StorageProbe storage, JdbcTemplate jdbc, ObjectProvider<SimpUserRegistry> sockets,
-                  ObjectMapper json, Clock clock, @Value("${APP_VERSION:local}") String version,
+                  ObjectMapper json, ObjectProvider<pt.vclubroom.identity.api.FortyTwoApp> fortyTwoApp, Clock clock,
+                  @Value("${APP_VERSION:local}") String version,
                   @Value("${APP_REVISION:}") String revision) {
         this.redis = redis;
         this.storage = storage;
         this.jdbc = jdbc;
         this.sockets = sockets;
         this.json = json;
+        this.fortyTwoApp = fortyTwoApp;
         this.clock = clock;
         this.instance = hostName();
         this.version = version;
@@ -101,11 +104,22 @@ class JavaHeartbeat implements SmartLifecycle {
         }
     }
 
+    /** #1363 (LG-5, FD-3): "working", "refused" or "down"; null while unknown (no 42 app, or not checked yet). */
+    private String fortyTwoLogin() {
+        try {
+            var app = fortyTwoApp.getIfAvailable();
+            return app == null ? null : app.status().map(s -> s.state().name().toLowerCase(java.util.Locale.ROOT)).orElse(null);
+        } catch (RuntimeException e) {
+            return null;                            // Redis away: the beat can't be written either
+        }
+    }
+
     Map<String, Object> beat(Instant now) {
         Map<String, Object> signals = new LinkedHashMap<>();
         signals.put("storageReachable", storageReachable);
         signals.put("openConnections", openConnections());
         signals.put("oldestPendingEventSeconds", oldestPendingEventSeconds);
+        signals.put("fortyTwoLogin", fortyTwoLogin());
         Map<String, Object> beat = new LinkedHashMap<>();
         beat.put("instance", instance);
         beat.put("roles", List.of("java"));
