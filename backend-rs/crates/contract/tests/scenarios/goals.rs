@@ -234,7 +234,7 @@ fn goals_are_checked_featured_ended_and_deleted() {
         Client::anonymous()
             .get(&format!("/api/goals/{}", id(&second)))
             .await
-            .status_and_code_if_any(401, "UNAUTHENTICATED");
+            .status_and_code_if_any(401, "SESSION_ENDED");
     });
 }
 
