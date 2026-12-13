@@ -2,7 +2,9 @@ package pt.vclubroom.identity;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.vclubroom.TestRequests.bearer;
 
@@ -103,6 +105,44 @@ class WhoAmIIntegrationTests {
             .andExpect(header().string("X-Vc-Admin", "false"))
             .andExpect(header().string("X-Vc-Token-Id", token.id().toString()))
             .andExpect(header().string("X-Vc-Scopes", "clubs:write profile:read"));
+    }
+
+    /**
+     * #1081: on a temporary password, only the change screen's requests work, for a session as for a token, and the
+     * Rust service is told; once the person picks their own, everything works again.
+     */
+    @Test
+    void aTemporaryPasswordOpensOnlyTheChangeScreen() throws Exception {
+        User member = account(PlatformRole.USER);
+        member.temporaryPassword("{noop}secret", Instant.now());
+        users.save(member);
+        Cookie session = signIn(member);
+        String raw = PersonalAccessToken.PREFIX + UUID.randomUUID().toString().replace("-", "");
+        tokens.save(PersonalAccessToken.issue(member.id(), "test", Set.of("clubs:read"), null, raw, Instant.now()));
+
+        mvc.perform(get("/internal/whoami").cookie(session))
+            .andExpect(header().string("X-Vc-Auth", "password-change-required"))
+            .andExpect(header().string("X-Vc-User-Id", member.id().toString()));
+        mvc.perform(get("/internal/whoami").with(bearer(raw)))
+            .andExpect(header().string("X-Vc-Auth", "password-change-required"));
+        mvc.perform(get("/api/me").cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.passwordChangeRequired").value(true));
+        mvc.perform(get("/api/auth/csrf").cookie(session)).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/api/me/memberships").cookie(session))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
+        mvc.perform(get("/api/me/memberships").with(bearer(raw)))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
+        String xsrf = mvc.perform(get("/api/auth/csrf").cookie(session)).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
+        mvc.perform(post("/api/me/tokens").cookie(session, new Cookie("XSRF-TOKEN", xsrf)).header("X-XSRF-TOKEN", xsrf)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"n\",\"scopes\":[\"clubs:read\"]}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
+
+        mvc.perform(put("/api/me/sign-in-methods/temporary-password").cookie(session, new Cookie("XSRF-TOKEN", xsrf))
+                .header("X-XSRF-TOKEN", xsrf).contentType(MediaType.APPLICATION_JSON).content("{\"newPassword\":\"my-own-password-1\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/me/memberships").cookie(session)).andExpect(status().isOk());
+        mvc.perform(get("/api/me/memberships").with(bearer(raw))).andExpect(status().isOk());
+        mvc.perform(get("/internal/whoami").cookie(session)).andExpect(header().string("X-Vc-Auth", "session"));
     }
 
     @Test
