@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
+import { TestRouter } from "@/shared/navigation/testing";
 import { CommunityComposer } from "./CommunityComposer";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -20,7 +21,7 @@ describe("quote drafts (FUB-1, #1359 review)", () => {
       const [open, setOpen] = useState(true);
       return open ? <CommunityComposer quoteOf="p9" onDone={() => setOpen(false)} /> : <button onClick={() => setOpen(true)}>Quote</button>;
     }
-    render(<QueryClientProvider client={new QueryClient()}><Quote /></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><Quote /></TestRouter></QueryClientProvider>);   // its Rules link (#451)
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "So true" } });
     fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
