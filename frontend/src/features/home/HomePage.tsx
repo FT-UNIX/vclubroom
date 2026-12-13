@@ -3,8 +3,9 @@ import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
-import { useCampusCalendar } from "@/features/calendar";
+import { useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
+import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
 import { BusyHomeCard } from "@/features/presence";
 import { TodayStrip } from "@/features/goals";
@@ -92,12 +93,15 @@ function SectionHead({ title, more }: { title: string; more?: { to: string; labe
 
 function MyClubs() {
   const { data: clubs, isPending, isError, refetch, isRefetching } = useMyClubs();
+  // R3E-1: a founder becomes a member only on approval, so a club waiting for review shows here too
+  const { data: requests } = useMyClubRequests();
+  const waiting = (requests ?? []).filter((club) => club.status === "PENDING_APPROVAL");
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
       {isPending ? <Skeleton className="h-24" /> : isError && !clubs ? (
         <ErrorState compact what="your clubs" onRetry={refetch} retrying={isRefetching} />
-      ) : !clubs?.length ? (
+      ) : !clubs?.length && waiting.length === 0 ? (
         <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
           <Duck pose="clipboard" size={60} />
           <div>
@@ -112,7 +116,8 @@ function MyClubs() {
         </div>
       ) : (
         <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
-          {clubs.map((club) => <ClubTile key={club.clubId} club={club} />)}
+          {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
+          {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
         </ul>
       )}
     </section>
@@ -126,11 +131,25 @@ function ClubTile({ club }: { club: MyClub }) {
   const name = club.name ?? "Club";
   return (
     <li className="w-20 shrink-0">
-      <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-ring"
+      <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={unread > 0 ? `${name}, ${unread} unread` : name}>
         <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
         <CountBadge count={unread} className="absolute top-0 right-1" />
+      </Link>
+    </li>
+  );
+}
+
+/** A club I asked for, not approved yet: opens its page, which says what happens next. */
+function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; avatarUrl?: string | null }) {
+  return (
+    <li className="w-20 shrink-0">
+      <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+            aria-label={`${name}, waiting for review`}>
+        <span className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
+        <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
+        <span className="text-[11px] leading-3 text-muted-foreground">Waiting for review</span>
       </Link>
     </li>
   );
@@ -143,14 +162,14 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
     <section aria-label="Next up">
       <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
       {pending ? <Skeleton className="h-28" /> : failed ? <ErrorState compact what="your events" onRetry={onRetry} /> : events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing in the next two weeks. Your clubs' events show up here.</p>
+        <NothingSoon after={new Date(Date.now() + 14 * DAY).toISOString()} />
       ) : (
         <ul className="flex flex-col gap-3">
           {events.map((event) => {
             const start = new Date(event.start!);
             return (
               <li key={event.id}>
-                <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring">
+                <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
                     <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
@@ -174,3 +193,28 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
 const timeOf = (iso: string) => formatTime(iso);
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
 const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });
+
+const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+
+/**
+ * QS-2 (#1181): Next up with nothing in two weeks says what comes after: "Nothing in the next two weeks. Next: Robot
+ * night, Mon 14 Sep." With nothing in your clubs, the campus's events; with nothing anywhere, Browse clubs.
+ */
+function NothingSoon({ after }: { after: string }) {
+  const mine = useNextEvents({ scope: "mine" }, { after: after.slice(0, 13) + ":00:00Z", limit: 1 });
+  const all = useNextEvents({ scope: "all" }, { limit: 1, enabled: mine.isSuccess && mine.data.length === 0 });
+  const next = mine.data?.[0];
+  const elsewhere = (all.data?.length ?? 0) > 0;
+  const link = "text-sm font-semibold text-link hover:underline";
+  return (
+    <div className="space-y-1">
+      <p className="text-sm text-muted-foreground">
+        Nothing in the next two weeks.
+        {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start))}.</>}
+      </p>
+      {next || elsewhere
+        ? <Link to="/calendar" className={link}>See campus events</Link>
+        : mine.isSuccess && all.isSuccess && <Link to="/clubs" className={link}>Browse clubs</Link>}
+    </div>
+  );
+}

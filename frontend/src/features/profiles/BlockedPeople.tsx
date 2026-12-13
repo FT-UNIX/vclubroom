@@ -1,13 +1,19 @@
 import { toast } from "sonner";
 import { PresenceAvatar } from "@/features/presence";
 import { Button } from "@/shared/ui/button";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { PersonRow } from "@/shared/ui/PersonRow";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { useBlock, useBlocks } from "./api";
 
 /** Settings › Privacy › Blocked people (E25-S01). Picture and @login tell people with the same name apart (E59-S04). */
 export function BlockedPeople() {
-  const { data: blocked = [] } = useBlocks();
+  const { data: blocked, isPending, isError, refetch, isRefetching } = useBlocks();
   const change = useBlock();
+  // SP-1: "You haven't blocked anyone" only for a list that loaded empty. While loading or after an error it would
+  // tell someone checking on a harasser that they aren't blocked.
+  if (isPending) return <Skeleton aria-label="Loading blocked people" className="h-24 max-w-lg" />;
+  if (isError || !blocked) return <ErrorState compact what="your blocked people" onRetry={() => void refetch()} retrying={isRefetching} />;
   if (blocked.length === 0) return <p className="text-sm text-muted-foreground">You haven't blocked anyone. You can block someone from their profile.</p>;
   return (
     <ul aria-label="Blocked people" className="max-w-lg divide-y rounded-xl border">

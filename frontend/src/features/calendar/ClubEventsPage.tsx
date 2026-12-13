@@ -30,7 +30,7 @@ export function ClubEventsPage() {
         <h2 className="text-lg font-semibold">Events</h2>
         {canSchedule && <Button onClick={() => setOpen(true)}><PlusIcon /> New event</Button>}
       </div>
-      <EventsCalendar items={items} loading={isPending} showClub={false} onRangeChange={setRange} deadlines={deadlines} />
+      <EventsCalendar items={items} loading={isPending} showClub={false} onRangeChange={setRange} deadlines={deadlines} next={{ clubId: club.id ?? "" }} />
       <LazyEventDialog clubId={club.id ?? ""} open={open} onOpenChange={setOpen} />
     </section>
   );

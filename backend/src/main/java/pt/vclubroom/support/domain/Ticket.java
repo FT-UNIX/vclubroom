@@ -64,6 +64,9 @@ public class Ticket {
     @Column(name = "tracker_last_error")
     private String trackerLastError;
 
+    @Column(name = "tracker_refused_at")
+    private Instant trackerRefusedAt;                         // #1200: the tracker refused this ticket (not the tracker down)
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -122,6 +125,7 @@ public class Ticket {
     public void sentToTracker(int issue, Instant now) {
         this.trackerIssue = issue;
         this.trackerLastError = null;
+        this.trackerRefusedAt = null;
         this.trackerNextAttemptAt = null;
         if (status == TicketStatus.RECEIVED) {
             this.status = TicketStatus.OPEN;
@@ -149,6 +153,12 @@ public class Ticket {
 
     /** One more failed attempt; the next one waits 1, 2, 4… minutes, at most an hour. */
     public void trackerFailed(String error, Instant now) {
+        trackerFailed(error, now, false);
+    }
+
+    /** #1200: refused, it keeps being tried (hourly) but no longer counts as the sync being late; Health lists it. */
+    public void trackerFailed(String error, Instant now, boolean refused) {
+        this.trackerRefusedAt = refused ? now : null;
         this.trackerAttempts++;
         this.trackerLastError = error;
         long minutes = Math.min(MAX_BACKOFF_MINUTES, 1L << Math.min(trackerAttempts - 1, 6));

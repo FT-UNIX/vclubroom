@@ -37,6 +37,7 @@ describe("ApprovalQueuePage", () => {
     renderQueue();
     const chess = await card("Chess Club");
     expect(within(chess).getByText("Blitz on Fridays")).toBeTruthy();
+    expect(within(chess).getByText("Join: Ask to join")).toBeTruthy();                   // FR-D1: no choice sent reads as Ask to join
     fireEvent.click(within(chess).getByRole("button", { name: "Show description" }));
     expect((await within(chess).findByText("Welcome")).tagName).toBe("STRONG");
   });

@@ -1,4 +1,5 @@
-import { KeyRoundIcon, SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
+import { KeyRoundIcon, SearchIcon, UserPlusIcon } from "lucide-react";
+import { NoResults } from "@/shared/ui/NoResults";
 import { useDeferredValue, useState } from "react";
 import { useSearchParams, Link } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -11,7 +12,6 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
@@ -21,6 +21,7 @@ import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useRese
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { copyText } from "@/shared/lib/copyText";
 
 type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
 
@@ -62,7 +63,7 @@ export function UsersPage() {
         <Input aria-label="Search users" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {isPending && <Skeleton className="h-24" />}
-      {data?.items?.length === 0 && <EmptyState icon={UsersIcon} title="Nobody matches" />}
+      {data?.items?.length === 0 && <NoResults query={query} onClear={query ? () => setQuery("") : undefined} />}
       <ul aria-label="Users" className="space-y-2">
         {data?.items?.map((user) => {
           const self = user.id === me?.id;
@@ -162,7 +163,7 @@ function PasswordField({ id, value, onChange }: { id: string; value: string; onC
         <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" />
         <Button type="button" variant="outline" onClick={() => onChange(temporaryPassword())}>Generate</Button>
         <Button type="button" variant="ghost" disabled={!value}
-                onClick={() => void navigator.clipboard?.writeText(value).then(() => toast.success("Copied."))}>Copy</Button>
+                onClick={() => void copyText(value, "Password", { select: id })}>Copy</Button>
       </div>
       <p className="text-xs text-muted-foreground">At least 10 characters. They change it in Settings after logging in.</p>
     </Field>

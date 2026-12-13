@@ -1,13 +1,14 @@
-import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, LinkIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
+import { SheetHandle } from "@/shared/ui/SheetHandle";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { QUICK_REACTIONS, ReactionPicker } from "@/shared/ui/ReactionBar";
+import { copyText } from "@/shared/lib/copyText";
 
 /**
  * What can be done with one message (E58-S03, AUDIT P-3). Each place passes only what it allows for this message and
@@ -35,14 +36,7 @@ export type MessageActionSpec = {
 const LONG_PRESS_MS = 450;
 const MOVE_TOLERANCE_PX = 10;
 
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("Copied.");
-  } catch {
-    toast.error("Couldn't copy it. Select the text instead.");
-  }
-}
+const copy = (text: string, what = "Text") => copyText(text, what);
 
 /**
  * The actions for one message row: a hover toolbar on desktop (React, Reply, Edit, and "…" for the rest), and on touch
@@ -63,6 +57,9 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = () => { opener.current = document.activeElement as HTMLElement | null; setSheet(true); };
   const returnFocus = () => {
+    // #1176: Reply put the cursor in the composer (and the keyboard up, on a phone): leave it there
+    const now = document.activeElement as HTMLElement | null;
+    if (now?.matches("[data-composer]")) return now;
     const before = opener.current;
     if (before?.isConnected && row.current?.contains(before)) return before;
     // with a mouse the toolbar's current button; on touch, where the toolbar isn't rendered, the button that opens the sheet
@@ -130,8 +127,9 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
     ref: row,
     onPointerDown: (event: ReactPointerEvent) => {
       if (event.pointerType !== "touch") return;
-      // links, buttons, fields and players keep their own long-press
-      if ((event.target as Element).closest("a, button, input, textarea, video, audio, [role=dialog]")) return;
+      // PK-3 (#1176): anywhere on the row, pictures and links included (a tap still opens them). Only fields and
+      // players keep their own long press.
+      if ((event.target as Element).closest("input, textarea, video, audio, [role=dialog]")) return;
       fired.current = false;
       start.current = { x: event.clientX, y: event.clientY };
       timer.current = window.setTimeout(() => {
@@ -150,6 +148,8 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
     onPointerCancel: lift,
     // the browser's own long-press menu (and text selection) would cover the sheet
     onContextMenu: (event: React.MouseEvent) => { if (fired.current || start.current) event.preventDefault(); },
+    // iOS: no link or picture preview of its own on a long press, which would cover the sheet (and never let it open)
+    style: { WebkitTouchCallout: "none" } as const,
 
   } : {};
 
@@ -162,7 +162,7 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
   };
 }
 
-const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4";
+const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring [&_svg]:size-4";
 
 /**
  * Desktop: at the message's top right on hover or keyboard focus, and while its picker or menu is open. On touch it
@@ -252,7 +252,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
   );
 }
 
-const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
+const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-hidden hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
 
 /** Touch: quick reactions on top (the full picker one tap further), then 48 px rows. Delete is last, in red. */
 function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
@@ -262,6 +262,8 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
   /** The message is too tall to show lit above the sheet: quote it in one line. */
   quote: boolean;
 }) {
+  // PK-3: a message with a link offers it on its own (the first one)
+  const link = spec.copyText?.match(/https?:\/\/[^\s<>"]+/)?.[0];
   const [full, setFull] = useState(false);
   const close = () => { onOpenChange(false); setFull(false); };
   const then = (action?: () => void) => () => { close(); action?.(); };
@@ -274,7 +276,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         <DialogTitle className="sr-only">{name}</DialogTitle>
         {/* E58-S13 (PT-6): a visible Close, 44 px, beside the handle; Escape and tapping the dim close it too */}
         <div className="relative mb-1 flex h-11 items-start justify-center">
-          <span aria-hidden="true" className="mt-0.5 h-1.5 w-9 rounded-full bg-border" />
+          <SheetHandle onClose={close} button={false} className="mt-0.5" />
           <DialogClose render={<Button variant="ghost" size="icon" aria-label="Close" className="absolute -top-1 right-2 size-11 text-muted-foreground" />}>
             <XIcon aria-hidden="true" className="size-5" />
           </DialogClose>
@@ -294,12 +296,12 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
             {QUICK_REACTIONS.slice(0, 5).map((emoji) => (
               <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={spec.react!.mine?.includes(emoji)}
                       onClick={then(() => spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)))}
-                      className="flex size-12 items-center justify-center rounded-full text-2xl outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-duck-soft">
+                      className="flex size-12 items-center justify-center rounded-full text-2xl outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-pressed:bg-duck-soft">
                 {emoji}
               </button>
             ))}
             <button type="button" aria-label="More reactions" onClick={() => setFull(true)}
-                    className="flex size-12 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                    className="flex size-12 items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
               <SmilePlusIcon aria-hidden="true" className="size-6" />
             </button>
           </div>
@@ -307,6 +309,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         <div className="py-1">
           {spec.onReply && <button type="button" onClick={then(spec.onReply)} className={sheetRow}><CornerUpLeftIcon aria-hidden="true" /> Reply</button>}
           {spec.copyText && <button type="button" onClick={then(() => void copy(spec.copyText!))} className={sheetRow}><CopyIcon aria-hidden="true" /> Copy text</button>}
+          {link && <button type="button" onClick={then(() => void copy(link, "Link"))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
           {spec.onEdit && <button type="button" onClick={then(spec.onEdit)} className={sheetRow}><PencilIcon aria-hidden="true" /> Edit</button>}
           {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report</button>}
           {spec.more?.map((item) => (

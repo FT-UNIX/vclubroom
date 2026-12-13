@@ -113,7 +113,8 @@ pub fn statuses(param: Option<&str>) -> Result<Vec<Answer>, ApiProblem> {
 }
 
 /// Who answered, by name, for readers of the space: going first, then interested, then not going, each by name
-/// without regard to case. People whose account is gone are left out.
+/// without regard to case. People whose account is gone are left out, and so is anyone across a block from the reader
+/// either way (#1334, VS-1); the event's counts stay the same for everyone.
 pub async fn attendees(
     conn: &mut PgConnection,
     actor: Actor,
@@ -122,7 +123,12 @@ pub async fn attendees(
 ) -> Result<Vec<AttendeeView>, Error> {
     let found = load(conn, event, false).await?;
     require_read(conn, found.space_id, actor).await?;
-    let names: Vec<String> = wanted.iter().map(|a| a.as_str().to_owned()).collect();
+    // #1119 (CE-3): who can't go is for the host (while still in the club) and the club's event managers only.
+    let sees_not_going = (found.created_by == actor.user
+        && clubs::is_active_member(&mut *conn, found.club_id, actor.user).await?)
+        || clubs::has_permission(&mut *conn, found.club_id, actor, clubs::Permission::EventManage).await?;
+    let names: Vec<String> =
+        wanted.iter().filter(|a| sees_not_going || **a != Answer::NotGoing).map(|a| a.as_str().to_owned()).collect();
     let rows = sqlx::query!(
         "SELECT user_id, status, updated_at FROM calendar.rsvps WHERE event_id = $1 AND status = ANY($2)",
         found.id,
@@ -130,6 +136,8 @@ pub async fn attendees(
     )
     .fetch_all(&mut *conn)
     .await?;
+    let hidden = identity::blocked_either_way(&mut *conn, actor.user).await?;
+    let rows: Vec<_> = rows.into_iter().filter(|r| !hidden.contains(&r.user_id)).collect();
     let ids: Vec<Uuid> = rows.iter().map(|r| r.user_id).collect();
     let mut people = identity::summaries(&mut *conn, &ids).await?;
     let mut out: Vec<AttendeeView> = rows

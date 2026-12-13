@@ -74,7 +74,7 @@ class PostIntegrationTests {
     @BeforeEach
     void aClubWithItsPostsChannel() {
         clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Photography " + TestRequests.suffix(), null, null, "Arts", List.of())).id();
+            new CreateClubCommand("Photography " + TestRequests.suffix(), null, null, "Arts", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() ->
             authorization.isOwner(clubId, founder) && !spaceAccess.readableForumChannels(clubId, new Actor(founder, false)).isEmpty());

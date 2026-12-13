@@ -36,7 +36,7 @@ describe("InviteLinksPage", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/invite-links",
       { params: { path: { clubId: "c1" } }, body: { expiresInHours: 24, maxUses: 5 } }));
     expect((await screen.findByLabelText("New invite link") as HTMLInputElement).value).toBe(`${window.location.origin}/invite/tok123`);
-    expect(await optionsOf(screen.getByRole("combobox", { name: "Works for" }))).toEqual(["1 hour", "1 day", "7 days", "30 days"]);
+    expect(await optionsOf(screen.getByRole("combobox", { name: "Works for" }))).toEqual(["1 day", "7 days", "30 days"]);
   });
 
   it("refuses a use limit outside 1-1000", async () => {

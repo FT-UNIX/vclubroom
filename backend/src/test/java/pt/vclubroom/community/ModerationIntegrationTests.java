@@ -83,6 +83,15 @@ class ModerationIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
             .andExpect(jsonPath("$.items[?(@.type == 'COMMUNITY_CONTENT_REMOVED')].title", hasItem("A moderator removed your post in General"))));
 
+        // #1215 (MO-9): an admin's post goes to the admins, not a moderator's Remove.
+        String adminLogin = "md-" + TestRequests.suffix();
+        User boss = users.save(User.createLocal(adminLogin, "Bea Admin", adminLogin + "@example.test", "{noop}x", PlatformRole.ADMIN, Instant.now()));
+        String bossPost = JsonPath.read(as(boss.id(), true, post("/api/community/posts"), "{\"topicId\":\"" + topic("general") + "\",\"body\":\"Hello\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        as(mod.id(), false, post("/api/community/posts/{id}/remove", bossPost), "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_ADMIN_CONTENT"));
+        as(admin, true, post("/api/community/posts/{id}/remove", bossPost), "").andExpect(status().isNoContent());
+
         as(admin, true, delete("/api/admin/community/moderators/{id}", mod.id()), "").andExpect(status().isNoContent());
         mvc.perform(get("/api/community/moderation").with(user(mod.id(), false))).andExpect(jsonPath("$.moderator").value(false));
     }

@@ -16,6 +16,7 @@ import pt.vclubroom.membership.domain.SystemRole;
 import pt.vclubroom.membership.events.MemberLeft;
 import pt.vclubroom.membership.persistence.ClubRoleRepository;
 import pt.vclubroom.membership.persistence.MembershipRepository;
+import pt.vclubroom.membership.persistence.OwnershipInvitationRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.NotFoundException;
@@ -29,10 +30,12 @@ public class MemberService {
     private final ClubRoleRepository roles;
     private final ClubAuthorization authorization;
     private final ApplicationEventPublisher events;
+    private final OwnershipInvitationRepository invitations;
     private final Clock clock;
 
     public MemberService(MembershipRepository memberships, ClubRoleRepository roles, ClubAuthorization authorization,
-                         ApplicationEventPublisher events, Clock clock) {
+                         ApplicationEventPublisher events, OwnershipInvitationRepository invitations, Clock clock) {
+        this.invitations = invitations;
         this.memberships = memberships;
         this.roles = roles;
         this.authorization = authorization;
@@ -51,6 +54,7 @@ public class MemberService {
 
         Instant now = clock.instant();
         me.leave(now);
+        invitations.expireSentBy(clubId, actor.userId(), now);   // #1173: an owner leaving takes back what they sent
         events.publishEvent(new MemberLeft(clubId, actor.userId(), me.id(), "LEFT", actor.userId(), now));
     }
 

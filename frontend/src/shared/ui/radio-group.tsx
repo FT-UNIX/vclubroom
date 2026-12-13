@@ -18,8 +18,8 @@ function Radio({ className, ...props }: RadioPrimitive.Root.Props) {
     <RadioPrimitive.Root
       data-slot="radio"
       className={cn(
-        "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-background shadow-xs transition-colors outline-none dark:bg-input/30",
-        "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+        "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-background shadow-xs transition-colors outline-hidden dark:bg-input/30",
+        "focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
         "aria-invalid:border-destructive data-checked:border-primary",
         "data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className
@@ -37,7 +37,7 @@ function RadioOption({ value, label, description, disabled, className }: {
 }) {
   return (
     <label data-slot="radio-option"
-           className={cn("flex cursor-pointer items-start gap-3 rounded-md py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:items-center",
+           className={cn("flex items-start gap-3 rounded-md py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:items-center",
                          "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50", className)}>
       <Radio value={value} disabled={disabled} className={cn(description ? "mt-0.5 pointer-coarse:mt-0" : undefined)} />
       <span className="grid gap-0.5">

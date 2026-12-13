@@ -25,7 +25,8 @@ class InviteLinkController {
     /** expiresInHours: 1, 24, 168 (7 days) or 720 (30 days). maxUses: null for no limit, else 1 to 1000. */
     record CreateInviteLinkRequest(int expiresInHours, Integer maxUses) { }
 
-    record JoinedThroughLink(UUID membershipId) { }
+    /** landingPath (#1128): where to go after joining; the club's page for now (the Lounge needs the space module). */
+    record JoinedThroughLink(UUID membershipId, String landingPath) { }
 
     private final InviteLinkService links;
 
@@ -60,6 +61,12 @@ class InviteLinkController {
 
     @PostMapping("/api/invite-links/{token}/join")
     JoinedThroughLink joinThroughInviteLink(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("token") String token) {
-        return new JoinedThroughLink(links.join(me.actor(), token));
+        return new JoinedThroughLink(links.join(me.actor(), token), links.landingPath(token));
+    }
+
+    /** #1128: the logged-out invite page. */
+    @GetMapping("/api/public/invites/{token}")
+    pt.vclubroom.membership.application.PublicInvite publicInvite(@PathVariable("token") String token) {
+        return links.publicPreview(token);
     }
 }

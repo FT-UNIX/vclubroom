@@ -109,8 +109,9 @@ public class RevivalService {
     @Transactional(readOnly = true)
     public PageResponse<RevivalRequestView> byStatus(Actor actor, RevivalStatus status, int page, int size) {
         requireAdmin(actor);
-        Page<RevivalRequest> result = requests.findByStatus(status,
-            PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "createdAt")));
+        page = Math.max(page, 0);                                         // #1174: ?page=-1 or ?size=0 were a 500
+        size = Math.min(Math.max(size, 1), 100);
+        Page<RevivalRequest> result = requests.findByStatus(status, PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "createdAt")));
         return new PageResponse<>(views(result.getContent()), page, size, result.getTotalElements());
     }
 

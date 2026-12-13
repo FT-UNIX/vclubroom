@@ -52,3 +52,45 @@ pub(crate) async fn raise<T: Serialize>(conn: &mut PgConnection, kind: &str, eve
     outbox::append(conn, Target::Java, kind, &payload).await?;
     Ok(())
 }
+
+/// Java's `AccountDisabled` (#1215, MO-4), raised by its identity bridge.
+pub const ACCOUNT_DISABLED: &str = "identity.account_disabled";
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDisabled {
+    pub user_id: Uuid,
+    pub by: Uuid,
+    #[serde(with = "platform::instant")]
+    pub at: OffsetDateTime,
+    #[serde(default, with = "platform::instant::option")]
+    pub remove_posts_since: Option<OffsetDateTime>,
+}
+
+/// "Also remove their posts": their forum posts and comments since the chosen time are deleted by the admin who
+/// disabled them, as a moderator's removal reads (no notice: the account is disabled). Idempotent.
+pub async fn account_disabled(pool: &platform::db::PgPool, e: AccountDisabled) -> Result<(), sqlx::Error> {
+    let Some(since) = e.remove_posts_since else { return Ok(()) };
+    let mut tx = pool.begin().await?;
+    sqlx::query!(
+        "UPDATE forum.posts SET status = 'DELETED', deleted_by = $2, deleted_at = $3, pinned = false, version = version + 1
+         WHERE author_id = $1 AND created_at >= $4 AND status <> 'DELETED'",
+        e.user_id,
+        e.by,
+        e.at,
+        since
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE forum.comments SET deleted_by = $2, deleted_at = $3
+         WHERE author_id = $1 AND created_at >= $4 AND deleted_at IS NULL AND system_kind IS NULL",
+        e.user_id,
+        e.by,
+        e.at,
+        since
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}

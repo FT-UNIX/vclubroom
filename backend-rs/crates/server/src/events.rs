@@ -63,6 +63,14 @@ impl Handlers {
                     .map_err(retry)?;
                 discovery::cards::recount(&self.pool, left.club_id).await.map_err(retry)
             }
+            // #1215 (MO-4): a disabled account's forum posts (when asked) and hosted events; both idempotent.
+            posts::bridge::ACCOUNT_DISABLED => {
+                posts::bridge::account_disabled(&self.pool, payload(&delivery)?).await.map_err(retry)?;
+                calendar::bridge::account_disabled(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
+                    .await
+                    .map(|_| ())
+                    .map_err(retry)
+            }
             // The calendar's cancellations and the timeline's line, both idempotent.
             calendar::bridge::CLUB_ARCHIVED => {
                 calendar::bridge::club_archived(&self.pool, payload(&delivery)?, OffsetDateTime::now_utc())
