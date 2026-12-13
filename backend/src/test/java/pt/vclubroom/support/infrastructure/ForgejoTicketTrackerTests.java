@@ -221,6 +221,17 @@ class ForgejoTicketTrackerTests {
         now[0] = now[0].plus(ForgejoTicketTracker.STAFF_FOR);
         assertThat(staff.isStaff("rita")).isTrue();
 
+        // A team deleted and made again has a new id: the old one's 404 isn't "not staff" but a fault, and the new
+        // team is found by name on the next run.
+        api(owner, "DELETE", "/teams/" + staffId, null);
+        now[0] = now[0].plus(ForgejoTicketTracker.STAFF_FOR);
+        assertThatThrownBy(() -> staff.isStaff("ada")).isInstanceOf(TrackerException.class).hasMessageContaining("tickets-setup.sh");
+        int again = JsonPath.read(api(owner, "POST", "/orgs/acme/teams",
+            "{\"name\":\"staff\",\"permission\":\"write\",\"units\":[\"repo.issues\"],\"includes_all_repositories\":false}"), "$.id");
+        api(owner, "PUT", "/teams/" + again + "/members/bot", null);
+        api(owner, "PUT", "/teams/" + again + "/members/ada", null);
+        assertThat(staff.isStaff("ada")).isTrue();
+
         // The setup's faults stop the sync (not refused): a token without read:organization, a team that isn't there,
         // an organisation the bot isn't in.
         for (ForgejoTicketTracker broken : List.of(

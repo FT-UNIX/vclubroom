@@ -187,8 +187,9 @@ class ForgejoTicketTracker implements TicketTracker {
                 http.get().uri("/teams/{team}/members/{login}", team, login).retrieve().toBodilessEntity();
                 return true;
             } catch (RestClientResponseException e) {
-                if (e.getStatusCode().value() == 404) {
-                    return false;                                       // not in the team, or no such user
+                if (e.getStatusCode().value() == 404) {                 // not in the team, or no such user: unless the team is gone
+                    teamStillThere(team);
+                    return false;
                 }
                 if (e.getStatusCode().value() == 403) {
                     throw setup("can't see the members of the team " + staffTeam, e);
@@ -220,6 +221,19 @@ class ForgejoTicketTracker implements TicketTracker {
         });
         staffTeamId = id;
         return id;
+    }
+
+    /** A team deleted (or recreated under a new id) answers 404 too: then nobody counts until it's looked up again. */
+    private void teamStillThere(long team) {
+        try {
+            http.get().uri("/teams/{team}", team).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404 || e.getStatusCode().value() == 403) {
+                staffTeamId = null;
+                throw setup("can't find the team " + staffTeam + " it was in", e);
+            }
+            throw e;
+        }
     }
 
     private TrackerException setup(String problem, Exception cause) {
