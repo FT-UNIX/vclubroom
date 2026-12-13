@@ -8,23 +8,30 @@ import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { useDraftText, writeDraft } from "@/shared/chat/placeDrafts";
+
+/** FUB-1: where Community's composer keeps its text: per reply, quote or topic. */
+export const communityDraft = ({ replyTo, quoteOf, topicId }: { replyTo?: string; quoteOf?: string; topicId?: string }) =>
+  replyTo ? `community.reply.${replyTo}` : quoteOf ? `community.quote.${quoteOf}` : `community.post.${topicId ?? "any"}`;
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
  * the writer picks one.
  */
-export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placeholder = "What's on your mind?", onDone }: {
+export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placeholder = "What's on your mind?", onDone, onCancel }: {
   topics?: Topic[];
   topicId?: string;
   replyTo?: string;
   quoteOf?: string;
   placeholder?: string;
   onDone?: () => void;
+  /** A Cancel button (the quote box): gets the text, to discard the draft with Undo */
+  onCancel?: (text: string) => void;
 }) {
   const publish = usePublish();
   // FUB-1: kept across a reload, per person, for this reply, quote or topic
-  const [body, setBody] = useDraftText(replyTo ? `community.reply.${replyTo}` : quoteOf ? `community.quote.${quoteOf}` : `community.post.${topicId ?? "any"}`);
+  const place = communityDraft({ replyTo, quoteOf, topicId });
+  const [body, setBody] = useDraftText(place);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
@@ -38,6 +45,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   function send() {
     publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }) }, {
       onSuccess: () => {
+        writeDraft(place, "");                 // #1359 review: a quote's box closes (onDone) before its own effect runs
         setBody("");
         setMediaIds([]);
         setPickerKey((k) => k + 1);
@@ -67,6 +75,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
           <span aria-live="polite" className={cn("text-xs tabular-nums text-muted-foreground", length > MAX_LENGTH && "text-destructive")}>
             {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
           </span>
+          {onCancel && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(body)}>Cancel</Button>}
           <Button size="sm" onClick={send} disabled={!ready || publish.isPending}>
             {uploading ? "Uploading…" : replyTo ? "Reply" : quoteOf ? "Quote" : "Post"}
           </Button>
