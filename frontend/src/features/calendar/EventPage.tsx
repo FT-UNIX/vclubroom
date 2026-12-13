@@ -36,7 +36,7 @@ export function EventPage() {
   if (isPending) return <FullPageSpinner />;
   if (error) {
     if (error instanceof ApiError && error.status === 403) {
-      return <EmptyState icon={LockIcon} title="You cannot see this event" description="It belongs to a space you cannot read." />;
+      return <EmptyState icon={LockIcon} title="You can't see this event" description="It belongs to a space you can't read." />;
     }
     if (error instanceof ApiError && error.status === 404) return <EmptyState icon={SearchXIcon} title="Event not found" />;
     throw error;
@@ -141,5 +141,5 @@ export function told(event: ClubEvent): string {
   const interested = event.interested ?? 0;
   const who = [going ? `${going} going` : "", interested ? `${interested} who said Maybe` : ""].filter(Boolean).join(" and ");
   const tell = who ? `${who} ${going + interested === 1 ? "is" : "are"} told now by notification and email. ` : "";
-  return `${tell}The event stays visible, marked as cancelled. This cannot be undone.`;
+  return `${tell}The event stays visible, marked as cancelled. This can't be undone.`;
 }

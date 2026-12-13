@@ -56,6 +56,6 @@ describe("RsvpButtons", () => {
   it("is closed once the event is over", () => {
     renderButtons({ ...blitz, canRsvp: false });
     expect(screen.queryByRole("group", { name: "Your answer" })).toBeNull();
-    expect(screen.getByText("This event is over. 2 went, 1 were interested.")).toBeTruthy();
+    expect(screen.getByText("Ended. 2 said they'd go.")).toBeTruthy();
   });
 });

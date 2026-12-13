@@ -33,7 +33,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     return (
       <p className="text-sm text-muted-foreground">
         {/* ED-2: a cancelled event never "went" */}
-        {event.status === "CANCELLED" ? "Cancelled. Answers are closed." : `This event is over. ${event.going ?? 0} went, ${event.interested ?? 0} were interested.`}
+        {event.status === "CANCELLED" ? "Cancelled. Answers are closed." : `Ended. ${event.going ?? 0} said they'd go.`}
       </p>
     );
   }
