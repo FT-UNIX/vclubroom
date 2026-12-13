@@ -332,7 +332,7 @@ export function useSaveCampusGroup() {
 export function useDeleteCampusGroup() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (groupId: string) => {
+    mutationFn: async ({ groupId }: { groupId: string }) => {
       await api.DELETE("/api/admin/campus-groups/{groupId}", { params: { path: { groupId } } });
     },
     onSuccess: () => Promise.all([

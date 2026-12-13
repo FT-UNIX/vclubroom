@@ -38,7 +38,7 @@ export function ConversationPage() {
   const change = useChangeDirectMessage(id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
-  usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
+  usePageTitle(conversationName(conversation, me?.id), "Messages");          // MG-2: a 404's title is NotFoundState's
 
   const list = flatten(messages.data);
   const react = useReactToDirectMessage(id);
@@ -119,7 +119,7 @@ export function ConversationPage() {
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
                   },
-                } : { note: "You can't send messages here anymore. You can still read the conversation and remove your own messages." }}
+                } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
