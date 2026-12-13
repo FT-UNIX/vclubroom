@@ -28,7 +28,7 @@ describe("profile picture (E42-S01)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Change picture/ }));
     expect(await screen.findByRole("menuitem", { name: "Upload a picture" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Use my uploaded picture" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Delete uploaded picture" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Delete uploaded picture…" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Use my 42 picture" })).toBeNull();          // it's the one showing
   });
 

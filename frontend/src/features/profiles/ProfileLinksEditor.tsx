@@ -1,7 +1,8 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { cn } from "@/shared/lib/utils";
+import { useInstantSave } from "@/shared/ui/instantSave";
+import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
@@ -22,6 +23,7 @@ type Link = NonNullable<ProfileLook["links"]>[number];
 export function ProfileLinksEditor({ userId }: { userId: string }) {
   const { data: look } = useProfileLook(userId);
   const save = useSaveProfileLook(userId);
+  const styleSave = useInstantSave();
   const links = look?.links ?? [];
   const style = look?.linkStyle ?? "ICON_AND_LABEL";
   const [editing, setEditing] = useState<number | "new" | null>(null);
@@ -60,7 +62,7 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
           <li key={`edit-${i}`} className="p-2">
             <LinkForm initial={link} saving={save.isPending} onCancel={() => { focusAfterSave.current = i; setEditing(null); }}
                       onSave={(changed) => store(links.map((l, j) => (j === i ? changed : l)), style,
-                        () => { focusAfterSave.current = i; setEditing(null); })} />
+                        () => { toast.success("Link saved."); focusAfterSave.current = i; setEditing(null); })} />
           </li>
         ) : (
           <li key={link.url} className="flex items-center gap-2 px-3 py-2 text-sm">
@@ -81,30 +83,31 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
       {editing === "new" ? (
         <div className="rounded-xl border p-2">
           <LinkForm saving={save.isPending} onCancel={() => { focusAfterSave.current = "new"; setEditing(null); }}
-                    onSave={(added) => store([...links, added], style, () => { focusAfterSave.current = "new"; setEditing(null); })} />
+                    onSave={(added) => store([...links, added], style, () => { toast.success("Link added."); focusAfterSave.current = "new"; setEditing(null); })} />
         </div>
       ) : links.length < MAX_LINKS && (
         <Button ref={addButton} type="button" variant="outline" size="sm" disabled={editing !== null} onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden="true" /> Add link
         </Button>
       )}
-      <fieldset className="space-y-2 pt-2">
-        <legend className="text-sm font-medium">Show links on my profile as</legend>
-        <div className="inline-flex rounded-lg border p-0.5">
-          {STYLES.map((s) => (
-            <button key={s.value} type="button" aria-pressed={style === s.value} disabled={save.isPending}
-                    onClick={() => style !== s.value && store(links, s.value)}
-                    className={cn("rounded-md px-3 py-1 text-sm pointer-coarse:min-h-11", style === s.value ? "bg-muted font-medium" : "text-muted-foreground")}>
-              {s.label}
-            </button>
-          ))}
+      <div className="space-y-2 pt-2">
+        {/* R7B-25: one of three, so a radio group; saved when changed, with "Saved." (SM-2) */}
+        <div className="flex items-center gap-2">
+          <span id="link-style-label" className="text-sm font-medium">Show links on my profile as</span>
+          {styleSave.note}
         </div>
+        <RadioGroup aria-labelledby="link-style-label" className="flex flex-wrap gap-x-4 gap-y-0 text-sm" value={style}
+                    disabled={save.isPending || styleSave.pending}
+                    // errors: useInstantSave says so, with Retry (SM-2)
+                    onValueChange={(next) => { if (next !== style) styleSave.run(() => save.mutateAsync({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links, linkStyle: next as LinkStyle })); }}>
+          {STYLES.map((s) => <RadioOption key={s.value} value={s.value} label={s.label} />)}
+        </RadioGroup>
         {links.length > 0 && (
           <div aria-label="Preview" role="group" className="rounded-lg border border-dashed p-3">
             <ProfileLinks links={links} style={style} />
           </div>
         )}
-      </fieldset>
+      </div>
     </section>
   );
 }

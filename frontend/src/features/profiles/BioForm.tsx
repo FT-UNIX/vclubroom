@@ -20,7 +20,7 @@ export function BioForm({ login }: { login: string }) {
   return (
     <form className="max-w-lg space-y-3" onSubmit={(event) => {
       event.preventDefault();
-      change.mutate(bio, { onSuccess: () => toast.success("Profile saved."), onError: (error) => toast.error(error.message) });
+      change.mutate(bio, { onSuccess: () => toast.success("Bio saved."), onError: (error) => toast.error(error.message) });
     }}>
       <Field>
         <FieldLabel htmlFor="bio">About you</FieldLabel>
