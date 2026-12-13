@@ -1,5 +1,7 @@
 package pt.vclubroom.identity;
 
+import static pt.vclubroom.TestRequests.xsrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
@@ -67,6 +69,20 @@ class UserSearchIntegrationTests {
             .andExpect(jsonPath("$[*].login", contains(prefix + "ada")));
         mvc.perform(get("/api/users").param("query", prefix).param("limit", "1").with(user(me, false)))
             .andExpect(jsonPath("$", hasSize(1)));
+    }
+
+    /** #1334: a block either way hides the person from search, so it can't be found out (or got around) there. */
+    @Test
+    void searchNeverShowsSomeoneBlockedEitherWay() throws Exception {
+        User cy = saved(prefix + "cy", "Cy Searcher");
+        mvc.perform(put("/api/me/blocks/{id}", ada.id()).with(user(cy.id(), false)).with(xsrf(mvc))).andExpect(status().isNoContent());
+        User bob = users.findByLoginIgnoreCase(prefix + "bob").orElseThrow();
+        mvc.perform(put("/api/me/blocks/{id}", cy.id()).with(user(bob.id(), false)).with(xsrf(mvc))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/users").param("query", prefix).with(user(cy.id(), false)))
+            .andExpect(jsonPath("$[*].login", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItems(prefix + "ada"))))
+            .andExpect(jsonPath("$[*].login", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItems(prefix + "bob"))));
+        mvc.perform(get("/api/users").param("query", prefix).with(user(me, false)))
+            .andExpect(jsonPath("$[*].login", org.hamcrest.Matchers.hasItems(prefix + "ada", prefix + "bob")));
     }
 
     @Test

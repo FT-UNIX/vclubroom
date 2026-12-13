@@ -13,6 +13,9 @@ import type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavL
 
 export type { LeaveGuard, LinkProps, Location, NavigateFn, NavigateOptions, NavLinkProps, NavState, SearchParamsInit, SetSearchParams } from "./contract";
 
+/** React Router says nothing when the page changes: the shell announces the new title itself (AppLayout). */
+export const routerAnnounces = false;
+
 export function Link(props: LinkProps) {
   return <RouterLink {...props} />;
 }

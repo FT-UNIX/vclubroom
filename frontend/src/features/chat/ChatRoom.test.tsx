@@ -32,6 +32,7 @@ function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentE
 
 const bodies = () => within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").map((li) => li.querySelector("p:last-child")?.textContent);
 const push = (type: string, payload: unknown) => act(() => live.handlers.get("/topic/channels/ch2/messages")?.({ type, payload }));
+const pushMine = (type: string, payload: unknown) => act(() => live.handlers.get("/user/queue/chat")?.({ type, payload }));
 const write = (text: string) => {
   fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: text } });
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
@@ -169,4 +170,17 @@ describe("ChatRoom", () => {
     await screen.findByText("third");
     expect(screen.queryByRole("separator", { name: "New messages" })).toBeNull();
   });
+
+  it("hears who's typing on my own queue, for this channel only (#1334)", async () => {
+    backend();
+    renderRoom();
+    await screen.findByText("third");
+    pushMine("chat.typing", { channelId: "other", user: { id: "u8", displayName: "Rui" } });
+    pushMine("chat.typing", { channelId: "ch2", user: { id: "u9", displayName: "Bob" } });
+    await waitFor(() => expect(screen.getByTestId("typing-line").textContent).toContain("Bob"));
+    expect(screen.getByTestId("typing-line").textContent).not.toContain("Rui");
+    push("typing", { channelId: "ch2", user: { id: "u7", displayName: "Old" } });         // an older server's, ignored
+    expect(screen.getByText("third")).toBeTruthy();
+  });
 });
+
