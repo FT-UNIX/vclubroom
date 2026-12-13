@@ -1,4 +1,4 @@
-import { pageLoadedAs, personalKey, signedInAs } from "@/shared/lib/signedInAs";
+import { personalKey } from "@/shared/lib/signedInAs";
 
 /**
  * What someone was writing in each chat place (a channel, a DM, a Community room), kept for this tab (WA-2, WA-3,
@@ -9,31 +9,18 @@ import { pageLoadedAs, personalKey, signedInAs } from "@/shared/lib/signedInAs";
 const DRAFT = "draft.";
 const REPLY = "reply.";
 
-/**
- * Before F408-1 drafts were keyed by place alone. Once per page, as soon as it knows who's here, they move to the
- * person the page loaded as, who wrote them (SO-1, #1359: a reload across switch-off day's deploy keeps the session),
- * and go otherwise, since then the tab saw a login or logout and they may be someone else's.
- */
+/** Before F408-1 drafts were keyed by place alone: nobody's now, so they go. */
 let swept = false;
 function sweepUnowned() {
-  const person = signedInAs();
-  if (swept || person === undefined) return;
+  if (swept) return;
   swept = true;
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const old = sessionStorage.key(i);
-      const kind = old?.startsWith("clubroom.draft.") ? DRAFT : old?.startsWith("clubroom.reply.") ? REPLY : null;
-      if (!old || !kind) continue;
-      const value = sessionStorage.getItem(old);
-      sessionStorage.removeItem(old);
-      const key = personalKey(kind + old.slice("clubroom.".length + kind.length));
-      if (person && person === pageLoadedAs() && value && key && !sessionStorage.getItem(key)) sessionStorage.setItem(key, value);
+      const key = sessionStorage.key(i);
+      if (key?.startsWith("clubroom.draft.") || key?.startsWith("clubroom.reply.")) sessionStorage.removeItem(key);
     }
   } catch { /* storage off */ }
 }
-
-/** Tests only: a fresh page. */
-export function resetDraftsForTests() { swept = false; }
 
 function read(name: string): string | null {
   sweepUnowned();

@@ -4,17 +4,9 @@
  * finds it. followSessionAcrossTabs keeps it current from ["me"]; undefined until that has loaded.
  */
 let who: string | null | undefined;
-/** SO-1 (#1359): the first answer this page had, the person it loaded as (null: logged out). */
-let loadedAs: string | null | undefined;
 
 export const signedInAs = (): string | null | undefined => who;
-export const pageLoadedAs = (): string | null | undefined => loadedAs;
-export function setSignedInAs(next: string | null | undefined) {
-  who = next;
-  if (loadedAs === undefined) loadedAs = next;
-}
-/** Tests only: a fresh page. */
-export function resetSignedInAsForTests() { who = undefined; loadedAs = undefined; }
+export function setSignedInAs(next: string | null | undefined) { who = next; }
 
 /** "clubroom:u:<id>:<name>" for the person logged in here; null when nobody is (or not known yet): keep nothing. */
 export function personalKey(name: string): string | null {
