@@ -7,7 +7,6 @@ import { ApiError } from "@/shared/api/errors";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
@@ -18,6 +17,9 @@ import { cn } from "@/shared/lib/utils";
 import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -26,7 +28,8 @@ import type { Conversation } from "./api";
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
-  const { data: conversation, error, isPending } = useConversation(id);
+  const conversationQuery = useConversation(id);
+  const { data: conversation, error, isPending } = conversationQuery;
   const messages = useDirectMessages(id);
   const { data: me } = useMe();
   const besideList = useMediaQuery("(min-width: 64rem)");                 // lg: the list is on screen too
@@ -35,7 +38,7 @@ export function ConversationPage() {
   const change = useChangeDirectMessage(id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
-  usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
+  usePageTitle(conversationName(conversation, me?.id), "Messages");          // MG-2: a 404's title is NotFoundState's
 
   const list = flatten(messages.data);
   const react = useReactToDirectMessage(id);
@@ -48,9 +51,15 @@ export function ConversationPage() {
 
   if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
   if (error instanceof ApiError && error.status === 404) {
-    return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
+    // LS-1 (NX-3): gone, or never mine, reads as not available, with the way back
+    return <NotFoundState pageTitle="Conversation isn't available" icon={MessageSquareOffIcon} title="This conversation isn't available."
+                          action={<Link to="/messages" className={buttonVariants({ variant: "outline" })}>Back to Messages</Link>} />;
   }
-  if (!conversation) return <EmptyState icon={MessageSquareOffIcon} title="Couldn't load this conversation" description="Please try again." />;
+  // IV2-2: anything but a 404 says it couldn't load, with Try again; so do its messages
+  const failed = failedLoad([conversationQuery, messages], "this conversation");
+  if (failed) return failed;
+  // LS-1: no conversation and no error is still a failed load, said the one way
+  if (!conversation) return <ErrorState what="this conversation" retrying={conversationQuery.isRefetching} onRetry={() => conversationQuery.refetch()} />;
 
   const stopped = stoppedAt?.id === id ? stoppedAt.at : undefined;
   const firstNewId = stopped === undefined ? undefined
@@ -110,7 +119,7 @@ export function ConversationPage() {
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
                   },
-                } : { note: "You can't send messages here anymore. You can still read the conversation and remove your own messages." }}
+                } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
