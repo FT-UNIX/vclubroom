@@ -4,7 +4,7 @@ import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { isStaleCodeError } from "@/shared/lib/appUpdate";
-import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
+import { reloadSoon } from "@/shared/lib/reloadSoon";
 
 /**
  * A page that failed on our side (release-1-5-gaps.md NX-3), in both apps: the SPA's route errors (ErrorPage) and
@@ -15,7 +15,7 @@ export function ErrorView({ errorId, onRetry, error }: { errorId?: string; onRet
   if (isStaleCodeError(error)) {
     return (
       <EmptyState pose="confused" page title="Clubroom was updated." description="Reload to get the new version."
-                  action={<Button onClick={reloadForUpdate}>Reload</Button>} />
+                  action={<Button onClick={reloadSoon}>Reload</Button>} />
     );
   }
   return (

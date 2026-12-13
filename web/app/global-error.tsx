@@ -1,7 +1,7 @@
 "use client";
 import "@/app/theme.css";
 import { isStaleCodeError } from "@/shared/lib/appUpdate";
-import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
+import { reloadSoon } from "@/shared/lib/reloadSoon";
 
 /**
  * The root layout itself failed, so there is no shell, no providers and no router: plain markup with the error page's
@@ -20,8 +20,8 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
             {updated ? "Reload to get the new version." : "Try again in a moment. If it keeps happening, the status page says whether we know."}
           </p>
           <p className="flex gap-2">
-            {/* FUB-3: Reload keeps unsent chat messages as drafts first (reloadForUpdate), like the bar's */}
-            {updated ? <button type="button" onClick={reloadForUpdate} className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Reload</button>
+            {/* FUB-3: Reload keeps unsent chat messages as drafts first (reloadSoon), like the bar's */}
+            {updated ? <button type="button" onClick={reloadSoon} className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Reload</button>
               : <a href="" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground">Try again</a>}
             {!updated && <a href="/status" className="rounded-md border px-3 py-2 text-sm">Status</a>}
           </p>
