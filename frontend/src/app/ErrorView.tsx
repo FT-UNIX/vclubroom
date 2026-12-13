@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { isStaleCodeError, reloadForUpdate } from "@/shared/lib/appUpdate";
+import { isStaleCodeError } from "@/shared/lib/appUpdate";
+import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
 
 /**
  * A page that failed on our side (release-1-5-gaps.md NX-3), in both apps: the SPA's route errors (ErrorPage) and
