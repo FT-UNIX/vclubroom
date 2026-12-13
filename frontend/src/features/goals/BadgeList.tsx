@@ -9,11 +9,12 @@ import streak30 from "./badges/badge-streak-30.svg";
 import streak7 from "./badges/badge-streak-7.svg";
 import { useBadges, useShowBadges } from "./api";
 import { toast } from "sonner";
+import { assetUrl, type BundledImage } from "@/shared/lib/assetUrl";
 
 type Badge = components["schemas"]["GoalBadge"];
 
 /** Badge art (UX, 16 px pixel pins shown at 32 px) and words that say what you did, never a rank (E36-S03). */
-const ART: Record<string, string> = {
+const ART: Record<string, BundledImage> = {
   FIRST_FINISH: firstFinish, FINISHER: finisher, EARLY_BIRD: earlyBird, STREAK_7: streak7, STREAK_30: streak30, STREAK_100: streak100,
 };
 
@@ -37,7 +38,7 @@ function Pin({ badge }: { badge: Badge }) {
   return (
     <li className="flex items-center gap-3 rounded-xl border bg-card p-3 text-sm">
       <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-duck-soft">
-        <img src={art} alt="" width={32} height={32} className="[image-rendering:pixelated]" />
+        <img src={assetUrl(art)} alt="" width={32} height={32} className="[image-rendering:pixelated]" />
       </span>
       <span>
         <span className="font-bold">{info.name}</span>
