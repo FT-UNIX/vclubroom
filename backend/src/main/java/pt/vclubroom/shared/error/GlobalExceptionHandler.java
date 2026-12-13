@@ -52,6 +52,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, ex.code(), ex.getMessage());
     }
 
+    @ExceptionHandler(GoneException.class)
+    ProblemDetail gone(GoneException ex) {
+        return problem(HttpStatus.GONE, ex.code(), ex.getMessage());
+    }
+
+    /** #1338: each field's own code, for the page to show at the field. */
+    @ExceptionHandler(FieldsInvalidException.class)
+    ProblemDetail fieldsInvalid(FieldsInvalidException ex) {
+        ProblemDetail body = problem(HttpStatus.BAD_REQUEST, ex.code(), ex.getMessage());
+        body.setProperty("errors", ex.errors().stream()
+            .map(e -> java.util.Map.of("field", e.field(), "code", e.code(), "message", e.message())).toList());
+        return body;
+    }
+
     /** #1331: 429 with Retry-After. */
     @ExceptionHandler(TooManyTriesException.class)
     org.springframework.http.ResponseEntity<ProblemDetail> tooManyTries(TooManyTriesException ex) {

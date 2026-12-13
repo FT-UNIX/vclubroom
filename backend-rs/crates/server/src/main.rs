@@ -39,8 +39,22 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        // #1338 (FA-2): `admin reset-two-factor <login>`, the break-glass for a sole admin's lost second factor.
+        Some("admin") => {
+            let rest: Vec<String> = args.collect();
+            match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                Ok(runtime) => runtime.block_on(server::setup::run(&rest)),
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Some(other) => {
-            eprintln!("unknown command {other:?}: `serve [--role <role>]…` (bare: every role), or `healthcheck`");
+            eprintln!(
+                "unknown command {other:?}: `serve [--role <role>]…` (bare: every role), `healthcheck`, or `admin \
+                 reset-two-factor <login>`"
+            );
             ExitCode::from(2)
         }
     }

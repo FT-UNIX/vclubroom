@@ -76,6 +76,8 @@ types! {
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
     FortyTwoAppRejected = (true, true),
+    EmailConfirmationLink = (false, true),
+    EmailAddressInUse = (false, true),
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -137,6 +139,7 @@ impl Type {
             "CLUBROOM_NAME_",
             "FT_LOGIN_",
             "FORTY_TWO_APP_",
+            "EMAIL_",
         ]
         .iter()
         .any(|p| n.starts_with(p))
@@ -160,6 +163,8 @@ impl Type {
                 | Self::SignInLink
                 | Self::AccessRestored
                 | Self::AccountMerged
+                | Self::EmailConfirmationLink
+                | Self::EmailAddressInUse
         ) || self.admin()
     }
 
@@ -189,7 +194,12 @@ impl Type {
     pub const fn pushable(self) -> bool {
         !matches!(
             self,
-            Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived | Self::FortyTwoAppRejected
+            Self::PasswordResetLink
+                | Self::SignInLink
+                | Self::SupportTicketReceived
+                | Self::FortyTwoAppRejected
+                | Self::EmailConfirmationLink
+                | Self::EmailAddressInUse
         )
     }
 
@@ -247,7 +257,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 47);
+        assert_eq!(Type::ALL.len(), 49);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -280,7 +290,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (22, 4)); // #1363: the 42 app notice never pushes
+        assert_eq!((on, never.len()), (22, 6)); // #1363's 42 app notice, #1338's two address notices
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         assert!(Type::ALL.iter().filter(|t| t.locked() && t.pushable()).all(|t| t.push_default()), "locked ones push");
         assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());

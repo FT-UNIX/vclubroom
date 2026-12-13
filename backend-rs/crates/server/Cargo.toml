@@ -12,6 +12,9 @@ name = "backend-rs"
 path = "src/main.rs"
 
 [dependencies]
+admin.workspace = true
+identity.workspace = true
+jiff.workspace = true
 axum = { workspace = true, features = ["json", "tokio", "http1"] }
 calendar.workspace = true
 posts.workspace = true
@@ -37,6 +40,7 @@ tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "env-filter", "ansi"] }
 
 [dev-dependencies]
+identity = { workspace = true, features = ["testing"] }
 platform = { workspace = true, features = ["testing"] }
 uuid = { workspace = true, features = ["v7"] }
 http-body-util.workspace = true

@@ -181,7 +181,7 @@ async fn choices_equal_to_the_defaults_are_not_stored_and_areas_switch_at_once()
     let me = someone(&pool, "ana").await;
     let mut c = pool.acquire().await.unwrap();
     let form = preferences::all_for(&mut c, me).await.unwrap();
-    assert!(form.iter().all(|v| !v.kind.locked()) && form.len() == Type::ALL.len() - 7);
+    assert!(form.iter().all(|v| !v.kind.locked()) && form.len() == Type::ALL.len() - 9);
     preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: true, push: None }])
         .await
         .unwrap();

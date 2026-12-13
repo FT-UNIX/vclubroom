@@ -4,9 +4,14 @@ import java.util.UUID;
 
 /**
  * Body of GET /api/me and POST /api/auth/login. twoFactorSetupRequired: an administrator without a second factor, who
- * has no administrator rights until they set one up (E23-S03); the app shows them only the setup.
+ * has no administrator rights until they set one up (E23-S03); the app shows them only the setup. #1338: adminSetup is
+ * the first admin's step still to do (ACCOUNT, then TWO_FACTOR; null when done or never a first admin); soleAdmin, an
+ * admin who is the only enabled one; emailConfirmed, their address was confirmed by its link.
  */
 public record MeResponse(UUID id, String login, String displayName, String email,
                          String avatarUrl, String provider, boolean admin, boolean twoFactorSetupRequired,
-                         boolean welcomePending, String fortyTwoLogin, boolean passwordChangeRequired) {
+                         boolean welcomePending, String fortyTwoLogin, boolean passwordChangeRequired,
+                         @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"},
+                             allowableValues = {"ACCOUNT", "TWO_FACTOR"}) String adminSetup,
+                         boolean soleAdmin, boolean emailConfirmed) {
 }

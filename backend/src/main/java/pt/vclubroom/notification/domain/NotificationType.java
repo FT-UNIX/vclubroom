@@ -48,7 +48,9 @@ public enum NotificationType {
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
     GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
-    FORTY_TWO_APP_REJECTED(true, true);         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    FORTY_TWO_APP_REJECTED(true, true),         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    EMAIL_CONFIRMATION_LINK(false, true),       // #1338 (AE-1): the link to confirm an address, by email only
+    EMAIL_ADDRESS_IN_USE(false, true);          // #1338 (AE-2): someone tried to use your address, by email only
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
@@ -76,13 +78,14 @@ public enum NotificationType {
             || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")
             || n.startsWith("CLUBROOM_NAME_") || n.startsWith("FT_LOGIN_")
             || n.equals("ACCOUNT_MERGED") || n.equals("PROFILE_PICTURE_REMOVED")
-            || n.startsWith("FORTY_TWO_APP_")) return Group.ACCOUNT;   // #1363: locked, so never in the form
+            || n.startsWith("FORTY_TWO_APP_") || n.startsWith("EMAIL_")) return Group.ACCOUNT;   // #1363, #1338: locked, never in the form
         return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
     }
 
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
-        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED || admin(); }
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED
+        || this == EMAIL_CONFIRMATION_LINK || this == EMAIL_ADDRESS_IN_USE || admin(); }
 
     /** #1363: about Clubroom itself, for its admins (the FORTY_TWO_APP_ family, #1361's expiry notices too). */
     public boolean admin() { return name().startsWith("FORTY_TWO_APP_"); }

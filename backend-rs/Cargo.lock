@@ -2784,6 +2784,7 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "admin",
  "axum",
  "calendar",
  "discovery",
@@ -2792,6 +2793,8 @@ dependencies = [
  "goals",
  "history",
  "http-body-util",
+ "identity",
+ "jiff 0.2.46",
  "media",
  "mimalloc",
  "moderation",

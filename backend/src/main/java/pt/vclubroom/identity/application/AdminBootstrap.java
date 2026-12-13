@@ -14,6 +14,10 @@ import pt.vclubroom.identity.persistence.UserRepository;
 @Component
 class AdminBootstrap implements ApplicationRunner {
 
+    /** .env.example's bootstrap password. */
+    static final String EXAMPLE_PASSWORD = "change-me-admin";
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AdminBootstrap.class);
+
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final IdentityProperties properties;
@@ -34,10 +38,16 @@ class AdminBootstrap implements ApplicationRunner {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             return;
         }
+        if (EXAMPLE_PASSWORD.equals(password)) {
+            // #1338 (FA-1): every start says so, until .env has a password of its own.
+            log.error("APP_BOOTSTRAP_ADMIN_PASSWORD is still the example value from .env.example: choose your own");
+        }
         if (users.existsByLoginIgnoreCase(username)) {
             return;   // created on an earlier start; changing the env var later does not reset the password
         }
-        users.save(User.createLocal(username, "Administrator", null,
-            passwordEncoder.encode(password), PlatformRole.ADMIN, clock.instant()));
+        User admin = User.createLocal(username, "Administrator", null,
+            passwordEncoder.encode(password), PlatformRole.ADMIN, clock.instant());
+        admin.startAdminSetup();   // #1338 (FR-E1): their own name, email and password first, then two-factor login
+        users.save(admin);
     }
 }
