@@ -20,6 +20,7 @@ const stomp = vi.hoisted(() => ({
   }[],
 }));
 vi.mock("@stomp/stompjs", () => ({
+  TickerStrategy: { Interval: "interval", Worker: "worker" },
   Client: class {
     brokerURL: string;
     onConnect?: () => void;
@@ -30,8 +31,10 @@ vi.mock("@stomp/stompjs", () => ({
     forceDisconnect = vi.fn();
     connected = false;
     beforeConnect?: () => Promise<void>;
-    constructor(config: { brokerURL: string; beforeConnect?: () => Promise<void> }) {
+    heartbeatStrategy?: string;
+    constructor(config: { brokerURL: string; beforeConnect?: () => Promise<void>; heartbeatStrategy?: string }) {
       this.brokerURL = config.brokerURL;
+      this.heartbeatStrategy = config.heartbeatStrategy;
       this.beforeConnect = config.beforeConnect;
       stomp.clients.push(this);
     }
@@ -168,6 +171,7 @@ describe("RealtimeProvider", () => {
     act(() => stomp.clients[0]!.onWebSocketClose!());
     act(() => stomp.clients[0]!.onConnect!());
     expect(invalidate).toHaveBeenCalledTimes(2);                       // a reconnect: what came during the gap
+    expect(stomp.clients[0]!.heartbeatStrategy).toBe("worker");        // RT-1 (#1358): not throttled in a hidden tab
   });
 
   it("loads the realtime client only once the page has settled (#1556)", async () => {
