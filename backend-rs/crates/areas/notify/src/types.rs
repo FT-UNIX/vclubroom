@@ -72,6 +72,7 @@ types! {
     CommunityContentRemoved = (true, false),
     CommunityRulesUpdated = (true, false),
     GoalDueSoon = (true, false),
+    GoalEnded = (true, false),
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
@@ -225,7 +226,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 46);
+        assert_eq!(Type::ALL.len(), 47);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -240,6 +241,8 @@ mod tests {
     fn groups_and_flags_as_java_decides_them() {
         assert_eq!(Type::EventReminder.group(), Group::Events);
         assert_eq!(Type::GoalDueSoon.group(), Group::Goals);
+        assert_eq!(Type::GoalEnded.group(), Group::Goals);
+        assert!(!Type::GoalEnded.push_default(), "#1391: the bell only");
         assert_eq!(Type::DirectMessageMention.group(), Group::Messages);
         assert_eq!(Type::GroupInvited.group(), Group::Messages);
         assert_eq!(Type::GroupRemoved.group(), Group::Messages);

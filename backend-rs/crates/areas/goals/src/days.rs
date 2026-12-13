@@ -28,6 +28,27 @@ pub fn club_day(now: OffsetDateTime) -> Date {
         .unwrap_or_else(|| now.date())
 }
 
+/// When the next club day starts (04:00 Lisbon) after `now` (#1391: goals that ended by date are told then).
+///
+/// # Panics
+/// Never: the time zone database is built in, and a test proves it has Lisbon.
+#[must_use]
+pub fn next_day_start(now: OffsetDateTime) -> OffsetDateTime {
+    let lisbon = jiff::tz::TimeZone::get("Europe/Lisbon").expect("the bundled time zone database has Lisbon");
+    let Ok(at) = jiff::Timestamp::from_nanosecond(now.unix_timestamp_nanos()) else { return now + Duration::DAY };
+    let today = at.to_zoned(lisbon.clone()).date();
+    #[allow(clippy::cast_possible_truncation)] // 4
+    let start =
+        |d: jiff::civil::Date| d.at(ENDS_AT_HOUR as i8, 0, 0, 0).to_zoned(lisbon.clone()).map(|z| z.timestamp());
+    let next = match start(today) {
+        Ok(t) if t > at => Ok(t),
+        _ => today.tomorrow().and_then(start),
+    };
+    next.ok()
+        .and_then(|t| OffsetDateTime::from_unix_timestamp_nanos(t.as_nanosecond()).ok())
+        .unwrap_or(now + Duration::DAY)
+}
+
 /// How often a challenge asks for a check-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cadence {
@@ -148,6 +169,13 @@ mod tests {
     use time::macros::{date, datetime};
 
     use super::*;
+
+    #[test]
+    fn a_club_day_starts_at_four_in_lisbon() {
+        assert_eq!(next_day_start(datetime!(2026-12-08 03:00 UTC)), datetime!(2026-12-08 04:00 UTC)); // winter: UTC
+        assert_eq!(next_day_start(datetime!(2026-12-08 04:00 UTC)), datetime!(2026-12-09 04:00 UTC));
+        assert_eq!(next_day_start(datetime!(2026-07-08 10:00 UTC)), datetime!(2026-07-09 03:00 UTC)); // summer: UTC+1
+    }
 
     #[test]
     fn one_in_the_morning_is_still_the_evening_before() {

@@ -219,6 +219,10 @@ pub async fn change(
     )
     .execute(&mut *conn)
     .await?;
+    // #1391: End goal tells whoever joined (not the manager who pressed it); a goal already over by date was told then.
+    if change.archived == Some(true) && !goal.archived {
+        crate::ended::tell(conn, id, Some(actor.user)).await?;
+    }
     get(conn, actor, id, now).await
 }
 
