@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setPerson, writePerson } from "@/shared/lib/personStorage";
+import { readPerson, setPerson, writePerson } from "@/shared/lib/personStorage";
+import { signedInAs } from "@/shared/lib/signedInAs";
 import { endSessionHere, watchSessionEnd } from "./sessionEnd";
 
 /** A BroadcastChannel shared by every "tab" of the test. */
@@ -28,6 +29,16 @@ describe("ending a session (SD-3, #1188)", () => {
     expect(replace).toHaveBeenCalledWith("/login?loggedOut=42");
     expect(sessionStorage.getItem("clubroom:u:ana:draft.c1")).toBe("x");   // U-142 A: drafts stay until U-190 says otherwise
     stop();
+  });
+
+  it("wipes the person's keys and who is signed in, then still reaches Log in (#369 review)", () => {
+    setPerson("ana");
+    writePerson("local", "recent-emoji", "{}");
+    endSessionHere(false);
+    expect(localStorage.getItem("clubroom:u:ana:recent-emoji")).toBeNull();
+    expect(signedInAs()).toBeNull();
+    expect(readPerson("local", "recent-emoji")).toBeNull();
+    expect(replace).toHaveBeenCalledWith("/login?loggedOut=1");       // the wipe never stops the redirect
   });
 
   it("checks the session when Back restores a page, and leaves only if it ended", async () => {

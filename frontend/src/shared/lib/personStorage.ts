@@ -1,4 +1,4 @@
-import { personalKey } from "./signedInAs";
+import { personalKey, setSignedInAs } from "./signedInAs";
 /**
  * Storage that belongs to the person logged in (SD-3, SD-4, #1188): drafts, replies, emoji recents, hints. Every key is
  * `clubroom:u:<person id>:<name>`, so one person's leftovers never show for the next on a shared cluster iMac, and
@@ -59,5 +59,5 @@ export function wipePeople({ drafts = false }: { drafts?: boolean } = {}) {
       doomed.forEach((key) => storage.removeItem(key));
     } catch { /* storage off */ }
   }
-  person = null;
+  setSignedInAs(null);                                         // and nobody is logged in any more
 }
