@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- EF-4 (#1136): nginx serves this when it can't reach a backend (a deploy). It tries again by itself every 10 s. -->
+<meta http-equiv="refresh" content="10">
+<title>Clubroom is updating</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/theme-init.js"></script><!-- html.dark: the person's theme, or the device's -->
+<script src="/updating.js" defer></script>
+<style>
+  :root { color-scheme: light dark; --bg: #faf9f7; --fg: #1c1b1a; --muted: #6b6864; --link: #2f5fd0; --border: #e3e0dc; }
+  html.dark { --bg: #161514; --fg: #f2f0ed; --muted: #a29e98; --link: #8aaeff; --border: #34312e; }
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 26rem; padding: 2rem 1.5rem; text-align: center; }
+  img { width: 64px; height: 64px; image-rendering: pixelated; }
+  h1 { font-size: 1.5rem; margin: 1rem 0 .5rem; }
+  p { color: var(--muted); margin: .5rem 0; }
+  a { color: var(--link); font-weight: 600; display: inline-block; min-height: 44px; line-height: 44px; padding: 0 .5rem; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/logo.svg" alt="">
+  <h1>Clubroom is updating</h1>
+  <p id="what">Back in a minute. This page tries again by itself.</p>
+  <p><a href="">Try again now</a> <a href="/status">Status</a></p>
+</main>
+</body>
+</html>
