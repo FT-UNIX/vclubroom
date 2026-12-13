@@ -48,13 +48,23 @@ function areaOf(p: Preference): PreferenceGroup {
 const labelOf = (type: Type) => LABELS[type]?.label
   ?? type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
 
+/**
+ * NT-7 (#1178): broadcasts reach the bell only until one-click unsubscribe (#1045, v1.6.0). The server ignores a stored
+ * email choice for these, so their email column says so instead of a switch.
+ */
+const BELL_ONLY: ReadonlySet<string> = new Set([
+  "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "CLUB_ARCHIVED", "CLUB_REVIVED", "COMMUNITY_RULES_UPDATED",
+]);
+const bellOnly = (p: Preference) => BELL_ONLY.has(p.type ?? "");
+
 function defaults(p: Preference): string {
-  if (p.defaultInApp && p.defaultEmail) return "Default: in-app and email";
+  const email = p.defaultEmail && !bellOnly(p);
+  if (p.defaultInApp && email) return "Default: in-app and email";
   if (p.defaultInApp) return "Default: in-app only";
-  return p.defaultEmail ? "Default: email only" : "Default: off";
+  return email ? "Default: email only" : "Default: off";
 }
 
-const isDefault = (p: Preference) => p.inApp === p.defaultInApp && p.email === p.defaultEmail;
+const isDefault = (p: Preference) => p.inApp === p.defaultInApp && (bellOnly(p) || p.email === p.defaultEmail);
 
 type Channel = "inApp" | "email";
 
@@ -110,7 +120,12 @@ export function PreferencesForm() {
               </div>
               <div className="flex gap-4">
                 {(["inApp", "email"] as const).map((channel) => {
-                  const state = stateOf(rows, channel);
+                  // NT-7: the area's email switch covers the kinds that can email; with none, it says in the app only
+                  const counted = channel === "email" ? rows.filter((p) => !bellOnly(p)) : rows;
+                  if (counted.length === 0) {
+                    return <span key={channel} className="self-center text-xs text-muted-foreground">In the app only</span>;
+                  }
+                  const state = stateOf(counted, channel);
                   const name = channel === "inApp" ? "In app" : "Email";
                   return (
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
@@ -159,8 +174,10 @@ export function PreferencesForm() {
                                 onCheckedChange={(on) => choose([{ type, inApp: on, email: !!p.email }])} />
                       </td>
                       <td className="text-center">
-                        <Switch aria-label={`${label}: email`} checked={!!p.email}
-                                onCheckedChange={(on) => choose([{ type, inApp: !!p.inApp, email: on }])} />
+                        {bellOnly(p) ? <span className="text-xs text-muted-foreground">In the app only</span> : (
+                          <Switch aria-label={`${label}: email`} checked={!!p.email}
+                                  onCheckedChange={(on) => choose([{ type, inApp: !!p.inApp, email: on }])} />
+                        )}
                       </td>
                     </tr>
                   );
