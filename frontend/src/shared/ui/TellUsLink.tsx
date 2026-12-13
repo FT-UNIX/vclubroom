@@ -1,6 +1,7 @@
 import { QueryClientContext } from "@tanstack/react-query";
 import { useContext } from "react";
 import { Link } from "@/shared/navigation";
+import { currentPageForReport } from "@/shared/lib/pageForReport";
 
 /**
  * HR-6: where "Tell us about it" goes. Logged in: the Help & feedback form with Something doesn't work chosen and what
@@ -10,7 +11,7 @@ import { Link } from "@/shared/navigation";
 export function tellUsHref(loggedIn: boolean, context: { page?: string; errorId?: string; at?: Date } = {}): string {
   if (!loggedIn) return "/cant-log-in?what=OTHER";
   const params = new URLSearchParams({ type: "BUG", at: (context.at ?? new Date()).toISOString() });
-  const page = context.page ?? (typeof window === "undefined" ? undefined : window.location.pathname + window.location.search);
+  const page = context.page ?? currentPageForReport();                     // #1486: no tokens
   if (page) params.set("from", page);
   if (context.errorId) params.set("errorId", context.errorId);
   return `/support/new?${params}`;
