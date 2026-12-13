@@ -5098,6 +5098,11 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             eras?: components["schemas"]["ClubEraResponse"][];
+            /**
+             * Format: date-time
+             * @description #1206 (AD-1): until when admins can restore this archived club; absent when they can't. Hand-typed until the snapshot has it.
+             */
+            restorableUntil?: string | null;
         };
         CreateSpaceRequest: {
             name: string;
