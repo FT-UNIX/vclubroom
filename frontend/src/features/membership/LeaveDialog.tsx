@@ -74,8 +74,8 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    description={owner ? (
-                     <>You own {club.name}. If you're its only owner, hand it to someone or step down in{" "}
-                       {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Ownership</Link> : "Ownership"} first.</>
+                     <>You own {club.name}. If you're its only owner, invite a co-owner or transfer ownership in{" "}
+                       {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
                    ) : comeBack}
                    tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4
                    onConfirm={() => {
@@ -121,7 +121,7 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
       // LD-3: with Try again, except where trying again can't help. TO REVIEW: LAST_OWNER's words, and the swap to
       // failureText now that #440 is on main.
       const known: Record<string, string> = {
-        LAST_OWNER: `Couldn't leave ${name}. You're its only owner: invite a co-owner in Settings › Ownership first.`,
+        LAST_OWNER: `Couldn't leave ${name}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,
       };
       const own = error instanceof ApiError && error.code ? known[error.code] : undefined;
       if (own) toast.error(own);
