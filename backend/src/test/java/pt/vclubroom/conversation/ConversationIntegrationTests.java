@@ -294,6 +294,30 @@ class ConversationIntegrationTests {
         as(dan, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.unread").value(0));     // system lines aren't unread
     }
 
+    /** Someone added later reads from joining on: reacting to or quoting an earlier message doesn't show it either. */
+    @Test
+    void someoneAddedLaterCantReadEarlierMessagesByReactingOrReplying() throws Exception {
+        User ada = person("Ada Early");
+        User bob = person("Bob Early");
+        User cy = person("Cy Early");
+        User dan = person("Dan Late");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        befriend(ada, dan);
+        String id = group(ada, "Surprise", bob, cy);
+        long secret = say(ada, id, "Dan's birthday gift: a bike");
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + dan.id() + "\"}").andExpect(status().isOk());
+
+        as(dan, put("/api/conversation-messages/{m}/reactions/{e}", secret, "👀"))
+            .andExpect(status().isNotFound());
+        as(dan, post("/api/conversations/{id}/messages", id), "{\"body\":\"?\",\"replyToId\":" + secret + "}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));
+        // Nor do changes to it reach him live
+        as(ada, patch("/api/conversation-messages/{id}", secret), "{\"body\":\"Dan's birthday gift: a red bike\"}").andExpect(status().isOk());
+        as(bob, put("/api/conversation-messages/{m}/reactions/{e}", secret, "🚲")).andExpect(status().isOk());
+        verify(realtime, org.mockito.Mockito.never()).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.updated"), any());
+    }
+
     @Test
     void groupsNeedPeopleWhoWouldAcceptAMessageAndStayWithinTwenty() throws Exception {
         User ada = person("Ada");
