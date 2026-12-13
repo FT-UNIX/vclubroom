@@ -18,6 +18,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
+import { copyText } from "@/shared/lib/copyText";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -59,8 +60,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
       <p className="mr-auto">{reason ?? note} Your draft is kept.</p>
-      <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(draft).then(
-        () => toast("Copied."), () => toast.error("Couldn't copy. Select the text in your draft instead."))}>Copy</Button>
+      <Button variant="outline" size="sm" onClick={() => void copyText(draft, "Draft")}>Copy</Button>
     </div>
   );
 }
