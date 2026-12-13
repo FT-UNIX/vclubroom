@@ -18,6 +18,8 @@ import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { ApiError } from "@/shared/api/errors";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -25,7 +27,9 @@ export function GoalPage() {
   const club = useOutletContext<{ slug?: string; name?: string; status?: string }>();
   // GA-1 (R6D-6): an archived club's goals can be read, not ticked, checked in to or changed
   const clubOpen = !club.status || club.status === "ACTIVE";
-  const { data: goal, isPending, isError, error } = useGoal(goalId);
+  const goalQuery = useGoal(goalId);
+  const { data: goal, isPending, error } = goalQuery;
+  const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
   const join = useJoinGoal(goalId);
@@ -33,10 +37,13 @@ export function GoalPage() {
   const remove = useDeleteGoal(goalId);
   const tick = useTickWithUndo();
   const navigate = useNavigate();
-  usePageTitle(goal?.title ?? "Goal");
+  usePageTitle(gone ? "Goal isn't available" : goal?.title ?? "Goal");
 
   if (isPending) return <Skeleton className="h-48" />;
-  if (isError || !goal) return <EmptyState title="Goal not found" description={error?.message} />;
+  // EO-26 (S-3): missing or not mine read "isn't available", never the server's words; any other failure, Try again
+  const failed = gone ? null : failedLoad(goalQuery, "this goal");
+  if (failed) return failed;
+  if (gone || !goal) return <EmptyState title="This goal isn't available." />;
   const personal = goal.progress === "PERSONAL";
   const total = goal.itemCount ?? 0;
   const done = goal.myDone ?? 0;
@@ -136,7 +143,7 @@ export function GoalPage() {
           <Button variant="outline" size="sm" onClick={() => change.mutate({ archived: !goal.archived }, { onError })}>
             {goal.archived ? "Reopen goal" : "End goal"}
           </Button>
-          <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>Delete</Button>
+          <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
       <ConfirmDialog open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."

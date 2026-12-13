@@ -43,6 +43,7 @@ function changes(club: Club, values: ClubFormValues): UpdateClubInput {
  */
 export function ClubSettingsProfile() {
   const club = useCurrentClub();
+  // load-state: picker options in a form
   const { data: categories = [] } = useCategories();
   const update = useUpdateClub(club.id!);
   const form = useForm({ resolver: clubFormResolver, values: formValues(club), mode: "onTouched" });
