@@ -4,7 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { EventPage } from "./EventPage";
+import { EventPage, isStreetAddress } from "./EventPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -40,7 +40,7 @@ describe("EventPage", () => {
     expect(await screen.findByRole("heading", { name: "Blitz night" })).toBeTruthy();
     expect(screen.getByText("23 Oct 2026, 18:00 – 21:00")).toBeTruthy();
     expect(screen.getByText("Cluster 2")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Cluster 2 in Maps" }).getAttribute("href")).toBe("https://www.google.com/maps/search/?api=1&query=Cluster%202");
+    expect(screen.queryByRole("link", { name: /in Maps/ })).toBeNull();          // a campus room, not an address (design QA)
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true, writable: true });
     fireEvent.click(screen.getByRole("button", { name: "Copy the place: Cluster 2" }));
@@ -70,5 +70,14 @@ describe("EventPage", () => {
   it("says when the event is in a space you cannot read", async () => {
     renderPage(new ApiError(403, { status: 403, code: "SPACE_READ_DENIED" }));
     expect(await screen.findByText("You cannot see this event")).toBeTruthy();
+  });
+});
+
+describe("Maps beside a place (design QA, #343)", () => {
+  it("is offered for a street address, never for a room on campus", () => {
+    for (const address of ["Rua Augusta 24, Lisboa", "Av. da Liberdade 110", "Praça do Comércio, 1100-148 Lisboa", "Fábrica 12, Lisboa"]) {
+      expect(isStreetAddress(address), address).toBe(true);
+    }
+    for (const room of ["Cluster 2", "Auditorium", "Lab 2", "Kitchen", "Room 3.14"]) expect(isStreetAddress(room), room).toBe(false);
   });
 });

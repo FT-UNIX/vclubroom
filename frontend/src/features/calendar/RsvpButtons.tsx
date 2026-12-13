@@ -26,7 +26,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
 
   function answer(status: RsvpStatus) {
     if (saving) return;                                                       // one answer at a time
-    rsvp.mutate(mine === status ? null : status, { onError: (error) => toast.error(error.message) });
+    rsvp.mutate(mine === status ? null : status, { onError: () => toast.error("Couldn't save your answer. Try again.") });   // design QA, #343
   }
 
   if (!event.canRsvp) {

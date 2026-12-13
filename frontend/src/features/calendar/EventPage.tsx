@@ -103,17 +103,29 @@ function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolea
 }
 
 /**
+ * A street address rather than a room on campus ("Cluster 2", "Auditorium"), which a maps search would send somewhere
+ * else entirely (design QA, #343): a postal code, a street word, or "street, town".
+ */
+export function isStreetAddress(place: string): boolean {
+  return /\b\d{4}-\d{3}\b/.test(place)
+    || /\b(rua|r\.|avenida|av\.|praça|praca|largo|travessa|estrada|alameda|calçada|street|st\.|road|avenue)\s/i.test(place)
+    || /\d+\s*,\s*\p{L}/u.test(place);
+}
+
+/**
  * Maps and Copy beside an event's place (#1176). Maps searches the place as written, in the phone's own maps app when
- * it has one (an https link the system hands over); Copy is for pasting it anywhere else.
+ * it has one (an https link the system hands over), only for a street address; Copy is always there.
  */
 function PlaceActions({ place }: { place: string }) {
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
   const copy = () => navigator.clipboard?.writeText(place)
-    .then(() => toast.success("Place copied"), () => toast.error("Couldn't copy. Select the place and copy it."));
+    .then(() => toast.success("Place copied."), () => toast.error("Couldn't copy. Select the place and copy it."));
   return (
     <span className="inline-flex gap-1">
-      <a href={maps} target="_blank" rel="noopener noreferrer" aria-label={`Open ${place} in Maps`}
-         className="inline-flex min-h-11 items-center rounded-md px-2 text-link hover:underline pointer-fine:min-h-8">Maps</a>
+      {isStreetAddress(place) && (
+        <a href={maps} target="_blank" rel="noopener noreferrer" aria-label={`Open ${place} in Maps`}
+           className="inline-flex min-h-11 items-center rounded-md px-2 text-link hover:underline pointer-fine:min-h-8">Maps</a>
+      )}
       <Button type="button" variant="ghost" size="sm" onClick={() => void copy()} aria-label={`Copy the place: ${place}`}
               className="pointer-coarse:min-h-11">Copy</Button>
     </span>
