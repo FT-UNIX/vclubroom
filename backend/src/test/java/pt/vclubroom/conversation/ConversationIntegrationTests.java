@@ -256,10 +256,12 @@ class ConversationIntegrationTests {
     void aReplyDoesntShowWhatCameBeforeYouJoined() throws Exception {
         User ada = person("Ada Early");
         User bob = person("Bob Early");
+        User cy = person("Cy Early");
         User dan = person("Dan Late");
         befriend(ada, bob);
+        befriend(ada, cy);
         befriend(ada, dan);
-        String id = group(ada, "Surprise", bob);
+        String id = group(ada, "Surprise", bob, cy);
         long secret = say(ada, id, "Dan's birthday gift: a bike");
         as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + dan.id() + "\"}").andExpect(status().isOk());
         String reply = "{\"body\":\"Shh, he's here\",\"replyToId\":" + secret + "}";
