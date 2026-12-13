@@ -22,6 +22,9 @@ public final class AppLinks {
 
     public static String oauthConsent() { return "/oauth/consent"; }
 
+    /** DV-39 (#1026): Clubroom's page for a login request that can't go back to its app (unknown app or address). */
+    public static String oauthError(String what) { return "/oauth/error?what=" + what; }
+
     public static String post(UUID postId) { return "/posts/" + postId; }
 
     public static String event(UUID eventId) { return "/events/" + eventId; }

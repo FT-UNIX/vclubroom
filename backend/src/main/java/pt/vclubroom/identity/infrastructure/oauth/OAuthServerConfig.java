@@ -219,7 +219,8 @@ class OAuthServerConfig {
                         if (provider instanceof org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider codes) {
                             codes.setAuthorizationConsentRequired(OAuthServerConfig::consentRequired);   // E31-S01
                         }
-                    })));
+                    }))
+                    .errorResponseHandler(new AuthorizationErrorHandler()));                   // DV-39 (#1026)
                 if (keys.enabled()) {
                     s.oidc(oidc -> oidc.userInfoEndpoint(info -> info.userInfoMapper(OAuthServerConfig::userInfo)));  // E28-S01
                 }

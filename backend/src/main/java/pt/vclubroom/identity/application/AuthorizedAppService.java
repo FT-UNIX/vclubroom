@@ -57,7 +57,7 @@ public class AuthorizedAppService {
         }
         return jdbc.query("""
                 select rc.id, rc.client_id, rc.client_name, a.description, a.homepage_url,
-                       coalesce(u.display_name, 'Clubroom') as display_name,
+                       coalesce(u.display_name, 'Clubroom') as display_name, u.handle as owner_handle, rc.redirect_uris,
                        coalesce(a.trusted, true) as verified,
                        (select me.ft_login from identity.users me where me.id = cast(? as uuid)) as ft_login,
                        (select c.authorities from public.oauth2_authorization_consent c
@@ -67,8 +67,9 @@ public class AuthorizedAppService {
                 left join identity.users u on u.id = a.owner_id
                 where rc.client_id = ?
                 """, (rs, row) -> new ConsentRequestView(rs.getString("client_id"), rs.getString("client_name"),
-                rs.getString("description"), rs.getString("homepage_url"), rs.getString("display_name"),
-                List.copyOf(asked), scopes(rs.getString("granted")), rs.getBoolean("verified"), rs.getString("ft_login")),
+                rs.getString("description"), rs.getString("homepage_url"), rs.getString("display_name"), rs.getString("owner_handle"),
+                List.copyOf(asked), scopes(rs.getString("granted")), rs.getBoolean("verified"), rs.getString("ft_login"),
+                hosts(rs.getString("redirect_uris"))),
                 userId.toString(), userId.toString(), clientId)
             .stream().findFirst()
             .orElseThrow(() -> new NotFoundException("APP_NOT_FOUND", "No such app."));
@@ -120,4 +121,22 @@ public class AuthorizedAppService {
     private static List<String> known() {
         return java.util.stream.Stream.of(APP_SIGN_IN_SCOPES, ApiScopes.all(), FIRST_PARTY_SCOPES).flatMap(List::stream).distinct().toList();
     }
+
+    /** The distinct hosts of a client's redirect addresses (comma-separated, as Spring stores them), in order. */
+    static List<String> hosts(String redirectUris) {
+        if (redirectUris == null || redirectUris.isBlank()) return List.of();
+        return Arrays.stream(redirectUris.split(","))
+            .map(String::strip)
+            .map(uri -> {
+                try {
+                    String host = java.net.URI.create(uri).getHost();
+                    return host == null ? uri : host;
+                } catch (IllegalArgumentException e) {
+                    return uri;
+                }
+            })
+            .distinct()
+            .toList();
+    }
+
 }

@@ -58,6 +58,7 @@ public class OAuthAppService {
     @Transactional
     public RegisteredApp register(UUID ownerId, AppDetails details, boolean confidential) {
         AppDetails valid = validate(details);
+        reserveName(valid.name(), false);                   // a new app isn't Verified yet
         Integer owned = jdbc.queryForObject("select count(*) from identity.oauth_apps where owner_id = ?", Integer.class, ownerId);
         if (owned != null && owned >= MAX_APPS) {
             throw new BusinessRuleException("APP_LIMIT_REACHED", "You already have " + MAX_APPS + " apps. Delete one to register another.");
@@ -107,6 +108,8 @@ public class OAuthAppService {
     public AppView update(UUID ownerId, String appId, AppDetails details) {
         AppDetails valid = validate(details);
         RegisteredClient client = owned(ownerId, appId);
+        reserveName(valid.name(), Boolean.TRUE.equals(jdbc.queryForObject(
+            "select trusted from identity.oauth_apps where id = ?", Boolean.class, appId)));
         clients.save(RegisteredClient.from(client)
             .clientName(valid.name())
             .redirectUris(uris -> {
@@ -181,6 +184,20 @@ public class OAuthAppService {
             throw new pt.vclubroom.shared.error.NotFoundException("APP_NOT_FOUND", "App not found");
         }
         return view(appId).orElseThrow();
+    }
+
+    private static final java.util.regex.Pattern RESERVED_NAME =
+        java.util.regex.Pattern.compile("(?iU)\\b(clubroom|42)\\b");
+
+    /**
+     * DV-37 (#1026): "Clubroom" and "42" in an app's name make it look first-party ("Clubroom Team", "42 Intra") on the
+     * consent page, so only apps Clubroom admins checked (Verified) may use them.
+     */
+    private static void reserveName(String name, boolean verified) {
+        if (!verified && RESERVED_NAME.matcher(name).find()) {
+            throw new InvalidRequestException("APP_NAME_RESERVED",
+                "Only apps Clubroom admins have checked can use “Clubroom” or “42” in their name. Pick another name.");
+        }
     }
 
     private static AppDetails validate(AppDetails d) {

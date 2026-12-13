@@ -57,10 +57,10 @@ describe("ConsentPage", () => {
     expect(screen.getByText("Apps can never read your direct messages.")).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();                                   // all or nothing
     expect(screen.queryByText("Verified")).toBeNull();
-    expect(screen.getByText("Clubroom admins haven't checked this app. Authorize only apps you trust.")).toBeTruthy();
+    expect(screen.getByText("Clubroom admins haven't checked this app. Allow only apps you trust.")).toBeTruthy();
     expect(screen.getByText("You can remove its access any time in Settings › Connected apps.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Authorize" }));
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
     await waitFor(() => expect(loadPage).toHaveBeenCalledWith("https://stats.example/cb?code=c0de&state=s"));
     const body = sent();
@@ -76,7 +76,7 @@ describe("ConsentPage", () => {
     expect(screen.getByText(/Know if you're a 42 student, and see your 42 login/)).toBeTruthy();
     expect(screen.getByTitle("Verified: checked by Clubroom admins")).toBeTruthy();
     expect(screen.queryByText(/haven't checked this app/)).toBeNull();
-    expect(screen.getByText("Know who you are: your Clubroom name and display name")).toBeTruthy();
+    expect(screen.getByText("Know who you are: your Clubroom name and name")).toBeTruthy();
   });
 
   it("cancels by allowing nothing, so the app hears access was denied", async () => {
@@ -93,10 +93,21 @@ describe("ConsentPage", () => {
     fetchMock.mockResolvedValue(new Response("", { status: 400 }));
     renderConsent();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Authorize" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("expired");
     expect(loadPage).not.toHaveBeenCalled();
+  });
+
+  it("names the maker by Clubroom name, leads with what's new, and says where you'll go back (DV-37 to DV-39)", async () => {
+    renderConsent({ ...stats, ownerHandle: "omar", granted: ["profile:read"], returnHosts: ["stats.example"] });
+
+    expect(await screen.findByText("Club stats now also wants to:", {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText(/Made by Omar Owner \(@omar\)/)).toBeTruthy();
+    const lines = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(lines[0]).toMatch(/^New:.*Read posts/);
+    expect(lines[1]).toMatch(/See your name.*\(already allowed\)$/);
+    expect(screen.getByText(/You'll go back to/).textContent).toBe("You'll go back to stats.example.");
   });
 
   it("explains itself when opened without an app's request", () => {
@@ -109,7 +120,7 @@ describe("ConsentPage", () => {
   it("refuses, rather than hides, a scope it can't describe (#1026)", async () => {
     renderConsent({ ...stats, scopes: ["profile:read", "polls:read"] });
     expect(await screen.findByText(/asks for access this page can't describe/, {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Authorize" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
   });
 
   it.each([

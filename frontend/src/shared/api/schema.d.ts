@@ -5368,8 +5368,10 @@ export interface components {
             description?: string;
             homepageUrl?: string;
             ownerName?: string;
+            ownerHandle?: string;
             scopes?: string[];
             granted?: string[];
+            returnHosts?: string[];
         };
         CursorPageNotificationView: {
             items?: components["schemas"]["NotificationView"][];

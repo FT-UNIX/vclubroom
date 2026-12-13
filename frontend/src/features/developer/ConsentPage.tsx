@@ -10,6 +10,7 @@ import { ApiError } from "@/shared/api/errors";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { cn } from "@/shared/lib/utils";
 
 function hostOf(url: string): string {
   try {
@@ -21,7 +22,7 @@ function hostOf(url: string): string {
 
 /**
  * /oauth/consent (E20-S05; U-23, Discord's pattern): an app asks to use Clubroom as you. One plain line per
- * thing it asks for, its Verified mark when admins checked it, and all or nothing: Authorize or Cancel (signing in is
+ * thing it asks for, its Verified mark when admins checked it, and all or nothing: Allow or Cancel (signing in is
  * what the app is for, E31-S01). Consent is remembered per app and set of scopes; it's asked again only for new ones.
  */
 export function ConsentPage() {
@@ -44,8 +45,13 @@ export function ConsentPage() {
   const scopes = request.scopes ?? [];
   // #1026: never ask for less than is granted. A scope with no line here (a newer backend's) stops the page.
   if (scopes.some((scope) => !consentLine(scope, request.fortyTwoLogin))) {
-    return <Notice>This app asks for access this page can't describe, so it can't be authorized here. Reload the page, or try again later.</Notice>;
+    return <Notice>This app asks for access this page can't describe, so it can't be allowed here. Reload the page, or try again later.</Notice>;
   }
+
+  const granted = new Set(request.granted ?? []);
+  const newScopes = scopes.filter((scope) => !granted.has(scope));
+  const allowedBefore = scopes.filter((scope) => granted.has(scope));
+  const returnHosts = request.returnHosts ?? [];
 
   async function answer(chosen: string[]) {
     setBusy(true);
@@ -74,7 +80,8 @@ export function ConsentPage() {
             )}
           </CardTitle>
           <CardDescription>
-            Made by {request.ownerName}
+            {/* DV-37: the maker's Clubroom name, which an app's free-text maker name can't fake */}
+            Made by {request.ownerName}{request.ownerHandle && <> (@{request.ownerHandle})</>}
             {request.homepageUrl && (
               <> · <a href={request.homepageUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
                 {hostOf(request.homepageUrl)}</a></>
@@ -91,26 +98,34 @@ export function ConsentPage() {
         <CardContent className="space-y-4 text-sm">
           {request.description && <p>{request.description}</p>}
           <div>
-            <p className="mb-2 font-medium">{request.name} wants to:</p>
+            {/* DV-38: asking for more leads with what's new; what you already allowed is marked as such */}
+            <p className="mb-2 font-medium">{allowedBefore.length > 0 ? `${request.name} now also wants to:` : `${request.name} wants to:`}</p>
             <ul className="space-y-2">
-              {scopes.map((scope) => (
+              {[...newScopes, ...allowedBefore].map((scope) => (
                 <li key={scope} className="flex items-start gap-2">
-                  <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span><ConsentLine scope={scope} fortyTwoLogin={request.fortyTwoLogin} /></span>
+                  <CheckIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", granted.has(scope) ? "text-muted-foreground" : "text-primary")} />
+                  <span>
+                    {allowedBefore.length > 0 && !granted.has(scope) && <strong className="mr-1">New:</strong>}
+                    <ConsentLine scope={scope} fortyTwoLogin={request.fortyTwoLogin} />
+                    {granted.has(scope) && <span className="text-muted-foreground"> (already allowed)</span>}
+                  </span>
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-muted-foreground">{NO_DIRECT_MESSAGES}</p>
           </div>
+          {/* DV-39: where answering sends you, so a lookalike app shows its own address */}
+          {returnHosts.length === 1 && <p>You'll go back to <strong className="wrap-anywhere">{returnHosts[0]}</strong>.</p>}
+          {returnHosts.length > 1 && <p>You'll go back to one of: <strong className="wrap-anywhere">{returnHosts.join(", ")}</strong>.</p>}
           <p className="text-muted-foreground">You can remove its access any time in Settings › Connected apps.</p>
           {!request.verified && (
-            <p className="text-muted-foreground">Clubroom admins haven't checked this app. Authorize only apps you trust.</p>
+            <p className="text-muted-foreground">Clubroom admins haven't checked this app. Allow only apps you trust.</p>
           )}
           {failure && <p role="alert" className="text-destructive">{failure}</p>}
         </CardContent>
         <CardFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           <Button variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => void answer([])}>Cancel</Button>
-          <Button className="w-full sm:w-auto" disabled={busy || scopes.length === 0} onClick={() => void answer(scopes)}>Authorize</Button>
+          <Button className="w-full sm:w-auto" disabled={busy || scopes.length === 0} onClick={() => void answer(scopes)}>Allow</Button>
         </CardFooter>
       </Card>
     </div>
@@ -124,7 +139,7 @@ export function ConsentPage() {
 function consentFailure(error: Error | null): string {
   if (error instanceof ApiError && error.status === 404) return "This app doesn't exist any more.";
   if (error instanceof ApiError && error.code === "UNKNOWN_SCOPE") {
-    return "This app asks for access Clubroom doesn't have, so it can't be authorized. Tell the app's maker.";
+    return "This app asks for access Clubroom doesn't have, so it can't be allowed. Tell the app's maker.";
   }
   if (error instanceof ApiError && error.status === 400) return "This app's request isn't valid. Start again from the app.";
   return "Something went wrong on our side, so the request can't be shown. Reload the page, or try again later.";

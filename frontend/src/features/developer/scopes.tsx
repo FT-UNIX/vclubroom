@@ -36,7 +36,7 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
   openid: {
     area: "Sign-in",
     access: "know who you are",
-    description: "Your account id, username and name, and how you signed in. Nothing in your clubs or messages.",
+    description: "Your account id, Clubroom name and name, and how you logged in. Nothing in your clubs or messages.",
   },
   "clubs:roles": {
     area: "Your clubs",
@@ -119,7 +119,7 @@ export function scopeNote(scope: string): string | null {
 }
 
 function otherLine(scope: string): string | null {
-  if (scope === "openid") return "Know who you are: your Clubroom name and display name";
+  if (scope === "openid") return "Know who you are: your Clubroom name and name";
   if (scope === "clubs:roles") return "See which clubs you're in and your roles in them";
   const [id, kind] = scope.split(":");
   const area = AREAS.find((a) => a.id === id);
