@@ -26,7 +26,7 @@ export function BottomTabs() {
   const { pathname } = useLocation();
   useEffect(() => notePeopleMoved(), []);           // PM-7: a stored "last section = People" becomes Community's hint
   return (
-    <nav aria-label="Main" data-bottom-tabs className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[var(--sa-bottom)] pl-[var(--sa-left)] pr-[var(--sa-right)] sm:hidden">
+    <nav aria-label="Main" data-bottom-tabs className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[var(--sa-bottom)] pl-[var(--sa-left)] pr-[var(--sa-right)] lg:hidden">
       <ul className="grid h-(--bottom-tabs-height) grid-cols-5">
         {TABS.map(({ to, label, icon: Icon, end }) => {
           const isCommunity = to === "/community";

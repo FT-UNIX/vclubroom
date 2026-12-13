@@ -14,7 +14,6 @@ import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
 import { buttonVariants } from "@/shared/ui/button";
 import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
-import { MoreNav } from "./MoreNav";
 import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
 
@@ -40,7 +39,7 @@ export function AppLayout() {
       // frame grows with it and the page scrolls, so the composer is always reachable
       <div className={cn("flex flex-col bg-background", chat
         ? "h-[var(--vv-height,100dvh)] overflow-hidden short:h-auto short:min-h-[var(--vv-height,100dvh)] short:overflow-visible" : "min-h-svh",
-                         tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] sm:pb-0")}>
+                         tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] lg:pb-0")}>
         {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
         <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-none transition-transform focus:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none">
           Skip to content
@@ -53,25 +52,20 @@ export function AppLayout() {
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2">
             <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
               <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />
-              {/* TL-01 (#1089): from sm to lg the logo alone, so the bell and the account menu stay on screen */}
-              <span className="font-display text-2xl leading-none font-normal sm:max-lg:sr-only">Clubroom</span>
+              <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
             </Link>
             {me ? (
-              // Laptops and tablets: the six main places in the top bar, mine | other people (PM-1, E59-S10). Phones use
-              // the bottom tabs instead. The divider is decoration: the nav stays six links.
-              <nav className="hidden items-center gap-1 sm:flex" aria-label="Main">
+              // U-151 A (TZ-1): from 1024 px the six main places in the top bar, mine | other people (PM-1, E59-S10); below
+              // that the bottom tabs, and the top bar is the logo, the bell and the account. The divider is decoration.
+              // Hidden, not unmounted: Messages keeps the conversations' live connection.
+              <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
                 <NavLink to="/" end className={navLinkClass}>Home</NavLink>
                 <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
                 <span aria-hidden="true" data-nav-divider className="mx-2 h-5 w-px shrink-0 bg-border" />
-                {/* TL-01 (#1089): below lg these three are in More. Hidden, not unmounted: Messages keeps the
-                    conversations' live connection. */}
-                <span className="hidden lg:contents">
-                  <NavLink to="/community" className={navLinkClass}>Community</NavLink>
-                  <MessagesNavLink className={navLinkClass} />
-                  <PeopleNavLink className={navLinkClass} />
-                </span>
-                <span className="lg:hidden"><MoreNav /></span>
+                <NavLink to="/community" className={navLinkClass}>Community</NavLink>
+                <MessagesNavLink className={navLinkClass} />
+                <PeopleNavLink className={navLinkClass} />
               </nav>
             ) : (
               <nav className="flex items-center" aria-label="Main">

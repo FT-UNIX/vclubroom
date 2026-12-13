@@ -317,7 +317,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
 
 /*
  * E57-S04: on phones toasts sit above the bottom tab bar (--bottom-tabs-height plus the safe area), not over it. Only while the tab
- * bar shows (signed in, under sm), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
+ * bar shows (signed in, under lg: U-151 A), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
  */
 :root {
   --bottom-tabs-height: 4rem;                            /* the tab bar's row; it adds the safe area below it */
@@ -373,7 +373,7 @@ body {
 html {
   scroll-padding-top: calc(3.5rem + var(--sa-top, 0px) + 0.5rem);
 }
-@media (max-width: 639.98px) {
+@media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
   html {
     scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
   }
