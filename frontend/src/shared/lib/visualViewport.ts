@@ -14,7 +14,7 @@ import { useSyncExternalStore } from "react";
  * hides then, so the page keeps the room (theme.css).
  */
 /** A short screen (TZ-2, #1089): less visible height than this, in CSS px (zoom shrinks it too). */
-export const SHORT_PX = 500;
+export const SHORT_PX = 520;
 
 /** Under this share of the tallest height seen at a width, a keyboard is taking the rest. */
 const KEYBOARD_SHARE = 0.75;

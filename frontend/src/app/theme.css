@@ -12,10 +12,10 @@
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
 
 @custom-variant dark (&:is(.dark *));
-/* TZ-2, S-A (#1089): under 500 px of visible height (landscape phones, iPad with the keyboard, 200% zoom). The data
+/* TZ-2, S-A (#1089): under 520 px of visible height (landscape phones, iPad with the keyboard, 200% zoom). The data
    attribute follows the visual viewport (shared/lib/visualViewport.ts); the media query covers the first paint. */
 @custom-variant short {
-  @media (max-height: 31.25rem) { @slot; }
+  @media (max-height: 32.5rem) { @slot; }
   &:where([data-short], [data-short] *) { @slot; }
 }
 
@@ -377,7 +377,15 @@ body {
  * bar, or under the tab bar on phones. Fixed heights until the layers publish theirs (E81-S28, #998).
  */
 html {
-  scroll-padding-top: calc(3.5rem + var(--sa-top, 0px) + 0.5rem);
+  /* RZ-1: the top bar's height. Under short: it scrolls away (static), so only the safe area stays covered. */
+  --header-offset: calc(3.5rem + var(--sa-top, 0px));
+  scroll-padding-top: calc(var(--header-offset) + 0.5rem);
+}
+@media (max-height: 32.5rem) {
+  html { --header-offset: var(--sa-top, 0px); }
+}
+html[data-short] {
+  --header-offset: var(--sa-top, 0px);
 }
 @media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
   html {
