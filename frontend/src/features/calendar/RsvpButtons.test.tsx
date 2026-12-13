@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
+import { toast } from "sonner";
 import type { ClubEvent } from "./api";
 import { RsvpButtons } from "./RsvpButtons";
 
@@ -75,6 +77,20 @@ describe("RsvpButtons", () => {
     expect(region.textContent).toBe("You can't go.");
     rerender(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "GOING" }} /></QueryClientProvider>);
     expect(region.textContent).toBe("");
+  });
+
+  it("says why an answer failed under the buttons, never as a toast (XP-1, EA-1)", async () => {
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(422, { status: 422, code: "RSVP_CLOSED", detail: "Closed." }))
+      .mockRejectedValueOnce(new ApiError(500, { status: 500, detail: "boom" }));
+    renderButtons(blitz);
+
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    const line = await screen.findByRole("alert");
+    await waitFor(() => expect(line.textContent).toBe("Answers are closed for this event."));
+    expect(screen.getByRole("group", { name: "Your answer" }).getAttribute("aria-describedby")).toBe(line.id);
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Couldn't save your answer. Try again."));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("is closed once the event is over", () => {

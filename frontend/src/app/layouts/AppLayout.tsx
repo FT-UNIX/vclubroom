@@ -27,7 +27,7 @@ export function AppLayout() {
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
   const onLogin = location.pathname === "/login" || location.pathname.startsWith("/login/");
-  const loginLink = `/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`;
+  const loginLink = `/login?returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`;   // LO-1
   const announcement = useRouteAnnouncement(location.pathname);
 
   return (
