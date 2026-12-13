@@ -36,7 +36,7 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
   // Mounted only while open, so each opening starts from fresh values.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         {open && <EventForm clubId={clubId} event={event} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>

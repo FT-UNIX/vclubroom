@@ -68,7 +68,8 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2"
+                // TL-13 (#1089): fixed inside the transformed popup is fixed to the popup, so Close doesn't scroll away
+                className="fixed top-2 right-2 z-10 bg-popover"
                 size="icon-sm"
               />
             }
@@ -105,7 +106,8 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        // TL-13 (#1089): the actions stay in view while a tall dialog scrolls (solid, so nothing shows through)
+        "sticky -bottom-4 z-10 -mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-popover bg-linear-to-b from-muted/50 to-muted/50 p-4 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
