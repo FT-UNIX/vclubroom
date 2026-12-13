@@ -31,7 +31,7 @@ export function CantLogInPage() {
         <CardContent>
           {send.isSuccess ? (
             <div className="space-y-3 text-sm">
-              <p>Thanks. We've got your ticket and will email {form.email} when someone has looked at it. You don't need to send it again.</p>
+              <p>Thanks. We've got your request and will email {form.email} when someone has looked at it. You don't need to send it again.</p>
               <Link to="/login" className="text-link underline underline-offset-4">Back to log in</Link>
             </div>
           ) : (
@@ -48,7 +48,7 @@ export function CantLogInPage() {
               <Field>
                 <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
                 <Input id="cli-email" type="email" required value={form.email} onChange={set("email")} maxLength={320} />
-                <p className="text-xs text-muted-foreground">We only use it to answer this ticket.</p>
+                <p className="text-xs text-muted-foreground">We only use it to answer this request.</p>
               </Field>
               <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
                 {WHAT.map(([value, label]) => <RadioOption key={value} value={value} label={label} />)}

@@ -40,7 +40,8 @@ export function CreateClubWizard() {
       form.setError("root", {
         message: error instanceof ApiError && error.code === "TOO_MANY_PENDING_REQUESTS"
           ? "You already have 3 requests waiting for review. Wait for an admin's decision first."
-          : error instanceof ApiError && error.problem?.detail ? error.problem.detail : "The request failed. Please try again.",
+          // KC-2: never the server's raw text; #1222's failureText takes over the rest
+          : "Couldn't send your request. Try again.",
       });
     }
   });
@@ -50,7 +51,7 @@ export function CreateClubWizard() {
       <EmptyState
         icon={CircleCheckIcon}
         title="Request sent"
-        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it.`}
+        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
         action={
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />

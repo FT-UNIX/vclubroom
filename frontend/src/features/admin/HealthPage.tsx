@@ -19,7 +19,7 @@ export function HealthPage() {
   const { data, isPending, isError, refetch, isRefetching } = usePlatformHealth(paused);
   return (
     <>
-      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the ticket tracker." />
+      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the request tracker." />
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>{data?.checkedAt ? <>Checked at <span className="font-mono text-xs tabular-nums">{formatTime(data.checkedAt)}</span>. {paused ? "Paused." : "Every 15 seconds."}</> : " "}</span>

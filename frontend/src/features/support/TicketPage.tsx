@@ -43,7 +43,7 @@ export function TicketPage() {
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
   if (isError || !ticket) {
     return <NotFoundState pageTitle="Ticket not found" title="Ticket not found" description="It doesn't exist, or it isn't yours."
-                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4">My tickets</Link>} />;
+                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4">Your requests</Link>} />;
   }
 
   function onSubmit(event: React.FormEvent) {
@@ -57,7 +57,7 @@ export function TicketPage() {
   return (
     <>
       <BackLink to="/support" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" aria-hidden="true" /> My tickets
+        <ArrowLeftIcon className="size-4" aria-hidden="true" /> Your requests
       </BackLink>
       <div className="max-w-3xl">{/* the status sits with the ticket, not at the window's edge (#822) */}
         <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}

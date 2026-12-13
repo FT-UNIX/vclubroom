@@ -67,10 +67,10 @@ describe("Settings (E34-S05)", () => {
   it("offers a password change to accounts with a password only (E37-S01)", async () => {
     renderAt("/settings/security", "LOCAL");
     expect(await screen.findByRole("heading", { name: "Change password" }, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Sign-in methods" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Login methods" })).toBeTruthy();
     cleanup();
     renderAt("/settings/security", "FORTY_TWO");
-    expect(await screen.findByRole("heading", { name: "Two-factor sign-in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Two-factor login" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole("heading", { name: "Change password" })).toBeNull();
   });

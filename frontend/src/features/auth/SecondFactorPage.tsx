@@ -85,7 +85,7 @@ export function SecondFactorPage() {
     <div className="mx-auto max-w-sm py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Two-factor sign-in</CardTitle>
+          <CardTitle className="text-xl">Two-factor login</CardTitle>
           <CardDescription>
             {recovery ? "Enter one of your recovery codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}
           </CardDescription>
@@ -99,7 +99,7 @@ export function SecondFactorPage() {
             </Button>
           </form>
           <div className="mt-2 text-sm">
-            <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
+            <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
           </div>
         </CardContent>
       </Card>

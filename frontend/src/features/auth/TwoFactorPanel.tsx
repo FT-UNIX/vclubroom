@@ -39,7 +39,7 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
     return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); onCodesSaved?.(); }} />;
   }
   if (!status?.available) {
-    return <p className="text-sm text-muted-foreground">Two-factor sign-in isn't available on this server yet.</p>;
+    return <p className="text-sm text-muted-foreground">Two-factor login isn't available yet.</p>;
   }
   if (setup) {
     return <SetupSteps setup={setup} onCancel={() => setSetup(null)} onDone={(fresh) => { setSetup(null); setCodes(fresh); }} />;
@@ -90,7 +90,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
           <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Log in again</Button>
         </p>
       )}
-      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor sign-in</Button>
+      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor login</Button>
     </form>
   );
 }
@@ -212,7 +212,7 @@ function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; lef
     if (action === "codes") {
       regenerate.mutate(code, { onSuccess: (fresh) => { close(); onNewCodes(fresh); }, onError });
     } else {
-      turnOff.mutate(code, { onSuccess: () => { close(); toast.success("Two-factor sign-in is off."); }, onError });
+      turnOff.mutate(code, { onSuccess: () => { close(); toast.success("Two-factor login is off."); }, onError });
     }
   }
 

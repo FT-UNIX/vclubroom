@@ -39,7 +39,7 @@ export function NewTicketPage() {
       userAgent: chosen?.withBrowser ? navigator.userAgent : undefined,
     }, {
       onSuccess: (ticket) => {
-        toast.success(`Ticket ${ticket.ref} sent. The team answers on its page.`);
+        toast.success(`Request ${ticket.ref} sent. The team answers on its page.`);
         navigate(`/support/${ticket.number}`);
       },
       onError: (error) => toast.error(error.message),
@@ -48,8 +48,8 @@ export function NewTicketPage() {
 
   return (
     <>
-      <PageHeader title="New ticket" description="Tell the team what's going on. You'll get their answers here and by email."
-                  actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>My tickets</Link>} />
+      <PageHeader title="New request" description="Tell the team what's going on. You'll get their answers here and by email."
+                  actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>Your requests</Link>} />
       <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
         <RadioFieldset legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
                        value={type} onValueChange={(next) => setType(next as typeof type)}>
@@ -84,7 +84,7 @@ export function NewTicketPage() {
           </label>
         )}
         {chosen?.withBrowser && <p className="text-sm text-muted-foreground">Your browser's name and version are sent with it.</p>}
-        <Button type="submit" disabled={!type || !title.trim() || !description.trim() || submit.isPending}>Send ticket</Button>
+        <Button type="submit" disabled={!type || !title.trim() || !description.trim() || submit.isPending}>Send request</Button>
       </form>
     </>
   );

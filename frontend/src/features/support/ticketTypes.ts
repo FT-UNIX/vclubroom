@@ -17,5 +17,5 @@ export const TICKET_TYPES: { type: TicketType; label: string; description: strin
 ];
 
 export function typeLabel(type: TicketType | undefined): string {
-  return TICKET_TYPES.find((t) => t.type === type)?.label ?? "Ticket";
+  return TICKET_TYPES.find((t) => t.type === type)?.label ?? "Request";
 }

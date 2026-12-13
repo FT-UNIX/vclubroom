@@ -6,7 +6,7 @@ export const AREAS = [
   { id: "chat", label: "Chat", description: "Chat messages" },
   { id: "events", label: "Events", description: "Events, RSVPs and calendars" },
   { id: "notifications", label: "Notifications", description: "Notifications and their preferences" },
-  { id: "support", label: "Support", description: "Support tickets" },
+  { id: "support", label: "Support", description: "Help requests" },
   { id: "media", label: "Uploads", description: "Pictures and files you've uploaded" },
 ] as const;
 
@@ -16,9 +16,9 @@ export const AREAS = [
  */
 const FIRST_PARTY: Record<string, { area: string; description: string; access: string }> = {
   openid: {
-    area: "Sign-in",
+    area: "Login",
     access: "know who you are",
-    description: "Your account id, username and name, and how you signed in. Nothing in your clubs or messages.",
+    description: "Your account id, username and name, and how you logged in. Nothing in your clubs or messages.",
   },
   "clubs:roles": {
     area: "Your clubs",
@@ -31,9 +31,9 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
     description: "Whether your account is linked to 42 and active there, your 42 login (even if it's hidden on your profile) and your account status.",
   },
   "uc-os:connect": {
-    area: "Sign-in",
+    area: "Login",
     access: "know who you are",
-    description: "Your account id, login and status, whether it's linked to 42, and how you signed in. Nothing in your clubs or messages.",
+    description: "Your account id, login and status, whether it's linked to 42, and how you logged in. Nothing in your clubs or messages.",
   },
 };
 

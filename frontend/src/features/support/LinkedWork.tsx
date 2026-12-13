@@ -18,7 +18,7 @@ export function LinkedWork({ items }: { items: LinkedWorkItem[] }) {
   return (
     <section aria-labelledby="linked-work-heading" className="space-y-2">
       <h2 id="linked-work-heading" className="text-lg font-semibold">Linked work</h2>
-      <p className="text-sm text-muted-foreground">The team is answering this ticket with this work:</p>
+      <p className="text-sm text-muted-foreground">The team is answering this request with this work:</p>
       <ul className="space-y-2">
         {items.map((w) => {
           const Icon = ICON[w.state ?? "PLANNED"];

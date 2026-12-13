@@ -34,7 +34,7 @@ describe("SupportPage", () => {
   it("explains the page when there are none", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [] } as never);
     renderPage();
-    expect(await screen.findByText("No tickets yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "New ticket" }).getAttribute("href")).toBe("/support/new");
+    expect(await screen.findByText("No requests yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "New request" }).getAttribute("href")).toBe("/support/new");
   });
 });

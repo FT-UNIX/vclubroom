@@ -219,7 +219,7 @@ export function ChatThread<M extends ThreadMessage>({
                           onDelete={remove?.can(message) ? () => undo.run(String(message.id), {
                             message: "Message deleted.", keepHidden: true, commit: () => remove.run(message),
                           }) : moderate?.can(message) ? () => setRemoving(message) : undefined}
-                          deleteLabel={remove?.can(message) ? "Delete" : "Remove as moderator"}
+                          deleteLabel={remove?.can(message) ? "Delete" : "Remove…"}
                           onReport={report && !mine ? () => setReporting(message) : undefined} />
             );
           }}

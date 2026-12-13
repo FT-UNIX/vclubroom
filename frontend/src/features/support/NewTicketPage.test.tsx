@@ -18,7 +18,7 @@ function renderPage(url = "/support/new?from=%2Fc%2Fchess%3Ftab%3Devents") {
 }
 
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const send = () => screen.getByRole("button", { name: "Send ticket" }) as HTMLButtonElement;
+const send = () => screen.getByRole("button", { name: "Send request" }) as HTMLButtonElement;
 
 afterEach(() => {
   cleanup();
@@ -41,7 +41,7 @@ describe("NewTicketPage", () => {
         type: "BUG", title: "The Join button does nothing", description: "I click it and nothing happens.",
         pageUrl: "/c/chess?tab=events", userAgent: navigator.userAgent,
       } }));
-    expect(toast.success).toHaveBeenCalledWith("Ticket T-17 sent. The team answers on its page.");
+    expect(toast.success).toHaveBeenCalledWith("Request T-17 sent. The team answers on its page.");
     expect(await screen.findByText("Ticket page")).toBeTruthy();
   });
 

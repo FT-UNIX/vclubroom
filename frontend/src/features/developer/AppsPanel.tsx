@@ -95,7 +95,7 @@ export function AppsPanel() {
                      onConfirm={async () => setSecret(await newSecret.mutateAsync(renewing?.id ?? ""))}
                      onClose={() => setRenewing(null)} />
       <ConfirmDialog open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
-                     description="Nobody can sign in to it any more, and everyone's access through it ends. This can't be undone."
+                     description="Nobody can log in to it any more, and everyone's access through it ends. This can't be undone."
                      onConfirm={async () => {
                        await remove.mutateAsync(deleting?.id ?? "");
                        if (secret?.app?.id === deleting?.id) setSecret(null);
