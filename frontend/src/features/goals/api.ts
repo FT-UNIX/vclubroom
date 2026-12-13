@@ -69,10 +69,11 @@ export function useChangeGoal(goalId: string) {
       if (error) throw problem(error, "Couldn't change the goal.");
       return data as Goal | undefined;
     },
-    // GL-1 review: the answer is the goal, so its page (End goal or Reopen goal) changes at once, before the refetch
+    // GL-1 review: the answer is the goal, so its page (End goal or Reopen goal) changes at once; the lists refetch
+    // behind it, without holding the change (and its button) until they're back
     onSuccess: (goal) => {
       if (goal?.id) queryClient.setQueryData(goalKeys.one(goalId), goal);
-      return queryClient.invalidateQueries({ queryKey: goalKeys.all });
+      void queryClient.invalidateQueries({ queryKey: goalKeys.all });
     },
   });
 }

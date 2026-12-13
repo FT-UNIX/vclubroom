@@ -71,6 +71,7 @@ export function GoalPage() {
     if (reopenedToast.current !== null && typeof toast.dismiss === "function") toast.dismiss(reopenedToast.current);
     reopenedToast.current = null;
   };
+  const changing = change.isPending;                                  // End or Reopen waits for its answer (GL-1 review)
   const reopen = () => change.mutate({ archived: false }, {
     onError,
     onSuccess: () => {
@@ -196,8 +197,8 @@ export function GoalPage() {
             </Button>
           )}
           {/* GL-1: ending tells everyone who joined (#1391), so it asks first; reopening is a quiet correction, with Undo */}
-          <Button variant="outline" size="sm" aria-disabled={change.isPending || undefined}
-                  onClick={() => { if (change.isPending) return; dropReopenedUndo(); if (goal.archived) reopen(); else setEnding(true); }}>
+          <Button variant="outline" size="sm" aria-disabled={changing || undefined}
+                  onClick={() => { if (changing) return; dropReopenedUndo(); if (goal.archived) reopen(); else setEnding(true); }}>
             {goal.archived ? "Reopen goal" : "End goal"}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
