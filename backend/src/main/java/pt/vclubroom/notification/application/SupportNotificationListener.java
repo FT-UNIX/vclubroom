@@ -17,6 +17,12 @@ class SupportNotificationListener {
 
     private static final int EXCERPT = 500;
 
+    /** Anything an email client would make a link of: a scheme, a www. address, or a bare domain with a path. */
+    static final java.util.regex.Pattern LINK = java.util.regex.Pattern.compile(
+        "(?i)\\b(?:[a-z][a-z0-9+.-]*://|www\\.|[a-z0-9-]+(?:\\.[a-z0-9-]+)+/)\\S");
+
+    static final String WITH_LINK = "The team's answer has a link. Open Clubroom to see it on the ticket's page.";
+
     private final NotificationDispatcher dispatcher;
 
     SupportNotificationListener(NotificationDispatcher dispatcher) {
@@ -39,7 +45,10 @@ class SupportNotificationListener {
         if (e.reporterId() == null) {
             return;
         }
-        String body = e.body().length() <= EXCERPT ? e.body() : e.body().substring(0, EXCERPT) + "…";
+        // #1228: a reply with a link (a data copy's download, say) is never copied into the notice or its email; the
+        // link stays on the ticket's page.
+        String body = LINK.matcher(e.body()).find() ? WITH_LINK
+            : e.body().length() <= EXCERPT ? e.body() : e.body().substring(0, EXCERPT) + "…";
         dispatcher.dispatch(new NotificationDraft(NotificationType.SUPPORT_TICKET_REPLIED,
             e.ref() + ": the team answered “" + e.title() + "”", body,
             link(e.number()), Map.of("ticket", e.ref()), "SUPPORT_TICKET_REPLIED:" + e.messageId()), Set.of(e.reporterId()));
