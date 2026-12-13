@@ -53,7 +53,9 @@ describe("LoginPage", () => {
 
   it("tells someone only in the Piscine what Clubroom is for, as a notice, not an error (FD-10, #1309)", () => {
     renderLogin("/login?failure=piscine");
-    const notice = screen.getByRole("status");
+    // F408-3's region is always there, empty unless another tab logged out: the Piscine notice is the one with words
+    const notice = screen.getAllByRole("status").find((region) => region.textContent)!;
+    expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);
     expect(notice.textContent).toContain("Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.");
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
     expect(screen.queryByRole("alert")).toBeNull();                                // not a fault
