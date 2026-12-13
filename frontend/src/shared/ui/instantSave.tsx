@@ -2,14 +2,14 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/shared/ui/switch";
 
-/** SM-2: a failed instant save. The control still shows the saved value; Retry tries the same change again. */
+/** SM-2: a failed instant save. The control still shows the saved value; Try again tries the same change again. */
 export function savingFailed(retry: () => void) {
-  toast.error("Couldn't save. Try again.", { action: { label: "Retry", onClick: retry } });
+  toast.error("Couldn't save.", { action: { label: "Try again", onClick: retry } });   // the action says "Try again", so the text doesn't
 }
 
 /**
  * SM-2: "Saved." beside an instant control for 2 s, read out politely. The live region stays in the page, so each
- * save is announced; `run` waits for the server, then says Saved. or offers Retry.
+ * save is announced; `run` waits for the server, then says Saved. or offers Try again.
  */
 export function useInstantSave() {
   const [shown, setShown] = useState(false);
@@ -31,7 +31,7 @@ export function useInstantSave() {
 
 /**
  * SM-2's switch row: the label (medium) with its help under it, the switch on the right, named by the label
- * (aria-labelledby, R7B-10), and Saved. or Retry once the server answers. The switch shows what the server has.
+ * (aria-labelledby, R7B-10), and Saved. or Try again once the server answers. The switch shows what the server has.
  */
 export function SettingSwitch({ label, help, checked, disabled, save, dim = false }: {
   label: ReactNode;

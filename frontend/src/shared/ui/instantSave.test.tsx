@@ -19,7 +19,7 @@ describe("SettingSwitch (SM-2, #1211)", () => {
     const save = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue(undefined);
     render(<SettingSwitch label="Show my badges on my profile" checked={false} save={save} />);
     fireEvent.click(screen.getByRole("switch"));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save. Try again.", expect.objectContaining({ action: expect.anything() })));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
     const retry = vi.mocked(toast.error).mock.calls[0]![1] as unknown as { action: { onClick: () => void } };
     retry.action.onClick();
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(true));
