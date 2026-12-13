@@ -60,7 +60,7 @@ export function ConfirmEmailPage() {
     title = "A newer link was sent. Use the latest email.";
   } else if (code === "EMAIL_CONFIRMATION_USED") {
     title = "This link was already used.";
-    line = "If your email still isn't confirmed, send a new link.";
+    line = me?.emailConfirmed ? "Your email is already confirmed." : "If your email still isn't confirmed, send a new link.";
     action = newLink;
   } else if (code === "EMAIL_CONFIRMATION_EXPIRED") {
     title = "This link has expired.";

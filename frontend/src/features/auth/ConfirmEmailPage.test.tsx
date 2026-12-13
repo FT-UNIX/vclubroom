@@ -51,6 +51,15 @@ describe("/confirm-email (#1338, AE-1)", () => {
     expect(screen.queryByText(/Settings/)).toBeNull();
   });
 
+  it("says a used link's email is already confirmed, and goes on", async () => {
+    who.me = { email: "ana@example.com", emailConfirmed: true };
+    fails(410, "EMAIL_CONFIRMATION_USED");
+    page();
+    expect(await screen.findByText("Your email is already confirmed.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Continue" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send a new link" })).toBeNull();
+  });
+
   it("asks to log in for a new link when logged out", async () => {
     fails(410, "EMAIL_CONFIRMATION_USED");
     page();
