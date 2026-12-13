@@ -38,8 +38,11 @@ export function useMe() {
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           forgetKeptMe();                                                // a reload after the end starts logged out
-          // EF-1 (#1221): the person known in this tab stays (no jump to Log in) and the shell says the session ended
-          const known = client.getQueryData<Me | null>(["me"]);
+          // EF-1 (#1221): the person known in this tab stays (no jump to Log in) and the shell says the session ended.
+          // Known means the server said so in this tab (dataUpdatedAt): the kept person is only a guess, and a guess the
+          // server answers 401 to goes to Log in, as before (#1136)
+          const state = client.getQueryState<Me | null>(["me"]);
+          const known = state?.dataUpdatedAt ? state.data : undefined;
           if (known) { markSessionEnded(); return known; }
           return null;
         }

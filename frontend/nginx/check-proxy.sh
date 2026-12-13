@@ -148,4 +148,8 @@ else
     if echo "$headers" | head -1 | grep -q " 200" && [ "$csp" = 1 ]; then echo "ok   /, backend stopped: the SPA, 200, with its CSP"
     else fail "/, backend stopped: $(echo "$headers" | head -1), CSP headers $csp"; fi
 fi
+# The updating page and the API's problem keep the token pages' no-referrer (#1136): a token in the address must never
+# leave in a Referer, whichever location answered
+policy "/reset-password?token=x" "no-referrer"
+policy "/api/x" "strict-origin-when-cross-origin"
 exit $failed
