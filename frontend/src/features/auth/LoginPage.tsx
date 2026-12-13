@@ -121,7 +121,7 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
         return;
       }
       // FC2 (#1222): past a wrong password, the shared words: too many tries (the proxy's LOGIN_RATE_LIMITED, DZ-6),
-      // offline, or "Couldn't log in. Try again."
+      // offline, or our side (a 5xx)
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
           ? "Invalid username or password."

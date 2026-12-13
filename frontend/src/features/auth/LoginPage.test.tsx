@@ -76,7 +76,7 @@ describe("LoginPage", () => {
     submit("admin", "wrong");
     expect(await screen.findByText("Too many tries. Wait a minute and try again.")).toBeTruthy();
     submit("admin", "wrong");
-    expect(await screen.findByText("Couldn't log in. Try again.")).toBeTruthy();
+    expect(await screen.findByText("Something went wrong on our side. Try again.")).toBeTruthy();
   });
 
   it("logs in and goes back to the page in returnTo", async () => {
