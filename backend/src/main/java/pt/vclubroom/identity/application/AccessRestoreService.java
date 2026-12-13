@@ -18,7 +18,8 @@ import pt.vclubroom.shared.error.NotFoundException;
 /**
  * Restore access (E37-S06), after support has checked it's really them: a one-time sign-in link to the account's
  * email, or a temporary password the person changes right after logging in. Never for admin accounts (owner decision:
- * a locked-out admin goes through the owner). The person is told either way.
+ * a locked-out admin goes through the owner). The person is told either way. Both ways first end every session, personal
+ * access token and app access (#1399): whoever else had the account is out before the link or the password is used.
  */
 @Service
 public class AccessRestoreService {
@@ -33,15 +34,17 @@ public class AccessRestoreService {
     private final PasswordEncoder passwords;
     private final PasswordResetService links;
     private final SessionRevocationService sessions;
+    private final CredentialRevocation revocation;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     AccessRestoreService(UserRepository users, PasswordEncoder passwords, PasswordResetService links, SessionRevocationService sessions,
-                         ApplicationEventPublisher events, Clock clock) {
+                         CredentialRevocation revocation, ApplicationEventPublisher events, Clock clock) {
         this.users = users;
         this.passwords = passwords;
         this.links = links;
         this.sessions = sessions;
+        this.revocation = revocation;
         this.events = events;
         this.clock = clock;
     }
@@ -60,6 +63,8 @@ public class AccessRestoreService {
             if (user.email() == null) {
                 throw new BusinessRuleException("NO_EMAIL", "This account has no email: set a temporary password instead.");
             }
+            sessions.revokeAll(userId);
+            revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESTORED);
             String token = links.createSignInLink(userId);
             events.publishEvent(new AccessRestored(userId, method, token, now));
             return new Restored(method, user.email(), null);
@@ -73,6 +78,7 @@ public class AccessRestoreService {
         }
         user.temporaryPassword(passwords.encode(temporary.toString()), now);
         sessions.revokeAll(userId);
+        revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESTORED);
         events.publishEvent(new AccessRestored(userId, method, null, now));
         return new Restored(method, null, temporary.toString());
     }

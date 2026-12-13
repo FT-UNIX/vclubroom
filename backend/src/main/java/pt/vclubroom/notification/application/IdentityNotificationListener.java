@@ -57,6 +57,41 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /**
+     * #1399 (DE-1): what stopped working, and why. Raised only when something did. The parts with nothing in them are
+     * left out, the sentences about them too.
+     */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccessRemoved e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_REMOVED, "We removed your tokens and app access",
+            accessRemovedBody(e.cause(), e.tokens(), e.apps()), AppLinks.tokenSettings(), Map.of("cause", e.cause()),
+            "ACCESS_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
+    }
+
+    static String accessRemovedBody(String cause, int tokens, java.util.List<String> apps) {
+        String why = switch (cause) {
+            case "RESET" -> "You reset your password";
+            case "RESTORED" -> "An admin restored your account";
+            case "LOGIN_LINK" -> "You logged in with a one-time login link";
+            default -> "You changed your password";
+        };
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (tokens > 0) {
+            parts.add(tokens == 1 ? "1 personal token" : tokens + " personal tokens");
+        }
+        if (!apps.isEmpty()) {
+            parts.add(apps.size() == 1 ? apps.getFirst() + "'s access" : apps.size() + " apps' access");
+        }
+        StringBuilder body = new StringBuilder(why).append(", so we removed ").append(String.join(" and ", parts)).append('.');
+        if (tokens > 0) {
+            body.append(" Make new tokens in Settings › Developer.");
+        }
+        if (!apps.isEmpty()) {
+            body.append(" Apps will ask you to allow them again the next time you use them.");
+        }
+        return body.append(" If this wasn't you, change your password and tell us.").toString();
+    }
+
     /** E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. */
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.AccessRestored e) {
@@ -110,8 +145,9 @@ class IdentityNotificationListener {
             case "PASSWORD_REMOVED" -> "The password was removed from your account";
             default -> "Your password was changed";
         };
+        String kept = e.accessKept() ? " Your tokens and apps still work. Remove them in Settings › Developer if you need to." : "";
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
-            "This happened on " + day.format(e.at()) + ". If this wasn't you, change your password and tell us.",
+            "This happened on " + day.format(e.at()) + "." + kept + " If this wasn't you, change your password and tell us.",
             AppLinks.securitySettings(), Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }

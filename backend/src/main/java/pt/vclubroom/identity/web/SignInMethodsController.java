@@ -28,7 +28,8 @@ class SignInMethodsController {
 
     record Proof(String password) { }
 
-    record PasswordChange(String currentPassword, String newPassword) { }
+    /** removeAccess (#1399, DE-1b): a change also ends every personal access token and app access; absent is false. */
+    record PasswordChange(String currentPassword, String newPassword, Boolean removeAccess) { }
 
     record NewPassword(String newPassword) { }
 
@@ -76,7 +77,7 @@ class SignInMethodsController {
                               HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         return methods.setPassword(me.userId(), change.currentPassword(), change.newPassword(), signedInAt(http),
-            session == null ? null : session.getId());
+            session == null ? null : session.getId(), Boolean.TRUE.equals(change.removeAccess()));
     }
 
     @DeleteMapping("/password")

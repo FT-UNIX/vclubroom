@@ -26,8 +26,8 @@ import pt.vclubroom.shared.error.InvalidRequestException;
 /**
  * "Forgot password?" (E37-S03): a one-time link by email, valid 30 minutes, for any active account with a password and
  * an email (42-linked ones too). The answer never says whether an account exists. One link per account per two
- * minutes, 3 an hour and 6 a day (#1238), on top of the per-address rate limit; using one sets the new password, ends every session and the other
- * links, and sends a confirmation.
+ * minutes, 3 an hour and 6 a day (#1238), on top of the per-address rate limit; using one sets the new password, ends every session,
+ * personal access token and app access (#1399) and the other links, and sends a confirmation.
  */
 @Service
 public class PasswordResetService {
@@ -42,15 +42,17 @@ public class PasswordResetService {
     private final JdbcTemplate jdbc;
     private final LocalAccountService accounts;
     private final SessionRevocationService sessions;
+    private final CredentialRevocation revocation;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     PasswordResetService(UserRepository users, JdbcTemplate jdbc, LocalAccountService accounts, SessionRevocationService sessions,
-                         ApplicationEventPublisher events, Clock clock) {
+                         CredentialRevocation revocation, ApplicationEventPublisher events, Clock clock) {
         this.users = users;
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.sessions = sessions;
+        this.revocation = revocation;
         this.events = events;
         this.clock = clock;
     }
@@ -110,6 +112,7 @@ public class PasswordResetService {
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);         // WEAK_PASSWORD, PASSWORD_TOO_LONG
         jdbc.update("update identity.password_resets set used_at = ? where user_id = ? and used_at is null", Timestamp.from(now), userId);
         sessions.revokeAll(userId);
+        revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESET);    // #1399
         events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), now));
     }
 
@@ -125,13 +128,18 @@ public class PasswordResetService {
         return token;
     }
 
-    /** E37-S06: uses a sign-in link once; empty when unknown, used or expired. */
+    /**
+     * E37-S06: uses a sign-in link once; empty when unknown, used or expired. Tokens and app access made since the
+     * restore end too (#1399, DE-1 "You logged in with a one-time login link").
+     */
     @Transactional
     public java.util.Optional<UUID> useSignInLink(String token) {
         Instant now = clock.instant();
-        return token == null ? java.util.Optional.empty() : jdbc.queryForList("""
+        java.util.Optional<UUID> used = token == null ? java.util.Optional.empty() : jdbc.queryForList("""
             update identity.password_resets set used_at = ? where token_hash = ? and used_at is null and expires_at > ? and purpose = 'SIGN_IN'
             returning user_id""", UUID.class, Timestamp.from(now), hash(token), Timestamp.from(now)).stream().findFirst();
+        used.ifPresent(userId -> revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.LOGIN_LINK));
+        return used;
     }
 
     static String hash(String token) {

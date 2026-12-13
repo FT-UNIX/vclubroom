@@ -56,6 +56,8 @@ types! {
     PasswordResetLink = (false, true),
     SignInLink = (false, true),
     AccessRestored = (true, true),
+    /// #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access.
+    AccessRemoved = (true, true),
     AccountMerged = (true, true),
     ClubroomNameAssigned = (true, true),
     FtLoginShownAgain = (true, false),
@@ -156,6 +158,7 @@ impl Type {
             | Self::PasswordResetLink
             | Self::SignInLink
             | Self::AccessRestored
+            | Self::AccessRemoved
             | Self::AccountMerged
             | Self::ClubroomNameAssigned
             | Self::FtLoginShownAgain
@@ -187,6 +190,7 @@ impl Type {
                 | Self::PasswordResetLink
                 | Self::SignInLink
                 | Self::AccessRestored
+                | Self::AccessRemoved
                 | Self::AccountMerged
                 // #1328: an ownership offer, and SM-6's admin actions on your account, always reach you.
                 | Self::OwnershipInvitationReceived
@@ -208,7 +212,7 @@ impl Type {
     #[must_use]
     pub fn security(self) -> bool {
         let n = self.name();
-        n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_")
+        n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_") || matches!(self, Self::AccessRemoved)
     }
 
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).
@@ -251,6 +255,7 @@ impl Type {
                 | Self::SignInMethodChanged
                 | Self::TwoFactorReset
                 | Self::AccessRestored
+                | Self::AccessRemoved
                 | Self::AccountMerged
                 | Self::TwoFactorLockouts
         )
@@ -270,7 +275,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 46);
+        assert_eq!(Type::ALL.len(), 47);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -290,6 +295,9 @@ mod tests {
         assert_eq!(Type::GroupRemoved.group(), Group::Messages);
         assert_eq!(Type::CommunityRulesUpdated.group(), Group::People);
         assert_eq!(Type::AccountMerged.group(), Group::Account);
+        // #1399: a security notice, always sent, emailed even while Busy.
+        assert_eq!(Type::AccessRemoved.group(), Group::Account);
+        assert!(Type::AccessRemoved.locked() && Type::AccessRemoved.security() && Type::AccessRemoved.push_default());
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);

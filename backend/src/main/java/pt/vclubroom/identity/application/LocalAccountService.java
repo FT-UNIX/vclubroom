@@ -56,13 +56,14 @@ public class LocalAccountService {
     private final SessionRevocationService sessions;
     private final AccessTokenService tokens;
     private final AuthorizedAppService authorizedApps;
+    private final CredentialRevocation revocation;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
-                        AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
-                        Clock clock,
+                        AccessTokenService tokens, AuthorizedAppService authorizedApps, CredentialRevocation revocation,
+                        TwoFactorRepository twoFactors, Clock clock,
                         org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
         this.names = names;
         this.events = events;
@@ -71,6 +72,7 @@ public class LocalAccountService {
         this.sessions = sessions;
         this.tokens = tokens;
         this.authorizedApps = authorizedApps;
+        this.revocation = revocation;
         this.twoFactors = twoFactors;
         this.clock = clock;
     }
@@ -203,17 +205,25 @@ public class LocalAccountService {
         };
     }
 
-    /** A new temporary password for a local account, which they change after logging in (#1267); its sessions end. */
+    /**
+     * A new temporary password for a local account, which they change after logging in (#1267); its sessions, tokens
+     * and app access end, as with Restore access (#1399).
+     */
     @Transactional
     public void resetPassword(UUID userId, String temporaryPassword) {
         User user = requireLocal(load(userId));
         user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
+        revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESTORED);
     }
 
-    /** The owner of a local account; their other browsers are logged out, this one stays. */
+    /**
+     * The owner of a local account; their other browsers are logged out, this one stays. With {@code removeAccess}
+     * (#1399, DE-1b) their tokens and app access end too.
+     */
     @Transactional
-    public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId) {
+    public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId,
+                                  boolean removeAccess) {
         User user = load(userId);
         if (user.passwordHash() == null) {
             throw new BusinessRuleException("NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.");
@@ -223,7 +233,12 @@ public class LocalAccountService {
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
-        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant()));   // E37-S01
+        boolean kept = !removeAccess && revocation.hasAccess(userId);
+        if (removeAccess) {
+            revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.CHANGED);
+        }
+        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(),
+            clock.instant(), kept));                                                                            // E37-S01
     }
 
     private User load(UUID userId) {
