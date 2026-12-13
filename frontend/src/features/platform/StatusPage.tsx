@@ -29,7 +29,7 @@ const WHAT: Record<string, string> = {
   pictures: "Uploading and showing pictures and attachments",
   notifications: "The bell, emails and phone notifications",
   "public-pages": "Calendar subscriptions and club pages for people not logged in",
-  tickets: "Sending tickets and feedback",
+  tickets: "Sending help and feedback requests",
 };
 
 /** A row's own line when it isn't working: the backend's reason, else the state's default. */

@@ -76,7 +76,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
         void navigate(`/events/${created.id}`);
       }
     } catch (error) {
-      form.setError("root", { message: error instanceof Error ? error.message : "Saving failed. Please try again." });
+      form.setError("root", { message: error instanceof Error ? error.message : "Saving didn't work. Try again." });
     }
   });
 

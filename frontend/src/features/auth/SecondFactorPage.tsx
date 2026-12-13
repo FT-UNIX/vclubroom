@@ -67,7 +67,9 @@ export function SecondFactorPage() {
         queryClient.setQueryData(["auth", "two-factor"], false);   // back to the login page
         return;
       }
-      setError(caught instanceof Error ? caught.message : "That didn't work. Please try again.");
+      // FC2-7: never an exception's own message. A wrong or locked code is the server's own line (it counts the minutes)
+      setError(caught instanceof ApiError && (caught.status === 400 || caught.status === 422) && caught.problem?.detail
+        ? caught.problem.detail : "Couldn't check the code. Try again.");
       // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     } finally {

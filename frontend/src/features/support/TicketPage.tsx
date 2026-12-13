@@ -61,7 +61,7 @@ export function TicketPage() {
         <ArrowLeftIcon className="size-4" aria-hidden="true" /> Your requests
       </BackLink>
       <div className="max-w-3xl">{/* the status sits with the ticket, not at the window's edge (#822) */}
-        <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}
+        <PageHeader title={ticket.title ?? ticket.ref ?? "Request"}
                     description={`${ticket.ref} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
                     actions={ticket.status && <TicketStatusBadge status={ticket.status} />} />
       </div>

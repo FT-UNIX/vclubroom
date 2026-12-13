@@ -55,7 +55,7 @@ export function ConversationPage() {
   if (error instanceof ApiError && error.status === 404) {
     return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
   }
-  if (!conversation) return <EmptyState icon={MessageSquareOffIcon} title="Couldn't load this conversation" description="Please try again." />;
+  if (!conversation) return <EmptyState icon={MessageSquareOffIcon} title="Couldn't load this conversation" description="Try again." />;
 
   const stopped = stoppedAt?.id === id ? stoppedAt.at : undefined;
   const firstNewId = stopped === undefined ? undefined
