@@ -223,6 +223,34 @@ async fn message_text_can_stay_off_the_lock_screen() {
     assert_ne!(payload["body"], "Nice photo!");
 }
 
+/// #1422: a post's text follows the switch; a support reply's and a removal notice's never reach the lock screen.
+#[tokio::test]
+async fn support_replies_and_removals_never_push_their_text() {
+    let Some(pool) = db().await else { return };
+    let mut c = pool.acquire().await.unwrap();
+    for show in [true, false] {
+        let ana = someone(&pool, "push-quiet-ana").await;
+        let (phone, _) = device(&pool, ana, None).await;
+        push::save_settings(&mut c, ana, push::Settings { show_message_text: show }).await.unwrap();
+        let post = Choice { kind: Type::NewPost, in_app: true, email: false, push: Some(true) };
+        preferences::save(&mut c, ana, &[post]).await.unwrap();
+        for kind in [Type::SupportTicketReplied, Type::CommunityContentRemoved, Type::NewPost, Type::JoinRequestReceived] {
+            let key = format!("push-quiet-{}", Uuid::now_v7());
+            dispatch::handle(&pool, &tell(kind, &key, &[ana]), NOW).await.unwrap();
+        }
+        let payloads = queued(&pool, phone).await;
+        assert_eq!(payloads.len(), 4, "switch {show}");
+        assert_eq!(payloads[0]["body"], Value::Null, "support reply, switch {show}");
+        assert_eq!(payloads[1]["body"], Value::Null, "removal, switch {show}");
+        assert_eq!(payloads[2]["body"] == "Nice photo!", show, "a post follows the switch");
+        assert_eq!(payloads[3]["body"] == "Nice photo!", show, "so does a join request's message");
+        if !show {
+            assert!(payloads[2..].iter().all(|p| p["body"] == "Open Clubroom to read it."));
+        }
+        assert!(payloads.iter().all(|p| p["title"] == "Carol commented on your post"));
+    }
+}
+
 #[tokio::test]
 async fn sent_pushes_are_encrypted_signed_and_counted() {
     let Some(pool) = db().await else { return };

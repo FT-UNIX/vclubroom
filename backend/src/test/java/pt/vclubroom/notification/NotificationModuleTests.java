@@ -94,6 +94,27 @@ class NotificationModuleTests {
         verify(realtime, times(1)).toUser(eq(bob), eq("/queue/notifications"), eq("notification.created"), any());
     }
 
+    /** #1422: a join request carries what the person wrote, for the push (which the text switch can hide). */
+    @Test
+    void aJoinRequestCarriesItsMessage(Scenario scenario) {
+        UUID club = UUID.randomUUID();
+        UUID ada = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        given(clubs.require(club)).willReturn(new pt.vclubroom.club.api.ClubSnapshot(club, "chess", "Chess Club",
+            pt.vclubroom.club.api.ClubStatus.ACTIVE, pt.vclubroom.club.api.JoinPolicy.APPROVAL, 1));
+        given(authorization.holdersOf(club, pt.vclubroom.membership.api.ClubPermission.MEMBER_APPROVE)).willReturn(Set.of(ada, bob));
+
+        scenario.publish(new pt.vclubroom.membership.events.JoinRequested(UUID.randomUUID(), club, UUID.randomUUID(),
+                "  I play on Tuesdays  ", Instant.now()))
+            .andWaitForStateChange(() -> rowsFor(ada), count -> count == 1);
+        assertThat(jdbc.queryForObject("select body from notification.notifications where recipient_id = ?", String.class, ada))
+            .isEqualTo("I play on Tuesdays");
+        scenario.publish(new pt.vclubroom.membership.events.JoinRequested(UUID.randomUUID(), club, UUID.randomUUID(), Instant.now()))
+            .andWaitForStateChange(() -> rowsFor(bob), count -> count == 2);
+        assertThat(jdbc.queryForList("select body from notification.notifications where recipient_id = ? order by created_at",
+            String.class, bob)).containsExactly("I play on Tuesdays", null);
+    }
+
     @Test
     void supportTicketsAreOnlyEverToldToTheirReporter(Scenario scenario) {
         UUID ada = UUID.randomUUID();

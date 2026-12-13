@@ -293,8 +293,9 @@ fn first_chars(text: &str) -> String {
 }
 
 /// Queues a push to every device of these recipients, for their freshly inserted rows (`(notification id,
-/// recipient)`), in the dispatcher's transaction. With "Show message text in push" off, a comment or reply pushes its
-/// title only (U-39). Returns how many were queued.
+/// recipient)`), in the dispatcher's transaction. With "Show message text in push" off, a post, comment, reply or join
+/// request (its message) pushes its title only (U-39). A support reply and a removal notice never push their text (#1422): a reply's words
+/// and a removed post's text stay off the lock screen whatever the switch says. Returns how many were queued.
 ///
 /// # Errors
 /// A database error.
@@ -318,7 +319,8 @@ pub async fn queue(
     if devices.is_empty() {
         return Ok(0);
     }
-    let quotes = matches!(draft.kind, Type::NewComment | Type::NewReply);
+    let quotes = matches!(draft.kind, Type::NewPost | Type::NewComment | Type::NewReply | Type::JoinRequestReceived);
+    let never_body = matches!(draft.kind, Type::SupportTicketReplied | Type::CommunityContentRemoved);
     let hidden: Vec<Uuid> = if quotes {
         sqlx::query_scalar!(
             "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
@@ -340,7 +342,9 @@ pub async fn queue(
     let (mut ids, mut subscriptions, mut notifications, mut payloads) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (notification, recipient) in rows {
-        let body = if hidden.contains(recipient) {
+        let body = if never_body {
+            None
+        } else if hidden.contains(recipient) {
             Some("Open Clubroom to read it.".to_owned())
         } else {
             draft.body.as_deref().map(first_chars)

@@ -43,7 +43,8 @@ class MembershipNotificationListener {
     void on(JoinRequested e) {
         ClubSnapshot club = clubs.require(e.clubId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.JOIN_REQUEST_RECEIVED,
-            name(e.userId()) + " wants to join " + club.name(), null, AppLinks.clubJoinRequests(club.slug()),
+            name(e.userId()) + " wants to join " + club.name(),
+            e.message() == null || e.message().isBlank() ? null : e.message().strip(), AppLinks.clubJoinRequests(club.slug()),
             Map.of("clubId", e.clubId()), "JOIN_REQUEST_RECEIVED:" + e.requestId()),
             authorization.holdersOf(e.clubId(), ClubPermission.MEMBER_APPROVE));
     }

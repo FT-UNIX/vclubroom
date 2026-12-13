@@ -66,7 +66,7 @@ public class JoinService {
         }
         JoinRequest request = JoinRequest.submit(clubId, actor.userId(), message, now);
         joinRequests.save(request);
-        events.publishEvent(new JoinRequested(request.id(), clubId, actor.userId(), now));
+        events.publishEvent(new JoinRequested(request.id(), clubId, actor.userId(), request.message(), now));
         return JoinOutcome.requested(request.id());
     }
 
