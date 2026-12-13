@@ -27,7 +27,7 @@ function renderLogin(path = "/login", me: object | null = null, waiting = false)
 }
 
 function submit(username: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Clubroom name"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Clubroom name or email"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
 }
@@ -43,7 +43,7 @@ describe("LoginPage", () => {
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
-    expect(await screen.findByText("Enter your username.")).toBeTruthy();
+    expect(await screen.findByText("Enter your Clubroom name or email.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
   });
 
@@ -51,7 +51,7 @@ describe("LoginPage", () => {
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(401, { status: 401, code: "INVALID_CREDENTIALS" }));
     renderLogin();
     submit("admin", "wrong");
-    expect(await screen.findByText("Invalid username or password.")).toBeTruthy();
+    expect(await screen.findByText("That Clubroom name or password isn't right.")).toBeTruthy();
   });
 
   it("logs in and goes back to the page in returnTo", async () => {
@@ -76,7 +76,7 @@ describe("LoginPage", () => {
     submit("ada", "right-password");
 
     expect(await screen.findByText("code page")).toBeTruthy();
-    expect(screen.queryByText("Invalid username or password.")).toBeNull();
+    expect(screen.queryByText("That Clubroom name or password isn't right.")).toBeNull();
   });
 
   it("sends a sign-in that waits for a code back to the code page", async () => {

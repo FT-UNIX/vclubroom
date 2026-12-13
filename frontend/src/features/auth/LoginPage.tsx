@@ -21,7 +21,7 @@ import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 
 const loginSchema = z.object({
-  username: z.string().check(z.trim(), z.minLength(1, "Enter your username.")),
+  username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name or email.")),
   password: z.string().check(z.minLength(1, "Enter your password.")),
 });
 
@@ -109,7 +109,7 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
       }
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
-          ? "Invalid username or password."
+          ? "That Clubroom name or password isn't right."
           : "Logging in didn't work. Try again.",
       });
     }
@@ -119,7 +119,7 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
     <form onSubmit={onSubmit} noValidate>
       <FieldGroup>
         <Field data-invalid={!!errors.username}>
-          <FieldLabel htmlFor="username">Clubroom name</FieldLabel>
+          <FieldLabel htmlFor="username">Clubroom name or email</FieldLabel>
           <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!errors.username} {...form.register("username")} />
           <FieldError errors={[errors.username]} />
         </Field>

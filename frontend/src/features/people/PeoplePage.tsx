@@ -38,7 +38,7 @@ type Tab = keyof typeof TITLES;
 /**
  * /people (E59-S01, U-30): friends and friend requests in one place, out of Settings. Friends online first, each with
  * presence, custom status, Message and "…" (Remove friend, Block). Requests: those for me with the clubs we share,
- * and those I sent. E59-S02: my own Following and Followers, and Discover (who's around now, and search), which is
+ * and those I sent. E59-S02: my own Following and Followers, and Find people (who's around now, and search), which is
  * what Community's People view was.
  */
 export function PeoplePage() {
