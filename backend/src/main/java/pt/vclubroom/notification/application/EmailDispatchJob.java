@@ -59,7 +59,7 @@ class EmailDispatchJob {
             try {
                 emailSender.send(n.type().support()
                     ? new OutgoingEmail(contact.email(), "[Clubroom Support] " + n.title(), supportText(n), supportFrom)
-                    : new OutgoingEmail(contact.email(), "[Clubroom] " + n.title(), text(n)));
+                    : new OutgoingEmail(contact.email(), "[Clubroom] " + subject(n), text(n)));
                 n.emailSent(now);
             } catch (EmailDeliveryException e) {
                 log.warn("Email for notification {} failed (attempt {}): {}", n.id(), n.emailAttempts() + 1, e.getMessage());
@@ -73,6 +73,12 @@ class EmailDispatchJob {
         if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
         if (n.link() != null) text.append("Open: ").append(publicUrl).append(n.link()).append("\n\n");
         return text.append("--\nChoose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
+    }
+
+    /** #1142: a club removal's subject is its title without the full stop, as Rust's mail role writes it. */
+    private static String subject(Notification n) {
+        String title = n.title();
+        return n.type() == pt.vclubroom.notification.domain.NotificationType.MEMBER_REMOVED && title.endsWith(".") ? title.substring(0, title.length() - 1) : title;
     }
 
     private String supportText(Notification n) {

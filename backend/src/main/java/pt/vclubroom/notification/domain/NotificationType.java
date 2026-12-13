@@ -47,7 +47,8 @@ public enum NotificationType {
     GOAL_DUE_SOON(true, false),                 // E36-S02: an item of a goal you joined is due tomorrow
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
-    GROUP_REMOVED(true, false);                 // #1203: whoever started a group removed you (never says who)
+    GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
+    MEMBER_REMOVED(true, true);                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
@@ -80,7 +81,7 @@ public enum NotificationType {
 
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
-        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED; }
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED || this == MEMBER_REMOVED; }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }
