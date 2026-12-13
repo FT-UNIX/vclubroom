@@ -34,7 +34,7 @@ export function PlatformSettingsPage() {
       <RadioFieldset legend="42 logins on profiles" legendClassName="mb-2 text-lg font-bold" className="max-w-xl" groupClassName="gap-3"
                      value={data.mode} onValueChange={(mode) => { if (mode !== data.mode) setAsking(mode as typeof options[number]["mode"]); }}>
         {options.map((o) => (
-          <label key={o.mode} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm has-data-checked:border-primary">
+          <label key={o.mode} className="flex min-h-11 items-start gap-3 rounded-xl border p-3 text-sm has-data-checked:border-primary">
             <Radio value={o.mode} className="mt-0.5" />
             <span><span className="font-medium">{o.label}</span><br /><span className="text-muted-foreground">{o.hint}</span></span>
           </label>

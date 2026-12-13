@@ -51,6 +51,17 @@ class RedisRealtimePublisher implements RealtimePublisher {
         publishAfterCommit(wire);
     }
 
+    @Override
+    public void toSubscribersOf(String topic, java.util.Set<UUID> except, String destination, String type, Object payload) {
+        Map<String, Object> wire = new LinkedHashMap<>();
+        wire.put("kind", "SUBSCRIBERS");
+        wire.put("topic", topic);
+        wire.put("except", except.stream().map(UUID::toString).sorted().toList());
+        wire.put("destination", destination);
+        wire.put("envelope", new RealtimeEnvelope(type, payload, clock.instant()));
+        publishAfterCommit(wire);
+    }
+
     /** A push about a change that rolls back must never leave: wait for the commit when there is a transaction. */
     private void publishAfterCommit(Map<String, Object> wire) {
         String json = serialize(wire);                 // now: entities may be detached after the commit

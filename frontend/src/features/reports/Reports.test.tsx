@@ -7,7 +7,7 @@ import { api } from "@/shared/api/client";
 import { ReportButton } from "./ReportButton";
 import { ReportQueue } from "./ReportQueue";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 function renderWith(ui: React.ReactNode) {
@@ -56,7 +56,24 @@ describe("reports (E25-S02)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. The reporter is told we didn't find a rule broken."));
+  });
+
+  it("removes a reported post from the club queue in one step, with a reason, and marks it handled (OM-4, #1185)", async () => {
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    renderWith(<ReportQueue isPending={false} reports={[
+      { id: "r1", targetType: "POST", targetId: "p1", clubId: "c1", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" } },
+    ]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Remove Mo's post?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "9. No spam, scams or piracy" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove post" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/posts/{postId}",
+      { params: { path: { postId: "p1" } }, body: { reason: "Rule 9: No spam, scams or piracy" } }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Post removed. The author is told."));
   });
 
   it("shows a reported picture as it was, and removes it only with a reason (E42-S02)", async () => {

@@ -57,6 +57,9 @@ class ConversationIntegrationTests {
     MockMvc mvc;
 
     @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
     UserRepository users;
 
     @Autowired
@@ -158,13 +161,23 @@ class ConversationIntegrationTests {
         User bob = person("Bob");
         User cy = person("Cy");
         start(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_ALLOWED"));
-        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").value("FRIENDS_ONLY"));                         // #1351 (PV-5)
+        User dan = person("Dan Open");
+        as(dan, put("/api/me/messaging"), "{\"fromClubMembers\":true}").andExpect(status().isOk());
+        as(ada, get("/api/users/{id}/can-message", dan.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").value("NO_SHARED_CLUB"));                       // club members, but none shared
 
         sharedClub(cy, ada, bob);
         start(ada, bob).andExpect(status().isForbidden());                                          // bob hasn't opted in
         as(bob, get("/api/me/messaging")).andExpect(jsonPath("$.fromClubMembers").value(false));
         as(bob, put("/api/me/messaging"), "{\"fromClubMembers\":true}").andExpect(jsonPath("$.fromClubMembers").value(true));
-        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(true));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(true))
+            .andExpect(jsonPath("$.reason").doesNotExist());
+        as(bob, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());   // across a block: no reason shows
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").doesNotExist());
+        as(bob, delete("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
         String id = conversation(ada, bob);
         say(ada, id, "hello from the club");
 
@@ -273,7 +286,7 @@ class ConversationIntegrationTests {
         as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + dan.id() + "\"}")
             .andExpect(jsonPath("$.people", hasSize(3)));
         as(dan, get("/api/conversations/{id}/messages", id))
-            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Ada added Dan"));   // from joining on
+            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Ada added Dan. Dan can see messages from now on."));   // from joining on
 
         as(bob, delete("/api/conversations/{id}/participants/{u}", id, cy.id())).andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("NOT_GROUP_CREATOR"));
@@ -282,13 +295,17 @@ class ConversationIntegrationTests {
         // Bob heard of Dan joining and of his own leaving (his other tabs drop the conversation).
         verify(realtime, times(2)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.updated"), any());
         as(ada, delete("/api/conversations/{id}/participants/{u}", id, cy.id())).andExpect(status().isNoContent());
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->     // #1203: told, not by whom
+            as(cy, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_REMOVED')].title")
+                .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.startsWith("You were removed from")))));
+        as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_REMOVED')]", hasSize(0)));   // he left
         as(ada, patch("/api/conversations/{id}", id), "{\"title\":\"Weekend trip\"}").andExpect(jsonPath("$.title").value("Weekend trip"));
 
         JsonNode lines = json.readTree(as(ada, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString());
         java.util.List<String> system = new java.util.ArrayList<>();
         lines.forEach(m -> { if (m.get("system").asBoolean()) system.add(m.get("body").asText()); });
         org.assertj.core.api.Assertions.assertThat(system)
-            .containsExactly("Ada added Dan", "Bob left", "Ada removed Cy", "Ada named the conversation \u201cWeekend trip\u201d");
+            .containsExactly("Ada added Dan. Dan can see messages from now on.", "Bob left", "Ada removed Cy", "Ada named the conversation \u201cWeekend trip\u201d");
         long line = lines.get(lines.size() - 1).get("id").asLong();
         as(ada, patch("/api/conversation-messages/{id}", line), "{\"body\":\"edited\"}").andExpect(status().isForbidden());
         as(dan, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.unread").value(0));     // system lines aren't unread
@@ -316,6 +333,97 @@ class ConversationIntegrationTests {
         as(ada, patch("/api/conversation-messages/{id}", secret), "{\"body\":\"Dan's birthday gift: a red bike\"}").andExpect(status().isOk());
         as(bob, put("/api/conversation-messages/{m}/reactions/{e}", secret, "🚲")).andExpect(status().isOk());
         verify(realtime, org.mockito.Mockito.never()).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.updated"), any());
+    }
+
+    /** #1203: a block between anyone in a group and someone added refuses them, either way, without saying who blocked. */
+    @Test
+    void nobodyJoinsAGroupWithSomeoneTheyHaveABlockWith() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        User cy = person("Cy");
+        User marta = person("Marta");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        befriend(ada, marta);
+        as(cy, put("/api/me/blocks/{id}", marta.id())).andExpect(status().isNoContent());
+
+        as(ada, post("/api/conversations"), "{\"userIds\":[\"" + cy.id() + "\",\"" + marta.id() + "\"]}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GROUP_ADD_NOT_ALLOWED"))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(" can't be added to this group.")));
+        String id = group(ada, "Trip", bob, cy);
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + marta.id() + "\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.detail").value("Marta can't be added to this group."));
+        as(cy, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.hasBlockedParticipant").value(false));
+
+        as(marta, put("/api/me/blocks/{id}", bob.id())).andExpect(status().isNoContent());   // the other way round, too
+        as(cy, delete("/api/me/blocks/{id}", marta.id())).andExpect(status().isNoContent());
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + marta.id() + "\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.detail").value("Marta can't be added to this group."));
+
+        as(bob, put("/api/me/blocks/{id}", cy.id())).andExpect(status().isNoContent());     // already together: a banner for Bob
+        as(bob, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.hasBlockedParticipant").value(true));
+        as(cy, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.hasBlockedParticipant").value(false));
+
+        say(ada, id, "before");
+        long hidden = say(cy, id, "from someone Bob blocked");
+        as(bob, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.unread").value(1))      // Ada's line, not Cy's
+            .andExpect(jsonPath("$.lastMessage.body").value("before"));
+        as(bob, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.id == " + hidden + ")].fromBlocked").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath("$[?(@.body == 'before')].fromBlocked").value(org.hamcrest.Matchers.contains(false)));
+        as(ada, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.id == " + hidden + ")].fromBlocked").value(org.hamcrest.Matchers.contains(false)));
+        as(bob, get("/api/conversations/{id}", id))                   // #1212: the picker leaves Cy out for Bob
+            .andExpect(jsonPath("$.mentionable", org.hamcrest.Matchers.contains(ada.id().toString())));
+        jdbc.update("update conversation.participants set last_read_at = now() - interval '1 hour' where conversation_id = ?::uuid", id);
+        say(bob, id, "<@" + cy.id() + "> and <@" + ada.id() + ">");     // Bob blocked Cy: a mention of Cy tells nobody
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->
+            as(ada, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')]", hasSize(1))));
+        as(cy, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')]", hasSize(0)));
+    }
+
+    /** #1203 (PF-2): someone who left comes back only if they say yes; two No thanks in 30 days stop the invitations. */
+    @Test
+    void someoneWhoLeftIsInvitedBackAndChooses() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        User cy = person("Cy");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        String id = group(ada, "Trip", bob, cy);
+        as(bob, delete("/api/conversations/{id}/participants/{u}", id, bob.id())).andExpect(status().isNoContent());
+
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + bob.id() + "\"}")
+            .andExpect(jsonPath("$.people", hasSize(1))).andExpect(jsonPath("$.invited[0].id").value(bob.id().toString()));
+        as(bob, get("/api/conversations/{id}", id)).andExpect(status().isNotFound());        // not back until he says so
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->
+            as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_INVITED')].title")
+                .value(org.hamcrest.Matchers.contains("Ada wants to add you back to Trip."))));
+        String invite = json.readTree(as(bob, get("/api/conversations/invites")).andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0].title").value("Trip")).andExpect(jsonPath("$[0].invitedBy.id").value(ada.id().toString()))
+            .andReturn().getResponse().getContentAsString()).get(0).get("id").asText();
+        as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_INVITED')].link")
+            .value(org.hamcrest.Matchers.contains("/messages?invite=" + invite)));          // the page answers it by id
+        as(bob, post("/api/conversations/invites/{i}/decline", invite)).andExpect(status().isNoContent());
+        as(bob, post("/api/conversations/invites/{i}/decline", invite)).andExpect(status().isNotFound());
+
+        as(cy, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + bob.id() + "\"}")
+            .andExpect(status().isForbidden());                                                // Cy and Bob aren't friends
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + bob.id() + "\"}");
+        invite = json.readTree(as(bob, get("/api/conversations/invites")).andReturn().getResponse().getContentAsString())
+            .get(0).get("id").asText();
+        as(bob, post("/api/conversations/invites/{i}/decline", invite)).andExpect(status().isNoContent());
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + bob.id() + "\"}")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_INVITE_PAUSED"));
+
+        jdbc.update("update conversation.group_invites set decided_at = decided_at - interval '31 days' where user_id = ?", bob.id());
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + bob.id() + "\"}").andExpect(status().isOk());
+        invite = json.readTree(as(bob, get("/api/conversations/invites")).andReturn().getResponse().getContentAsString())
+            .get(0).get("id").asText();
+        as(bob, post("/api/conversations/invites/{i}/join", invite)).andExpect(jsonPath("$.people", hasSize(2)))
+            .andExpect(jsonPath("$.invited", hasSize(0)));
+        as(bob, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Bob joined and can see messages from now on."));
     }
 
     @Test
@@ -381,6 +489,32 @@ class ConversationIntegrationTests {
             .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].excerpt", org.hamcrest.Matchers.contains("something abusive")))
             .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].clubId", org.hamcrest.Matchers.contains((Object) null)))
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("nothing to see"))));
+    }
+
+    /** #1334: typing in a club's chat goes to each reader's own queue, never across a block, never on the channel's topic. */
+    @Test
+    void clubChatTypingReachesEachReaderButNeverAcrossABlock() throws Exception {
+        User ada = person("Ada Typist");
+        User bob = person("Bob Reader");
+        User cy = person("Cy Blocker");
+        UUID founder = UUID.randomUUID();
+        UUID club = clubs.requestCreation(new Actor(founder, false),
+            new CreateClubCommand("Typing " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), club);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() -> authorization.isOwner(club, founder));
+        tx.executeWithoutResult(t -> clubRepository.findById(club).orElseThrow()
+            .changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        for (User u : List.of(ada, bob, cy)) {
+            as(u, post("/api/clubs/{id}/join", club), "{}").andExpect(status().isCreated());
+        }
+        String spaces = as(bob, get("/api/clubs/{id}/spaces", club)).andReturn().getResponse().getContentAsString();
+        String lounge = com.jayway.jsonpath.JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'CHAT')].id").getFirst();
+        as(cy, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
+
+        as(ada, post("/api/channels/{id}/typing", lounge), "{}").andExpect(status().isNoContent());
+        verify(realtime, times(1)).toSubscribersOf(eq("/topic/channels/" + lounge + "/messages"),
+            eq(java.util.Set.of(cy.id(), ada.id())), eq("/queue/chat"), eq("chat.typing"), any());
+        verify(realtime, never()).toTopic(eq("/topic/channels/" + lounge + "/messages"), eq("typing"), any());
     }
 
     /** E40-S01: typing reaches the others, at most every two seconds, and never from someone Invisible or with it off. */
