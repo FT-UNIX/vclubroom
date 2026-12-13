@@ -82,6 +82,10 @@ public class OwnershipService {
         ClubRole owner = ownerRole(clubId, true);                                        // lock (BR-04)
         Instant now = clock.instant();
 
+        boolean inviterOwns = memberships.findActive(clubId, invitation.invitedBy()).filter(m -> m.holds(owner.id())).isPresent();
+        if (!inviterOwns) {                                                              // removed or stepped down since
+            throw new BusinessRuleException("INVITATION_NO_LONGER_VALID", "Whoever invited you is no longer an owner of this club.");
+        }
         invitation.accept(now);                                                          // PENDING + 7-day expiry (R-11)
         Membership invitee = memberships.findActive(clubId, actor.userId())
             .orElseThrow(() -> new BusinessRuleException("INVITEE_NOT_MEMBER", "You are no longer a member."));
@@ -121,6 +125,7 @@ public class OwnershipService {
             .orElseThrow(() -> new ForbiddenException("NOT_OWNER", "You are not an owner of this club."));
         ClubOwnership.ensureAnotherOwnerRemains(memberships.countActiveWithRole(clubId, owner.id()));   // LAST_OWNER
         me.revokeRole(owner.id());
+        invitations.expireSentBy(clubId, actor.userId(), clock.instant());              // #1173
         events.publishEvent(new OwnerSteppedDown(clubId, actor.userId(), clock.instant()));
     }
 
@@ -149,6 +154,7 @@ public class OwnershipService {
             .orElseThrow(() -> new NotFoundException("OWNER_NOT_FOUND", "This user is not an owner of the club."));
         ClubOwnership.ensureAnotherOwnerRemains(memberships.countActiveWithRole(clubId, owner.id()));
         membership.revokeRole(owner.id());
+        invitations.expireSentBy(clubId, userId, clock.instant());                     // #1173
         events.publishEvent(new OwnerRemoved(clubId, userId, "ADMIN", actor.userId(), clock.instant()));
     }
 

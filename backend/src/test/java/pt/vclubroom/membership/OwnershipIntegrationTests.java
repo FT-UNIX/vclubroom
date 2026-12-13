@@ -227,6 +227,35 @@ class OwnershipIntegrationTests {
         mvc.perform(get("/api/me/ownership-invitations").with(user(member, false))).andExpect(jsonPath("$", empty()));
     }
 
+    /** An owner removed by an admin can't still make someone owner through an invitation sent before. */
+    @Test
+    void anInvitationFromSomeoneNoLongerOwnerCantBeAccepted() throws Exception {
+        UUID admin = UUID.randomUUID();
+        mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(admin, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\"}"))
+            .andExpect(status().isNoContent());                                          // another owner stays
+        String invitation = invitationOf(member, false);
+        mvc.perform(delete("/api/admin/clubs/{id}/owners/{userId}", clubId, founder).with(user(admin, true)).with(xsrf(mvc)))
+            .andExpect(status().isNoContent());
+
+        answer(member, invitation, "accept");
+        assertThat(authorization.isOwner(clubId, member)).isFalse();
+    }
+
+    /** #1173: an owner who steps down takes back the invitations they sent; another owner's stay. */
+    @Test
+    void steppingDownTakesBackTheInvitationsYouSent() throws Exception {
+        UUID admin = UUID.randomUUID();
+        mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(admin, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + stranger + "\"}"))
+            .andExpect(status().isNoContent());
+        invitationOf(member, false);
+        mvc.perform(get("/api/me/ownership-invitations").with(user(member, false))).andExpect(jsonPath("$.length()").value(1));
+
+        stepDown(founder).andExpect(status().isNoContent());
+        mvc.perform(get("/api/me/ownership-invitations").with(user(member, false))).andExpect(jsonPath("$", empty()));
+    }
+
     @Test
     void adminsAssignAndRemoveOwners() throws Exception {
         UUID admin = UUID.randomUUID();
