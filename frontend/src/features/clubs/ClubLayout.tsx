@@ -49,7 +49,7 @@ export function ClubLayout() {
   const inChannel = rest.startsWith("s/");
   const missing = error instanceof ApiError && error.status === 404;
   // a fallback: a channel names itself more precisely ("#random · Chess Club")
-  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
+  usePageTitle(missing ? "Club isn't available" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
@@ -57,7 +57,7 @@ export function ClubLayout() {
       return (
         <EmptyState
           icon={SearchXIcon}
-          title="Club not found"
+          title="This club isn't available."
           description="This club does not exist, or it is still waiting for approval."
           action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
         />

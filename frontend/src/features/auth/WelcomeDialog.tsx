@@ -14,6 +14,7 @@ type Membership = components["schemas"]["MyClubMembership"];
  */
 export function WelcomeDialog({ me }: { me: Me }) {
   const queryClient = useQueryClient();
+  // load-state: suggestions only; without them the welcome still works
   const { data: clubs = [] } = useQuery({
     queryKey: ["me", "memberships"],
     queryFn: async () => ((await api.GET("/api/me/memberships")).data ?? []) as Membership[],
