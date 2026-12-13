@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -75,13 +75,16 @@ describe("SecondFactorPage", () => {
     expect(await screen.findByText("login form")).toBeTruthy();
   });
 
-  it("goes back to the login form when the waiting sign-in has ended", async () => {
+  it("says the 5 minutes, and when they ran out says so with a way back (#1183, R5A-2)", async () => {
     vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "NO_SIGN_IN_WAITING" }));
     renderPage(true);
 
-    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+    expect(await screen.findByText(/Enter the code within 5 minutes\./)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    await waitFor(() => expect(screen.getByText("login form")).toBeTruthy());
+    expect((await screen.findByRole("alert")).textContent).toBe("That took too long. Log in again.");
+    expect(screen.getByRole("link", { name: "Log in" }).getAttribute("href")).toContain("/login?returnTo=");
+    expect(document.title).toBe("Log in again · Clubroom");
   });
 });

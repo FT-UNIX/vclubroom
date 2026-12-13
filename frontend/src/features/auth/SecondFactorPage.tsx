@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
+import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { CodeField, codeReady, notReadyWords } from "./CodeField";
@@ -38,10 +39,17 @@ export function SecondFactorPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  // #1183 (R5A-2): the sign-in waits 5 minutes. Running out says so, instead of quietly becoming the login form.
+  const [expired, setExpired] = useState(false);
+  const [seen, setSeen] = useState(false);
+  if (waiting && !seen) setSeen(true);
+  const timedOut = expired || (seen && !waiting && !isPending);
+  usePageTitle(timedOut ? "Log in again" : "Two-factor sign-in");
 
   useEffect(() => setError(null), [recovery]);
 
   if (isPending) return <FullPageSpinner />;
+  if (timedOut) return <TookTooLong returnTo={returnTo} />;
   if (!waiting) return <Navigate to={`/login?returnTo=${encodeURIComponent(returnTo)}`} replace />;
 
   async function submit(event: React.FormEvent) {
@@ -64,7 +72,7 @@ export function SecondFactorPage() {
       else navigate(returnTo, { replace: true });
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "NO_SIGN_IN_WAITING") {
-        queryClient.setQueryData(["auth", "two-factor"], false);   // back to the login page
+        setExpired(true);                                          // the 5 minutes ran out
         return;
       }
       setError(caught instanceof Error ? caught.message : "That didn't work. Please try again.");
@@ -87,7 +95,8 @@ export function SecondFactorPage() {
         <CardHeader>
           <CardTitle className="text-xl">Two-factor sign-in</CardTitle>
           <CardDescription>
-            {recovery ? "Enter one of your recovery codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}
+            {recovery ? "Enter one of your recovery codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}{" "}
+            Enter the code within 5 minutes.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -101,6 +110,25 @@ export function SecondFactorPage() {
           <div className="mt-2 text-sm">
             <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
           </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** The sign-in waited too long for its code: say so, with the way back (R5A-2). */
+function TookTooLong({ returnTo }: { returnTo: string }) {
+  const queryClient = useQueryClient();
+  return (
+    <div className="mx-auto max-w-sm py-10">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl" role="alert">That took too long. Log in again.</CardTitle>
+          <CardDescription>For your safety, a sign-in waits 5 minutes for its code.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link to={`/login?returnTo=${encodeURIComponent(returnTo)}`} className={buttonVariants({ className: "w-full" })}
+                onClick={() => queryClient.setQueryData(["auth", "two-factor"], false)}>Log in</Link>
         </CardContent>
       </Card>
     </div>
