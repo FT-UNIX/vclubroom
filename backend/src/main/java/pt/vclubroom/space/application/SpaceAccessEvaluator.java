@@ -1,6 +1,7 @@
 package pt.vclubroom.space.application;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +81,24 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
             ClubSnapshot club = clubById.get(space.clubId());
             if (club != null && evaluate(space, actor, club).canRead()) {
                 readable.add(space.id());
+            }
+        }
+        return readable;
+    }
+
+    @Override
+    public Set<UUID> filterReadableChannels(Actor actor, Collection<UUID> channelIds) {
+        if (channelIds.isEmpty()) {
+            return Set.of();
+        }
+        List<Channel> found = channels.findAllById(channelIds);
+        Set<UUID> readableSpaces = filterReadableSpaces(actor, found.stream().map(Channel::spaceId).collect(Collectors.toSet()));
+        Map<UUID, Boolean> seesArchivedIn = new HashMap<>();                    // per space: archived channels are rare
+        Set<UUID> readable = new HashSet<>();
+        for (Channel channel : found) {
+            if (readableSpaces.contains(channel.spaceId()) && (!channel.isArchived() || seesArchivedIn.computeIfAbsent(
+                    channel.spaceId(), id -> spaces.findById(id).map(s -> seesArchived(s.clubId(), actor)).orElse(false)))) {
+                readable.add(channel.id());
             }
         }
         return readable;

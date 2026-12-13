@@ -1,6 +1,9 @@
 package pt.vclubroom.forum.application;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +31,13 @@ class ForumContentService implements ForumContent {
         return posts.findById(postId).map(p -> new ContentRef(p.clubId(), p.channelId(), p.authorId(),
             p.isDeleted() ? null : excerpt(p.title() == null ? p.body() : p.title() + " — " + p.body()),
             AppLinks.post(p.id()), p.isDeleted()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> channelsOf(Collection<UUID> postIds) {
+        return postIds.isEmpty() ? Map.of()
+            : posts.findAllById(postIds).stream().collect(Collectors.toMap(p -> p.id(), p -> p.channelId()));
     }
 
     @Override

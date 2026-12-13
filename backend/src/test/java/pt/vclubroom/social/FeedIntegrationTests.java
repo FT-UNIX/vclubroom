@@ -138,6 +138,29 @@ class FeedIntegrationTests {
             .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(0)));
     }
 
+    /** #1088: a post in an archived channel leaves the feed of members who can't open it; the owner still sees it. */
+    @Test
+    void anArchivedChannelsPostsLeaveTheFeedOfThoseWhoCannotOpenIt() throws Exception {
+        User owner = person("Olga Owner");
+        User writer = person("Walt Writer");
+        User reader = person("Rita Reader");
+        String[] club = club(owner, "Archive club");
+        join(writer, club[0]);
+        join(reader, club[0]);
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", club[0]).with(user(owner.id(), false)))
+            .andReturn().getResponse().getContentAsString();
+        String space = JsonPath.<String>read(spaces, "$[0].id");
+        String old = JsonPath.read(as(owner, post("/api/spaces/{id}/channels", space), "{\"type\":\"FORUM\",\"name\":\"Old news\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        publish(writer, old, "Soon archived");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(reader)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon archived"))));
+
+        as(owner, post("/api/channels/{id}/archive", old), "").andExpect(status().isNoContent());
+        feed(reader).andExpect(jsonPath("$.items[*].title", not(hasItem("Soon archived"))));
+        feed(owner).andExpect(jsonPath("$.items[*].title", hasItem("Soon archived")));
+    }
+
     /** U-20: joining a club that needs approval stays out of friends' feeds, unless they share those joins from then on. */
     @Test
     void joinsToClubsThatNeedApprovalAreSharedOnlyByChoice() throws Exception {
