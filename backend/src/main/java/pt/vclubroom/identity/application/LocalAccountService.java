@@ -79,6 +79,8 @@ public class LocalAccountService {
     @Transactional(readOnly = true)
     public PageResponse<AdminUserView> list(String query, int page, int size) {
         String q = query == null ? "" : query.strip();
+        page = Math.max(page, 0);                                         // #1174: ?page=-1 or ?size=0 were a 500,
+        size = Math.min(Math.max(size, 1), 100);                          // and ?size=100000 read every account
         var found = users.searchAll(q, PageRequest.of(page, size, Sort.by("login")));
         Set<UUID> withSecondFactor = twoFactors.findConfirmedAmong(found.map(User::id).getContent());
         return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()))).getContent(), page, size,
