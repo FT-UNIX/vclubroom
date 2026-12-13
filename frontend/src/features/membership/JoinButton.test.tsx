@@ -141,7 +141,8 @@ describe("JoinButton", () => {
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })));
     expect(toast.success).not.toHaveBeenCalled();                                // heard after the h1, not over it
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."));
+    // LC-2: the line now carries Undo, so it comes with its options
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
   });
 
   it("undoing a leave within 10 s sends nothing (LC-2)", async () => {
