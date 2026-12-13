@@ -1,5 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
-import { Link } from "@/shared/navigation";
+import { BackLink } from "@/shared/ui/BackLink";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { useCommunityReports } from "./api";
 import { ReportQueue } from "./ReportQueue";
@@ -9,9 +9,9 @@ export function CommunityReportsPage() {
   const { data, isPending, isError } = useCommunityReports();
   return (
     <div className="max-w-2xl">
-      <Link to="/community" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <BackLink to="/community" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Community
-      </Link>
+      </BackLink>
       <PageHeader title="Community reports" description="Open each one, remove it if it breaks the rules, then mark the report handled." />
       {isError ? <p className="text-sm">Only community moderators see these reports.</p> : <ReportQueue reports={data} isPending={isPending} />}
     </div>
