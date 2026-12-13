@@ -55,7 +55,7 @@ export function PasswordForm() {
         <FieldLabel htmlFor="current-password">Current password</FieldLabel>
         <Input ref={currentRef} id="current-password" type="password" autoComplete="current-password" value={current}
                aria-invalid={!!onField.currentPassword || undefined} aria-describedby={onField.currentPassword ? "current-password-error" : undefined}
-               onChange={(e) => { setCurrent(e.target.value); setOnField(({ currentPassword: _, ...rest }) => rest); }} />
+               onChange={(e) => { setCurrent(e.target.value); setOnField((now) => ({ ...now, currentPassword: undefined })); }} />
         {onField.currentPassword && <p id="current-password-error" className="text-xs font-medium text-destructive-ink">{onField.currentPassword}</p>}
       </Field>
       <Field data-invalid={!!onField.newPassword}>
@@ -63,7 +63,7 @@ export function PasswordForm() {
         <Input ref={nextRef} id="new-password" type="password" autoComplete="new-password" value={next}
                aria-invalid={!!onField.newPassword || undefined}
                aria-describedby={onField.newPassword ? "new-password-hint new-password-error" : "new-password-hint"}
-               onChange={(e) => { setNext(e.target.value); setOnField(({ newPassword: _, ...rest }) => rest); }} />
+               onChange={(e) => { setNext(e.target.value); setOnField((now) => ({ ...now, newPassword: undefined })); }} />
         <p id="new-password-hint" className="text-xs text-muted-foreground">At least {MIN} characters.</p>
         {onField.newPassword && <p id="new-password-error" className="text-xs font-medium text-destructive-ink">{onField.newPassword}</p>}
       </Field>
