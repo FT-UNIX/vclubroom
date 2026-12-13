@@ -59,7 +59,7 @@ describe("reports (E25-S02)", () => {
     expect(within(second).getByText("Already deleted.")).toBeTruthy();
     fireEvent.click(within(first).getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Marked handled. The reporter is told it was dealt with."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Marked handled. Everyone who reported it is told."));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. Everyone who reported it is told no rule was broken."));
@@ -71,7 +71,7 @@ describe("reports (E25-S02)", () => {
     const report: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } };
     render(<QueryClientProvider client={client}><TestRouter><ReportQueue query={loaded([report])} /></TestRouter></QueryClientProvider>);
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "REPORT_ALREADY_HANDLED", detail: "Someone already handled this report." }));
-    fireEvent.click(screen.getByRole("button", { name: "Handled" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Someone already handled this report.", expect.objectContaining({ action: undefined })));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
 
@@ -86,9 +86,9 @@ describe("reports (E25-S02)", () => {
     let fail: (error: unknown) => void = () => {};
     renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);
     vi.mocked(api.POST).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }) as never);
-    fireEvent.click(screen.getByRole("button", { name: "Handled" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Dismiss" }).getAttribute("aria-disabled")).toBe("true"));
-    expect(screen.getByRole("button", { name: "Handled" }).hasAttribute("disabled")).toBe(false);   // FC2-5: focus stays
+    expect(screen.getByRole("button", { name: "Mark handled" }).hasAttribute("disabled")).toBe(false);   // FC2-5: focus stays
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));                              // ignored while it works
     expect(api.POST).toHaveBeenCalledTimes(1);
     fail(new ApiError(500, { status: 500 }));
