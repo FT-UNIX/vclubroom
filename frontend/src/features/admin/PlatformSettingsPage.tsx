@@ -4,15 +4,20 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 type Mode = "SHOWN" | "HIDDEN";
 
 /** /admin/settings (U-15): platform-wide choices. Copy: design lead. */
 export function PlatformSettingsPage() {
-  const { data } = useFortyTwoLoginsSetting();
+  const setting = useFortyTwoLoginsSetting();
+  const { data } = setting;
   const switchTo = useSwitchFortyTwoLogins();
   const [asking, setAsking] = useState<Mode | null>(null);
-  if (!data) return null;
+  const header = <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />;
+  // AD-2 (#1430): the heading always, then the choice once it's in, or why it isn't
+  if (!data) return <>{header}{failedLoad(setting, "the settings") ?? <Skeleton className="h-40 max-w-xl" aria-hidden="true" />}</>;
 
   const options: { mode: Mode; label: string; hint: string }[] = [
     { mode: "SHOWN", label: "Shown to everyone", hint: "People can't hide their 42 login." },
@@ -21,7 +26,7 @@ export function PlatformSettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />
+      {header}
       {/* The choice asks first (SwitchDialog), so the group shows the saved mode until it's confirmed */}
       <RadioFieldset legend="42 logins on profiles" legendClassName="mb-2 text-lg font-bold" className="max-w-xl" groupClassName="gap-3"
                      value={data.mode} onValueChange={(mode) => { if (mode !== data.mode) setAsking(mode as typeof options[number]["mode"]); }}>

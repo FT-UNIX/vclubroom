@@ -43,28 +43,39 @@ describe("UsersPage", () => {
     expect(within(await row("Sam Student")).queryByRole("button", { name: /Reset password/ })).toBeNull();   // a 42 account
   });
 
-  it("makes an admin and disables an account after confirming, and enables one at once", async () => {
+  it("makes an admin, disables and enables an account, each after a confirm with a reason (#1251)", async () => {
     renderPage();
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Make admin" }));
-    expect(within(await screen.findByRole("dialog")).getByText(/admin rights when they log in again/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Make admin" }));
+    const making = await screen.findByRole("dialog");
+    expect(within(making).getByText(/admin rights when they log in again/)).toBeTruthy();
+    fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
+    expect(await within(making).findByText("Add a reason.")).toBeTruthy();
+    expect(api.PATCH).not.toHaveBeenCalled();
+    fireEvent.change(within(making).getByLabelText("Reason (required)"), { target: { value: "Runs the welcome week" } });
+    fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
-      { params: { path: { userId: "u-nina" } }, body: { platformRole: "ADMIN", status: undefined, reason: undefined } }));
+      { params: { path: { userId: "u-nina" } }, body: { platformRole: "ADMIN", status: undefined, reason: "Runs the welcome week" } }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Disable" }));
     const disabling = await screen.findByRole("dialog");
+    expect(within(disabling).getByText(/won't come back if you enable them again/)).toBeTruthy();       // R9A-6
     fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));   // U-21: a reason first
-    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason.")).toBeTruthy();
     fireEvent.change(within(disabling).getByLabelText("Reason (required)"), { target: { value: "Left the school" } });
     fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
       { params: { path: { userId: "u-nina" } }, body: { platformRole: undefined, status: "DISABLED", reason: "Left the school" } }));
 
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Enable" }));
+    const enabling = await screen.findByRole("dialog");                                                  // R9A-5: not one silent click
+    expect(within(enabling).getByText("Sam Student can log in again.")).toBeTruthy();
+    expect(within(enabling).getByRole("heading", { name: "Enable Sam Student's account?" })).toBeTruthy();
+    fireEvent.change(within(enabling).getByLabelText("Reason (required)"), { target: { value: "Disabled by mistake" } });
+    fireEvent.click(within(enabling).getByRole("button", { name: "Enable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
-      { params: { path: { userId: "u-sam" } }, body: { platformRole: undefined, status: "ACTIVE", reason: undefined } }));
+      { params: { path: { userId: "u-sam" } }, body: { platformRole: undefined, status: "ACTIVE", reason: "Disabled by mistake" } }));
   });
 
   it("creates a local account with a generated temporary password", async () => {
@@ -80,6 +91,26 @@ describe("UsersPage", () => {
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users",
       { body: { username: "omar", displayName: "Omar Staff", email: undefined, temporaryPassword: password, admin: false, label: "GUEST" } }));
+  });
+
+  it("asks why when a new account is an admin from the start (#1251, R9A-1)", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "omar" } });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
+    fireEvent.click(within(dialog).getByRole("switch", { name: "Admin" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
+    expect(await within(dialog).findByText("Add a reason.")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "x".repeat(510) } });
+    expect(within(dialog).getAllByText("10 characters over").length).toBeGreaterThan(0);                                   // PT-31
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
+    expect(within(dialog).getByText("Use 500 characters or fewer. You're 10 over.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Runs the welcome week" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users",
+      { body: expect.objectContaining({ username: "omar", admin: true, reason: "Runs the welcome week" }) }));
   });
 
   it("prepares a new account for someone's 42 login (E37-S02)", async () => {
@@ -99,7 +130,7 @@ describe("UsersPage", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { method: "TEMPORARY_PASSWORD", temporaryPassword: "temp-pass-1" } } as never);
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Restore access" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Ticket (optional)"), { target: { value: "T-12" } });
+    fireEvent.change(within(dialog).getByLabelText("Request (optional)"), { target: { value: "T-12" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Set a temporary password" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Set temporary password" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/restore-access",

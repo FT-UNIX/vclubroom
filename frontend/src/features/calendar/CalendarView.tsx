@@ -43,6 +43,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
     title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${item.clubName} · ${item.title}` : item.title}`,
     start: item.start,
     end: item.end,
+    extendedProps: { at: { start: item.start, end: item.end } },      // the times as sent, for Week's block (CA-1)
     ...allDayIfLong(item.start, item.end),
     color: item.clubId ? clubHue(item.clubId, theme) : undefined,
     contrastColor: "var(--foreground)",
@@ -61,7 +62,9 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
       initialView={type}
       initialDate={date}
       headerToolbar={false}
-      timeZone="local"
+      // CA-1 (#1424): Lisbon, like every list and time on the site (calendar.md: grids stay Lisbon; the once-per-zone
+      // note says so). FullCalendar 7 does named zones itself, through temporal-polyfill; no plugin
+      timeZone="Europe/Lisbon"
       firstDay={1}
       height={week ? 640 : "auto"}
       scrollTime="08:00"
@@ -71,7 +74,8 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
       blockEventClass="club-block"
       eventContent={(arg) => (week && !arg.event.allDay ? (
         <span className="week-block">
-          <span className="week-time">{arg.event.start ? formatTime(arg.event.start) : ""}{arg.event.end ? `–${formatTime(arg.event.end)}` : ""}</span>
+          {/* CA-1: from the ISO times, not FullCalendar's Dates, which a named zone may shift */}
+          <span className="week-time">{weekTime(arg.event.extendedProps?.at as { start?: string; end?: string } | undefined)}</span>
           <span className="week-title">{arg.event.title}</span>
         </span>
       ) : true)}
@@ -96,6 +100,9 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
     </div>
   );
 }
+
+const weekTime = (at?: { start?: string; end?: string }) =>
+  `${at?.start ? formatTime(at.start) : ""}${at?.end ? `–${formatTime(at.end)}` : ""}`;
 
 const DAY = 86_400_000;
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/Lisbon" });
