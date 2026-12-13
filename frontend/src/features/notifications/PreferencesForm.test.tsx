@@ -125,7 +125,7 @@ describe("PreferencesForm", () => {
     await expandAll();
 
     expect((await toggle("Messages: push")).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getAllByText("Applies once a device has push on.").length).toBeGreaterThan(0);   // no device yet
+    expect(screen.getAllByText(/^Push applies once a device has push on\. Turn it on under/)).toHaveLength(1);   // no device yet; ST-1: once
     expect(screen.getByText("Default: in-app and push")).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "A report I made is dealt with: push" })).toBeNull();
     expect(screen.getAllByText("Email only").length).toBe(1);

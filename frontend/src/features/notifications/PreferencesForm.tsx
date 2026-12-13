@@ -111,6 +111,21 @@ export function PreferencesForm() {
       <p className="text-sm text-muted-foreground">
         Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, invitations to co-own a club, and being removed from a club.
       </p>
+      {/* ST-1: once, above the groups, not in every table's Push column */}
+      {!pushOnSomewhere && (
+        <p className="text-sm text-muted-foreground">
+          Push applies once a device has push on. Turn it on under{" "}
+          <a href="#this-device" className="text-link underline underline-offset-4"
+             onClick={(event) => {
+               const heading = document.getElementById("this-device");
+               if (!heading) return;
+               event.preventDefault();                         // there, and focus with it, so the keyboard is there too
+               heading.tabIndex = -1;
+               heading.scrollIntoView({ block: "start" });
+               heading.focus();
+             }}>This device</a>.
+        </p>
+      )}
       {[...new Set(visible.map(areaOf))].map((group) => {
         const area = AREAS[group];
         if (!area || area.hidden) return null;
@@ -159,7 +174,7 @@ export function PreferencesForm() {
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
                   <th scope="col" className="w-16 font-normal">In app</th>
                   <th scope="col" className="w-16 font-normal">Email</th>
-                  <th scope="col" className="w-16 font-normal">Push{!pushOnSomewhere && <span className="block text-[11px]">Applies once a device has push on.</span>}</th>
+                  <th scope="col" className="w-16 font-normal">Push</th>
                 </tr>
                 </thead>
                 <tbody className="divide-y">
