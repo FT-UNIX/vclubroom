@@ -83,8 +83,8 @@ export function useArchiveOwnClub(club: { id: string; name: string }) {
           params: { path: { clubId: club.id } }, body: reason?.trim() ? { reason: reason.trim() } : {},
         })).data as Club;
       } catch (error) {
-        if (error instanceof ApiError && error.code === "CLUB_ALREADY_ARCHIVED") throw new Error(`${club.name} is already archived.`);
-        throw new Error(`Couldn't archive ${club.name}. Try again.`);                 // FC2-7
+        if (error instanceof ApiError && error.code === "CLUB_ALREADY_ARCHIVED") throw new Error(`${club.name} is already archived.`, { cause: error });
+        throw new Error(`Couldn't archive ${club.name}. Try again.`, { cause: error });                 // FC2-7
       }
     },
     onSuccess: refresh,
@@ -100,9 +100,9 @@ export function useRestoreOwnClub(club: { id: string; name: string }) {
         return (await api.POST("/api/clubs/{clubId}/restore", { params: { path: { clubId: club.id } } })).data as Club;
       } catch (error) {
         if (error instanceof ApiError && error.code === "CLUB_RESTORE_EXPIRED") {
-          throw new Error(`It's been more than 30 days, so ${club.name} can't be restored. Anyone who was in it can ask to revive it.`);
+          throw new Error(`It's been more than 30 days, so ${club.name} can't be restored. Anyone who was in it can ask to revive it.`, { cause: error });
         }
-        throw new Error(`Couldn't restore ${club.name}. Try again.`);
+        throw new Error(`Couldn't restore ${club.name}. Try again.`, { cause: error });
       }
     },
     onSuccess: refresh,
