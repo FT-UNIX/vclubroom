@@ -25,6 +25,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   EVENT_UPDATED: { label: "An event I answered changes" },
   EVENT_CANCELLED: { label: "An event I answered is cancelled" },
   EVENT_REMINDER: { label: "Reminders before events I'm going to" },
+  EVENT_HOST_CHANGED: { label: "I'm made the host of an event" },
   NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
   DIRECT_MESSAGE_MENTION: { label: "Someone mentions me in a group conversation" },
   GROUP_INVITED: { label: "Someone invites me back into a group I left" },
@@ -61,5 +62,5 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   OWNERSHIP_INVITATION_WITHDRAWN: { label: "My invitation to co-own a club is withdrawn" },
   // #1190
   CHAT_MENTION: { label: "Someone mentions me in a club chat" },
-  OWNERSHIP_INVITATION_EXPIRED: { label: "An ownership invitation I sent ends" },
+  OWNERSHIP_INVITATION_EXPIRED: { label: "An invitation to co-own a club ends" },
 };

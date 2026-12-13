@@ -17,12 +17,12 @@ type Type = NonNullable<Preference["type"]>;
 
 /** The six areas (E34-S05, U-09), in the order the page shows them, with what each covers. */
 const AREAS: { group: PreferenceGroup; title: string; about: string }[] = [
-  { group: "CLUBS", title: "Clubs", about: "Posts, replies, join requests, reports" },
+  { group: "CLUBS", title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
   { group: "EVENTS", title: "Events", about: "New events, changes, reminders" },
-  { group: "MESSAGES", title: "Messages", about: "Direct messages" },
-  { group: "GOALS", title: "Goals", about: "Reminders and finished goals" },
-  { group: "PEOPLE", title: "People", about: "Friends and the community" },
-  { group: "ACCOUNT", title: "Account", about: "Support tickets, tokens, security" },
+  { group: "MESSAGES", title: "Messages", about: "Direct and group messages, mentions" },
+  { group: "GOALS", title: "Goals", about: "Things due" },
+  { group: "PEOPLE", title: "People", about: "Community" },
+  { group: "ACCOUNT", title: "Account", about: "Help & feedback requests, tokens, security" },
 ];
 
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
@@ -78,6 +78,10 @@ export function PreferencesForm() {
 
   return (
     <div className="space-y-4">
+      {/* SM-6 (N-2): what no switch here turns off */}
+      <p className="text-sm text-muted-foreground">
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, admin actions on your account, and invitations to co-own a club.
+      </p>
       {AREAS.map(({ group, title, about }) => {
         const rows = visible.filter((p) => areaOf(p) === group);
         if (rows.length === 0) return null;
