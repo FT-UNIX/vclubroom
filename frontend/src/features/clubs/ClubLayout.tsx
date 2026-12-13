@@ -16,6 +16,7 @@ import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
 import { ArchivedBanner } from "./ArchivedBanner";
 import { visibleSettingsTabs } from "./settingsTabs";
+import { settingsTitle } from "./settingsTabs";
 
 type Viewer = { membership: MembershipView | undefined; admin: boolean };
 
@@ -44,7 +45,9 @@ export function ClubLayout() {
   // E58-S01: a chat channel takes the height left under the club's header; only its messages scroll
   const chat = useInChatLayout();
   const rest = pathname.slice(`/c/${slug}/`.length);
-  const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
+  // round 11: a settings page names itself too, "Invite links · Robot Lab · Clubroom"
+  const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label
+    ?? (rest.startsWith("settings") ? settingsTitle(rest) : "Home");
   const inChannel = rest.startsWith("s/");
   const missing = error instanceof ApiError && error.status === 404;
   usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name);
