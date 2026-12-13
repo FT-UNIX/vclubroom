@@ -36,8 +36,10 @@ describe("the API client", () => {
   });
 
   it("words a request that never arrived and a server failure, never \"Failed to fetch\" or \"HTTP 500\" (#1060, #1020)", async () => {
-    const offline = await api.GET("/api/me", { baseUrl: "http://localhost", fetch: vi.fn(async () => { throw new TypeError("Failed to fetch"); }) })
-      .catch((e: unknown) => e);
+    // the app's own fetch path (the client's send), not a per-call fetch, which would bypass it
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    const offline = await api.GET("/api/me", { baseUrl: "http://localhost" }).catch((e: unknown) => e);
+    vi.unstubAllGlobals();
     expect(offline).toBeInstanceOf(NetworkError);
     expect((offline as Error).message).toBe(OFFLINE_WORDS);
 

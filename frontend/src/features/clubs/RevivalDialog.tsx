@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -32,7 +32,7 @@ export function RevivalDialog({ club }: { club: Club }) {
       },
       onError: (error) => toast.error(error instanceof ApiError && error.code === "REVIVAL_ALREADY_REQUESTED"
         ? "You already asked to revive this club. An admin will answer soon."
-        : error.message),
+        : describeError(error)),
     });
   }
 
