@@ -35,3 +35,20 @@ export function endsLine(endsOn: string | null | undefined, today: string = club
 export function clubDayAfter(days: number, today: string = clubToday()): string {
   return new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
+
+const shortDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * GL-1: the last Lisbon day an ended goal can be reopened ("2026-12-10", or a moment the server sends), or null once
+ * that day is over (then there's no Reopen and no line).
+ */
+export function reopenDay(reopenUntil: string | null | undefined, now: Date = new Date()): string | null {
+  if (!reopenUntil) return null;
+  const day = reopenUntil.length > 10 ? lisbonDay(reopenUntil) : reopenUntil;
+  return day < lisbonDay(now) ? null : day;
+}
+
+/** "You can reopen it until 10 Dec." */
+export function reopenLine(day: string): string {
+  return `You can reopen it until ${shortDay.format(new Date(`${day}T00:00:00Z`))}.`;
+}

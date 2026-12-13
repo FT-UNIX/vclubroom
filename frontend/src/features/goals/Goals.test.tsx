@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
+import { toast } from "sonner";
 import { ClubGoalsPage } from "./ClubGoalsPage";
 import { FeaturedGoalStrip } from "./FeaturedGoalStrip";
 import { GoalPage } from "./GoalPage";
@@ -84,42 +86,61 @@ describe("Club goals (E36-S01)", () => {
     expect(api.PATCH).toHaveBeenCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: true } });
     cleanup();
 
-    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true } } as never);
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true, reopenUntil: "2099-12-10" } } as never);
     inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Reopen goal" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenLastCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: false } }));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune is open again.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
-    const reopened = toastSuccess.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    const reopened = toastSuccess.mock.calls.at(-1)![1] as { action: { onClick: (event: never) => void } };
     toastSuccess.mockClear();
-    reopened.action.onClick();                                          // Undo ends it again: told as ended, no Undo
+    reopened.action.onClick({ preventDefault: vi.fn() } as never);                                          // Undo ends it again: told as ended, no Undo
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune ended."));
     expect(api.PATCH).toHaveBeenLastCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: true } });
   });
 
   it("an old Reopen toast's Undo goes once End or Reopen is pressed again, and never races a change (GL-1 review)", async () => {
-    vi.mocked(api.GET).mockResolvedValueOnce({ data: { ...dune, archived: true, ended: true, endedBefore: true } } as never)
+    vi.mocked(api.GET).mockResolvedValueOnce({ data: { ...dune, archived: true, ended: true, reopenUntil: "2099-12-10", endedBefore: true } } as never)
       .mockReturnValue(new Promise(() => {}) as never);                     // refetches never answer: the PATCHes decide
-    const open = { ...dune, endedBefore: true }, closed = { ...open, archived: true, ended: true };
+    const open = { ...dune, endedBefore: true }, closed = { ...open, archived: true, ended: true, reopenUntil: "2099-12-10" };
     vi.mocked(api.PATCH).mockResolvedValueOnce({ data: open } as never).mockResolvedValueOnce({ data: closed } as never)
       .mockReturnValueOnce(new Promise(() => {}) as never);                 // the second Reopen stays out
     toastSuccess.mockReturnValueOnce("reopened-1");
     inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Reopen goal" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune is open again.", expect.anything()));
-    const firstUndo = (toastSuccess.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick;
+    const firstUndo = (toastSuccess.mock.calls.at(-1)![1] as { action: { onClick: (event: { preventDefault: () => void }) => void } }).action.onClick;
     fireEvent.click(await screen.findByRole("button", { name: "End goal" }));
     expect(toastDismiss).toHaveBeenCalledWith("reopened-1");               // its Undo is gone
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "End goal" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reopen goal" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledTimes(3));
-    firstUndo();                                                            // pressed anyway, while the Reopen is out
+    const keepOpen = vi.fn();
+    firstUndo({ preventDefault: keepOpen });                                // pressed anyway, while the Reopen is out
     expect(api.PATCH).toHaveBeenCalledTimes(3);
+    expect(keepOpen).toHaveBeenCalled();                                    // its toast stays, for a later press
+    expect(screen.getByRole("button", { name: "Reopening…" })).toBeTruthy();   // F460-2
+  });
+
+  it("says until when an ended goal can be reopened, then offers no Reopen, and a stale Reopen says why (GL-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true, reopenUntil: "2099-12-10" } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByText("You can reopen it until 10 Dec.")).toBeTruthy();
+    vi.mocked(api.PATCH).mockRejectedValue(new ApiError(409, { status: 409, code: "GOAL_REOPEN_EXPIRED", detail: "Too late." }));
+    fireEvent.click(screen.getByRole("button", { name: "Reopen goal" }));
+    await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Read Dune ended more than 7 days ago, so it can't be reopened.", expect.anything()));
+    cleanup();
+
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true, reopenUntil: "2020-01-01" } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByRole("button", { name: "Delete…" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reopen goal" })).toBeNull();
+    expect(screen.queryByText(/You can reopen it/)).toBeNull();
   });
 
   it("ending a goal that ended before says nobody is told again (GL-1)", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, endedBefore: true } } as never);
-    vi.mocked(api.PATCH).mockResolvedValue({ data: { ...dune, archived: true, ended: true, endedBefore: true } } as never);
+    vi.mocked(api.PATCH).mockResolvedValue({ data: { ...dune, archived: true, ended: true, reopenUntil: "2099-12-10", endedBefore: true } } as never);
     inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
     fireEvent.click(await screen.findByRole("button", { name: "End goal" }));
     const dialog = await screen.findByRole("dialog");

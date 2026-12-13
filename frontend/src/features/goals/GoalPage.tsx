@@ -23,7 +23,8 @@ import { useTickWithUndo } from "./useTickWithUndo";
 import { UNDO_MS, useUndoable } from "@/shared/ui/useUndoable";
 import { Switch } from "@/shared/ui/switch";
 import { EndDateEditor } from "./EndDateEditor";
-import { endsLine } from "./endsOn";
+import { endsLine, reopenDay, reopenLine } from "./endsOn";
+import { goalKeys } from "./keys";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
@@ -71,15 +72,21 @@ export function GoalPage() {
     if (reopenedToast.current !== null && typeof toast.dismiss === "function") toast.dismiss(reopenedToast.current);
     reopenedToast.current = null;
   };
-  const changing = change.isPending;                                  // End or Reopen waits for its answer (GL-1 review)
+  const changing = change.isPending;
+  const reopenUntil = goal.archived ? reopenDay(goal.reopenUntil) : null;                                  // End or Reopen waits for its answer (GL-1 review)
   const reopen = () => change.mutate({ archived: false }, {
-    onError,
+    // GL-1: a page from before the 7 days ran out says so, and reads the goal again (its Reopen goes)
+    onError: (error) => {
+      toastError(error, "reopen it", { known: { GOAL_REOPEN_EXPIRED: `${goal.title} ended more than 7 days ago, so it can't be reopened.` } });
+      if (error instanceof ApiError && error.code === "GOAL_REOPEN_EXPIRED") void queryClient.invalidateQueries({ queryKey: goalKeys.all });
+    },
     onSuccess: () => {
       reopenedToast.current = toast.success(`${goal.title} is open again.`, { duration: UNDO_MS, action: {
         // GL-1: undoing ends it again, and nobody is told twice (the server sends GOAL_ENDED once), so no Undo of that
-        label: "Undo", onClick: () => {
-          // GL-1 review: read now, not from the render that made the toast, so a change still out can't race
-          if (queryClient.isMutating({ mutationKey: changeGoalKey(goalId) }) > 0) return;
+        label: "Undo", onClick: (event) => {
+          // GL-1 review: read now, not from the render that made the toast, so a change still out can't race; the
+          // toast stays, so Undo can be pressed again once it's saved
+          if (queryClient.isMutating({ mutationKey: changeGoalKey(goalId) }) > 0) { event.preventDefault(); return; }
           reopenedToast.current = null;
           change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${goal.title} ended.`) });
         },
@@ -107,6 +114,8 @@ export function GoalPage() {
         </p>
         {/* GO-2 (#1375): "Ends Fri 15 Jan · 12 days left", "Ends today", "Ended on Fri 15 Jan" */}
         {endsLine(goal.endsOn) && <p className="text-sm">{endsLine(goal.endsOn)}</p>}
+        {/* GL-1: managers see how long Reopen lasts; after that, neither the line nor Reopen */}
+        {goal.canManage && goal.archived && reopenUntil && <p className="text-sm text-muted-foreground">{reopenLine(reopenUntil)}</p>}
         {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
         {!clubOpen && <p className="text-sm text-muted-foreground">{readOnlyLine(club.name, club.status)}</p>}
         {goal.challenge ? (
@@ -197,10 +206,13 @@ export function GoalPage() {
             </Button>
           )}
           {/* GL-1: ending tells everyone who joined (#1391), so it asks first; reopening is a quiet correction, with Undo */}
-          <Button variant="outline" size="sm" aria-disabled={changing || undefined}
-                  onClick={() => { if (changing) return; dropReopenedUndo(); if (goal.archived) reopen(); else setEnding(true); }}>
-            {goal.archived ? "Reopen goal" : "End goal"}
-          </Button>
+          {(!goal.archived || reopenUntil) && (
+            <Button variant="outline" size="sm" aria-disabled={changing || undefined}
+                    onClick={() => { if (changing) return; dropReopenedUndo(); if (goal.archived) reopen(); else setEnding(true); }}>
+              {/* F460-2: says it's working while the reopen is out */}
+              {!goal.archived ? "End goal" : changing && change.variables?.archived === false ? "Reopening…" : "Reopen goal"}
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}

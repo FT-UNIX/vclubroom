@@ -4748,6 +4748,8 @@ export interface components {
             endsOn?: string | null;
             /** @description GL-1 (#1391, hand-typed until #489's snapshot): the goal has ended before, so ending it again tells nobody */
             endedBefore?: boolean;
+            /** @description GL-1 (#1391, hand-typed until #489's snapshot): the last day an ended goal can be reopened; null once it can't */
+            reopenUntil?: string | null;
         };
         GoalLeaderboardEntry: {
             /** Format: int32 */
