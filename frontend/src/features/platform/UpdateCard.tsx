@@ -1,0 +1,58 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { SparklesIcon } from "lucide-react";
+import { useMe } from "@/features/auth";
+import { api } from "@/shared/api/client";
+import { Link } from "@/shared/navigation";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { useAnnouncement } from "./announcement";
+
+/** The release AN-3 announces: the announced version once its cut has passed, else null. */
+function useAnnouncedVersion(now: Date = new Date()): string | null {
+  const announcement = useAnnouncement();
+  if (!announcement?.version || !announcement.cutAt || new Date(announcement.cutAt) > now) return null;
+  return announcement.version;
+}
+
+/**
+ * #1236 AN-3: whether Home's "Clubroom has been updated" card applies: logged in, after the cut, and this account
+ * hasn't seen it for this version yet (/api/me's updateCardSeen). For HomeCards' "updated" place (LY-8).
+ */
+export function useUpdateCardApplies(): boolean {
+  const { data: me } = useMe();
+  const version = useAnnouncedVersion();
+  return !!me && !!version && me.updateCardSeen !== version;
+}
+
+/**
+ * #1236 AN-3: once per account. Dismiss or See what's new hides it at once, here and on the account's other devices
+ * (POST /api/me/update-card-seen); if that fails it shows again on the next visit.
+ */
+export function UpdateCard() {
+  const queryClient = useQueryClient();
+  const { data: me } = useMe();
+  const version = useAnnouncedVersion();
+  const seen = useMutation({
+    mutationFn: async (v: string) => { await api.POST("/api/me/update-card-seen", { body: { version: v } }); },
+    onMutate: (v) => { if (me) queryClient.setQueryData(["me"], { ...me, updateCardSeen: v }); },
+  });
+  if (!me || !version || me.updateCardSeen === version) return null;
+  // errors: seen.mutate() may fail quietly: the card is hidden already (onMutate) and shows again next visit
+  const markSeen = () => seen.mutate(version);
+  return (
+    <section aria-labelledby="update-card-title" className="max-w-2xl rounded-xl border bg-card p-4">
+      <div className="flex items-start gap-3">
+        <SparklesIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1 space-y-3">
+          <div>
+            <h2 id="update-card-title" className="font-semibold">Clubroom has been updated</h2>
+            <p className="text-sm text-muted-foreground">A new Home, notifications on your phone, and clearer messages when something goes wrong.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/changelog" onClick={markSeen} className={buttonVariants({ size: "sm" })}>See what's new</Link>
+            <Button variant="ghost" size="sm" onClick={markSeen}>Dismiss</Button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

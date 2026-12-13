@@ -2642,6 +2642,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/update-card-seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1236 (AN-3), hand-typed until the backend's snapshot: this account has seen the version's Home card; an older version is ignored. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/announcement": {
         parameters: {
             query?: never;
@@ -5281,6 +5321,8 @@ export interface components {
              * @description #1236 (AN1-1, hand-typed until #597): when this login ends at the session end; null if it doesn't
              */
             sessionEndsAt?: string | null;
+            /** @description #1236 (AN-3, hand-typed until the backend's snapshot): the version whose Home card this account has seen */
+            updateCardSeen?: string | null;
         };
         LoginRequest: {
             username: string;
