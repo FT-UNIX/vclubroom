@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { holdSend } from "./heldSends";
 import { followSessionAcrossTabs, tagOf } from "./sessionTabs";
 import { LOGGED_OUT_ELSEWHERE, signedInAs } from "./signedInAs";
 
@@ -56,6 +57,19 @@ describe("followSessionAcrossTabs (#1083)", () => {
 
     expect(a.reload).toHaveBeenCalledTimes(1);
     expect(a.client.getQueryData(["conversations"])).toBeUndefined();
+  });
+
+  it("drops what's held behind an Undo before it empties and reloads (#1398)", async () => {
+    const stale = tab("ada");
+    const login = tab(null);
+    await settled();
+    const order: string[] = [];
+    holdSend(() => order.push("dropped"));
+    stale.reload.mockImplementation(() => order.push("reloaded"));
+
+    login.client.setQueryData(["me"], { id: "bob", login: "bob" });
+
+    await waitFor(() => expect(order).toEqual(["dropped", "reloaded"]));
   });
 
   it("changes nothing when the same person's details change", async () => {
