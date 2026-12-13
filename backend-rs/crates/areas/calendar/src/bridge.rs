@@ -221,13 +221,13 @@ pub async fn account_disabled(pool: &PgPool, e: AccountDisabled, now: OffsetDate
     Ok(moved.len() as u64)
 }
 
-/// "You're now hosting Robot night (Thu 17 Dec, 18:00) in Robot Lab. Ana can't host it any more.", in Lisbon's time.
+/// "Robot night (Thu 17 Dec, 18:00) in Robot Lab is yours to run now. Ana can't host it any more.", in Lisbon's time.
 fn host_notice(title: &str, starts_at: OffsetDateTime, club: &str, name: &str) -> String {
     let when = jiff::Timestamp::from_second(starts_at.unix_timestamp())
         .ok()
         .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
         .map_or_else(String::new, |z| z.strftime("%a %-d %b, %H:%M").to_string());
-    format!("You're now hosting {title} ({when}) in {club}. {name} can't host it any more.")
+    format!("{title} ({when}) in {club} is yours to run now. {name} can't host it any more.")
 }
 
 #[cfg(test)]
@@ -239,7 +239,7 @@ mod host_tests {
         let starts = time::macros::datetime!(2026-12-17 18:00 UTC);
         assert_eq!(
             host_notice("Robot night", starts, "Robot Lab", "Ana"),
-            "You're now hosting Robot night (Thu 17 Dec, 18:00) in Robot Lab. Ana can't host it any more."
+            "Robot night (Thu 17 Dec, 18:00) in Robot Lab is yours to run now. Ana can't host it any more."
         );
         let summer = time::macros::datetime!(2027-07-01 17:00 UTC);
         assert!(host_notice("X", summer, "C", "A").contains("(Thu 1 Jul, 18:00)"));
