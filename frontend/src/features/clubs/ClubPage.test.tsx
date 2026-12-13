@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -8,6 +8,7 @@ import { ClubChannelsPage } from "./ClubChannelsPage";
 import { ClubHome } from "./ClubHome";
 import { ClubLayout } from "./ClubLayout";
 import { TestRouter } from "@/shared/navigation/testing";
+import { PageHeader } from "@/shared/ui/PageHeader";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
@@ -162,5 +163,17 @@ describe("club page", () => {
 
     expect(await screen.findByText("This club isn't available.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
+  });
+
+  it("names a settings page by its section and the club, whatever its header says (PT-1, #1335)", async () => {
+    backend(chess, owner);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/c/chess-club/settings/roles" path="/c/:slug" layouts={[<ClubLayout key="club" />]} routes={{
+          "/c/:slug/settings/roles": <PageHeader level={2} title="Roles and permissions" />,
+        }}><ClubHome /></TestRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(document.title).toBe("Roles · Settings · Chess Club · Clubroom"));
   });
 });

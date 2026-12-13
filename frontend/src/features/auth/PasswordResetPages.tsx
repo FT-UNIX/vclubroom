@@ -7,10 +7,12 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 const MIN = 10;
 
 function Frame({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+  usePageTitle(title);                                     // PT-3 (#1335): the tab says which step this is
   return (
     <div className="mx-auto max-w-sm py-10">
       <Card>

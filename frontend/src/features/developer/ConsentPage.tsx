@@ -9,6 +9,7 @@ import { ConsentLine, consentLine } from "./scopes";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 function hostOf(url: string): string {
   try {
@@ -24,6 +25,7 @@ function hostOf(url: string): string {
  * what the app is for, E31-S01). Consent is remembered per app and set of scopes; it's asked again only for new ones.
  */
 export function ConsentPage() {
+  usePageTitle("Allow an app");                              // PT-3 (#1335)
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";

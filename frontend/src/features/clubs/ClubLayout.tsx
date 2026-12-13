@@ -5,7 +5,7 @@ import { useMe } from "@/features/auth";
 import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } from "@/features/membership";
 import { SpaceSidebar } from "@/features/spaces";
 import { ApiError } from "@/shared/api/errors";
-import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { TitleFromLayout, usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { buttonVariants } from "@/shared/ui/button";
 import { CustomEmojiProvider } from "@/features/emoji";
@@ -15,7 +15,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
 import { ArchivedBanner } from "./ArchivedBanner";
-import { visibleSettingsTabs } from "./settingsTabs";
+import { settingsSectionOf, visibleSettingsTabs } from "./settingsTabs";
 
 type Viewer = { membership: MembershipView | undefined; admin: boolean };
 
@@ -47,7 +47,10 @@ export function ClubLayout() {
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
   const missing = error instanceof ApiError && error.status === 404;
-  usePageTitle(missing ? "Club isn't available" : current === "Home" ? null : current, missing ? null : club?.name);
+  // PT-1 (#1335): settings pages are named by their section, "Roles · Settings · Chess"; the pages' headers stay quiet
+  const settings = rest === "settings" || rest.startsWith("settings/");
+  usePageTitle(missing ? "Club isn't available" : settings ? settingsSectionOf(rest) : current === "Home" ? null : current,
+    missing ? null : settings ? "Settings" : null, missing ? null : club?.name);
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
@@ -117,7 +120,7 @@ export function ClubLayout() {
           {/* E39-S02: the club's own emoji in everything below, for its members */}
           <CustomEmojiProvider clubId={club.id ?? ""} label={club.name ?? "This club"} iconUrl={club.avatarUrl}
                                enabled={!!membership?.member || !!me?.admin}>
-            <Outlet context={club} />
+            <TitleFromLayout.Provider value={settings}><Outlet context={club} /></TitleFromLayout.Provider>
           </CustomEmojiProvider>
         </section>
       </div>

@@ -13,6 +13,11 @@ const SETTINGS_TABS: { path: string; label: string; visible: (membership: Member
   { path: "ownership", label: "Ownership", visible: (m) => !!m?.owner },
 ];
 
+/** PT-1 (#1335): the settings section an address is in ("settings/roles" → "Roles"), for the tab's title. */
+export function settingsSectionOf(rest: string): string | undefined {
+  return SETTINGS_TABS.find((tab) => rest.startsWith(`settings/${tab.path}`))?.label;
+}
+
 export function visibleSettingsTabs(membership: MembershipView | undefined) {
   return SETTINGS_TABS.filter((tab) => tab.visible(membership));
 }
