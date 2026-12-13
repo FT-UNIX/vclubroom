@@ -22,7 +22,7 @@ export function BackLink({ to, onClick, ...rest }: LinkProps) {
 
 /** One look for a page's own back link (phone-web item 4, TZ-5 #1089): a 44 px target, "‹ Label". */
 export const BACK_LINK =
-  "-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md pr-2 text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+  "-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md pr-2 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /**
  * "‹ Label" for a page with no other way out (the installed app has no browser back button): back in this tab's history
