@@ -32,7 +32,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   GROUP_REMOVED: { label: "Someone removes me from a group" },
   FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
   FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
-  COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
+  COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message in Community" },         // NS-3
   COMMUNITY_RULES_UPDATED: { label: "The Community rules change" },
   PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
   GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
@@ -58,7 +58,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   CLUB_MEMBERSHIP_REMOVED: { label: "I'm removed from a club" },
   CLUB_ROLES_CHANGED: { label: "My roles in a club change" },
   ACCOUNT_DISABLED: { label: "My account is disabled" },
-  COMMUNITY_CONTENT_RESTORED: { label: "A moderator restores my post or message" },
+  COMMUNITY_CONTENT_RESTORED: { label: "A moderator puts back my post or message" },                  // NS-3 (MO-3's word)
   OWNERSHIP_INVITATION_WITHDRAWN: { label: "My invitation to co-own a club is withdrawn" },
   // #1190
   CHAT_MENTION: { label: "Someone mentions me in a club chat" },

@@ -25,10 +25,10 @@ export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidd
   CLUBS: { title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
   EVENTS: { title: "Events", about: "New events, changes, reminders" },
   MESSAGES: { title: "Messages", about: "Direct and group messages, mentions" },
-  GOALS: { title: "Goals", about: "Things due" },
-  PEOPLE: { title: "People", about: "Community" },
+  GOALS: { title: "Goals", about: "Things due, and goals that start and end" },          // NS-5
+  PEOPLE: { title: "People", about: "Friends and the Community rules" },                  // NS-2
   BADGES: { title: "Badges", about: "Badges you earn", hidden: true },
-  MODERATION: { title: "Moderation", about: "Reports to review, and what happened to yours" },
+  MODERATION: { title: "Moderation", about: "Reports to review, and what moderators decide about your posts and reports" },
   ACCOUNT: { title: "Account", about: "Help & feedback requests, tokens, security" },
   ADMIN: { title: "Admin", about: "Clubs to approve, revivals, two-factor lockouts" },
 };
@@ -40,6 +40,7 @@ function areaOf(p: Preference): PreferenceGroup {
   if (t.startsWith("EVENT_")) return "EVENTS";
   if (t.startsWith("GOAL_")) return "GOALS";
   if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
+  if (t === "COMMUNITY_CONTENT_REMOVED" || t === "COMMUNITY_CONTENT_RESTORED") return "MODERATION";   // NS-2
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
   if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
   return "CLUBS";
@@ -106,7 +107,7 @@ export function PreferencesForm() {
       <p role="status" className="sr-only">{saved}</p>
       {/* SM-6 (N-2): what no switch here turns off */}
       <p className="text-sm text-muted-foreground">
-        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, and invitations to co-own a club.
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, invitations to co-own a club, and being removed from a club.
       </p>
       {[...new Set(visible.map(areaOf))].map((group) => {
         const area = AREAS[group];

@@ -162,7 +162,7 @@ describe("PreferencesForm", () => {
     const shown = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(shown).toEqual(["Clubs", "Events", "Messages", "Goals", "People", "Moderation", "Account", "Admin"]);
     expect(groups.filter((g) => g !== "BADGES").length).toBe(shown.length);
-    expect(screen.getByText("Reports to review, and what happened to yours")).toBeTruthy();
+    expect(screen.getByText("Reports to review, and what moderators decide about your posts and reports")).toBeTruthy();
     expect(screen.getByText(/changes an admin makes to your account, and invitations to co-own a club\.$/)).toBeTruthy();   // F407-4
   });
 });
