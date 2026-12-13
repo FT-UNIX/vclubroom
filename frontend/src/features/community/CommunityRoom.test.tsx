@@ -14,6 +14,7 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
 vi.mock("@/features/profiles", () => ({
   useBlocks: () => ({ data: [{ person: { id: "pest" } }] }),
+  useBlockedIds: () => new Set(["pest"]),                       // ChatThread hides blocked people from the announcer
   BlockedContent: ({ children }: { children: ReactNode }) => children,
 }));
 const live: { destination: string | null; handler: ((e: RealtimeEnvelope<unknown>) => void) | null } = { destination: null, handler: null };
