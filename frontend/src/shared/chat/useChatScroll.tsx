@@ -137,7 +137,7 @@ export function NewMessagesPill({ count, onClick }: { count: number; onClick: ()
       <p aria-live="polite" className="sr-only">{count > 0 ? announced : ""}</p>
       {count > 0 && (
     <button type="button" onClick={onClick} onPointerDown={(e: PointerEvent) => e.preventDefault()}
-            className="absolute bottom-3 left-1/2 z-10 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-11">
+            className="absolute bottom-3 left-1/2 z-10 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring pointer-coarse:h-11">
       {label}
       <ArrowDownIcon aria-hidden="true" className="size-4" />
     </button>

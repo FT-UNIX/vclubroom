@@ -76,7 +76,7 @@ export function ConversationPage() {
         <GroupPanel conversation={conversation} meId={me?.id} trigger={(open) => (
           // E58-S06: the stacked avatars and the name open the group panel
           <button type="button" onClick={open} aria-haspopup="dialog"
-                  className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                  className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
             <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
             <span className="min-w-0 flex-1">
               <span role="heading" aria-level={level} className="block truncate text-base leading-tight font-semibold">{name}</span>
@@ -142,8 +142,8 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
       </span>
     </>
   );
-  const look = "-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 outline-none";
+  const look = "-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 outline-hidden";
   return person?.login
-    ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>{body}</Link>
+    ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>{body}</Link>
     : <div className={look}>{body}</div>;
 }
