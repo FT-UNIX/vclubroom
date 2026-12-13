@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { LazyEventDialog, UpcomingEvents } from "@/features/calendar";
 import { ClubFeed } from "@/features/forum";
-import { FeaturedGoalStrip } from "@/features/goals";
+import { FeaturedGoalStrip, readOnlyLine } from "@/features/goals";
 import { can, useMyMembership } from "@/features/membership";
 import { useBusyChannels, useClubSpaces } from "@/features/spaces";
 import { Markdown } from "@/shared/ui/Markdown";
@@ -46,7 +46,7 @@ export function ClubHome() {
                         onPlan={canPlan ? () => setPlanning(true) : undefined} />
       )}
       {open && club.id && club.slug && (
-        <FeaturedGoalStrip clubId={club.id} slug={club.slug} archivedClub={club.status === "ACTIVE" ? undefined : club.name ?? "This club"} />
+        <FeaturedGoalStrip clubId={club.id} slug={club.slug} readOnly={club.status === "ACTIVE" ? undefined : readOnlyLine(club.name, club.status)} />
       )}
       {/* Newcomers first meet what the club is about; members already know, and find it under About. */}
       {!member && (

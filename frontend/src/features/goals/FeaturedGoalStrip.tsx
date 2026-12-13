@@ -12,10 +12,16 @@ import { useTickWithUndo } from "./useTickWithUndo";
  * one-tap "I'm done" for my next unfinished item. A featured challenge reads like the goals list instead: streak, who
  * checked in today, and the check-in button. Nothing for non-members, or when nothing is featured.
  */
-export function FeaturedGoalStrip({ clubId, slug, archivedClub }: {
+/** GA-1 (R6D-6, FGA1-1): why a club's goals can't change: archived, or suspended (paused). */
+export function readOnlyLine(club: string | undefined, status: string | undefined) {
+  const name = club ?? "This club";
+  return status === "SUSPENDED" ? `${name} is suspended, so this goal is paused.` : `${name} is archived, so this goal is read-only.`;
+}
+
+export function FeaturedGoalStrip({ clubId, slug, readOnly }: {
   clubId: string; slug: string;
-  /** GA-1 (R6D-6): the club's name when it's archived; its goals are then read-only, with no check-in or tick. */
-  archivedClub?: string;
+  /** GA-1 (R6D-6): set while the club isn't active, saying why (readOnlyLine); no check-in or tick then. */
+  readOnly?: string;
 }) {
   const { data: goals } = useClubGoals(clubId);
   const tick = useTickWithUndo();
@@ -30,10 +36,10 @@ export function FeaturedGoalStrip({ clubId, slug, archivedClub }: {
       <section aria-label="Featured goal" className="flex flex-wrap items-center gap-3 rounded-xl bg-duck-soft px-4 py-3 text-sm text-on-duck-soft">
         <Link to={`/c/${slug}/goals/${goal.id}`} className="font-bold hover:underline">{goal.title}</Link>
         <span><StreakCount value={goal.challenge.currentStreak} /> · {goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in</span>
-        {!goal.ended && !archivedClub && (
+        {!goal.ended && !readOnly && (
           <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} className="ml-auto" />
         )}
-        {archivedClub && <ReadOnly club={archivedClub} />}
+        {readOnly && <ReadOnly line={readOnly} />}
       </section>
     );
   }
@@ -47,8 +53,8 @@ export function FeaturedGoalStrip({ clubId, slug, archivedClub }: {
           <Faces people={lastDone.finishers} /> {lastDone.doneCount} of {goal.joiners} at “{lastDone.title}”
         </span>
       )}
-      {archivedClub && <ReadOnly club={archivedClub} />}
-      {next && !goal.ended && !archivedClub && (goal.progress === "PERSONAL" || goal.joined || goal.canManage) && (
+      {readOnly && <ReadOnly line={readOnly} />}
+      {next && !goal.ended && !readOnly && (goal.progress === "PERSONAL" || goal.joined || goal.canManage) && (
         <button type="button" onClick={() => tick(next.id ?? "", true, next.title)}
                 className={buttonVariants({ variant: "primary", className: "ml-auto" })}>
           I'm done: {next.title}
@@ -58,6 +64,6 @@ export function FeaturedGoalStrip({ clubId, slug, archivedClub }: {
   );
 }
 
-function ReadOnly({ club }: { club: string }) {
-  return <span className="ml-auto text-xs">{club} is archived, so this goal is read-only.</span>;
+function ReadOnly({ line }: { line: string }) {
+  return <span className="ml-auto text-xs">{line}</span>;
 }

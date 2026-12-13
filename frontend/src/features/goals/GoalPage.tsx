@@ -13,6 +13,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
+import { readOnlyLine } from "./FeaturedGoalStrip";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
@@ -55,7 +56,7 @@ export function GoalPage() {
           {goal.ended && " · Ended"}
         </p>
         {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
-        {!clubOpen && <p className="text-sm text-muted-foreground">{club.name ?? "This club"} is archived, so this goal is read-only.</p>}
+        {!clubOpen && <p className="text-sm text-muted-foreground">{readOnlyLine(club.name, club.status)}</p>}
         {goal.challenge ? (
           <div className="space-y-2">
             <StreakRow challenge={goal.challenge} />

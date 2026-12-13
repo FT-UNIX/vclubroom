@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
-import { FeaturedGoalStrip } from "./FeaturedGoalStrip";
+import { FeaturedGoalStrip, readOnlyLine } from "./FeaturedGoalStrip";
 import { StreakRow } from "./StreakRow";
 import { TodayStrip } from "./TodayStrip";
 
@@ -66,10 +66,11 @@ describe("Challenges (E36-S02)", () => {
       { id: "c1", title: "A puzzle a day", featured: true, kind: "CHALLENGE", progress: "PERSONAL", itemCount: 0, myDone: 0, joiners: 3,
         challenge: { currentStreak: 12, checkedInCount: 3, checkedIn: false, recent: [] } },
     ] } as never);
-    wrap(<FeaturedGoalStrip clubId="club" slug="chess" archivedClub="Chess Club" />);
+    wrap(<FeaturedGoalStrip clubId="club" slug="chess" readOnly={readOnlyLine("Chess Club", "ARCHIVED")} />);
     const strip = await screen.findByRole("region", { name: "Featured goal" });
     expect(within(strip).getByText("Chess Club is archived, so this goal is read-only.")).toBeTruthy();
     expect(within(strip).queryByRole("button")).toBeNull();
+    expect(readOnlyLine("Chess Club", "SUSPENDED")).toBe("Chess Club is suspended, so this goal is paused.");   // FGA1-1
   });
 
   it("the Today strip shows nothing when there's nothing", async () => {
