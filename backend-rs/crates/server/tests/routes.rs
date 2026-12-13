@@ -303,6 +303,8 @@ async fn every_api_route_declares_its_access() {
             ("PUT", "/api/me/status", session),
             ("GET", "/api/me/typing", session),
             ("PUT", "/api/me/typing", session),
+            ("GET", "/api/me/show-status", session), // #1110
+            ("PUT", "/api/me/show-status", session),
             ("GET", "/api/presence", session),
             ("GET", "/api/presence/active", session),
             ("GET", "/api/link-icons/{host}", session),
