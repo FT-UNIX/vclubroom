@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { NewTicketPage } from "./NewTicketPage";
-import { ApiError } from "@/shared/api/errors";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -88,17 +87,18 @@ describe("NewTicketPage", () => {
     expect(screen.queryByLabelText(/Include the page I was on/)).toBeNull();
   });
 
-  it("says when sending failed", async () => {
-    vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "TICKET_LIMIT_REACHED", detail: "You have sent 10 tickets in the last 24 hours. Please try again tomorrow." }));
+  it("says when sending failed, in its own words", async () => {
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(500, { status: 500, detail: "Raw server words" }));
     renderPage("/support/new");
 
     fireEvent.click(screen.getByRole("radio", { name: /A question/ }));
     fill("Title", "How do I leave a club?");
     fill("Details", "I can't find it.");
     fireEvent.click(send());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Your requests" }) })));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const said = String(vi.mocked(toast.error).mock.calls[0]![0]);
+    expect(said).toMatch(/send your request/);
+    expect(said).not.toContain("Raw server words");
   });
 
   it("says the daily limit by the button, with the server's number and a way to my requests (HQ-1)", async () => {
