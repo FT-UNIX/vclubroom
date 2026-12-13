@@ -19,11 +19,12 @@ export function ServerAway() {
 
 /** EF-1: in the top bar while the server is away and the tab keeps its last known person. */
 export function TroubleBar() {
-  const { trouble, me } = useWhoAmI();
+  const { trouble, updating, me } = useWhoAmI();
   if (!trouble || !me) return null;
   return (
     <p role="status" className="border-t bg-muted px-4 py-1 text-center text-xs text-muted-foreground">
-      Clubroom is having trouble. Retrying…
+      {/* F432-2 (#1136) */}
+      {updating ? "Clubroom is updating. Trying again…" : "Clubroom is having trouble. Trying again…"}
     </p>
   );
 }
