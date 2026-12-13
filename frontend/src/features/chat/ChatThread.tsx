@@ -170,8 +170,10 @@ export function ChatThread<M extends ThreadMessage>({
 
   const footer = writing ? (
     <>
+      {/* CK-2: one polite line for every failed send, not an alert per row; always there, so a change is read */}
+      <p role="status" className="sr-only">{outbox.failed === 0 ? "" : outbox.failed === 1 ? "Not sent." : `${outbox.failed} messages not sent.`}</p>
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
-        <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
+        <p className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
           <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
         </p>
@@ -301,13 +303,25 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
   const busy = useRef(false);
   const text = message.body ? plainText(message.body, message.mentions) : undefined;
 
+  // CK-1: an edit that ends (Cancel, Escape, a confirmed Save) gives focus back to this message's Edit button, or to
+  // its row when the toolbar is hidden, never to the page's top
+  function endEdit() {
+    setDraft(null);
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`message-${message.id}`);
+      const editButton = row?.querySelector<HTMLElement>('[aria-label="Edit"]');
+      if (editButton) { editButton.focus(); return; }
+      if (row) { row.tabIndex = -1; row.focus(); }
+    });
+  }
+
   function commit() {
     const body = draft?.trim();
     if (!body || busy.current || !save) return;
     busy.current = true;
     setSaving(true);
     save(withTokens(body, message.mentions ?? []))
-      .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
+      .then(endEdit, (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
       .finally(() => { busy.current = false; setSaving(false); });
   }
   const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, "Couldn't add that reaction. Try again."))); });
@@ -330,12 +344,13 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
               {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
               <Textarea {...emoji.fieldProps} aria-label="Edit your message" rows={2} autoFocus value={draft}
                         onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: () => setDraft(null) }); }} />
+                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: endEdit }); }} />
               {emoji.list}
             </div>
             <div className="flex gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>Cancel</Button>
-              <Button type="submit" size="sm" disabled={!draft.trim() || saving}>Save</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={endEdit}>Cancel</Button>
+              {/* CK-4 (FC2-5): aria-disabled while saving, so focus stays on Save; commit ignores presses meanwhile */}
+              <Button type="submit" size="sm" disabled={!draft.trim()} aria-disabled={saving || undefined}>Save</Button>
             </div>
           </form>
         ) : (

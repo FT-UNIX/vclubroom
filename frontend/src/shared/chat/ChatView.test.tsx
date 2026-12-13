@@ -69,14 +69,15 @@ describe("a message that wasn't sent (PT-12)", () => {
 
   it("doesn't show people a bare status code", () => {
     failed("HTTP 500");
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toMatch(/^Not sent\.Retry/);
-    expect(alert.textContent).not.toContain("500");
+    const line = screen.getByText("Not sent.").closest("p")!;
+    expect(line.textContent).toMatch(/^Not sent\.Retry/);
+    expect(line.textContent).not.toContain("500");
+    expect(screen.queryByRole("alert")).toBeNull();                                // CK-2: the row isn't live
   });
 
   it("shows the server's own reason", () => {
     failed("You can't message this person.");
-    expect(screen.getByRole("alert").textContent).toContain("You can't message this person.");
+    expect(screen.getByText(/^Not sent\./).closest("p")!.textContent).toContain("You can't message this person.");
   });
 });
 });

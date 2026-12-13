@@ -103,12 +103,15 @@ export function ChatMessages<T>({ placed, keyOf, children }: {
   );
 }
 
-/** "Today", "Yesterday", "Thu 3 Dec", between two thin lines. */
+/**
+ * "Today", "Yesterday", "Thu 3 Dec", between two thin lines. CK-3: a plain list item whose text is read, not a
+ * separator inside the list (which screen readers miscount or skip).
+ */
 export function DaySeparator({ label }: { label: string }) {
   return (
-    <li role="separator" aria-label={label}
+    <li data-divider="day"
         className="mt-4 mb-1 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-      <span aria-hidden="true">{label}</span>
+      <span>{label}</span>
     </li>
   );
 }
@@ -116,9 +119,9 @@ export function DaySeparator({ label }: { label: string }) {
 /** Where I had stopped reading: duck yellow, not red, so it doesn't read as an error (findings S3). */
 export function NewDivider() {
   return (
-    <li role="separator" aria-label="New messages"
+    <li data-divider="new"
         className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-accent-duck/55 after:h-px after:flex-1 after:bg-accent-duck/55">
-      <span aria-hidden="true">New</span>
+      <span>New<span className="sr-only"> messages</span></span>
     </li>
   );
 }
@@ -185,7 +188,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
       <div className={cn("col-start-2 min-w-0 text-sm", !first && "row-start-1")}>
         {children}
         {status && "error" in status && (
-          <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
+          // CK-2: not live; the thread says "Not sent." once, politely, however many rows fail
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
             {/* PT-12: a server's own reason is shown; the client's bare "HTTP 500" isn't, it stays in the title for support */}
             <span title={status.error}>Not sent.{status.error && !BARE_STATUS.test(status.error) && <span className="text-muted-foreground"> {status.error}</span>}</span>
             <span className="inline-flex items-center gap-3">

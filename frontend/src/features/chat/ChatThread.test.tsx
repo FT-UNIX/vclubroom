@@ -40,6 +40,35 @@ describe("one chat thread (E58-S05)", () => {
     expect(within(rows[0]!).getByText("Original message deleted").className).toContain("italic");
   });
 
+  it("gives focus back to the message's Edit when an edit ends, and Save stays focusable while it saves (CK-1, CK-4)", async () => {
+    let finish!: () => void;
+    const save = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    render(<Thread messages={[{ id: 1, author: me, body: "teh plan", createdAt: at(1) }]} edit={{ can: () => true, save }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Edit your message" }), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" })));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Edit your message" }), { target: { value: "the plan" } });
+    const saveButton = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(saveButton.getAttribute("aria-disabled")).toBe("true"));
+    expect((saveButton as HTMLButtonElement).disabled).toBe(false);
+    finish();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" })));
+  });
+
+  it("says failed sends once, politely, not an alert per row (CK-2)", async () => {
+    const send = vi.fn(() => Promise.reject(new ApiError(500, { status: 500 })));
+    render(<Thread messages={[]} write={{ send }} />);
+    const box = screen.getByRole("textbox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "one" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(screen.getAllByRole("status").some((region) => region.textContent === "Not sent.")).toBe(true));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("replies, with the quote on the pending row and the reply id on the send", async () => {
     const send = vi.fn(() => new Promise(() => {}));
     render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send, replies: true }} />);
