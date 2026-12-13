@@ -15,7 +15,7 @@ with granted as (
 )
 insert into notification.notifications (id, recipient_id, type, title, link, dedup_key, in_app, email_requested, created_at)
 select gen_random_uuid(), user_id, 'CALENDAR_LINK_CHANGED',
-       'Your calendar link changed. Subscribe again from Settings › Calendar.', '/settings/calendar',
+       'Your calendar link changed, so calendars using the old one stopped updating. Subscribe again from Settings › Calendar.', '/settings/calendar',
        'CALENDAR_LINK_CHANGED:R9V-6', true, false, now()
 from dropped
 on conflict do nothing;

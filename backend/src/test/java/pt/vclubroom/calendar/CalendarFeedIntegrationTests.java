@@ -178,6 +178,6 @@ class CalendarFeedIntegrationTests {
         mvc.perform(get(path(url))).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("""
             select title from notification.notifications where recipient_id = ? and type = 'CALENDAR_LINK_CHANGED'""",
-            String.class, member.id())).isEqualTo("Your calendar link changed. Subscribe again from Settings › Calendar.");
+            String.class, member.id())).isEqualTo("Your calendar link changed, so calendars using the old one stopped updating. Subscribe again from Settings › Calendar.");
     }
 }
