@@ -12,6 +12,8 @@ describe("ConfirmDialog (E57-S03)", () => {
     render(<ConfirmDialog action="do it" open title="Delete it?" description="Gone for good." confirmLabel="Delete" busyLabel="Deleting…"
                           onConfirm={onConfirm} onClose={onClose} />);
 
+    // the dialog places its first focus itself, a moment after opening: let it, then focus Delete as a person would
+    await waitFor(() => expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true));
     const button = screen.getByRole("button", { name: "Delete" });
     button.focus();
     fireEvent.click(button);
