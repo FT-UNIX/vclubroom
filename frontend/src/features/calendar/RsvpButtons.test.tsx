@@ -57,6 +57,8 @@ describe("RsvpButtons", () => {
     renderButtons({ ...blitz, myRsvp: "INTERESTED" });
     expect(screen.getByRole("button", { name: "Can't go" })).toBeTruthy();
     expect(screen.getByText("You might go.")).toBeTruthy();
+    const maybe = screen.getByRole("button", { pressed: true });                       // F381-1: the answer reads its meaning
+    expect(document.getElementById(maybe.getAttribute("aria-describedby") ?? "")?.textContent).toBe("You might go.");
     cleanup();
     renderButtons({ ...blitz, myRsvp: "NOT_GOING" });
     expect(screen.getByText("You can't go.")).toBeTruthy();

@@ -1,4 +1,5 @@
 import { CheckIcon, StarIcon, XIcon } from "lucide-react";
+import { useId } from "react";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -18,6 +19,7 @@ const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] =
 export function RsvpButtons({ event }: { event: ClubEvent }) {
   const rsvp = useRsvp(event.id ?? "");
   const saving = rsvp.isPending;
+  const meaningId = useId();
   const mine = saving ? (rsvp.variables ?? undefined) : event.myRsvp;
   const counts: Partial<Record<RsvpStatus, number>> = {
     GOING: shifted(event.going, "GOING", event.myRsvp, mine),
@@ -36,12 +38,15 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
       </p>
     );
   }
+  const meaning = event.myRsvp === "INTERESTED" ? "You might go." : event.myRsvp === "NOT_GOING" ? "You can't go." : "";
   return (
     <div role="group" aria-label="Your answer" className="flex flex-wrap gap-2">
       {CHOICES.map(({ status, label, icon: Icon }) => {
         const pressed = mine === status;
         return (
+          // F381-1: the pressed answer is described by what it means, so focusing it reads "You might go." too
           <Button key={status} variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-disabled={saving || undefined}
+            aria-describedby={pressed && meaning ? meaningId : undefined}
             aria-label={counts[status] === undefined ? label : `${label}, ${counts[status]}`}
             onClick={() => answer(status)} className={cn(pressed && "shadow-sm")}>
             <Icon aria-hidden="true" />
@@ -52,9 +57,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
       })}
       {/* #1260 (calendar.md): an answer other than Going says what it means. KA-1: one polite region that is always
           there and whose text is replaced, so a change of answer is read once and lines never stack */}
-      <p role="status" className="basis-full text-sm text-muted-foreground empty:hidden">
-        {event.myRsvp === "INTERESTED" ? "You might go." : event.myRsvp === "NOT_GOING" ? "You can't go." : ""}
-      </p>
+      <p id={meaningId} role="status" className="basis-full text-sm text-muted-foreground empty:hidden">{meaning}</p>
     </div>
   );
 }
