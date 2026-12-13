@@ -44,7 +44,7 @@ describe("AdminClubsPage", () => {
   it("archives an active club with a reason", async () => {
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Archive…" }));
     const confirm = screen.getByRole("button", { name: "Archive club" }) as HTMLButtonElement;
     fireEvent.click(confirm);                                                     // a reason is required
     expect(await screen.findByText("Write a reason first.")).toBeTruthy();
