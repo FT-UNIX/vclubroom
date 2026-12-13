@@ -37,7 +37,7 @@ describe("Settings (E34-S05)", () => {
       expect(screen.getByRole("link", { name: new RegExp(`^${title}`) }).getAttribute("href")).toMatch(/^\/settings\//);
     }
     expect(screen.getByText("Follows your device")).toBeTruthy();
-    expect(await screen.findByText("Two-factor sign-in is on")).toBeTruthy();
+    expect(await screen.findByText("Two-factor login is on")).toBeTruthy();
   });
 
   it("sends old one-page anchors to their new page", async () => {
@@ -70,7 +70,7 @@ describe("Settings (E34-S05)", () => {
     expect(screen.getByRole("heading", { name: "Sign-in methods" })).toBeTruthy();
     cleanup();
     renderAt("/settings/security", "FORTY_TWO");
-    expect(await screen.findByRole("heading", { name: "Two-factor sign-in" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Two-factor login" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole("heading", { name: "Change password" })).toBeNull();
   });
