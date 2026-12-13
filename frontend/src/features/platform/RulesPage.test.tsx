@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { TestRouter } from "@/shared/navigation/testing";
 import { RulesPage } from "./RulesPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
@@ -9,7 +10,7 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 const BODY = "Clubroom is for everyone.\n\n## 1. Be respectful\n\nWrite to marvin@42lisboa.com.\n\n## When something's wrong\n\nReport it.";
 
 function renderPage() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RulesPage /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><RulesPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {

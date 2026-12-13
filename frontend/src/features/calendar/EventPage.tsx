@@ -17,6 +17,7 @@ import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
+import { BackTo } from "@/shared/ui/BackLink";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -45,6 +46,7 @@ export function EventPage() {
   const cancelled = event.status === "CANCELLED";
   return (
     <article className="mx-auto max-w-2xl space-y-6">
+      <BackTo to="/calendar" label="Calendar" className="-mb-4" />
       {event.cover && <MediaView media={event.cover} />}
       <header className="space-y-2">
         <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-link hover:underline">{event.clubName}</Link>

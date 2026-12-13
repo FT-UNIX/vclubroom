@@ -1,5 +1,7 @@
+import { ChevronLeftIcon } from "lucide-react";
 import { type LinkProps, Link } from "@/shared/navigation";
 import { previousPath } from "@/shared/lib/previousPath";
+import { cn } from "@/shared/lib/utils";
 
 /**
  * The one back link (PK-4, #1176): when the page before this one in the tab is Clubroom's, it goes back in history (the
@@ -15,5 +17,21 @@ export function BackLink({ to, onClick, ...rest }: LinkProps) {
       event.preventDefault();
       window.history.back();
     }} />
+  );
+}
+
+/** One look for a page's own back link (phone-web item 4, TZ-5 #1089): a 44 px target, "‹ Label". */
+export const BACK_LINK =
+  "-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md pr-2 text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+
+/**
+ * "‹ Label" for a page with no other way out (the installed app has no browser back button): back in this tab's history
+ * when the page before was Clubroom's, else to `to`, as BackLink does.
+ */
+export function BackTo({ to, label, className }: { to: string; label: string; className?: string }) {
+  return (
+    <BackLink to={to} className={cn(BACK_LINK, className)}>
+      <ChevronLeftIcon aria-hidden="true" className="size-4" />{label}
+    </BackLink>
   );
 }
