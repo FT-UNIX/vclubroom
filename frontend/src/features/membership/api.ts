@@ -117,6 +117,38 @@ export function useMembers(clubId: string, query: string) {
   });
 }
 
+export type BlockedMember = components["schemas"]["BlockedMember"];
+
+/** #1185: "Remove and block…": out of the club, and kept out (a non-member's pending request is cancelled too). */
+export function useBlockMember(clubId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => {
+      await api.POST("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId, userId } } });
+    },
+    onSuccess: () => Promise.all([refreshClub(queryClient, clubId), queryClient.invalidateQueries({ queryKey: ["club-blocked", clubId] })]),
+  });
+}
+
+export function useUnblockMember(clubId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => {
+      await api.DELETE("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId, userId } } });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["club-blocked", clubId] }),
+  });
+}
+
+/** "Blocked from {club}", newest first. */
+export function useBlockedMembers(clubId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["club-blocked", clubId],
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/blocked-members", { params: { path: { clubId } } })).data ?? [],
+    enabled: enabled && !!clubId,
+  });
+}
+
 export function useRemoveMember(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -18,7 +18,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useMyMembership, useRemoveMember, useRoles } from "./api";
+import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useBlockMember, useMyMembership, useRemoveMember, useRoles } from "./api";
 import { can } from "./can";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -36,6 +36,7 @@ export function MembersPage() {
   const { data: membership } = useMyMembership(clubId);
   const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useMembers(clubId, query);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [blocking, setBlocking] = useState<Member | null>(null);
   const [assigning, setAssigning] = useState<Member | null>(null);
   const canRemove = can(membership, "MEMBER_REMOVE");
   const canAssign = can(membership, "ROLE_MANAGE");
@@ -81,6 +82,12 @@ export function MembersPage() {
                   Remove
                 </Button>
               )}
+              {canRemove && !member.owner && (
+                // U-160 A (#1185): next to Remove; keeps them out until someone unblocks them
+                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${member.displayName}`} onClick={() => setBlocking(member)}>
+                  Remove and block…
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -93,11 +100,29 @@ export function MembersPage() {
         </div>
       )}
       <RemoveMemberDialog clubId={clubId} clubName={club.name} member={removing} onClose={() => setRemoving(null)} />
+      <BlockMemberDialog clubId={clubId} clubName={club.name} member={blocking} onClose={() => setBlocking(null)} />
       {assigning && (
         <AssignRolesDialog clubId={clubId} member={assigning} held={new Set(membership?.permissions ?? [])}
                            onClose={() => setAssigning(null)} />
       )}
     </>
+  );
+}
+
+function BlockMemberDialog({ clubId, clubName, member, onClose }: {
+  clubId: string;
+  clubName?: string;
+  member: Member | null;
+  onClose: () => void;
+}) {
+  const block = useBlockMember(clubId);
+  const shown = useLastNonNull(member);
+  const club = clubName ?? "the club";
+  return (
+    <ConfirmDialog open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
+                   description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked from ${club}. What they posted stays.`}
+                   confirmLabel="Remove and block" busyLabel="Blocking…"
+                   onConfirm={() => block.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); })} />
   );
 }
 

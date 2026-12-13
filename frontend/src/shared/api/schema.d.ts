@@ -3838,6 +3838,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/members/{userId}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1185: Remove and block (MEMBER_REMOVE). Works on non-members too. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string; userId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                204: {
+                    headers: { [name: string]: unknown };
+                    content?: never;
+                };
+            };
+        };
+        /** @description #1185: Unblock. 404 NOT_BLOCKED. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string; userId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                204: {
+                    headers: { [name: string]: unknown };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/blocked-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1185: Blocked from {club}, newest first (MEMBER_REMOVE). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["BlockedMember"][] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/members/{userId}": {
         parameters: {
             query?: never;
@@ -3958,6 +4035,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BlockedMember: {
+            /** Format: uuid */
+            userId?: string;
+            login?: string;
+            displayName?: string;
+            avatarUrl?: string;
+            /** Format: uuid */
+            blockedBy?: string;
+            /** Format: date-time */
+            blockedAt?: string;
+        };
         PublishRequest: {
             /** Format: int32 */
             baseVersion: number;
