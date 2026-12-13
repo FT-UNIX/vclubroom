@@ -1,6 +1,6 @@
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation } from "@/shared/navigation";
-import { useSessionEnded } from "@/shared/lib/sessionEnded";
+import { focusWasInMainAtEnd, useSessionEnded } from "@/shared/lib/sessionEnded";
 import { Button } from "@/shared/ui/button";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { logInAgain } from "./logInAgain";
@@ -33,17 +33,24 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
   // U-293 A (#1436): the session ended under a members' page: none of it stays on screen (its data is gone too), the
   // URL stays, and the banner above says the same. Public pages aren't behind this, so they keep rendering.
-  if (ended) {
-    return (
-      <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
-        <p>Log in again to see this page. Your drafts are kept, and you'll come back here.</p>
-        <Button onClick={() => logInAgain(location)}>Log in</Button>
-      </div>
-    );
-  }
+  if (ended) return <EndedLine onLogIn={() => logInAgain(location)} />;
   if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06
   if (setupOpen) {
     return <Suspense fallback={<FullPageSpinner />}><AdminSetupGate onDone={() => { setSetupDone(true); setSetupOpen(false); }} /></Suspense>;
   }
   return <>{children}{me.welcomePending && <Suspense fallback={null}><WelcomeDialog me={me} /></Suspense>}</>;
+}
+/**
+ * What a members' page becomes once the session ended. F1436-2: if focus was on the page when it went, the line takes
+ * it, so Tab reaches Log in next instead of starting over from the top of the document.
+ */
+function EndedLine({ onLogIn }: { onLogIn: () => void }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (focusWasInMainAtEnd()) line.current?.focus(); }, []);
+  return (
+    <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
+      <p ref={line} tabIndex={-1} className="outline-hidden">Log in again to see this page. Your drafts are kept, and you'll come back here.</p>
+      <Button onClick={onLogIn}>Log in</Button>
+    </div>
+  );
 }

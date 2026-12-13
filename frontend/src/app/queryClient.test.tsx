@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "@/shared/navigation";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,8 @@ import { createQueryClient } from "./queryClient";
 afterEach(() => { cleanup(); clearSessionEnded(); });
 
 const student: Me = { id: "u1", login: "jdoe", displayName: "John Doe", provider: "FORTY_TWO", admin: false };
+/** What ["me"] keeps once the session ended: who it is, nothing else (#1436 review). */
+const who = { id: "u1", login: "jdoe", displayName: "John Doe" };
 
 function LoginProbe() {
   const location = useLocation();
@@ -54,7 +56,7 @@ describe("queryClient", () => {
     expect(screen.getByText("Log in again to see this page. Your drafts are kept, and you'll come back here.")).toBeTruthy();
     expect(screen.queryByText(/error 401|loading/)).toBeNull();          // the page itself is gone from the screen
     expect(screen.queryByText(/login page/)).toBeNull();                 // no jump: the URL stays
-    expect(client.getQueryData(["me"])).toEqual(student);                // drafts keep their person (U-190 B)
+    expect(client.getQueryData(["me"])).toEqual(who);                    // drafts keep their person (U-190 B), and only that
     expect(isSessionEnded()).toBe(true);
   });
 
@@ -68,7 +70,43 @@ describe("queryClient", () => {
     expect(client.getQueryData(["me", "blocks"])).toBeUndefined();
     expect(client.getQueryData(["conversations"])).toBeUndefined();
     expect(client.getQueryData(["notifications", "unread"])).toBeUndefined();
-    expect(client.getQueryData(["me"])).toEqual(student);
+    expect(client.getQueryData(["me"])).toStrictEqual({ ...who, avatarUrl: undefined });   // no provider, no admin flag
+  });
+
+  it("lets nothing of theirs back in after the end: a late answer's write is dropped, and pending sends go (#1436 review)", async () => {
+    const client = createQueryClient();
+    client.setQueryData(["me"], student);
+    let answer: (value: string) => void = () => {};
+    const sending = client.getMutationCache().build(client, {
+      mutationFn: () => new Promise<string>((resolve) => { answer = resolve; }),
+      onSuccess: (message: string) => { client.setQueryData(["conversations", "c1", "messages"], [message]); },
+    });
+    const done = sending.execute(undefined);
+    markSessionEnded();
+    expect(client.getMutationCache().getAll()).toEqual([]);            // what they were sending goes with the rest
+    answer("A private message");
+    await done;
+    expect(client.getQueryData(["conversations", "c1", "messages"])).toBeUndefined();
+    expect(client.setQueriesData({ queryKey: ["conversations"] }, () => ["x"])).toEqual([]);
+    client.setQueryData(["me"], null);                                  // ["me"] itself can still change
+    expect(client.getQueryData(["me"])).toBeNull();
+  });
+
+  it("gives the line focus when focus was on the page that went, so Tab reaches Log in (F1436-2)", async () => {
+    const client = createQueryClient();
+    client.setQueryData(["me"], student);
+    render(
+      <QueryClientProvider client={client}>
+        <TestRouter url="/clubs/new">
+          <main><RequireAuth><input aria-label="Club name" /></RequireAuth></main>
+        </TestRouter>
+      </QueryClientProvider>,
+    );
+    screen.getByLabelText("Club name").focus();
+    act(() => markSessionEnded());
+    const line = await screen.findByText(/^Log in again to see this page/);
+    await waitFor(() => expect(document.activeElement).toBe(line));
+    expect(line.getAttribute("tabindex")).toBe("-1");
   });
 
   it("keeps public parts rendering, asked again as anyone (U-293 A)", async () => {

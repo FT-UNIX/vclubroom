@@ -7,11 +7,14 @@ import { useSyncExternalStore } from "react";
  * live connection closes, and a members' page shows only "Log in again to see this page." (RequireAuth).
  */
 let ended = false;
+let focusWasInMain = false;
 const listeners = new Set<() => void>();
 
 export function markSessionEnded() {
   if (ended) return;
   ended = true;
+  // F1436-2: noted before the page's body goes, which drops focus to the document
+  focusWasInMain = typeof document !== "undefined" && !!document.activeElement?.closest("main");
   listeners.forEach((listener) => listener());
 }
 
@@ -22,6 +25,9 @@ export function clearSessionEnded() {
 }
 
 export const isSessionEnded = () => ended;
+
+/** Whether focus was inside the page's main area when the session ended (then the line that replaces it takes it). */
+export const focusWasInMainAtEnd = () => focusWasInMain;
 
 /** Runs `listener` each time the session is marked ended (not when it's cleared). Returns the way to stop. */
 export function onSessionEnded(listener: () => void): () => void {
