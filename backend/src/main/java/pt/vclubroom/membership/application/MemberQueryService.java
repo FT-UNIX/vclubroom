@@ -44,11 +44,14 @@ public class MemberQueryService {
 
     private final pt.vclubroom.identity.api.Blocks blocks;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final ClubBlocks clubBlocks;
 
     public MemberQueryService(MembershipRepository memberships, ClubRoleRepository roles,
                               JoinRequestRepository joinRequests, OwnershipInvitationRepository invitations,
                               ClubAuthorization authorization, ClubCatalog clubs, UserDirectory users,
-                              pt.vclubroom.identity.api.Blocks blocks, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                              pt.vclubroom.identity.api.Blocks blocks, org.springframework.jdbc.core.JdbcTemplate jdbc,
+                              ClubBlocks clubBlocks) {
+        this.clubBlocks = clubBlocks;
         this.blocks = blocks;
         this.jdbc = jdbc;
         this.memberships = memberships;
@@ -134,7 +137,20 @@ public class MemberQueryService {
             joinRequests.findPending(clubId, actor.userId())
                 .map(r -> new MembershipView.PendingRequest(r.id(), r.createdAt())).orElse(null),
             invitations.findPending(clubId, actor.userId())
-                .map(i -> new MembershipView.PendingInvitation(i.id(), i.stepDownOnAccept(), i.expiresAt())).orElse(null));
+                .map(i -> new MembershipView.PendingInvitation(i.id(), i.stepDownOnAccept(), i.expiresAt())).orElse(null),
+            clubBlocks.isBlocked(clubId, actor.userId()));
+    }
+
+    /** #1142: who is blocked from the club, newest first, for those who may remove members. */
+    public List<BlockedMember> blocked(UUID clubId, Actor actor) {
+        authorization.require(clubId, actor, pt.vclubroom.membership.api.ClubPermission.MEMBER_REMOVE);
+        List<ClubBlocks.Block> found = clubBlocks.of(clubId);
+        Map<UUID, UserSummary> people = users.findByIds(found.stream().map(ClubBlocks.Block::userId).toList());
+        return found.stream().map(b -> {
+            UserSummary p = people.get(b.userId());
+            return new BlockedMember(b.userId(), p == null ? null : p.login(), p == null ? null : p.displayName(),
+                p == null ? null : p.avatarUrl(), b.blockedBy(), b.blockedAt());
+        }).toList();
     }
 
     /** My clubs, by name, with my roles in each. */
