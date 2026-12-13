@@ -10,48 +10,10 @@ import { Switch } from "@/shared/ui/switch";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
+import { LABELS } from "./labels";
 
 type Type = NonNullable<Preference["type"]>;
 
-/**
- * What each type is about, in the words of the person receiving it. Types not listed read as their own name. Keyed by
- * name, so a label can land before its type does (GOAL_DUE_SOON comes with E36-S02).
- */
-const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined> = {
-  CLUB_APPROVED: { label: "A club I asked for is approved" },
-  CLUB_REJECTED: { label: "A club I asked for is not approved" },
-  CLUB_ARCHIVED: { label: "A club I'm in is archived" },
-  CLUB_REVIVED: { label: "A club I was in is revived" },
-  CLUB_CREATION_SUBMITTED: { label: "Someone asks for a new club", adminOnly: true },
-  CLUB_REVIVAL_REQUESTED: { label: "Someone asks to revive a club", adminOnly: true },
-  JOIN_REQUEST_RECEIVED: { label: "Someone asks to join a club I approve requests for" },
-  JOIN_REQUEST_DECIDED: { label: "My request to join is answered" },
-  OWNERSHIP_INVITATION_RECEIVED: { label: "I'm invited to co-own a club" },
-  OWNERSHIP_CHANGED: { label: "I become, or stop being, an owner" },
-  NEW_POST: { label: "New posts in my clubs" },
-  NEW_COMMENT: { label: "Comments on my posts" },
-  NEW_REPLY: { label: "Replies to my comments" },
-  REPORT_RECEIVED: { label: "A report comes in for a club I moderate (or for admins)" },
-  REPORT_HANDLED: { label: "A report I made is dealt with" },
-  EVENT_SCHEDULED: { label: "New events in my clubs" },
-  EVENT_UPDATED: { label: "An event I answered changes" },
-  EVENT_CANCELLED: { label: "An event I answered is cancelled" },
-  EVENT_REMINDER: { label: "Reminders before events I'm going to" },
-  NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
-  DIRECT_MESSAGE_MENTION: { label: "Someone mentions me in a group conversation" },
-  FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
-  FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
-  COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
-  COMMUNITY_RULES_UPDATED: { label: "The community rules change" },
-  PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
-  GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
-  SUPPORT_TICKET_RECEIVED: { label: "A ticket I sent is received" },
-  SUPPORT_TICKET_REPLIED: { label: "The team answers one of my tickets" },
-  SUPPORT_TICKET_UPDATED: { label: "One of my tickets changes status" },
-  SUPPORT_TICKET_CLOSED: { label: "One of my tickets is closed" },
-  ACCESS_TOKEN_EXPIRING: { label: "One of my tokens expires within a week" },
-  TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
-};
 
 /** The six areas (E34-S05, U-09), in the order the page shows them, with what each covers. */
 const AREAS: { group: PreferenceGroup; title: string; about: string }[] = [
