@@ -16,6 +16,7 @@ import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { useDraftText } from "@/shared/chat/placeDrafts";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -69,7 +70,7 @@ export function Comments({ post }: { post: Post }) {
                 )}
                 {canWrite && !comment.deleted && (replyTo === comment.id ? (
                   <div className="ml-4 pl-3">
-                    <CommentBox label="Write a reply" busy={add.isPending} autoFocus onCancel={() => setReplyTo(null)}
+                    <CommentBox label="Write a reply" draft={`comment.${postId}.reply.${comment.id}`} busy={add.isPending} autoFocus onCancel={() => setReplyTo(null)}
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
@@ -85,7 +86,7 @@ export function Comments({ post }: { post: Post }) {
           {isFetchingNextPage ? "Loading…" : "Load more comments"}
         </Button>
       )}
-      {canWrite && <CommentBox label="Write a comment" busy={add.isPending} onSend={(body, clear) => send(body, undefined, clear)} />}
+      {canWrite && <CommentBox label="Write a comment" draft={`comment.${postId}`} busy={add.isPending} onSend={(body, clear) => send(body, undefined, clear)} />}
     </div>
   );
 }
@@ -155,8 +156,10 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
   );
 }
 
-function CommentBox({ label, busy, autoFocus, initial = "", submitLabel, onSend, onCancel }: {
+function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, onSend, onCancel }: {
   label: string;
+  /** FUB-1: where the text is kept as a draft across a reload (not for an edit, which starts from the comment) */
+  draft?: string;
   busy: boolean;
   autoFocus?: boolean;
   initial?: string;
@@ -164,7 +167,9 @@ function CommentBox({ label, busy, autoFocus, initial = "", submitLabel, onSend,
   onSend: (body: string, clear: () => void) => void;
   onCancel?: () => void;
 }) {
-  const [body, setBody] = useState(initial);
+  const [drafted, setDrafted] = useDraftText(draft);
+  const [edited, setEdited] = useState(initial);
+  const [body, setBody] = draft ? [drafted, setDrafted] : [edited, setEdited];
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   return (
     <form
