@@ -123,7 +123,7 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         text.push_str("\n\n");
     }
     if let Some(link) = &due.link {
-        text.push_str(if support { "Your ticket: " } else { "Open: " });
+        text.push_str(if support { "Your request: " } else { "Open: " });
         text.push_str(&links.public_url);
         text.push_str(link);
         text.push_str("\n\n");
@@ -137,9 +137,14 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         text.push('\n');
     } else {
         if support {
-            text.push_str("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n");
-            text.push_str("replies to this email don't reach the team.\n");
-            text.push_str("Choose which emails you get: ");
+            // #1352 (RC-1, help-requests): one whole sentence, and the page to answer on.
+            text.push_str("--\nReplies to this email aren't read.");
+            if let Some(link) = &due.link {
+                text.push_str(" Answer on the request page: ");
+                text.push_str(&links.public_url);
+                text.push_str(link);
+            }
+            text.push_str("\nChoose which emails you get: ");
         } else {
             text.push_str("--\nChoose which emails you get: ");
         }
@@ -434,9 +439,9 @@ mod tests {
         assert_eq!(ticket.sender, Sender::Support);
         assert_eq!(
             ticket.text,
-            "Clubroom Support\n================\n\nYour ticket: https://club.example/support/1\n\n--\nYou get this email \
-             because you sent this ticket. Please answer on the ticket's page:\nreplies to this email don't reach the \
-             team.\nChoose which emails you get: https://club.example/settings/notifications\n"
+            "Clubroom Support\n================\n\nYour request: https://club.example/support/1\n\n--\nReplies to this \
+             email aren't read. Answer on the request page: https://club.example/support/1\nChoose which emails you \
+             get: https://club.example/settings/notifications\n"
         );
         assert_eq!(club.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
         assert_eq!(ticket.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));

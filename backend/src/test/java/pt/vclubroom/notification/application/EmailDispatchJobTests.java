@@ -139,11 +139,10 @@ class EmailDispatchJobTests {
 
             Which browser?
 
-            Your ticket: https://clubroom.test/support/17
+            Your request: https://clubroom.test/support/17
 
             --
-            You get this email because you sent this ticket. Please answer on the ticket's page:
-            replies to this email don't reach the team.
+            Replies to this email aren't read. Answer on the request page: https://clubroom.test/support/17
             Choose which emails you get: https://clubroom.test/settings/notifications
             """, "Clubroom Support <support@clubroom.test>"));
     }
