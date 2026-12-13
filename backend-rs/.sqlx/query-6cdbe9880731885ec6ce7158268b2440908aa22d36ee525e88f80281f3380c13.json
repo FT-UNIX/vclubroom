@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT title, club_id FROM goals.goals WHERE id = $1",
+  "query": "UPDATE goals.goals SET first_ended_at = now() WHERE id = $1 AND first_ended_at IS NULL RETURNING title, club_id",
   "describe": {
     "columns": [
       {
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "8c7df28251f090294c7d31b1d23f091f5adf7315f5d7953f18c6ca5ced856a36"
+  "hash": "6cdbe9880731885ec6ce7158268b2440908aa22d36ee525e88f80281f3380c13"
 }
