@@ -34,6 +34,14 @@ function renderRoom() {
 }
 
 describe("CommunityRoom (E32-S02)", () => {
+  it("a history that failed to load says so with Retry, not \"No messages yet\", and has no composer (#1136, EO-21)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("Something went wrong on our side."));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter><CommunityRoom topic={topic} /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: /Try again|Retry/ })).toBeTruthy();
+    expect(screen.queryByText(/No messages yet/)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("shows the history, adds live messages, hides people I blocked, and sends", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [
       { id: 1, author: author("ana", "Ana"), body: "Hi all", createdAt: "2026-12-03T10:00:00Z" },

@@ -18,7 +18,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const { data: me } = useMe();
   const { data: blocks } = useBlocks();
   const blocked = useMemo(() => new Set((blocks ?? []).map((b) => b.person?.id)), [blocks]);
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useRoomHistory(slug);
+  const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useRoomHistory(slug);
   const [live, setLive] = useState<RoomMessage[]>([]);
   const send = useSendRoomMessage(slug);
   const edit = useEditRoomMessage();
@@ -47,6 +47,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   return (
     // One thread per room (#951): its draft, reply and unsent messages stay its own
     <ChatThread key={slug} label={`${topic.name} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
+                failed={isError && !data ? { retry: refetch, retrying: isRefetching } : undefined}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 scrollProps={{ role: "log", "aria-live": "polite", "aria-label": `${topic.name} room` }}
                 write={{
