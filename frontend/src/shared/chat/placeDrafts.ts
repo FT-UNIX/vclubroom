@@ -4,7 +4,7 @@ import { readPerson, writePerson } from "@/shared/lib/personStorage";
  * What someone was writing in each chat place (a channel, a DM, a Community room), kept for this tab (WA-2, WA-3,
  * #1155): the composer's text and the message being replied to. Switching away and back restores both; sending or
  * cancelling clears them. sessionStorage, so a reload keeps them and another tab doesn't see them. Kept per person and
- * wiped on logout (SD-4, #1188): a draft never comes back for someone else.
+ * kept through a logout (U-142 A; U-190 may change that for Log out): a draft never comes back for someone else.
  */
 const DRAFT = "draft.";
 const REPLY = "reply.";

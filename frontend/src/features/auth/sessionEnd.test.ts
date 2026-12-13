@@ -26,7 +26,7 @@ describe("ending a session (SD-3, #1188)", () => {
     endSessionHere(true);
     expect(replace).toHaveBeenCalledTimes(2);                      // this tab, and the other one
     expect(replace).toHaveBeenCalledWith("/login?loggedOut=42");
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage.getItem("clubroom:u:ana:draft.c1")).toBe("x");   // U-142 A: drafts stay until U-190 says otherwise
     stop();
   });
 

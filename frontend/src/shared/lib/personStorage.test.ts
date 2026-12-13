@@ -24,6 +24,9 @@ describe("person-scoped storage (SD-3, SD-4, #1188)", () => {
     localStorage.setItem("calendar-view", "month");
     wipePeople();
     expect(Object.keys(localStorage)).toEqual(["calendar-view"]);
+    // U-142 A: the person's draft stays (only for them), the old unscoped one goes
+    expect(Object.keys(sessionStorage)).toEqual(["clubroom:u:ana:draft.c1"]);
+    wipePeople({ drafts: true });                                    // if U-190 says Log out clears them
     expect(sessionStorage.length).toBe(0);
     expect(readPerson("local", "recent-emoji")).toBeNull();         // and nobody is logged in any more
   });

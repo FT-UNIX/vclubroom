@@ -1,8 +1,9 @@
-import { wipePeople } from "@/shared/lib/personStorage";
+import { LOG_OUT_CLEARS_DRAFTS, wipePeople } from "@/shared/lib/personStorage";
 
 /**
  * How a session ends in this browser (SD-3, SD-5, #1188). Whatever ended it (Log out here or in another tab, or a page
- * restored from the back/forward cache after the session ended), every tab wipes the person's storage and loads the
+ * restored from the back/forward cache after the session ended), every tab wipes the person's storage (drafts aside,
+ * U-142 A) and loads the
  * Log in page from scratch: nothing of theirs stays in memory, in the cache or on screen for the next person.
  */
 const CHANNEL = "clubroom-session";
@@ -12,8 +13,8 @@ export function loggedOutPath(usedFortyTwo: boolean): string {
   return `/login?loggedOut=${usedFortyTwo ? "42" : "1"}`;
 }
 
-function leave(usedFortyTwo: boolean) {
-  wipePeople();
+function leave(usedFortyTwo: boolean, loggedOut = true) {
+  wipePeople({ drafts: loggedOut && LOG_OUT_CLEARS_DRAFTS });   // U-190: drafts stay for now
   window.location.replace(loggedOutPath(usedFortyTwo));   // a full load, and Back doesn't return to the old page
 }
 
@@ -41,7 +42,7 @@ export function watchSessionEnd(stillLoggedIn: () => Promise<boolean>): () => vo
   } catch { /* not supported */ }
   const onShow = (event: PageTransitionEvent) => {
     if (!event.persisted) return;
-    void stillLoggedIn().then((yes) => { if (!yes) leave(false); }, () => undefined);
+    void stillLoggedIn().then((yes) => { if (!yes) leave(false, false); }, () => undefined);
   };
   window.addEventListener("pageshow", onShow);
   return () => {
