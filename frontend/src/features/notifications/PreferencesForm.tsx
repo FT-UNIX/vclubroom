@@ -1,6 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
@@ -12,6 +11,7 @@ import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
 import { LABELS } from "./labels";
+import { toastError } from "@/shared/ui/toastError";
 
 type Type = NonNullable<Preference["type"]>;
 
@@ -82,7 +82,7 @@ export function PreferencesForm() {
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
-  const onError = (error: Error) => toast.error(error.message);
+  const onError = (error: Error) => toastError(error, "save your preferences");
 
   function choose(choices: PreferenceChoice[]) {
     save.mutate(choices, { onError });

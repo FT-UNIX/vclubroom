@@ -231,6 +231,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    // #1363: the Rust backend's login status (LG-3), typed by hand until #1340 generates it
+    "/api/public/login-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether Log in with 42 works right now (FD-3). */
+        get: operations["loginStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/welcome-seen": {
         parameters: {
             query?: never;
@@ -1283,6 +1301,23 @@ export interface paths {
         put?: never;
         /** @description Token scope: `support:write`. */
         post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/support/tickets/{number}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** #1201 (hand-written): reopens a Done request as Open with what's still wrong; once per request, 14 days */
+        post: operations["reply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4315,6 +4350,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LoginStatus: {
+            /** @enum {string} */
+            fortyTwo?: "working" | "refused" | "down";
+        };
         BlockedMember: {
             /** Format: uuid */
             userId?: string;
@@ -4979,6 +5018,8 @@ export interface components {
             description: string;
             pageUrl?: string;
             userAgent?: string;
+            /** #1201: "Ask a new question" from a closed request: the new one says "Follows #214" (HR-7) */
+            follows?: number;
         };
         TicketView: {
             /** Format: int64 */
@@ -4995,6 +5036,12 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
         };
         ReplyRequest: {
             body: string;
@@ -5711,8 +5758,16 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
             messages?: components["schemas"]["MessageView"][];
             canReply?: boolean;
+            /** #1201: closed as Done within 14 days and never reopened (HR-7) */
+            canReopen?: boolean;
             linkedWork?: components["schemas"]["LinkedWorkView"][];
         };
         ChannelView: {
@@ -6294,6 +6349,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    loginStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginStatus"];
+                };
+            };
+        };
+    };
     publish: {
         parameters: {
             query?: never;

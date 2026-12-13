@@ -5,7 +5,7 @@ import {
 } from "@/shared/ui/dialog";
 import { CharacterCount, counterShown, overLimitError } from "@/shared/ui/CharacterCount";
 import { Textarea } from "@/shared/ui/textarea";
-import { ConfirmCancelled } from "@/shared/api/errors";
+import { ConfirmCancelled, failureLine } from "@/shared/api/errors";
 
 /**
  * A reason the dialog asks for. A required one gets "(required)" after its label; confirming without it marks the
@@ -36,13 +36,15 @@ export const AUDIT_REASON: ConfirmReason = {
  * it succeeds, and shows the error inside itself otherwise, so the toast isn't hidden behind the modal.
  */
 export function ConfirmDialog({
-  open, title, description, confirmLabel, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
+  open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
   onConfirm, onClose, reason, withReason = false, children, validate,
 }: {
   open: boolean;
   title: ReactNode;
   description: ReactNode;
   confirmLabel: string;
+  /** #1348: what confirming does, for a failure in our words: "delete the role" → "Couldn't delete the role. Try again." */
+  action: string;
   /** On the button while confirm runs: "Deleting…". */
   busyLabel?: string;
   cancelLabel?: string;
@@ -98,7 +100,7 @@ export function ConfirmDialog({
       onClose();
     } catch (e) {
       if (e instanceof ConfirmCancelled) { setBusy(false); return; }   // FC2-7: "Confirm it's you" was cancelled; it stays
-      setError((e as Error).message || "That didn't work. Try again.");
+      setError(failureLine(e, action) || `Couldn't ${action}. Try again.`);   // #1348: never the error's own text
       setBusy(false);
     }
   }
@@ -133,9 +135,9 @@ export function ConfirmDialog({
         )}
         {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive-ink">{error}</p>}
         <DialogFooter>
-          <Button variant="ghost" disabled={busy} onClick={close}>{cancelLabel}</Button>
-          <Button variant={tone === "danger" ? "destructive" : "default"} aria-busy={busy || undefined}
-                  disabled={busy} onClick={() => void confirm()}>
+          {/* AX-2 (#1146, R3B-34): busy, not disabled, so focus stays on the pressed button and its label is heard */}
+          <Button variant="ghost" busy={busy} onClick={close}>{cancelLabel}</Button>
+          <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}
           </Button>
         </DialogFooter>

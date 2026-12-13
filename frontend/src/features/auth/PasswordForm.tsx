@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { errorsOnFields } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -26,11 +27,17 @@ export function PasswordForm() {
   const mismatch = again.length > 0 && again !== next;
   const [empty, setEmpty] = useState(false);                       // #404: an empty submit is stopped here, never sent
   const shown = empty || aboutThePassword(change.error);
+  // #1146 (FC2-4): a failure that names a field shows under it, focused; anything else is a toast. The current
+  // password's own line (empty, wrong or paused) is PasswordLine's (#404, #1331).
+  const [newPasswordError, setNewPasswordError] = useState<string | undefined>();
+  const currentRef = useRef<HTMLInputElement>(null);
+  const nextRef = useRef<HTMLInputElement>(null);
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (change.isPending) return;
-    if (!current) { setEmpty(true); return; }
+    setNewPasswordError(undefined);
+    if (!current) { setEmpty(true); currentRef.current?.focus(); return; }
     change.mutate(undefined, {
       onSuccess: () => {
         toast.success("Password changed. Your other browsers are logged out.");
@@ -38,23 +45,32 @@ export function PasswordForm() {
         setNext("");
         setAgain("");
       },
-      onError: (error) => { if (!aboutThePassword(error)) toastError(error, "change your password"); },
+      onError: (error) => {
+        if (aboutThePassword(error)) { currentRef.current?.focus(); return; }
+        const found = errorsOnFields(error, "change your password", { PASSWORD_TOO_LONG: "newPassword" });
+        if (found.newPassword) { setNewPasswordError(found.newPassword); nextRef.current?.focus(); }
+        else toastError(error, "change your password");
+      },
     });
   }
 
   return (
     <form onSubmit={onSubmit} className="max-w-sm space-y-3">
-      <Field>
+      <Field data-invalid={shown}>
         <FieldLabel htmlFor="current-password">Current password</FieldLabel>
-        <Input id="current-password" type="password" autoComplete="current-password" value={current}
+        <Input ref={currentRef} id="current-password" type="password" autoComplete="current-password" value={current}
                aria-invalid={shown || undefined} aria-describedby={shown ? "current-password-error" : undefined}
                onChange={(e) => { setCurrent(e.target.value); setEmpty(false); }} />
         <PasswordLine id="current-password-error" empty={empty} error={change.error} />
       </Field>
-      <Field>
+      <Field data-invalid={!!newPasswordError}>
         <FieldLabel htmlFor="new-password">New password</FieldLabel>
-        <Input id="new-password" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
-        <p className="text-xs text-muted-foreground">At least {MIN} characters.</p>
+        <Input ref={nextRef} id="new-password" type="password" autoComplete="new-password" value={next}
+               aria-invalid={!!newPasswordError || undefined}
+               aria-describedby={newPasswordError ? "new-password-hint new-password-error" : "new-password-hint"}
+               onChange={(e) => { setNext(e.target.value); setNewPasswordError(undefined); }} />
+        <p id="new-password-hint" className="text-xs text-muted-foreground">At least {MIN} characters.</p>
+        {newPasswordError && <p id="new-password-error" className="text-xs font-medium text-destructive-ink">{newPasswordError}</p>}
       </Field>
       <Field>
         <FieldLabel htmlFor="new-password-again">New password, again</FieldLabel>

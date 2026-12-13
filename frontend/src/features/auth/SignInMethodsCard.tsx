@@ -75,7 +75,7 @@ export function SignInMethodsCard() {
       toast.success({ unlink: "42 is unlinked.", remove: "Your password is removed.", set: "Your password is set.", link: "" }[action]);
     },
     // a cancelled confirm says nothing (FC2-7); a paused password shows under its field, not as a toast
-    onError: (error) => { if (!aboutThePassword(error)) toastError(error, "change your login methods"); },
+    onError: (error) => { if (!aboutThePassword(error)) toastError(error, "change how you log in"); },
   });
 
   const shown = empty || aboutThePassword(run.error);

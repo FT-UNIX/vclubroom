@@ -42,14 +42,14 @@ describe("PasswordForm", () => {
   });
 
   it("says under the field that the current password is wrong, never as a toast", async () => {
-    vi.mocked(api.PUT).mockRejectedValue(new ApiError(400, { status: 400, code: "WRONG_PASSWORD", detail: "Your current password is not right." }));
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(422, { status: 422, code: "WRONG_PASSWORD", detail: "Your current password is not right." }));
     renderForm();
-
     fill("Current password", "nope-nope-nope");
     fill("New password", "my-own-secret");
     fill("New password, again", "my-own-secret");
     fireEvent.click(submit());
     expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
+    expect(document.activeElement).toBe(screen.getByLabelText("Current password"));   // #1146: focused
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -66,5 +66,15 @@ describe("PasswordForm", () => {
     fireEvent.click(submit());
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Too many tries. Wait 2 minutes and try again, or reset your password."));
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("says anything else in a toast, in our words (FC2-7)", async () => {
+    vi.mocked(api.PUT).mockRejectedValue(new Error("TypeError: something raw"));
+    renderForm();
+    fill("Current password", "nope-nope-nope");
+    fill("New password", "my-own-secret");
+    fill("New password, again", "my-own-secret");
+    fireEvent.click(submit());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't change your password. Try again.", expect.anything()));
   });
 });

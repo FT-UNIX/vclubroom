@@ -8,7 +8,10 @@ import { writeDraft } from "@/shared/chat/placeDrafts";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
-vi.mock("@/features/profiles", () => ({ BlockedContent: ({ children }: { children: ReactNode }) => children }));
+vi.mock("@/features/profiles", () => ({
+  BlockedContent: ({ children }: { children: ReactNode }) => children,
+  useBlockedIds: () => new Set<string>(),                     // F375-1: nobody blocked
+}));
 vi.mock("@/features/reports", () => ({ ReportDialog: () => null }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 
@@ -78,7 +81,7 @@ describe("one chat thread (E58-S05)", () => {
     render(<Thread messages={[{ id: 1, author: carol, body: "spam", createdAt: at(1) }]}
                    moderate={{ can: () => true, run: moderate }} remove={{ can: () => false, run: vi.fn() }} />);
     fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove as moderator" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove message" }));
     await waitFor(() => expect(moderate).toHaveBeenCalledWith(expect.objectContaining({ id: 1 })));
   });

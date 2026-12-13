@@ -37,7 +37,7 @@ export function TokensPanel() {
         <div className="space-y-2 rounded-lg border p-3">
           <p className="font-medium">“{created.details?.name}” is ready. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-xs"
+            <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-base sm:pointer-fine:text-xs"
                    onFocus={(e) => e.target.select()} />
             <Button variant="outline"
                     onClick={() => void copyText(created.token ?? "", "Token", { select: "new-token" })}>
@@ -75,7 +75,7 @@ export function TokensPanel() {
         <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
                            onCreated={(token) => { setCreated(token); setCreating(false); }} />
       )}
-      <ConfirmDialog open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
+      <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
                      description="The scripts and apps using it stop working at once. This can't be undone."
                      onConfirm={async () => {
                        await revoke.mutateAsync(revoking?.id ?? "");

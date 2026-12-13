@@ -1,7 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
+import { toast } from "sonner";
 import type { ClubEvent } from "./api";
 import { RsvpButtons } from "./RsvpButtons";
 
@@ -15,6 +17,7 @@ function renderButtons(event: ClubEvent) {
 }
 
 afterEach(() => {
+  onlineManager.setOnline(true);                  // an "offline" event in one test would pause the next one's saves
   cleanup();
   vi.clearAllMocks();
 });
@@ -75,6 +78,97 @@ describe("RsvpButtons", () => {
     expect(region.textContent).toBe("You can't go.");
     rerender(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "GOING" }} /></QueryClientProvider>);
     expect(region.textContent).toBe("");
+  });
+
+  it("says an event that's gone isn't available, with no Try again (F393-1)", async () => {
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(404, { status: 404 }));
+    renderButtons(blitz);
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This event isn't available."));
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("says why an answer failed under the buttons, never as a toast (XP-1, EA-1)", async () => {
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(422, { status: 422, code: "RSVP_CLOSED", detail: "Closed." }))
+      .mockRejectedValueOnce(new ApiError(500, { status: 500, detail: "boom" }));
+    renderButtons(blitz);
+
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    const line = await screen.findByRole("alert");
+    await waitFor(() => expect(line.textContent).toBe("Answers are closed for this event."));
+    expect(screen.getByRole("group", { name: "Your answer" }).getAttribute("aria-describedby")).toBe(line.id);
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn't save your answer."));
+    expect(toast.error).not.toHaveBeenCalled();
+    // Q393-3: the generic failure has its Try again, which saves the same answer again
+    vi.mocked(api.PUT).mockClear().mockResolvedValue({ data: { ...blitz, going: 3, myRsvp: "GOING" } } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/events/{eventId}/rsvp", expect.objectContaining({ body: { status: "GOING" } })));
+  });
+
+  it("refreshes the event after a refused answer, and a good answer clears the line (F393-1, F393-2)", async () => {
+    const client = new QueryClient();
+    const refresh = vi.spyOn(client, "invalidateQueries");
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(500, { status: 500, detail: "boom" }))
+      .mockResolvedValueOnce({ data: { ...blitz, going: 3, myRsvp: "GOING" } } as never);
+    render(<QueryClientProvider client={client}><RsvpButtons event={blitz} /></QueryClientProvider>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn't save your answer."));
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ["event", "e1"] });
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(""));
+  });
+
+  it("spins only the tapped button and greys none (Q393-4)", async () => {
+    vi.mocked(api.PUT).mockReturnValue(new Promise(() => {}) as never);
+    renderButtons(blitz);
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    // #1176: the count moves with the answer while it saves
+    await waitFor(() => expect(screen.getByRole("button", { name: "Going, 3" }).getAttribute("aria-busy")).toBe("true"));
+    for (const name of ["Going, 3", /^Maybe/, /^Can't go/]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.hasAttribute("disabled")).toBe(false);
+    }
+    expect(screen.getByRole("button", { name: /^Maybe/ }).getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("says offline under the buttons while offline, and lets go once back (EA-3, Q393-1)", () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    renderButtons(blitz);
+    expect(screen.getByText("You're offline.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("");                           // F393-2: shown, not an alert
+    expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    expect(api.PUT).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    act(() => { window.dispatchEvent(new Event("online")); });
+    expect(screen.queryByText("You're offline.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-disabled")).toBeNull();
+    online.mockReturnValue(false);
+    act(() => { window.dispatchEvent(new Event("offline")); });                                  // and after load too
+    expect(screen.getByText("You're offline.")).toBeTruthy();
+    online.mockRestore();
+  });
+
+  it("keeps the answer and offers Try again when the connection drops mid-save", async () => {
+    renderButtons(blitz);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.mocked(api.PUT).mockRejectedValue(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You're offline. We'll try again when you're back.",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
+    expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-pressed")).toBe("false");
+    // Q393-2: one waiting answer, saved as the value chosen (not toggled), once, when the connection is back
+    vi.mocked(api.PUT).mockClear().mockResolvedValue({ data: { ...blitz, going: 3, myRsvp: "GOING" } } as never);
+    online.mockReturnValue(true);
+    act(() => { window.dispatchEvent(new Event("online")); });
+    act(() => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledTimes(1));
+    expect(api.PUT).toHaveBeenCalledWith("/api/events/{eventId}/rsvp", expect.objectContaining({ body: { status: "GOING" } }));
+    expect(api.DELETE).not.toHaveBeenCalled();
+    online.mockRestore();
   });
 
   it("is closed once the event is over", () => {

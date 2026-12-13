@@ -86,6 +86,11 @@ describe("MessagesPage (E27-S02)", () => {
     expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
     expect(within(screen.getByRole("list", { name: "Chats" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "nobody" } });
+    expect(screen.getByText("No conversation matches “nobody”.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));                // MS-2: the way out
+    expect((screen.getByRole("searchbox", { name: "Search conversations" }) as HTMLInputElement).value).toBe("");
+    expect(await screen.findByRole("list", { name: "Chats" })).toBeTruthy();
   });
 
   it("asks to pick a conversation in the right pane until one is open (E58-S06)", async () => {
@@ -155,7 +160,7 @@ describe("ConversationPage (E27-S02)", () => {
     // E58-S06: a phone shows the conversation on its own, so its name is the h1 (jsdom has no wide screen)
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Bob");
     // E58-S01: the divider is a separator of its own, right above the first unread message (11)
-    const divider = within(list).getByRole("separator", { name: "New messages" });
+    const divider = within(list).getByRole("heading", { name: "New messages" });
     expect(divider.nextElementSibling?.id).toBe("message-11");
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
       { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
