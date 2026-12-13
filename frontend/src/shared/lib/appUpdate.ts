@@ -24,11 +24,24 @@ const set = (next: AppUpdate) => { state = next; listeners.forEach((l) => l()); 
 
 const newer = (a: Semver, b: Semver) => a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
 
-/** The release a Reload was for: if the tab still gets older code after it (a cache), the bar doesn't come back for it. */
+/**
+ * The release a Reload was for: if the tab still gets older code after it (a cache), the bar doesn't come back for it
+ * for a while. Only for a while (code review, #1359): a Reload in the middle of a deploy also gets the old code, and the
+ * bar must come back once the new one is out. A load that got that release forgets it.
+ */
 const RELOADED_FOR = "clubroom:reloaded-for";
+export const RELOADED_FOR_MS = 10 * 60_000;
 let latest: Semver | null = null;
-function reloadedFor(): string | null {
-  try { return sessionStorage.getItem(RELOADED_FOR); } catch { return null; }
+function reloadedFor(now = Date.now()): string | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RELOADED_FOR) ?? "null") as { version?: unknown; at?: unknown } | null;
+    const fresh = typeof saved?.version === "string" && typeof saved.at === "number" && now - saved.at < RELOADED_FOR_MS
+      && saved.version !== parse(BUILD_VERSION)?.join(".");
+    if (!fresh) sessionStorage.removeItem(RELOADED_FOR);
+    return fresh ? saved!.version as string : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -101,6 +114,6 @@ export function isStaleCodeError(error: unknown): boolean {
  */
 export function reloadForUpdate() {
   keepUnsentAsDrafts(readDraft, writeDraft);
-  try { if (latest) sessionStorage.setItem(RELOADED_FOR, latest.join(".")); } catch { /* no storage: it may show again */ }
+  try { if (latest) sessionStorage.setItem(RELOADED_FOR, JSON.stringify({ version: latest.join("."), at: Date.now() })); } catch { /* no storage: it may show again */ }
   window.location.reload();
 }

@@ -16,7 +16,11 @@ import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { useDraftText } from "@/shared/chat/placeDrafts";
+import { useDraftText, writeDraft } from "@/shared/chat/placeDrafts";
+import { discardDraft } from "@/shared/chat/discardDraft";
+
+/** FUB-1: where a post's new comment, or a reply to one of its comments, is kept as a draft. */
+const commentDraft = (postId: string, parentId?: string) => (parentId ? `comment.${postId}.reply.${parentId}` : `comment.${postId}`);
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -43,6 +47,8 @@ export function Comments({ post }: { post: Post }) {
   function send(body: string, parentId: string | undefined, clear: () => void) {
     add.mutate({ body, parentId }, {
       onSuccess: () => {
+        // #1359 review: here, not only through clear(): a reply's box has closed by now, and its own effect never runs
+        writeDraft(commentDraft(postId, parentId), "");
         clear();
         setReplyTo(null);
       },
@@ -70,7 +76,9 @@ export function Comments({ post }: { post: Post }) {
                 )}
                 {canWrite && !comment.deleted && (replyTo === comment.id ? (
                   <div className="ml-4 pl-3">
-                    <CommentBox label="Write a reply" draft={`comment.${postId}.reply.${comment.id}`} busy={add.isPending} autoFocus onCancel={() => setReplyTo(null)}
+                    <CommentBox label="Write a reply" draft={commentDraft(postId, comment.id)} busy={add.isPending} autoFocus
+                                onCancel={(text) => discardDraft(commentDraft(postId, comment.id), text, "Reply discarded.",
+                                  { close: () => setReplyTo(null), reopen: () => setReplyTo(comment.id ?? null) })}
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
@@ -86,7 +94,7 @@ export function Comments({ post }: { post: Post }) {
           {isFetchingNextPage ? "Loading…" : "Load more comments"}
         </Button>
       )}
-      {canWrite && <CommentBox label="Write a comment" draft={`comment.${postId}`} busy={add.isPending} onSend={(body, clear) => send(body, undefined, clear)} />}
+      {canWrite && <CommentBox label="Write a comment" draft={commentDraft(postId)} busy={add.isPending} onSend={(body, clear) => send(body, undefined, clear)} />}
     </div>
   );
 }
@@ -167,7 +175,8 @@ function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, 
   initial?: string;
   submitLabel?: string;
   onSend: (body: string, clear: () => void) => void;
-  onCancel?: () => void;
+  /** With the text in the box, for a draft to be discarded (or not) */
+  onCancel?: (text: string) => void;
 }) {
   const [drafted, setDrafted] = useDraftText(draft);
   const [edited, setEdited] = useState(initial);
@@ -188,7 +197,7 @@ function CommentBox({ label, busy, autoFocus, initial = "", draft, submitLabel, 
         {emoji.list}
       </div>
       <div className="flex gap-2">
-        {onCancel && <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>}
+        {onCancel && <Button type="button" variant="ghost" size="sm" onClick={() => onCancel(body)}>Cancel</Button>}
         <Button type="submit" size="sm" disabled={!body.trim() || busy}>{submitLabel ?? (onCancel ? "Send reply" : "Comment")}</Button>
       </div>
     </form>
