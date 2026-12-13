@@ -14,6 +14,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL } from "@/shared/chat";
 import { cn } from "@/shared/lib/utils";
 import { ApiError } from "@/shared/api/errors";
+import { PublicSpaceNote } from "./PublicSpaceNote";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -21,7 +22,7 @@ import { ApiError } from "@/shared/api/errors";
  * clubs imports spaces for the sidebar).
  */
 export function ChannelPage() {
-  const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
+  const club = useOutletContext<{ id?: string; slug?: string; name?: string; status?: string; joinPolicy?: string; hidden?: boolean }>();
   const { spaceSlug, channelSlug } = useParams();
   const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(club.id ?? "");
   const find = (list?: typeof spaces) => list?.flatMap((space) => (space.channels ?? []).map((channel) => ({ ...channel, archived: channel.archived || space.archived })))
@@ -71,6 +72,10 @@ export function ChannelPage() {
           This channel is archived. You can read it, but nothing new can be posted.
         </p>
       )}
+      {!channel.archived && (() => {
+        const space = spaces.find((s) => s.slug === spaceSlug);
+        return <PublicSpaceNote club={club} spaceId={space?.id} readLevel={space?.readLevel} channelName={channel.name} />;
+      })()}
       {channel.type === "CHAT"
         // One room per channel (#951): its own sent nonces and announcements, never the last channel's
         ? <ChatRoom key={channel.id} channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />
