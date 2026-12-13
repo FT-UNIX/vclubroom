@@ -114,7 +114,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   if (friends.isError && !friends.data) return <ErrorState what="your friends" onRetry={friends.refetch} retrying={friends.isRefetching} />;
   if (list.length === 0) {
     return (
-      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs in Find people, or send a request from someone's profile."
+      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs, or send a request from someone's profile."
                   action={<Link to="/people/discover" className={cn(buttonVariants({ variant: "outline" }))}>Find people</Link>} />
     );
   }
