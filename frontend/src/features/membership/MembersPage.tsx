@@ -74,7 +74,7 @@ export function MembersPage() {
         <NoResults query={text} onClear={() => setText("")}
                    wider={text.trim().length >= 2 ? { label: `Search everyone for “${text.trim()}”`, to: `/people/discover?q=${encodeURIComponent(text.trim())}` } : undefined} />
       ) : (
-        <ul ref={list} tabIndex={-1} aria-label="Members" className="divide-y rounded-xl border outline-none">
+        <ul ref={list} tabIndex={-1} aria-label="Members" className="divide-y rounded-xl border outline-hidden">
           {members.map((member) => {
             // R2C-1 (BR-14b): only members whose every permission I hold can be removed or given roles, as the server says
             const above = !member.owner && (canAssign || canRemove) && isAbove(member, roles, membership);
