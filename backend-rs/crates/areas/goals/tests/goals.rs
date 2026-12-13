@@ -458,8 +458,13 @@ async fn joiners_hear_when_a_goal_ends() {
     assert_eq!(notices[0]["draft"]["title"], "Read Dune ended. See where everyone got to.");
     assert!(notices[0]["draft"]["body"].is_null());
     assert_eq!(notices[0]["draft"]["dedupKey"], format!("GOAL_ENDED:{}", by_hand.id));
-    g::change(&mut c, w.owner, by_hand.id, end, NOW).await.unwrap();
+    g::change(&mut c, w.owner, by_hand.id, end.clone(), NOW).await.unwrap();
     assert_eq!(told(by_hand.id).await.len(), 1, "already ended: nothing new");
+    // GL-1: once per goal. Reopened and ended again, even much later, it tells no one.
+    let reopen = GoalChange { archived: Some(false), ..GoalChange::default() };
+    g::change(&mut c, w.owner, by_hand.id, reopen, NOW).await.unwrap();
+    g::change(&mut c, w.owner, by_hand.id, end, NOW + time::Duration::days(40)).await.unwrap();
+    assert_eq!(told(by_hand.id).await.len(), 1, "ended again after a reopen: no second notice");
 
     let sprint = NewGoal { title: Some("Sprint".into()), kind: Some("CHALLENGE".into()), ..NewGoal::default() };
     let new = NewGoal { ends_on: Some(date!(2026 - 12 - 12)), ..sprint };
@@ -468,8 +473,9 @@ async fn joiners_hear_when_a_goal_ends() {
     goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 12)).await.unwrap();
     assert!(told(dated.id).await.is_empty(), "its last day isn't over");
     goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 13)).await.unwrap();
+    goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 14)).await.unwrap();
     let notices = told(dated.id).await;
-    assert_eq!(notices.len(), 1);
+    assert_eq!(notices.len(), 1, "a rerun the next day repeats nothing");
     assert_eq!(notices[0]["recipients"], serde_json::json!([w.ana.user]));
     assert!(notices[0]["draft"]["link"].as_str().is_some_and(|l| l.ends_with(&format!("/goals/{}", dated.id))));
     goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 20)).await.unwrap();
