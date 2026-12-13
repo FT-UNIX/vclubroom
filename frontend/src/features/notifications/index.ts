@@ -2,3 +2,5 @@
 export { NotificationBell } from "./NotificationBell";
 
 export { PreferencesForm } from "./PreferencesForm";
+export { PushBridge } from "./PushBridge";
+export { MessageTextSwitch, PushDevices, ThisDeviceCard } from "./PushSettings";

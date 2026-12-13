@@ -7,7 +7,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 // A push: { title, body, link, tag, icon, renotify, type, notificationId, unread? }
 self.addEventListener("push", (event) => {
-  let data = {};
+  let data;
   try {
     data = event.data ? event.data.json() : {};
   } catch {
@@ -29,7 +29,7 @@ self.addEventListener("push", (event) => {
 });
 
 // A tap: an open Clubroom window goes to the link and marks the notification read (the page has the XSRF cookie, a
-// worker doesn't), else a new window opens there.
+// worker doesn't), else a new window opens there with ?pushRead=<id>, which that page marks read and removes.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const { link, notificationId } = event.notification.data || {};
@@ -43,6 +43,7 @@ self.addEventListener("notificationclick", (event) => {
       open.postMessage({ type: "clubroom:navigate", to: url.pathname + url.search + url.hash, notificationId });
       return;
     }
+    if (notificationId) url.searchParams.set("pushRead", notificationId);
     await self.clients.openWindow(url.href);
   })());
 });

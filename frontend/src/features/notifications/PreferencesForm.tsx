@@ -10,6 +10,7 @@ import { Switch } from "@/shared/ui/switch";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
+import { usePushDevices } from "./push";
 
 type Type = NonNullable<Preference["type"]>;
 
@@ -100,10 +101,11 @@ function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" | 
   return on === counted.length ? "on" : on === 0 ? "off" : "some";
 }
 
-/** One type's three choices, with one changed. */
-const choice = (p: Preference, change: Partial<Record<Channel, boolean>>): PreferenceChoice => ({
-  type: p.type!, inApp: !!p.inApp, email: !!p.email, ...(p.pushable ? { push: !!p.push } : {}), ...change,
-});
+/** One type's choices, with some changed; push only for a type that can push (an older server leaves it as it was). */
+function choice(p: Preference, change: Partial<Record<Channel, boolean>>): PreferenceChoice {
+  const { push, ...rest } = { inApp: !!p.inApp, email: !!p.email, push: !!p.push, ...change };
+  return { type: p.type!, ...rest, ...(p.pushable ? { push } : {}) };
+}
 
 /**
  * Notifications by area (E34-S05, U-09): one in-app and one email switch per area, and "Fine-tune" for each kind
@@ -115,6 +117,8 @@ export function PreferencesForm() {
   const save = useSavePreferences();
   const saveGroup = useSavePreferenceGroup();
   const [open, setOpen] = useState<ReadonlySet<PreferenceGroup>>(new Set());
+  const { data: devices } = usePushDevices();
+  const pushOnSomewhere = (devices?.length ?? 0) > 0;
 
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
@@ -172,7 +176,7 @@ export function PreferencesForm() {
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
                   <th scope="col" className="w-16 font-normal">In app</th>
                   <th scope="col" className="w-16 font-normal">Email</th>
-                  <th scope="col" className="w-16 font-normal">Push</th>
+                  <th scope="col" className="w-16 font-normal">Push{!pushOnSomewhere && <span className="block text-[11px]">Applies once a device has push on.</span>}</th>
                 </tr>
                 </thead>
                 <tbody className="divide-y">
