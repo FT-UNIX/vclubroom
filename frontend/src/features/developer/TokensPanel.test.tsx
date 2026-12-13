@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TokensPanel } from "./TokensPanel";
+import { TestRouter } from "@/shared/navigation/testing";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -19,7 +20,7 @@ function renderPanel(tokens: object[]) {
   vi.mocked(api.POST).mockImplementation(((_path: string, { body }: { body: { name: string; scopes: string[] } }) =>
     Promise.resolve({ data: { token: TOKEN, details: { id: "t-new", name: body.name, scopes: body.scopes, lastFour: "Once", expired: false } } })) as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient()}><TokensPanel /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/settings/developer"><TokensPanel /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {
