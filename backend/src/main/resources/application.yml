@@ -213,7 +213,9 @@ app:
     session-writes: { burst: 60, per-hour: 1200 }
     chat-messages: { burst: 30, per-hour: 600 }
     reports: { burst: 5, per-hour: 20 }
-    password-resets: { burst: 5, per-hour: 20 }   # E37-S03: "Forgot password?" per address, on top of anonymous
+    # #1238 (PF-12): each recovery form per address, on top of anonymous; campus-sized, since 42 Lisboa is one address.
+    # The real limits are per account (PasswordResetService) and per email (SupportService).
+    password-resets: { burst: 20, per-hour: 200 }
   calendar:
     reminder-interval: PT1M            # how often ReminderScheduler sends due reminders (24 h and 1 h before: ReminderKind)
     display-zone: Europe/Lisbon
