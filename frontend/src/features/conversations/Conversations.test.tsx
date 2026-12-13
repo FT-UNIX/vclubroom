@@ -332,10 +332,10 @@ describe("ConversationPage (E27-S02)", () => {
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 
-  it("says when I can't write anymore, instead of a composer", async () => {
+  it("says when I can't write any more, instead of a composer", async () => {
     backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false } });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    expect(await screen.findByText(/You can't send messages here anymore/)).toBeTruthy();
+    expect(await screen.findByText(/You can't send messages here any more/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
   });
 });

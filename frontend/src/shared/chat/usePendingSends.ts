@@ -39,9 +39,12 @@ const sending = new Set<string>();
 /** Bumped by forgetOutboxes, so a send from before it can't touch what came after. */
 let generation = 0;
 
+/** No answer in time: there's no reason to give, so the row says just "Not sent." */
+const NO_ANSWER = new Error("no answer");
+
 function timed<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("")), SEND_TIMEOUT_MS);   // no reason to give: just "Not sent."
+    const timer = setTimeout(() => reject(NO_ANSWER), SEND_TIMEOUT_MS);
     promise.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
   });
 }
@@ -61,7 +64,7 @@ function pump(place: string) {
     update(place, (list) => list.filter((p) => p.nonce !== next.nonce));
   }, (e: unknown) => {
     if (mine !== generation) return;
-    const error = failureText(e, { action: "send this" }).text;           // MG-1: words, never the raw error
+    const error = e === NO_ANSWER ? "" : failureText(e, { action: "send this" }).text;   // MG-1: words, never the raw error
     let after = false;
     update(place, (list) => list.map((p) => {
       if (p.nonce === next.nonce) { after = true; return { ...p, error }; }
