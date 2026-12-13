@@ -7,6 +7,7 @@ import { InstallGuide, sayOutcome } from "./PushSettings";
 import { useOnline, usePushState, useTurnOnPush } from "./push";
 import { useQuietHoursOffer } from "./QuietHours";
 import { markShown, mayOffer, notNow, type OfferMoment } from "./pushOffers";
+import { useOnScreenKeyboard } from "@/shared/lib/useOnScreenKeyboard";
 
 export { mayOffer, noteFirstVisit, notNow, type OfferMoment } from "./pushOffers";
 
@@ -25,6 +26,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
   const [shown, setShown] = useState(false);
   const [closed, setClosed] = useState(false);
   const [guide, setGuide] = useState(false);
+  const keyboard = useOnScreenKeyboard();
   const userId = me?.id;
   const offerable = state === "off" || state === "install";
 
@@ -35,6 +37,8 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
   }, [shown, when, userId, offerable, presence, moment]);
 
   if (!shown || closed || !userId) return guide ? <InstallGuide open onClose={() => setGuide(false)} /> : null;
+  // F345-2 (PU-1): never while the on-screen keyboard is up, so it can't push the composer under it; it comes back after
+  if (keyboard) return null;
 
   const later = () => { notNow(userId); setClosed(true); };
   const on = () => {

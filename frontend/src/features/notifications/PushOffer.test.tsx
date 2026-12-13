@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mayOffer, notNow, PushOffer } from "./PushOffer";
 
-const state = vi.hoisted(() => ({ push: "off", presence: "ONLINE" }));
+const state = vi.hoisted(() => ({ push: "off", presence: "ONLINE", keyboard: false }));
+vi.mock("@/shared/lib/useOnScreenKeyboard", () => ({ useOnScreenKeyboard: () => state.keyboard }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "u1" } }) }));
 vi.mock("@/features/presence", () => ({ useMyPresence: () => ({ state: state.presence }) }));
 vi.mock("./push", () => ({
@@ -17,10 +18,19 @@ const offer = () => render(
   <QueryClientProvider client={new QueryClient()}><PushOffer moment="messages" text="Get a notification when Carol replies?" /></QueryClientProvider>,
 );
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.push = "off"; state.presence = "ONLINE"; });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.push = "off"; state.presence = "ONLINE"; state.keyboard = false; });
 afterEach(cleanup);
 
 describe("PushOffer (PU-1)", () => {
+  it("steps aside while the on-screen keyboard is up, and comes back after (F345-2)", () => {
+    state.keyboard = true;
+    const view = offer();
+    expect(screen.queryByRole("region", { name: "Notification offer" })).toBeNull();
+    state.keyboard = false;
+    view.rerender(<QueryClientProvider client={new QueryClient()}><PushOffer moment="messages" text="Get a notification when Carol replies?" /></QueryClientProvider>);
+    expect(screen.getByRole("region", { name: "Notification offer" })).toBeTruthy();
+  });
+
   it("offers once per moment, as a region that doesn't take focus", () => {
     offer();
     expect(screen.getByRole("region", { name: "Notification offer" })).toBeTruthy();

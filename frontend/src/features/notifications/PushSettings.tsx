@@ -9,12 +9,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
 import { useUndoable } from "@/shared/ui/useUndoable";
+import { ApiError } from "@/shared/api/errors";
 import {
   deviceName, type PushDevice, type TurnOnOutcome, useOnline, usePushDevices, usePushSettings, usePushState, useRemoveDevice,
   useSavePushSettings, useSendTest, useTurnOffPush, useTurnOnPush,
 } from "./push";
 import { useQuietHoursOffer } from "./QuietHours";
-import { ApiError } from "@/shared/api/errors";
 
 const BLOCKED = "Notifications are blocked in this browser. Allow them in the browser's site settings.";
 
@@ -89,7 +89,7 @@ export function ThisDeviceCard() {
       )}
       {state === "blocked" && (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-sm">Blocked by your browser. {BLOCKED}</p>
+          <p className="mr-auto text-sm">{BLOCKED}</p>
           <Button variant="outline" size="sm" onClick={() => setHelp("blocked")}>How to allow…</Button>
         </div>
       )}
@@ -117,11 +117,12 @@ export function MessageTextSwitch() {
       <span className="grid gap-0.5">
         <span className="font-semibold">Show message text in push</span>
         <span id="message-text-help" className="text-sm text-muted-foreground">
-          Off: notifications say “Sent you a message” instead of the message. Support replies never show their text.
+          Off: notifications say “Sent you a message” instead of the message. Help & feedback replies never show their text.
         </span>
       </span>
       <Switch aria-describedby="message-text-help" checked={data?.showMessageText ?? true}
-              onCheckedChange={(on) => save.mutate(on, { onSuccess: () => toast("Saved."), onError: () => toast.error("Couldn't save. Try again.") })} />
+              // F345-9: the switch itself shows it's saved; only a failure is said (and the switch goes back)
+              onCheckedChange={(on) => save.mutate(on, { onError: () => toast.error("Couldn't save. Try again.") })} />
     </label>
   );
 }
