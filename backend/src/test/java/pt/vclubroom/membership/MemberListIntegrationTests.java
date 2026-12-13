@@ -171,7 +171,10 @@ class MemberListIntegrationTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].userId").value(carol.toString()))
             .andExpect(jsonPath("$[0].displayName").value("Carol Silva"))
-            .andExpect(jsonPath("$[0].blockedBy").value(founder.toString()));
+            .andExpect(jsonPath("$[0].blockedBy.userId").value(founder.toString()))
+            .andExpect(jsonPath("$[0].blockedBy.name").value("Ada Founder"))
+            .andExpect(jsonPath("$[0].blockedBy.role").value("Owner"))
+            .andExpect(jsonPath("$[0].canUnblock").value(true));
         mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(bob, false))).andExpect(status().isForbidden());
 
         // She's told she was removed, with the reason, never that she's blocked, never by whom.
@@ -179,7 +182,8 @@ class MemberListIntegrationTests {
             "select body from notification.notifications where recipient_id = ? and type = 'MEMBER_REMOVED'", String.class, carol))
             .singleElement().satisfies(body -> assertThat(body)
                 .startsWith("Reason: Rule 9: No spam, scams or piracy\nPlease stop.\n")
-                .contains("You can't join or ask to join ").doesNotContain("block").doesNotContain("Ada")
+                .contains("You can't join or ask to join ").contains(" again unless the club lets you back.")
+                .doesNotContain("block").doesNotContain("Ada")
                 .endsWith("Think this was a mistake? Tell us in Help & feedback.")));
 
         // Blocking someone who isn't a member works too; unblocking twice says so.
@@ -190,6 +194,80 @@ class MemberListIntegrationTests {
         mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, carol).with(user(founder, false)).with(xsrf(mvc)))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_BLOCKED"));
         mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(carol, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+    }
+
+    private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, UUID as, String json)
+        throws Exception {
+        return mvc.perform(request.with(user(as, false)).with(xsrf(mvc)).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content(json));
+    }
+
+    private String role(String name, String permissions) throws Exception {
+        return com.jayway.jsonpath.JsonPath.read(send(post("/api/clubs/{id}/roles", clubId), founder,
+                "{\"name\":\"" + name + "\",\"color\":\"#10b981\",\"permissions\":[" + permissions + "]}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    private void give(UUID who, String roleId) throws Exception {
+        send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/clubs/{id}/members/{userId}/roles", clubId, who),
+            founder, "{\"roleIds\":[\"" + roleId + "\"]}").andExpect(status().is2xxSuccessful());
+    }
+
+    /** CB-1: a request waiting when someone is blocked ends with the block; approving it can't let them in. */
+    @Test
+    void aRequestWaitingAtBlockTimeNeverLetsThemIn() throws Exception {
+        tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.APPROVAL, Instant.now()));
+        UUID dan = person("Dan Asking");
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(dan, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+        UUID request = jdbc.queryForObject("select id from membership.join_requests where club_id = ? and user_id = ?", UUID.class, clubId, dan);
+        block(founder, dan, null).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select status from membership.join_requests where id = ?", String.class, request)).isEqualTo("REJECTED");
+        send(post("/api/clubs/{id}/join-requests/{r}/approve", clubId, request), founder, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"));
+        assertThat(authorization.activeMemberIds(clubId)).doesNotContain(dan);
+        // Told once, the ordinary way: switching to open finds nothing left to decline.
+        send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/clubs/{id}", clubId), founder,
+            "{\"joinPolicy\":\"OPEN\"}").andExpect(status().isOk());
+        String declined = "select count(*) from notification.notifications where recipient_id = ? and type = 'JOIN_REQUEST_DECIDED'";
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(10))
+            .until(() -> jdbc.queryForObject(declined, Long.class, dan), count -> count == 1);
+        assertThat(jdbc.queryForObject("select title from notification.notifications where recipient_id = ? and type = 'JOIN_REQUEST_DECIDED'",
+            String.class, dan)).startsWith("Your request to join ").endsWith(" was declined");
+        assertThat(authorization.activeMemberIds(clubId)).doesNotContain(dan);
+
+        // Even a request that somehow still waits: the queue says they're blocked, approving is refused, nobody gets in.
+        jdbc.update("update membership.join_requests set status = 'PENDING', decided_at = null, decided_by = null where id = ?", request);
+        mvc.perform(get("/api/clubs/{id}/join-requests", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$[?(@.id == '" + request + "')].blocked").value(org.hamcrest.Matchers.contains(true)));
+        send(post("/api/clubs/{id}/join-requests/{r}/approve", clubId, request), founder, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"));
+        assertThat(authorization.activeMemberIds(clubId)).doesNotContain(dan);
+    }
+
+    /** CB-3: lifting a block takes what the blocker holds now; owners always can, and once the blocker left, anyone who removes. */
+    @Test
+    void liftingABlockTakesTheBlockersRank() throws Exception {
+        String mods = role("Mods", "\"MEMBER_REMOVE\",\"CONTENT_MODERATE\"");
+        String helpers = role("Helpers", "\"MEMBER_REMOVE\"");
+        give(bob, mods);
+        give(carol, helpers);
+        UUID dan = person("Dan Blocked");
+        block(bob, dan, null).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(carol, false)))
+            .andExpect(jsonPath("$[0].blockedBy.name").value("Bob Martins")).andExpect(jsonPath("$[0].blockedBy.role").value("Mods"))
+            .andExpect(jsonPath("$[0].canUnblock").value(false));
+        mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, dan).with(user(carol, false)).with(xsrf(mvc)))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BLOCK_OUTRANKED"));
+        mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$[0].canUnblock").value(true));
+
+        mvc.perform(delete("/api/clubs/{id}/members/me", clubId).with(user(bob, false)).with(xsrf(mvc))).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(carol, false)))
+            .andExpect(jsonPath("$[0].blockedBy").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$[0].canUnblock").value(true));
+        mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, dan).with(user(carol, false)).with(xsrf(mvc)))
+            .andExpect(status().isNoContent());
     }
 
     /** #1185: a plain removal can carry a reason and note; with none, it says she can join again. */

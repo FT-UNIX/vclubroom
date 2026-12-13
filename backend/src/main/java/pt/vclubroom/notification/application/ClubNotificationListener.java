@@ -41,7 +41,7 @@ class ClubNotificationListener {
     /**
      * #1142, #1185 (club-management "They're told"): someone was removed from a club. Never says who, never "block".
      * A plain removal (no reason) can join again; one with a reason asks to join; a blocked one can't come back unless
-     * its owners let them. What they lose (RSVPs, goals) follows with #985.
+     * the club lets them back. What they lose (RSVPs, goals) follows with #985.
      */
     @ApplicationModuleListener
     void on(pt.vclubroom.membership.events.MemberRemoved e) {
@@ -57,7 +57,7 @@ class ClubNotificationListener {
             body.append(e.note()).append("\n");
         }
         if (e.blocked()) {
-            body.append("You can't join or ask to join ").append(club.name()).append(" again unless its owners let you back.");
+            body.append("You can't join or ask to join ").append(club.name()).append(" again unless the club lets you back.");
         } else if (e.reason() != null) {
             body.append("To come back, ask to join from the club's page.");
         } else {

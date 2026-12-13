@@ -20,6 +20,13 @@ final class MemberRank {
     private MemberRank() {
     }
 
+    /** Whether the actor holds every permission the person's roles give them (none when they left: always). */
+    static boolean covers(ClubAuthorization authorization, ClubRoleRepository roles, UUID clubId, Actor actor, UUID userId) {
+        Set<ClubPermission> theirs = EnumSet.noneOf(ClubPermission.class);
+        roles.findHeldRoles(clubId, userId).stream().map(ClubRole::effectivePermissions).forEach(theirs::addAll);
+        return authorization.permissionsOf(clubId, actor).containsAll(theirs);
+    }
+
     static void ensureNotAbove(ClubAuthorization authorization, ClubRoleRepository roles, UUID clubId, Actor actor, UUID userId) {
         Set<ClubPermission> theirs = EnumSet.noneOf(ClubPermission.class);
         roles.findHeldRoles(clubId, userId).stream().map(ClubRole::effectivePermissions).forEach(theirs::addAll);

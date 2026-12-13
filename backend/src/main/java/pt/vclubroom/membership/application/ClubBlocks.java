@@ -34,6 +34,22 @@ public class ClubBlocks {
             clubId, userId, by, Timestamp.from(at), reason, note);
     }
 
+    /** Who among these people is blocked from the club. */
+    java.util.Set<UUID> among(UUID clubId, java.util.Collection<UUID> userIds) {
+        if (userIds.isEmpty()) {
+            return java.util.Set.of();
+        }
+        return new java.util.HashSet<>(jdbc.queryForList("select user_id from membership.club_blocks where club_id = ? and user_id = any(?)",
+            UUID.class, clubId, userIds.toArray(UUID[]::new)));
+    }
+
+    /** The block, if there is one. */
+    java.util.Optional<Block> find(UUID clubId, UUID userId) {
+        return jdbc.query("select user_id, blocked_by, blocked_at from membership.club_blocks where club_id = ? and user_id = ?",
+            (rs, n) -> new Block(rs.getObject("user_id", UUID.class), rs.getObject("blocked_by", UUID.class),
+                rs.getTimestamp("blocked_at").toInstant()), clubId, userId).stream().findFirst();
+    }
+
     /** Whether there was a block to lift. */
     boolean unblock(UUID clubId, UUID userId) {
         return jdbc.update("delete from membership.club_blocks where club_id = ? and user_id = ?", clubId, userId) > 0;

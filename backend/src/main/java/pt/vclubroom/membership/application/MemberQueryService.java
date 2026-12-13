@@ -145,11 +145,22 @@ public class MemberQueryService {
     public List<BlockedMember> blocked(UUID clubId, Actor actor) {
         authorization.require(clubId, actor, pt.vclubroom.membership.api.ClubPermission.MEMBER_REMOVE);
         List<ClubBlocks.Block> found = clubBlocks.of(clubId);
-        Map<UUID, UserSummary> people = users.findByIds(found.stream().map(ClubBlocks.Block::userId).toList());
+        Map<UUID, UserSummary> people = users.findByIds(java.util.stream.Stream.concat(found.stream().map(ClubBlocks.Block::userId),
+            found.stream().map(ClubBlocks.Block::blockedBy).filter(java.util.Objects::nonNull)).distinct().toList());
+        Map<UUID, BlockedMember.Blocker> blockers = new java.util.HashMap<>();
+        Map<UUID, Boolean> covered = new java.util.HashMap<>();
+        for (UUID by : found.stream().map(ClubBlocks.Block::blockedBy).filter(java.util.Objects::nonNull).distinct().toList()) {
+            roles.findHeldRoles(clubId, by).stream().min(Comparator.comparingInt(ClubRole::position)).ifPresent(top -> {
+                UserSummary who = people.get(by);
+                blockers.put(by, new BlockedMember.Blocker(by, who == null ? null : who.displayName(), top.name()));
+            });
+            covered.put(by, MemberRank.covers(authorization, roles, clubId, actor, by));
+        }
         return found.stream().map(b -> {
             UserSummary p = people.get(b.userId());
             return new BlockedMember(b.userId(), p == null ? null : p.login(), p == null ? null : p.displayName(),
-                p == null ? null : p.avatarUrl(), b.blockedBy(), b.blockedAt());
+                p == null ? null : p.avatarUrl(), b.blockedBy() == null ? null : blockers.get(b.blockedBy()), b.blockedAt(),
+                b.blockedBy() == null || covered.get(b.blockedBy()));
         }).toList();
     }
 
@@ -193,8 +204,10 @@ public class MemberQueryService {
         }
         List<JoinRequest> requests = joinRequests.findByClubIdAndStatusOrderByCreatedAtAsc(clubId, status);
         Map<UUID, UserSummary> requesters = users.findByIds(requests.stream().map(JoinRequest::userId).toList());
+        java.util.Set<UUID> blocked = clubBlocks.among(clubId, requests.stream().map(JoinRequest::userId).distinct().toList());
         return requests.stream()
-            .map(r -> new JoinRequestView(r.id(), r.userId(), requesters.get(r.userId()), r.message(), r.createdAt()))
+            .map(r -> new JoinRequestView(r.id(), r.userId(), requesters.get(r.userId()), r.message(), r.createdAt(),
+                blocked.contains(r.userId())))
             .toList();
     }
 

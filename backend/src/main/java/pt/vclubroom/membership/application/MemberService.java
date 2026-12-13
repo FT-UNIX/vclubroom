@@ -35,9 +35,13 @@ public class MemberService {
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
 
+    private final pt.vclubroom.membership.persistence.JoinRequestRepository joinRequests;
+
     public MemberService(MembershipRepository memberships, ClubRoleRepository roles, ClubAuthorization authorization,
                          ApplicationEventPublisher events, OwnershipInvitationRepository invitations, ClubBlocks blocks,
-                         pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
+                         pt.vclubroom.audit.api.AuditTrail audit, Clock clock,
+                         pt.vclubroom.membership.persistence.JoinRequestRepository joinRequests) {
+        this.joinRequests = joinRequests;
         this.invitations = invitations;
         this.blocks = blocks;
         this.audit = audit;
@@ -98,6 +102,13 @@ public class MemberService {
         String why = clean(reason, 300);
         String said = clean(note, 1000);
         blocks.block(clubId, userId, actor.userId(), now, why, said);
+        // CB-1: a request or an ownership invitation still waiting would let them back in: both end here.
+        joinRequests.findPending(clubId, userId).ifPresent(request -> {
+            request.reject(actor.userId(), now);                                 // the ordinary "was declined", once
+            events.publishEvent(new pt.vclubroom.membership.events.JoinRequestDecided(request.id(), clubId, userId, false,
+                actor.userId(), now));
+        });
+        invitations.findPending(clubId, userId).ifPresent(invitation -> invitation.revoke(now));
         audit.record(actor.userId(), "CLUB_MEMBER_BLOCKED", "USER", userId.toString(), null,
             java.util.Map.of("clubId", clubId.toString(), "reason", why == null ? "" : why));
         Optional<Membership> member = memberships.findActive(clubId, userId);
@@ -106,13 +117,21 @@ public class MemberService {
         }
     }
 
-    /** #1142: lifts a block; they may join like anyone again. */
+    /**
+     * #1142: lifts a block; they may join like anyone again. CB-3: as removing someone, it takes every permission the
+     * moderator who blocked them holds now (owners always can); once that moderator has left, MEMBER_REMOVE is enough.
+     */
     @Transactional
     public void unblock(Actor actor, UUID clubId, UUID userId) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);
-        if (!blocks.unblock(clubId, userId)) {
-            throw new NotFoundException("NOT_BLOCKED", "They aren't blocked from this club.");
+        ClubBlocks.Block block = blocks.find(clubId, userId)
+            .orElseThrow(() -> new NotFoundException("NOT_BLOCKED", "They aren't blocked from this club."));
+        roles.findSystemRoleForUpdate(clubId, SystemRole.OWNER);                 // as blocking: one at a time
+        if (block.blockedBy() != null && !MemberRank.covers(authorization, roles, clubId, actor, block.blockedBy())) {
+            throw new ForbiddenException("BLOCK_OUTRANKED",
+                "Someone with more permissions than you blocked them, so only they or someone above can lift it.");
         }
+        blocks.unblock(clubId, userId);
         audit.record(actor.userId(), "CLUB_MEMBER_UNBLOCKED", "USER", userId.toString(), null,
             java.util.Map.of("clubId", clubId.toString()));
     }

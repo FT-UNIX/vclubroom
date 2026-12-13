@@ -37,9 +37,12 @@ class ClubLifecycleListener {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
+    private final ClubBlocks blocks;
+
     ClubLifecycleListener(ClubRoleRepository roles, MembershipRepository memberships, JoinRequestRepository joinRequests,
                           OwnershipInvitationRepository invitations, MembershipAdmission admission,
-                          ApplicationEventPublisher events, Clock clock) {
+                          ApplicationEventPublisher events, Clock clock, ClubBlocks blocks) {
+        this.blocks = blocks;
         this.roles = roles;
         this.memberships = memberships;
         this.joinRequests = joinRequests;
@@ -106,6 +109,11 @@ class ClubLifecycleListener {
         }
         Instant now = clock.instant();
         joinRequests.findAllPending(event.clubId()).forEach(request -> {
+            if (blocks.isBlocked(event.clubId(), request.userId())) {      // CB-1: blocked, so not let in
+                request.reject(null, now);
+                events.publishEvent(new JoinRequestDecided(request.id(), event.clubId(), request.userId(), false, null, now));
+                return;
+            }
             request.approve(null, now);                                    // system decision
             if (!memberships.existsActive(event.clubId(), request.userId())) {
                 admission.admit(event.clubId(), request.userId(), "APPROVED_REQUEST", now);

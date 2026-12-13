@@ -80,6 +80,9 @@ public class JoinService {
     public void approve(Actor actor, UUID clubId, UUID requestId) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_APPROVE);
         JoinRequest request = load(clubId, requestId);
+        if (blocks.isBlocked(clubId, request.userId())) {                       // CB-1: the moderator's words
+            throw new pt.vclubroom.shared.error.ForbiddenException("CLUB_BLOCKED", "They're blocked from this club. Unblock them first.");
+        }
         Instant now = clock.instant();
         request.approve(actor.userId(), now);                                    // JOIN_REQUEST_NOT_PENDING if decided
         if (!memberships.existsActive(clubId, request.userId())) {
