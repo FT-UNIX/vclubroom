@@ -1842,6 +1842,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveOwnClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreOwnClub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/archive-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ownArchivePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/spaces": {
         parameters: {
             query?: never;
@@ -5320,6 +5368,25 @@ export interface components {
             /** Format: date-time */
             editedAt?: string;
         };
+        /** @description #1393: what archiving a club does, for its owners' confirm; members leaves out the asker */
+        OwnArchivePreview: {
+            /** Format: int64 */
+            members?: number;
+            /** Format: int64 */
+            upcomingEvents?: number;
+            /** Format: int64 */
+            goingToUpcoming?: number;
+            /** Format: int64 */
+            inviteLinks?: number;
+            /** Format: int64 */
+            waitingRequests?: number;
+            /** @description the other owners */
+            coOwners?: components["schemas"]["UserSummary"][];
+        };
+        /** @description #1393: archive a club as its owner */
+        OwnArchiveRequest: {
+            reason?: string;
+        };
         UserSummary: {
             fortyTwoLogin?: string;
             /** @enum {string} */
@@ -5575,6 +5642,15 @@ export interface components {
             slug?: string;
         };
         ClubResponse: {
+            /**
+             * Format: date-time
+             * @description #1393/#1206 (hand-typed until the snapshot): until when the club can be restored; null when it can't
+             */
+            restoreUntil?: string | null;
+            /** @description #1393: who archived it; null unless archived */
+            archivedBy?: "OWNERS" | "ADMIN" | null;
+            /** @description #1393: the owners' optional reason (300 characters), shown in the archived banner */
+            archiveReason?: string | null;
             /** Hand-written until #888: a hidden club, whose pages are for its members only */
             hidden?: boolean;
             /** @description Admin lists only (E34-S06): the club has no active owner */
@@ -6666,6 +6742,20 @@ export interface operations {
                 };
             };
         };
+    archiveOwnClub: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: { content: { "application/json": components["schemas"]["OwnArchiveRequest"]; }; };
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ClubResponse"]; }; }; };
+    };
+    restoreOwnClub: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["ClubResponse"]; }; }; };
+    };
+    ownArchivePreview: {
+        parameters: { query?: never; header?: never; path: { clubId: string; }; cookie?: never; };
+        requestBody?: never;
+        responses: { 200: { headers: { [name: string]: unknown; }; content: { "*/*": components["schemas"]["OwnArchivePreview"]; }; }; };
     };
     publish: {
         parameters: {

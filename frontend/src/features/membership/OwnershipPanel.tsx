@@ -18,6 +18,7 @@ import { UserPicker } from "./UserPicker";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
+import { ArchiveOwnClub, type Club } from "@/features/clubs";
 
 /**
  * Club settings › Ownership (owners only, 08-frontend §9.3): the owners, inviting a co-owner or transferring
@@ -25,7 +26,7 @@ import { isolate } from "@/shared/lib/bidi";
  * JoinRequestsPage, to avoid an import cycle with the clubs feature.
  */
 export function OwnershipPanel() {
-  const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
+  const club = useOutletContext<Club>();
   const clubId = club.id ?? "";
   const membershipQuery = useMyMembership(clubId);
   const membership = membershipQuery.data;
@@ -46,6 +47,7 @@ export function OwnershipPanel() {
       <InviteOwner clubId={clubId} />
       <PendingInvitations clubId={clubId} />
       <StepDown club={{ id: clubId, slug: club.slug ?? "", name: club.name ?? "" }} lastOwner={owners.length <= 1} />
+      <ArchiveOwnClub club={club} />
     </section>
   );
 }

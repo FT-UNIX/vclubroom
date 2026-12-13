@@ -4,3 +4,4 @@ export { useMyClubRequests } from "./api";
 
 
 export { useCurrentClub } from "./currentClub";
+export { ArchiveOwnClub } from "./ArchiveOwnClub";       // CM2-11 (#1393), for Settings › Ownership

@@ -93,6 +93,7 @@ export function AdminClubsPage() {
               <div className="flex items-center gap-2">
                 {club.ownerless && <Badge variant="destructive">No owner</Badge>}
                 <StatusBadge status={club.status as ClubStatusFilter} />
+                {club.status === "ARCHIVED" && club.archivedBy === "OWNERS" && <span className="text-xs text-muted-foreground">Archived by its owners</span>}
                 {club.status === "ACTIVE" && club.ownerless && (
                   <Button size="sm" onClick={() => setRescuing(club)}>Find an owner</Button>
                 )}
