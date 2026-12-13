@@ -103,7 +103,7 @@ export function InviteLinksPage() {
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (
-                  <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Revoke</Button>
+                  <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Revoke…</Button>
                 )}
               </li>
             );
