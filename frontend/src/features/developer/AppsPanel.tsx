@@ -48,7 +48,7 @@ export function AppsPanel() {
         <div className="space-y-2 rounded-lg border p-3">
           <p className="font-medium">The client secret of “{secret.app?.name}”. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input aria-label="Client secret" readOnly value={secret.clientSecret ?? ""} className="font-mono text-xs"
+            <Input aria-label="Client secret" readOnly value={secret.clientSecret ?? ""} className="font-mono text-base sm:pointer-fine:text-xs"
                    onFocus={(e) => e.target.select()} />
             <Button variant="outline" onClick={() => copy(secret.clientSecret ?? "")}><CopyIcon aria-hidden="true" /> Copy</Button>
           </div>
@@ -72,12 +72,12 @@ export function AppsPanel() {
             </div>
             {app.description && <p className="text-muted-foreground">{app.description}</p>}
             <p className="flex flex-wrap items-center gap-2 text-xs">
-              Client ID <code className="rounded bg-muted px-1">{app.clientId}</code>
+              Client ID <code className="min-w-0 rounded bg-muted px-1 wrap-anywhere">{app.clientId}</code>
               <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${app.name}`} onClick={() => copy(app.clientId ?? "")}>
                 <CopyIcon aria-hidden="true" />
               </Button>
             </p>
-            <p className="text-xs text-muted-foreground">Redirects to {(app.redirectUris ?? []).join(", ")}</p>
+            <p className="text-xs text-muted-foreground wrap-anywhere">Redirects to {(app.redirectUris ?? []).join(", ")}</p>
           </li>
         ))}
       </ul>

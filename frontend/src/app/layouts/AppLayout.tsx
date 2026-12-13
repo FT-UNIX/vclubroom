@@ -14,6 +14,7 @@ import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
 import { buttonVariants } from "@/shared/ui/button";
 import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
+import { MoreNav } from "./MoreNav";
 import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
 
@@ -48,7 +49,8 @@ export function AppLayout() {
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2">
             <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
               <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />
-              <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
+              {/* TL-01 (#1089): from sm to lg the logo alone, so the bell and the account menu stay on screen */}
+              <span className="font-display text-2xl leading-none font-normal sm:max-lg:sr-only">Clubroom</span>
             </Link>
             {me ? (
               // Laptops and tablets: the six main places in the top bar, mine | other people (PM-1, E59-S10). Phones use
@@ -58,9 +60,14 @@ export function AppLayout() {
                 <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
                 <span aria-hidden="true" data-nav-divider className="mx-2 h-5 w-px shrink-0 bg-border" />
-                <NavLink to="/community" className={navLinkClass}>Community</NavLink>
-                <MessagesNavLink className={navLinkClass} />
-                <PeopleNavLink className={navLinkClass} />
+                {/* TL-01 (#1089): below lg these three are in More. Hidden, not unmounted: Messages keeps the
+                    conversations' live connection. */}
+                <span className="hidden lg:contents">
+                  <NavLink to="/community" className={navLinkClass}>Community</NavLink>
+                  <MessagesNavLink className={navLinkClass} />
+                  <PeopleNavLink className={navLinkClass} />
+                </span>
+                <span className="lg:hidden"><MoreNav /></span>
               </nav>
             ) : (
               <nav className="flex items-center" aria-label="Main">

@@ -39,7 +39,7 @@ export function CalendarFeedPanel() {
         <div className="space-y-2">
           <p className="font-medium">Your link. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input aria-label="Calendar feed link" readOnly value={url} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+            <Input aria-label="Calendar feed link" readOnly value={url} className="font-mono text-base sm:pointer-fine:text-xs" onFocus={(e) => e.target.select()} />
             <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(url).then(() => toast.success("Copied."))}>
               <CopyIcon aria-hidden="true" /> Copy
             </Button>

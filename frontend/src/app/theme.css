@@ -344,3 +344,40 @@ body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
   from { transform: scaleX(0); }
   to { transform: scaleX(0.9); }
 }
+
+/*
+ * PT-25 (PW-A 2, TZ-4; #1074, #1089): a field under 16 px makes iOS zoom in on focus. Below sm, and on any coarse
+ * pointer (landscape phones, touch tablets), every field is at least 16 px, whatever its own classes say.
+ */
+@media (max-width: 639.98px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select, [contenteditable="true"] {
+    font-size: max(1rem, 1em) !important;
+  }
+}
+
+/* PT-25 (PW-A 1, #1074): nothing scrolls sideways. Long words, URLs, logins and IDs break where they must. */
+body {
+  overflow-wrap: break-word;
+}
+
+/*
+ * PT-3, PW-A 5 (#1074): the sticky layers leave room, so a focused field or a jumped-to item never sits under the top
+ * bar, or under the tab bar on phones. Fixed heights until the layers publish theirs (E81-S28, #998).
+ */
+html {
+  scroll-padding-top: calc(3.5rem + var(--sa-top, 0px) + 0.5rem);
+}
+@media (max-width: 639.98px) {
+  html {
+    scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
+  }
+}
+
+/* PW-A 6 (#1074): while a keyboard is up (shared/lib/visualViewport.ts) the tab bar steps aside, on every page */
+html[data-keyboard="open"] {
+  --bottom-tabs-height: 0px;
+}
+html[data-keyboard="open"] [data-bottom-tabs] {
+  display: none;
+}
+
