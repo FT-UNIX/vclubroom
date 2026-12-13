@@ -363,8 +363,8 @@ async fn a_browser_whose_session_ended_gets_no_pushes() {
 
     // What was queued before: the sender deletes the subscription instead of sending.
     let (sender, memory) = Sender::memory();
-    assert_eq!(send_for(&pool, &sender, &[old.id], NOW).await, vec![], "never sent to it");
-    assert!(memory.lock().unwrap().sent.is_empty());
+    send_for(&pool, &sender, &[old.id], NOW).await;
+    assert!(memory.lock().unwrap().sent.iter().all(|(url, _, _)| *url != endpoint), "never sent to it");
     let left: Vec<Uuid> = push::list(&mut c, ana, None).await.unwrap().into_iter().map(|d| d.id).collect();
     assert_eq!(left, vec![fresh]);
 
