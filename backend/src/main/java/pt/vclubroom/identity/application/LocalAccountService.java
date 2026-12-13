@@ -99,8 +99,10 @@ public class LocalAccountService {
             throw new ConflictException("LOGIN_TAKEN", "Someone already uses the login " + login + ".");
         }
         String email = account.email() == null || account.email().isBlank() ? null : account.email().strip();
-        User user = User.createLocal(login, account.displayName().strip(), email, encode(account.temporaryPassword()),
+        String temporary = encode(account.temporaryPassword());
+        User user = User.createLocal(login, account.displayName().strip(), email, temporary,
             account.admin() ? PlatformRole.ADMIN : PlatformRole.USER, clock.instant());
+        user.temporaryPassword(temporary, clock.instant());   // #1267: only the person knows their password once they're in
         String expected = expectedLogin(account.expectedFortyTwoLogin(), null);
         if (expected != null) {
             user.expectFortyTwoLogin(expected, clock.instant());                          // E37-S02
@@ -201,11 +203,11 @@ public class LocalAccountService {
         };
     }
 
-    /** A new temporary password for a local account; its sessions end. */
+    /** A new temporary password for a local account, which they change after logging in (#1267); its sessions end. */
     @Transactional
     public void resetPassword(UUID userId, String temporaryPassword) {
         User user = requireLocal(load(userId));
-        user.changePasswordHash(encode(temporaryPassword), clock.instant());
+        user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
     }
 
