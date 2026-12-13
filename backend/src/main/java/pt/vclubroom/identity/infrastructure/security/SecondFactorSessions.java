@@ -60,6 +60,15 @@ public class SecondFactorSessions {
         return false;
     }
 
+    /**
+     * #1414: nobody is signed in on this session any more, whatever was saved in it (the login filter saves the full
+     * authentication before its success handler runs).
+     */
+    public void discard(HttpServletRequest request, HttpServletResponse response) {
+        holder.clearContext();
+        repository.saveContext(holder.createEmptyContext(), request, response);
+    }
+
     /** The session's waiting sign-in, if there is one and it hasn't timed out. */
     public Optional<SecondFactorPending> waiting() {
         Authentication current = holder.getContext().getAuthentication();

@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { dropHeldSends } from "./heldSends";
 import { LOGGED_OUT_ELSEWHERE, setSignedInAs } from "./signedInAs";
 
 const CHANNEL = "clubroom-session";
@@ -30,7 +31,8 @@ export function tagOf(id: string | null): Who {
  * whenever that changes (a login, a logout, a 401, a fresh page after Login with 42), on a BroadcastChannel with a
  * storage event as the fallback. A tab that hears of someone else, or whose own ["me"] turns into another person
  * underneath, clears its caches and reloads: the page then comes back as the login page or as the new person, with a
- * new live connection, and never shows the first person's data or sends as the second. Returns the cleanup.
+ * new live connection, and never shows the first person's data or sends as the second: what's held behind an Undo is
+ * dropped first, or the reload's pagehide would send it with the new cookie (#1398). Returns the cleanup.
  */
 export function followSessionAcrossTabs(client: QueryClient, reload: () => void = () => window.location.reload()): () => void {
   const idOf = (): Who | undefined => {
@@ -43,6 +45,7 @@ export function followSessionAcrossTabs(client: QueryClient, reload: () => void 
   const leave = () => {
     if (leaving) return;
     leaving = true;
+    dropHeldSends();
     client.clear();
     reload();
   };

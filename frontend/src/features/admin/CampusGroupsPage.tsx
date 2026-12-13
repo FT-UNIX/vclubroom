@@ -51,8 +51,8 @@ export function CampusGroupsPage() {
   {synced.length > 0 && <ul className="divide-y rounded-xl border">
     {synced.map((group) => (
         <li key={group.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-      <span className="flex items-center gap-2"><RefreshCwIcon className="size-3.5 text-muted-foreground" aria-hidden="true" /> {group.name}</span>
-        <span className="text-muted-foreground">{memberCount(group.memberCount)}</span>
+      <span className="flex min-w-0 items-center gap-2 break-words"><RefreshCwIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> {group.name}</span>
+        <span className="shrink-0 text-muted-foreground">{memberCount(group.memberCount)}</span>
   </li>
   ))}
     </ul>}
@@ -80,9 +80,11 @@ export function CampusGroupsPage() {
       </div>
       </CardHeader>
       {open && <CardContent><Members group={group} /></CardContent>}
+      {/* #1251 (R9A-7): it names the group and how many are in it. F384-6: no reason asked until the backend takes one in
+          a body (a reason never goes in a URL, and the server dropped it anyway) */}
       <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${group.name}?`} confirmLabel="Delete group" busyLabel="Deleting…"
-      description="Spaces that let this group in stop doing so; if it was a rule's only group, nobody passes that rule until it is changed."
-      onConfirm={() => remove.mutateAsync(group.id ?? "")} />
+      description={`${memberCount(group.memberCount)}. Spaces that let this group in stop doing so; if it was a rule's only group, nobody passes that rule until it is changed.`}
+      onConfirm={() => remove.mutateAsync({ groupId: group.id ?? "" })} />
       </Card>
     );
     }

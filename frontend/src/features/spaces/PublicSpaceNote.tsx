@@ -47,7 +47,7 @@ export function PublicSpaceNote({ club, spaceId, readLevel, channelName }: {
         </>
       )}
       <button type="button" aria-label="Dismiss" onClick={dismiss}
-              className="ml-auto inline-flex size-7 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden">
+              className="ml-auto inline-flex size-7 pointer-coarse:size-11 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden">
         <XIcon aria-hidden="true" className="size-4" />
       </button>
     </div>

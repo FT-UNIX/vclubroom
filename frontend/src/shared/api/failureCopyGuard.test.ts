@@ -10,6 +10,9 @@ import { describe, expect, it } from "vitest";
  */
 const src = resolve(__dirname, "../..");
 const RAW = /\b(?:toast(?:\.\w+)?|setError|setProblem)\([^;]*?\.message\b/g;
+// MG-1 (#1420): any .message at all, outside shared/api/errors.ts (where failureText decides what may be shown): raw
+// text reached the screen through state (usePendingSends) without passing a toast or setError
+const ANY_MESSAGE = /\.message\b/g;
 const PENDING = /disabled=\{[^}]*\bisPending\b[^}]*\}/g;
 const RETRY = /(?:label:\s*["']Retry|>\s*Retry(?:\s+all)?\s*<)/;   // no g: .test() would carry lastIndex across files
 
@@ -31,6 +34,10 @@ describe("failure copy guard (FC2-6)", () => {
 
   it("adds no raw error text to a toast or an error line (use failureText, toastError or failureLine)", () => {
     expect(over(RAW, baseline.rawMessage!)).toEqual([]);
+  });
+
+  it("reads no more .message outside errors.ts (MG-1: say failures through failureText)", () => {
+    expect(over(ANY_MESSAGE, baseline.anyMessage!).filter(({ file }) => file !== "shared/api/errors.ts")).toEqual([]);
   });
 
   it("disables no more buttons while they work (aria-disabled, FC2-5)", () => {
