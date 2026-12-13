@@ -87,7 +87,7 @@ export function useMyStatusLive() {
 export type BusyDuration = NonNullable<MyStatus["duration"]>;
 
 /** "until 4:00", or "until you turn it off" when Busy has no end. */
-export function busyUntilText(status?: MyStatus): string {
+export function busyUntilText(status?: MyStatus, { time: withTime = false }: { time?: boolean } = {}): string {
   if (!status?.busyUntil) return "until you turn it off";
   const at = new Date(status.busyUntil);
   const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
@@ -97,5 +97,6 @@ export function busyUntilText(status?: MyStatus): string {
   if (day(at) === day(today)) return `until ${time}`;
   if (day(at) === day(tomorrow)) return `until ${time} tomorrow`;
   // FC-2: Busy for days
-  return `until ${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Lisbon" })}`;
+  const date = at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Lisbon" });
+  return withTime ? `until ${date}, ${time}` : `until ${date}`;              // the Notifications banner gives the hour too
 }

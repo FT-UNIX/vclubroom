@@ -38,8 +38,11 @@ describe("BusyHomeCard (FC-2, #1190)", () => {
 describe("BusyBanner", () => {
   it("says what Busy does to email and turns it off, keeping the custom status", async () => {
     renderWith("BUSY");
-    expect(await screen.findByText(/You're Busy until you turn it off\./)).toBeTruthy();
-    expect(screen.getByText(/Security alerts, support replies and reminders for events you're going to still are\./)).toBeTruthy();
+    // the design lead's copy (#1190), with FC-3's list
+    expect(await screen.findByText(/Busy until you turn it off\./)).toBeTruthy();
+    expect(screen.getByText(/Notifications aren't emailed or pushed\. A few things still come through\./)).toBeTruthy();
+    expect(screen.getByText("What still comes through")).toBeTruthy();
+    expect(screen.getByText("Security notices")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn off Busy" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "AUTO", text: "Exams" } }));
   });
@@ -49,7 +52,14 @@ describe("BusyBanner", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY", busyUntil: soon.toISOString() } } as never);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><BusyBanner /></QueryClientProvider>);
-    expect(await screen.findByText(/You're Busy until \d\d:\d\d/)).toBeTruthy();
+    expect(await screen.findByText(/Busy until \d\d:\d\d/)).toBeTruthy();
+  });
+
+  it("gives the day and the hour when Busy lasts days", async () => {
+    const later = new Date(Date.now() + 5 * 86_400_000);
+    vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY", busyUntil: later.toISOString() } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><BusyBanner /></QueryClientProvider>);
+    expect(await screen.findByText(/^Busy until [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d\d:\d\d\.$/)).toBeTruthy();
   });
 
   it("shows nothing when not Busy", async () => {
