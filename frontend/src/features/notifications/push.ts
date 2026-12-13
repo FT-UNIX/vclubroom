@@ -94,9 +94,12 @@ export function useTurnOnPush() {
 export function useTurnOffPush() {
   const queryClient = useQueryClient();
   return useMutation({
+    // F345-6: the server forgets this device first (looked up when the list hasn't loaded), then the browser drops the
+    // subscription; if the server can't be reached, push stays on, and says so, rather than a device it still sends to
     mutationFn: async (deviceId: string | undefined) => {
+      const id = deviceId ?? (await api.GET("/api/me/push-subscriptions")).data?.find((device) => device.thisDevice)?.id;
+      if (id) await api.DELETE("/api/me/push-subscriptions/{subscriptionId}", { params: { path: { subscriptionId: id } } });
       await (await subscription())?.unsubscribe();
-      if (deviceId) await api.DELETE("/api/me/push-subscriptions/{subscriptionId}", { params: { path: { subscriptionId: deviceId } } });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["push"] }),
   });
@@ -145,8 +148,15 @@ export function useSavePushSettings() {
     mutationFn: async (showMessageText: boolean) => {
       await api.PUT("/api/me/notification-settings", { body: { showMessageText } });
     },
-    onMutate: (showMessageText) => queryClient.setQueryData(["push", "settings"], { showMessageText }),
-    onError: () => queryClient.invalidateQueries({ queryKey: ["push", "settings"] }),
+    // F345-5: shown at once, put back if the save fails, then read again either way
+    onMutate: async (showMessageText) => {
+      await queryClient.cancelQueries({ queryKey: ["push", "settings"] });
+      const before = queryClient.getQueryData(["push", "settings"]);
+      queryClient.setQueryData(["push", "settings"], { showMessageText });
+      return { before };
+    },
+    onError: (_error, _value, context) => queryClient.setQueryData(["push", "settings"], context?.before),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["push", "settings"] }),
   });
 }
 

@@ -48,9 +48,16 @@ self.addEventListener("notificationclick", (event) => {
   })());
 });
 
-// The page asks to clear what it has just shown (PU-5): { type: "clubroom:clear", tag }
+// The page asks to clear what it has just shown (PU-5): { type: "clubroom:clear", tag }; on logout, everything and
+// the app badge (F345-1): { type: "clubroom:clear-all" }
 self.addEventListener("message", (event) => {
   const message = event.data || {};
+  if (message.type === "clubroom:clear-all") {
+    event.waitUntil(Promise.all([
+      self.registration.getNotifications().then((shown) => shown.forEach((notification) => notification.close())),
+      "clearAppBadge" in self.navigator ? self.navigator.clearAppBadge().catch(() => undefined) : Promise.resolve(),
+    ]));
+  }
   if (message.type === "clubroom:clear" && message.tag) {
     event.waitUntil(self.registration.getNotifications({ tag: message.tag })
       .then((shown) => shown.forEach((notification) => notification.close())));

@@ -9,17 +9,33 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
 import { useUndoable } from "@/shared/ui/useUndoable";
+import { ApiError } from "@/shared/api/errors";
 import {
   deviceName, type PushDevice, type TurnOnOutcome, useOnline, usePushDevices, usePushSettings, usePushState, useRemoveDevice,
   useSavePushSettings, useSendTest, useTurnOffPush, useTurnOnPush,
 } from "./push";
 
-const BLOCKED = "Notifications are blocked in this browser. You can allow them in Settings.";
+const BLOCKED = "Notifications are blocked in this browser.";
 
-/** After Turn on (PU-1): the browser's answer, said. Shared by Settings and the offer cards. */
-export function sayOutcome(outcome: TurnOnOutcome) {
+/**
+ * After Turn on (PU-1): the browser's answer, said. Shared by Settings and the offer cards. When the browser blocks it,
+ * "How to allow" opens the steps for this browser (F345-4), never a reload into Settings.
+ */
+export function sayOutcome(outcome: TurnOnOutcome, howToAllow: () => void) {
   if (outcome === "on") toast.success("Push is on for this device.");
-  else if (outcome === "denied") toast(BLOCKED, { action: { label: "Settings", onClick: () => window.location.assign("/settings/notifications") } });
+  else if (outcome === "denied") toast(BLOCKED, { action: { label: "How to allow", onClick: howToAllow } });
+}
+
+/** F345-8: a failed test, in words (failure-copy.md FC2-1 and FX-1, until #1222's failureText). */
+export function testFailure(error: unknown): string {
+  if (error instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false)) return "You're offline. Try again when you're back.";
+  if (error instanceof ApiError) {
+    if (error.code === "PUSH_UNAVAILABLE") return "Phone notifications aren't available on Clubroom yet.";
+    if (error.code === "PUSH_ENDPOINT_NOT_ALLOWED") return "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.";
+    if (error.status === 429) return "That's a lot at once. Try again in a minute.";
+    if (error.status >= 500) return "Something went wrong on our side. Try again.";
+  }
+  return "Couldn't send a test. Try again.";
 }
 
 /**
@@ -40,8 +56,8 @@ export function ThisDeviceCard() {
   const offline = !online && <p className="text-sm text-muted-foreground">You're offline.</p>;
 
   const on = () => turnOn.mutate(undefined, {
-    onSuccess: sayOutcome,
-    onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Retry", onClick: on } }),
+    onSuccess: (outcome) => sayOutcome(outcome, () => setHelp("blocked")),
+    onError: () => toast.error("Couldn't turn on push.", { action: { label: "Try again", onClick: on } }),
   });
 
   return (
@@ -52,7 +68,7 @@ export function ThisDeviceCard() {
           <p className="mr-auto flex items-center gap-2 text-sm"><BellIcon aria-hidden="true" className="size-4" /> Push on this device: On</p>
           {mine && (
             <Button variant="ghost" size="sm" disabled={!online || test.isPending}
-                    onClick={() => test.mutate(mine.id, { onError: (e) => toast.error(e.message || "Couldn't send a test. Try again.") })}>
+                    onClick={() => test.mutate(mine.id, { onError: (e) => toast.error(testFailure(e)) })}>
               Send a test
             </Button>
           )}
@@ -70,7 +86,7 @@ export function ThisDeviceCard() {
       )}
       {state === "blocked" && (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-sm">Blocked by your browser. {BLOCKED}</p>
+          <p className="mr-auto text-sm">{BLOCKED}</p>
           <Button variant="outline" size="sm" onClick={() => setHelp("blocked")}>How to allow…</Button>
         </div>
       )}
@@ -97,11 +113,12 @@ export function MessageTextSwitch() {
       <span className="grid gap-0.5">
         <span className="font-semibold">Show message text in push</span>
         <span id="message-text-help" className="text-sm text-muted-foreground">
-          Off: notifications say “Sent you a message” instead of the message. Support replies never show their text.
+          Off: notifications say “Sent you a message” instead of the message. Help & feedback replies never show their text.
         </span>
       </span>
       <Switch aria-describedby="message-text-help" checked={data?.showMessageText ?? true}
-              onCheckedChange={(on) => save.mutate(on, { onSuccess: () => toast("Saved."), onError: () => toast.error("Couldn't save. Try again.") })} />
+              // F345-9: the switch itself shows it's saved; only a failure is said (and the switch goes back)
+              onCheckedChange={(on) => save.mutate(on, { onError: () => toast.error("Couldn't save. Try again.") })} />
     </label>
   );
 }
@@ -139,7 +156,7 @@ export function PushDevices() {
 }
 
 /** PU-6: how to allow notifications again, for this browser only. */
-function BlockedHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function BlockedHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
   const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const steps = /iPhone|iPad/.test(agent)
     ? "Open the Settings app, then Notifications, Clubroom, and turn on Allow Notifications."
