@@ -70,6 +70,9 @@ pub enum EdgeError {
     /// 401: an unknown, revoked or expired token.
     #[error("invalid token")]
     TokenInvalid,
+    /// 403: someone still on a temporary password (#1081).
+    #[error("password change required")]
+    PasswordChangeRequired,
     /// 403: a token without the route's scope.
     #[error("token lacks {0}")]
     InsufficientScope(Scope),
@@ -115,6 +118,14 @@ impl IntoResponse for EdgeError {
                 Some((header::WWW_AUTHENTICATE, format!("Bearer error=\"insufficient_scope\", scope=\"{scope}\""))),
             ),
             Self::TokenNotAllowed => (Problem::new(403, "TOKEN_NOT_ALLOWED", "This can't be done with a token."), None),
+            Self::PasswordChangeRequired => (
+                Problem::new(
+                    403,
+                    "PASSWORD_CHANGE_REQUIRED",
+                    "Choose a new password first: you signed in with a temporary one.",
+                ),
+                None,
+            ),
             Self::AdminHeldBack => (
                 Problem::new(
                     403,
