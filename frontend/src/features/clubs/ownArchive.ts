@@ -14,6 +14,7 @@ export function useOwnArchivePreview(clubId: string, enabled: boolean) {
     queryFn: async () => (await api.GET("/api/clubs/{clubId}/archive-preview", { params: { path: { clubId } } })).data ?? {},
     enabled: enabled && !!clubId,
     staleTime: 0,
+    retry: false,                            // OA-1: say it couldn't count at once; archiving works without the counts
   });
 }
 

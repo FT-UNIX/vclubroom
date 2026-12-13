@@ -18,7 +18,7 @@ export function ArchivedBanner({ club }: { club: Club }) {
   const archivedAt = club.eras?.at(-1)?.endedAt;
   const reason = (club.archiveReason ?? club.reviewNote)?.trim().replace(/\.+$/, "");
   const { data: membership } = useMyMembership(club.id ?? "");
-  const until = membership?.owner ? restorableUntil(club) : null;
+  const until = restorableUntil(club);
   return (
     <div role="status" className="flex gap-3 rounded-xl border bg-muted/50 p-4 text-sm">
       <ArchiveIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -26,7 +26,10 @@ export function ArchivedBanner({ club }: { club: Club }) {
         <p className="font-medium">This club is archived{archivedAt && ` since ${formatDate(archivedAt)}`}</p>
         {reason && <p>{reason}.</p>}
         <p className="text-muted-foreground">Everything stays readable, but nothing new can be posted, and nobody can join.</p>
-        {until ? <RestoreOwnClub club={club} until={until} /> : <RevivalDialog club={club} />}
+        {/* OA-2: within the 30 days owners restore it, and everyone else is told they can; revival comes after */}
+        {!until ? <RevivalDialog club={club} />
+          : membership?.owner ? <RestoreOwnClub club={club} until={until} />
+          : <p>Its owners can restore it until {formatRestoreUntil(until)}.</p>}
       </div>
     </div>
   );

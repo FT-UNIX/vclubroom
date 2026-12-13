@@ -52,6 +52,15 @@ describe("an owner archives the club (CM2-11, #1393)", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Robot Lab is archived. You can restore it until Tue 12 Jan."));
   });
 
+  it("says it's counting, then that counting failed, with the button working throughout (OA-1)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("offline"));
+    wrap(<ArchiveOwnClub club={robot} />);
+    fireEvent.click(screen.getByRole("button", { name: "Archive Robot Lab…" }));
+    expect(screen.getByText("Counting what this affects…")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archive Robot Lab" })).toBeTruthy();
+    expect(await screen.findByText("Couldn't count what this affects. Members are still told.", {}, { timeout: 5000 })).toBeTruthy();
+  });
+
   it("says when it's already archived, and isn't offered while waiting for review", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: {} } as never);
     vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "CLUB_ALREADY_ARCHIVED" }));
@@ -91,10 +100,10 @@ describe("owners restore within 30 days (CM2-11)", () => {
     expect(await screen.findByText("It's been more than 30 days, so Robot Lab can't be restored. Anyone who was in it can ask to revive it.")).toBeTruthy();
   });
 
-  it("members don't get Restore", async () => {
+  it("members don't get Restore; they're told the owners can, until when (OA-2)", async () => {
     as(false);
     wrap(<ArchivedBanner club={archived} />);
-    await waitFor(() => expect(api.GET).toHaveBeenCalled());
+    expect(await screen.findByText(/^Its owners can restore it until .* 12 Jan\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Restore Robot Lab…" })).toBeNull();
   });
 });

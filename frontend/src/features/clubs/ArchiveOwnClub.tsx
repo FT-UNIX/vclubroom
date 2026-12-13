@@ -15,7 +15,7 @@ export function ArchiveOwnClub({ club }: { club: Club }) {
   const [open, setOpen] = useState(false);
   const name = club.name ?? "this club";
   const archive = useArchiveOwnClub({ id: club.id ?? "", name });
-  const { data: preview } = useOwnArchivePreview(club.id ?? "", open);
+  const { data: preview, isPending: counting, isError } = useOwnArchivePreview(club.id ?? "", open);
   if (club.status !== "ACTIVE") return null;
   const lines = ownArchiveLines(preview);
 
@@ -38,12 +38,12 @@ export function ArchiveOwnClub({ club }: { club: Club }) {
                        const until = archived?.restoreUntil;
                        toast.success(until ? `${name} is archived. You can restore it until ${formatRestoreUntil(until)}.` : `${name} is archived.`);
                      })}>
-        {/* the live counts, once in; non-zero lines only */}
-        {lines.length > 0 && (
-          <ul className="space-y-1 text-sm text-muted-foreground" aria-label="What happens">
-            {lines.map((line) => <li key={line}>{line}</li>)}
-          </ul>
-        )}
+        {/* OA-1: the live counts in a polite region (non-zero lines only); the button works meanwhile, or without them */}
+        <div aria-live="polite" className="text-sm text-muted-foreground">
+          {isError ? <p>Couldn't count what this affects. Members are still told.</p>
+            : counting ? <p>Counting what this affects…</p>
+            : lines.length > 0 && <ul className="space-y-1" aria-label="What happens">{lines.map((line) => <li key={line}>{line}</li>)}</ul>}
+        </div>
       </ConfirmDialog>
     </Card>
   );
