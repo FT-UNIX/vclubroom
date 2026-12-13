@@ -205,9 +205,12 @@ class ArchiveClubIntegrationTests {
         mvc.perform(get("/api/clubs/{id}/archive-preview", clubId).with(user(founder, false)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.members").value(1))                        // the member; not the founder asking
-            .andExpect(jsonPath("$.inviteLinks").value(1))
-            .andExpect(jsonPath("$.waitingRequests").value(1))
-            .andExpect(jsonPath("$.upcomingEvents").value(0))
+            .andExpect(jsonPath("$.activeInviteLinks").value(1))
+            .andExpect(jsonPath("$.pendingRequests").value(1))
+            .andExpect(jsonPath("$.pendingInvitations").value(0))
+            .andExpect(jsonPath("$.futureEvents").value(0))
+            .andExpect(jsonPath("$.peopleGoing").value(0))
+            .andExpect(jsonPath("$.runningGoals").value(0))
             .andExpect(jsonPath("$.coOwners", empty()));
         mvc.perform(get("/api/admin/clubs/{id}/archive-preview", clubId).with(user(admin, true)))
             .andExpect(jsonPath("$.members").value(2))
@@ -289,6 +292,10 @@ class ArchiveClubIntegrationTests {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLUB_RESTORE_EXPIRED"));
 
         jdbc.update("update club.club_eras set ended_at = now() - interval '29 days' where club_id = ?", clubId);
+        send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"  \"}")       // the console's two codes
+            .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"" + "x".repeat(501) + "\"}")
+            .andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
         send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"Asked by the owner\"}")
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
     }

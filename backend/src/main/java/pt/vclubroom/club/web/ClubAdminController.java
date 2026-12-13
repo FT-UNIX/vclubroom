@@ -84,12 +84,25 @@ class ClubAdminController {
     @PostMapping("/clubs/{clubId}/restore")
     @org.springframework.transaction.annotation.Transactional
     ClubResponse restore(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
-                         @Valid @RequestBody ReasonRequest body) {
+                         @RequestBody(required = false) RestoreRequest body) {
+        String reason = body == null || body.reason() == null ? "" : body.reason().strip();
+        if (reason.isEmpty()) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+        }
+        if (reason.length() > RESTORE_REASON) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG",
+                "Use " + RESTORE_REASON + " characters or fewer for the reason.");
+        }
         ClubResponse club = ClubResponse.from(clubs.restore(me.actor(), clubId));
         audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(),
-            java.util.Map.of("by", "ADMIN", "reason", body.reason()));
+            java.util.Map.of("by", "ADMIN", "reason", reason));
         return club;
     }
+
+    /** The admin console's limit for a restore's reason (CM2-7). */
+    private static final int RESTORE_REASON = 500;
+
+    record RestoreRequest(String reason) { }
 
     /** #1206 (R6D-7): what archiving would do, for the admin's confirm. */
     @GetMapping("/clubs/{clubId}/archive-preview")

@@ -19,8 +19,9 @@ import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
 
 /**
- * The archive confirm's counts (#1393). One read of the tables of the areas an archival reaches: membership's (Java)
- * and the calendar's (Rust), which club can't ask through an API, so it counts them itself.
+ * The archive confirm's counts (#1393). One read of the tables of the areas an archival reaches: membership's (Java),
+ * the calendar's and the goals' (Rust), which club can't ask through an API, so it counts them itself. A goal is running
+ * until its end date's club day is over (Lisbon, from 04:00), as goals decide it.
  */
 @Service
 public class ArchivePreviewService {
@@ -64,7 +65,12 @@ public class ArchivePreviewService {
               (select count(*) from membership.invite_links
                 where club_id = :club and revoked_at is null and expires_at > :now
                   and (max_uses is null or uses < max_uses)) as links,
-              (select count(*) from membership.join_requests where club_id = :club and status = 'PENDING') as requests""", p);
+              (select count(*) from membership.join_requests where club_id = :club and status = 'PENDING') as requests,
+              (select count(*) from membership.ownership_invitations
+                where club_id = :club and status = 'PENDING' and expires_at > :now) as invitations,
+              (select count(*) from goals.goals where club_id = :club and archived_at is null
+                and (ends_on is null
+                     or ends_on >= ((cast(:now as timestamptz) at time zone 'Europe/Lisbon') - interval '4 hours')::date)) as goals""", p);
         List<UUID> owners = jdbc.queryForList("""
             select m.user_id from membership.memberships m
             join membership.membership_roles mr on mr.membership_id = m.id
@@ -74,7 +80,8 @@ public class ArchivePreviewService {
         List<UserSummary> coOwners = users.findByIds(owners).values().stream()
             .sorted(Comparator.comparing(UserSummary::displayName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))).toList();
         return new ArchivePreview(count(counts.get("members")), count(counts.get("events")), count(counts.get("going")),
-            count(counts.get("links")), count(counts.get("requests")), coOwners);
+            count(counts.get("goals")), count(counts.get("requests")), count(counts.get("invitations")), count(counts.get("links")),
+            coOwners);
     }
 
     private static long count(Object value) {
