@@ -4,6 +4,7 @@ import { useOutletContext } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type BlockedMember, useBlockedMembers, useMyMembership, useUnblockMember } from "./api";
@@ -16,12 +17,20 @@ import { can } from "./can";
 export function BlockedMembersPage() {
   const club = useOutletContext<{ id?: string; name?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
   const allowed = can(membership, "MEMBER_REMOVE");
-  const { data: blocked } = useBlockedMembers(clubId, allowed);
+  const blockedQuery = useBlockedMembers(clubId, allowed);
+  const blocked = blockedQuery.data;
   const unblock = useUnblockMember(clubId);
   const undo = useUndoable();
 
+  // WQ-1: a failed load says so, never a spinner forever
+  const failed = (membershipQuery.isError && !membership) || (blockedQuery.isError && !blocked);
+  if (failed) {
+    const retry = () => { if (membershipQuery.isError) void membershipQuery.refetch(); if (blockedQuery.isError) void blockedQuery.refetch(); };
+    return <ErrorState what="blocked people" onRetry={retry} retrying={membershipQuery.isRefetching || blockedQuery.isRefetching} />;
+  }
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
     return <EmptyState icon={LockIcon} title="Only people who can remove members see this list." description="Ask an owner for a role with the Remove members permission." />;

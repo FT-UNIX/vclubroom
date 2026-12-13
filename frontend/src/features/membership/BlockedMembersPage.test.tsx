@@ -48,6 +48,15 @@ describe("Blocked from {club} (#1185)", () => {
     expect(await screen.findByText("Nobody is blocked")).toBeTruthy();
   });
 
+  it("says when the list couldn't load, with Try again (WQ-1)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/clubs/{clubId}/membership/me"
+      ? Promise.resolve({ data: { member: true, permissions: ["MEMBER_REMOVE"], roles: [] } })
+      : Promise.reject(new Error("down"))) as never);
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Couldn't load blocked people" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
+  });
+
   it("stays closed without the permission", async () => {
     backend([], []);
     renderPage();
