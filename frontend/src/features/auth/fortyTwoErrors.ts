@@ -16,7 +16,7 @@ export type FortyTwoFailure = {
 const FAILURES: Record<string, FortyTwoFailure> = {
   cancelled: { line: "You cancelled at 42. Log in with 42 again when you're ready.", retry: "ready" },
   expired: { line: "That login attempt expired. Try again.", retry: "again" },
-  unavailable: { line: "42 isn't answering right now. Try again in a few minutes. Passwords still work.", retry: "again" },
+  unavailable: { line: "42 isn't answering right now. Try again in a few minutes. If you've set a password, you can use it.", retry: "again" },
   // LG-2 (#1363): 42 refused our app (its secret or registration): nothing the person can retry or fix
   app_rejected: {
     line: "Log in with 42 isn't working right now. The problem is on our side and we're fixing it. If you've set a password, you can use it.",

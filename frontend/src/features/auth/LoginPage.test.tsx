@@ -86,7 +86,7 @@ describe("LoginPage", () => {
 
   it("says what went wrong with 42, with its next step (FD-1, #1195)", () => {
     renderLogin("/login?error=unavailable");
-    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. Passwords still work.");
+    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. If you've set a password, you can use it.");
     expect(screen.getByRole("button", { name: "Try again with 42" })).toBeTruthy();
     cleanup();
     renderLogin("/login?error=linked_elsewhere");
