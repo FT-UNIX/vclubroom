@@ -2,7 +2,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadMedia } from "@/features/media";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { EmojiSettings } from "./EmojiSettings";
 import { prepareEmoji } from "./prepare";
 
@@ -61,6 +63,37 @@ describe("EmojiSettings (E39-S01)", () => {
     vi.mocked(prepareEmoji).mockRejectedValue(new Error("Animated emoji can be up to 512 by 512 pixels."));
     fireEvent.change(await screen.findByLabelText("Emoji image"), { target: { files: [new File(["a"], "big.gif", { type: "image/gif" })] } });
     expect((await screen.findByRole("alert")).textContent).toBe("Animated emoji can be up to 512 by 512 pixels.");
-    expect(screen.getByRole("button", { name: "Add emoji" }).hasAttribute("disabled")).toBe(true);
+    const add = screen.getByRole("button", { name: "Add emoji" });
+    expect(add.hasAttribute("disabled")).toBe(false);                            // EMJ-4: it says what's missing
+    fireEvent.click(add);
+    expect(await screen.findByText("Choose a picture first.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("counts in the heading, and at the limit says so instead of offering the form (EMJ-1)", async () => {
+    renderSet(true, Array.from({ length: 50 }, (_, i) => ({ ...parrot, id: `e${i}`, name: `e${i}` })));
+    expect((await screen.findByRole("heading", { name: /Emoji/ })).textContent).toBe("Emoji50 of 50");
+    expect(screen.getByText("This club has 50 emoji, the most a club can have. Remove one to add another.")).toBeTruthy();
+    expect(screen.queryByLabelText("Emoji image")).toBeNull();
+  });
+
+  it("says a taken name at the name, and a failed upload under the picture (EMJ-2, EMJ-3)", async () => {
+    renderSet(true, []);
+    vi.mocked(prepareEmoji).mockResolvedValue({ file: new File(["a"], "cat.png", { type: "image/png" }), animated: false, previewUrl: "blob:x" });
+    fireEvent.change(await screen.findByLabelText("Emoji image"), { target: { files: [new File(["a"], "cat.png", { type: "image/png" })] } });
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect((name as HTMLInputElement).value).toBe("cat"));
+
+    vi.mocked(uploadMedia).mockRejectedValueOnce(new Error("Upload failed (403)"));
+    fireEvent.click(screen.getByRole("button", { name: "Add emoji" }));
+    expect(await screen.findByText("Upload failed. Try again.")).toBeTruthy();
+
+    vi.mocked(uploadMedia).mockResolvedValue("m1");
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "EMOJI_NAME_TAKEN", detail: "raw" } as never));
+    fireEvent.click(screen.getByRole("button", { name: "Add emoji" }));
+    const taken = await screen.findByText("This club already has :cat:.");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(name.getAttribute("aria-describedby")?.split(" ")).toContain(taken.id);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
