@@ -45,8 +45,10 @@ describe("the API reference (#1368, AD-17)", () => {
     expect(within(phone!).getByText("On this page (2 areas)")).toBeTruthy();
     expect(within(links!).getAllByRole("link").map((a) => a.textContent)).toEqual(["Post", "Your account"]);   // A to Z
     expect(within(links!).getByRole("link", { name: "Your account" }).getAttribute("href")).toBe("#area-me-controller");
-    const create = within(posts).getByText("/api/clubs/{clubId}/posts", { selector: "code" }).closest("details")!;
-    expect(create.id).toBe("createPost");
+    // the path is POST's and DELETE's: the operation's own details is the one with its id
+    const create = within(posts).getAllByText("/api/clubs/{clubId}/posts", { selector: "code" })
+      .map((code) => code.closest("details")!).find((details) => details.id === "createPost")!;
+    expect(create).toBeTruthy();
     expect(within(create).getByText("POST")).toBeTruthy();
     expect(within(create).getByText("PostRequest")).toBeTruthy();
     expect(within(create).getByText("path, required, string")).toBeTruthy();
