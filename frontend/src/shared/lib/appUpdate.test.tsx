@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorView } from "@/app/ErrorView";
 import { TestRouter } from "@/shared/navigation/testing";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
-import { isStaleCodeError, noteServerVersion, RELOADED_FOR_MS, noteStaleCode, resetAppUpdate, useHoldsUnsentFiles } from "./appUpdate";
+import { isStaleCodeError, noteServerVersion, RELOADED_FOR_MS, noteStaleCode, resetAppUpdate } from "./appUpdate";
+import { useHoldsUnsentFiles } from "./useAppUpdate";
 
 afterEach(() => {
   cleanup();

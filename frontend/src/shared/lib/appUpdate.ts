@@ -1,6 +1,7 @@
-import { useEffect, useSyncExternalStore } from "react";
-import { readDraft, writeDraft } from "@/shared/chat/placeDrafts";
-import { keepUnsentAsDrafts } from "@/shared/chat/usePendingSends";
+/*
+ * The update bar's state, free of React (#482): the API client, which the Next server also loads, notes versions here.
+ * The hooks and Reload are in useAppUpdate.ts, a client module.
+ */
 
 declare const __CLUBROOM_VERSION__: string | undefined;
 
@@ -70,9 +71,8 @@ export function hideUpdate() {
   if (!state.required) set({ ...state, hidden: true });
 }
 
-export function useAppUpdate(): AppUpdate {
-  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state, () => state);
-}
+export const subscribeAppUpdate = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const appUpdateState = (): AppUpdate => state;
 
 /** For tests. */
 export function resetAppUpdate() {
@@ -88,18 +88,13 @@ let holdingFiles = 0;
 const fileListeners = new Set<() => void>();
 const fileChanged = () => fileListeners.forEach((l) => l());
 
-export function useHoldsUnsentFiles(holding: boolean) {
-  useEffect(() => {
-    if (!holding) return;
-    holdingFiles += 1;
-    fileChanged();
-    return () => { holdingFiles -= 1; fileChanged(); };
-  }, [holding]);
+/** A composer starts (+1) or stops (-1) holding an unsent file. */
+export function holdUnsentFiles(delta: 1 | -1) {
+  holdingFiles += delta;
+  fileChanged();
 }
-
-export function useUnsentFiles(): boolean {
-  return useSyncExternalStore((l) => { fileListeners.add(l); return () => fileListeners.delete(l); }, () => holdingFiles > 0, () => false);
-}
+export const subscribeUnsentFiles = (listener: () => void) => { fileListeners.add(listener); return () => { fileListeners.delete(listener); }; };
+export const holdingUnsentFiles = () => holdingFiles > 0;
 
 /**
  * A failed dynamic import of one of our code files, in Vite's, Next's and the browsers' words. Its text is only
@@ -111,12 +106,7 @@ export function isStaleCodeError(error: unknown): boolean {
     || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading (CSS )?chunk [\w-]+ failed|Unable to preload CSS/i.test(String(error));
 }
 
-/**
- * Reload, keeping what people wrote (U-142 A): drafts are already in sessionStorage; messages still in a chat's outbox
- * go back into their place's draft first.
- */
-export function reloadForUpdate() {
-  keepUnsentAsDrafts(readDraft, writeDraft);
+/** Reload is for this release: remembered, so older cached code after it doesn't bring the bar straight back. */
+export function rememberReloadFor() {
   try { if (latest) sessionStorage.setItem(RELOADED_FOR, JSON.stringify({ version: latest.join("."), at: Date.now() })); } catch { /* no storage: it may show again */ }
-  window.location.reload();
 }

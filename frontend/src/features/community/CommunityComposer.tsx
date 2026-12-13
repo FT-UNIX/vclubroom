@@ -7,7 +7,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
-import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
+import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
 import { useDraftText } from "@/shared/chat/placeDrafts";
 
 /** FUB-1: where Community's composer keeps its text: per reply, quote or topic. */

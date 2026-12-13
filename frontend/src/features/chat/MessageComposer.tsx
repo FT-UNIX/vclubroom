@@ -3,7 +3,7 @@ import { useChatAttachments } from "@/features/media";
 import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, type Mentionable, MentionOptions, messageKeys, readDraft, useMentionPicker, writeDraft } from "@/shared/chat";
 import { Textarea } from "@/shared/ui/textarea";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
-import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
+import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
 
 /** Up to 4 attachments per message (the backend allows 10), like a post. */
 const MAX_ATTACHMENTS = 4;
