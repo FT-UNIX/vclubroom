@@ -59,7 +59,7 @@ test("settings, consent and support answer and render for a member", async ({ br
     .map((s) => `/settings/${s}`), "/support", "/support/new", `/support/${ticket}`, `/oauth/consent?client_id=${clientId}&scope=openid&state=s`]);
 });
 
-test("each page's first data is in the server's HTML: my tickets and one ticket", async () => {
+test("each page's first data is in the server's HTML: my requests and one request", async () => {
   expect(await (await memberApi.get("/support")).text()).toContain(`Tools question ${suffix}`);
   expect(await (await memberApi.get(`/support/${ticket}`)).text()).toContain("From the e2e test.");
 });

@@ -6,7 +6,7 @@ import { formatDate, formatDayLabel } from "@/shared/lib/dates";
 import { UserPicker } from "@/features/membership";
 import type { components } from "@/shared/api/schema";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -30,6 +30,13 @@ const STATUSES: { value: ClubStatusFilter; label: string }[] = [
   { value: "ARCHIVED", label: "Archived" },
   { value: "REJECTED", label: "Rejected" },
 ];
+
+/** AD-7 (#1430): each tab's own empty words (Rejected keeps the general line). */
+const EMPTY: Partial<Record<ClubStatusFilter, string>> = {
+  ACTIVE: "No active clubs yet.",
+  PENDING_APPROVAL: "No clubs waiting for approval.",
+  ARCHIVED: "No archived clubs.",
+};
 
 /**
  * /admin/clubs (E15-S01): every club by status; active clubs can be archived (E14-S01, D-13). "No owner" lists the
@@ -63,7 +70,7 @@ export function AdminClubsPage() {
       </Tabs>
       {isPending && <Skeleton className="h-24" />}
       {failedLoad(shown, "the clubs")}
-      {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title="No clubs with this status" />}
+      {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title={ownerlessOnly ? "Every club has an owner." : EMPTY[status] ?? "No clubs with this status"} />}
       <div className="space-y-2">
         {data?.items?.map((club) => (
           <Card key={club.id}>
@@ -71,6 +78,8 @@ export function AdminClubsPage() {
               <div>
                 <Link to={`/c/${club.slug}`} className="font-medium hover:underline">{club.name}</Link>
                 {club.createdAt && <p className="text-xs text-muted-foreground">Created {formatDate(club.createdAt)}</p>}
+                {/* CL-4 (#1064): a turned-down club shows why */}
+                {club.status === "REJECTED" && club.reviewNote && <p className="text-sm text-muted-foreground">Turned down: {club.reviewNote}</p>}
               </div>
               <div className="flex items-center gap-2">
                 {club.ownerless && <Badge variant="destructive">No owner</Badge>}
@@ -88,6 +97,10 @@ export function AdminClubsPage() {
                             onClick={() => setRestoring(club)}>Restore…</Button>
                     <span id={`restore-until-${club.id}`} className="text-xs text-muted-foreground">{untilText(restoreUntil(club)!)}</span>
                   </span>
+                )}
+                {/* CL-4 (#1064): a pending club is decided on To approve, one tap away, not a dead end here */}
+                {club.status === "PENDING_APPROVAL" && (
+                  <Link to="/admin/approvals" className={buttonVariants({ variant: "outline", size: "sm" })}>Review</Link>
                 )}
               </div>
             </CardContent>
@@ -113,7 +126,7 @@ function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const restore = useRestoreClub();
   const shown = useLastNonNull(club);
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
+    <ConfirmDialog action="restore the club" open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
                    description="It opens again as it was, with the same owners and the same era. Events cancelled by the archive stay cancelled."
                    confirmLabel="Restore club" busyLabel="Restoring…" withReason
                    onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${shown?.name} is open again.`); })} />
@@ -125,13 +138,16 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const { data: preview } = useArchivePreview(club?.id);
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
+    <ConfirmDialog action="archive the club" open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
                    // CM2-7 (#1206): who hears about it, with the server's counts once they're in
                    description={`Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. ${archiveConsequences(preview)}`}
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
                    confirmLabel="Archive club" busyLabel="Archiving…"
-                   onConfirm={(reason) => archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                     .then(() => { toast.success(`${shown?.name} was archived.`); })} />
+                   onConfirm={(reason) => {
+                     const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
+                     return archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
+                       .then(() => { toast.success(`${name} was archived.`); });
+                   }} />
   );
 }
 

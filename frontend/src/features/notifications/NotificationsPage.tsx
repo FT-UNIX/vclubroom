@@ -7,9 +7,9 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
 import { NotificationItem } from "./NotificationItem";
-import { toast } from "sonner";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { toastError } from "@/shared/ui/toastError";
 
 /** /notifications: the whole inbox, newest first; All or Unread; a click opens the target and marks it read. */
 export function NotificationsPage() {
@@ -36,7 +36,7 @@ export function NotificationsPage() {
                           options={[{ value: "all", label: "All" }, { value: "unread", label: unread > 0 ? `Unread (${unread})` : "Unread" }]} />
         {/* #712: only while something is unread; a live notification brings it back with the count */}
         {unread > 0 && (
-          <Button variant="outline" size="sm" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
+          <Button variant="outline" size="sm" disabled={markAllRead.isPending} onClick={() => markAllRead.mutate(undefined, { onError: (e) => toastError(e, "mark them read") })}>
             Mark all as read
           </Button>
         )}
