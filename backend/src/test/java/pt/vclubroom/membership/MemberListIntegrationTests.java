@@ -233,7 +233,7 @@ class MemberListIntegrationTests {
     void aRequestWaitingAtBlockTimeNeverLetsThemIn() throws Exception {
         tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.APPROVAL, Instant.now()));
         UUID dan = person("Dan Asking");
-        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(dan, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(dan, false)).with(xsrf(mvc))).andExpect(status().isAccepted());
         UUID request = jdbc.queryForObject("select id from membership.join_requests where club_id = ? and user_id = ?", UUID.class, clubId, dan);
         block(founder, dan, null).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("select status from membership.join_requests where id = ?", String.class, request)).isEqualTo("REJECTED");
