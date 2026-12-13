@@ -109,8 +109,8 @@ fn the_typing_indicator_setting_round_trips() {
 fn presence_needs_a_session() {
     run(async {
         let nobody = Client::anonymous();
-        nobody.get("/api/presence/active").await.status_and_code_if_any(401, "UNAUTHENTICATED");
-        nobody.get("/api/me/typing").await.status_and_code_if_any(401, "UNAUTHENTICATED");
+        nobody.get("/api/presence/active").await.status_and_code_if_any(401, "SESSION_ENDED");
+        nobody.get("/api/me/typing").await.status_and_code_if_any(401, "SESSION_ENDED");
     });
 }
 
