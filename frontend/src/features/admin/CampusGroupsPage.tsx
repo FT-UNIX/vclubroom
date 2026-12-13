@@ -38,6 +38,7 @@ export function CampusGroupsPage() {
     <>
       <PageHeader title="Campus groups" actions={<Button onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New group</Button>} />
   {isPending && <Skeleton className="h-24" />}
+  {/* #1064 AC-6: a failed load never reads as "No manual groups yet" */}
   {failedLoad(groupsQuery, "the campus groups")}
   <section aria-labelledby="manual-heading" className="mb-8 space-y-3">
   <h2 id="manual-heading" className="text-lg font-semibold">Manual groups</h2>
@@ -115,7 +116,9 @@ export function CampusGroupsPage() {
         if (failed) return failed;
         return (
           <div className="space-y-3">
-            {shown.length === 0
+            {/* #1064 AC-6: "Nobody yet." only once the members have loaded */}
+            {membersQuery.isPending ? <Skeleton className="h-8" />
+              : shown.length === 0
                 ? <p className="text-sm text-muted-foreground">Nobody yet.</p>
       : (
           <ul aria-label={`Members of ${group.name}`} className="flex flex-wrap gap-2 pointer-coarse:gap-x-3 pointer-coarse:gap-y-4">

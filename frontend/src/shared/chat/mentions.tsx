@@ -114,10 +114,12 @@ export function useMentionPicker(people: Mentionable[]) {
 /** The suggestion list under the composer (a listbox the textarea controls). */
 export function MentionOptions({ options, active, onPick }: { options: Mentionable[]; active: number; onPick: (who: Mentionable) => void }) {
   return (
-    <ul id="mention-options" role="listbox" aria-label="People to mention" className="max-w-sm rounded-md border bg-popover p-1 text-sm shadow-md">
+    <ul id="mention-options" role="listbox" aria-label="People to mention"
+        // PW-73 (#1074): capped, scrolling inside, so it never grows over the chat's header with the keyboard up
+        className="max-h-[min(40vh,calc(var(--vv-height,100dvh)*0.4))] max-w-sm overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 text-sm shadow-md">
       {options.map((p, i) => (
         <li key={p.id} id={`mention-${p.id}`} role="option" aria-selected={i === active}
-            className={cn("flex items-baseline gap-2 rounded px-2 py-1.5", i === active && "bg-accent")}
+            className={cn("flex cursor-pointer items-baseline gap-2 rounded px-2 py-1.5 pointer-coarse:min-h-11 pointer-coarse:items-center", i === active && "bg-accent")}
             onMouseDown={(event) => { event.preventDefault(); onPick(p); }}>
           <span className="truncate font-medium">{p.displayName ?? p.login}<AccountLabel label={p.label} /></span>
           <span className="truncate text-xs text-muted-foreground">@{p.login}</span>

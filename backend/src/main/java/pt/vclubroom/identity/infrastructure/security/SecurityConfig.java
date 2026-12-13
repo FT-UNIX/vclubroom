@@ -74,6 +74,13 @@ class SecurityConfig {
             && preflightHeaders.toLowerCase().contains("authorization");
     };
 
+    /** The XSRF-TOKEN cookie (#1510): readable by the SPA, sent only with the app's own requests. */
+    private static CookieCsrfTokenRepository xsrfCookie() {
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookieCustomizer(cookie -> cookie.sameSite("Strict"));
+        return repository;
+    }
+
     /** Token requests, before the session chain: each needs the scope of its path (shared.security.ApiScopes). */
     @Bean
     @Order(1)
@@ -146,9 +153,10 @@ class SecurityConfig {
                 .anyRequest().denyAll())
             .securityContext(ctx -> ctx.securityContextRepository(securityContextRepository))
             .requestCache(cache -> cache.requestCache(new NullRequestCache()))
-            // SPA-friendly CSRF: the XSRF-TOKEN cookie is readable by the frontend and echoed in X-XSRF-TOKEN.
+            // SPA-friendly CSRF: the XSRF-TOKEN cookie is readable by the frontend and echoed in X-XSRF-TOKEN, the only
+            // place it counts (#1510). SameSite=Strict: only the app's own calls need it.
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(xsrfCookie())
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))

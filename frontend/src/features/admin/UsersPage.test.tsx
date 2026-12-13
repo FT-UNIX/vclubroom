@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { UsersPage } from "./UsersPage";
 
@@ -57,6 +58,7 @@ describe("UsersPage", () => {
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
       { params: { path: { userId: "u-nina" } }, body: { platformRole: "ADMIN", status: undefined, reason: "Runs the welcome week" } }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith("Nina Partner is an admin.");
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Disable" }));
     const disabling = await screen.findByRole("dialog");
@@ -76,6 +78,7 @@ describe("UsersPage", () => {
     fireEvent.click(within(enabling).getByRole("button", { name: "Enable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
       { params: { path: { userId: "u-sam" } }, body: { platformRole: undefined, status: "ACTIVE", reason: "Disabled by mistake" } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Sam Student can log in again."));   // #1064: says it's done
   });
 
   it("creates a local account with a generated temporary password", async () => {
