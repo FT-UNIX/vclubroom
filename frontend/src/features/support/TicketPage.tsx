@@ -42,7 +42,7 @@ export function TicketPage() {
 
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
   if (isError || !ticket) {
-    return <NotFoundState pageTitle="Ticket not found" title="Ticket not found" description="It doesn't exist, or it isn't yours."
+    return <NotFoundState pageTitle="Request not found" title="Request not found" description="It doesn't exist, or it isn't yours."
                        action={<Link to="/support" className="text-link text-sm underline underline-offset-4">Your requests</Link>} />;
   }
 
