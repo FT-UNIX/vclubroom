@@ -64,11 +64,12 @@ class IdentityNotificationListener {
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.AccessRemoved e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_REMOVED, "We removed your tokens and app access",
-            accessRemovedBody(e.cause(), e.tokens(), e.apps()), AppLinks.tokenSettings(), Map.of("cause", e.cause()),
+            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()), AppLinks.tokenSettings(),
+            Map.of("cause", e.cause(), "calendarLinkRemoved", e.calendarLinkRemoved()),
             "ACCESS_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
 
-    static String accessRemovedBody(String cause, int tokens, java.util.List<String> apps) {
+    static String accessRemovedBody(String cause, int tokens, java.util.List<String> apps, boolean calendarLink) {
         String why = switch (cause) {
             case "RESET" -> "You reset your password";
             case "RESTORED" -> "An admin restored your account";
@@ -82,12 +83,20 @@ class IdentityNotificationListener {
         if (!apps.isEmpty()) {
             parts.add(apps.size() == 1 ? apps.getFirst() + "'s access" : apps.size() + " apps' access");
         }
-        StringBuilder body = new StringBuilder(why).append(", so we removed ").append(String.join(" and ", parts)).append('.');
+        if (calendarLink) {
+            parts.add("your calendar link");                            // #1399: last in the list
+        }
+        String list = parts.size() <= 1 ? String.join("", parts)
+            : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
+        StringBuilder body = new StringBuilder(why).append(", so we removed ").append(list).append('.');
         if (tokens > 0) {
             body.append(" Make new tokens in Settings › Developer.");
         }
         if (!apps.isEmpty()) {
             body.append(" Apps will ask you to allow them again the next time you use them.");
+        }
+        if (calendarLink) {
+            body.append(" Calendar apps stop updating. Get a new link in Settings › Calendar and add it again.");
         }
         return body.append(" If this wasn't you, change your password and tell us.").toString();
     }

@@ -67,6 +67,12 @@ class RecoveryEndsAccessIntegrationTests {
     @Autowired
     RegisteredClientRepository clients;
 
+    @Autowired
+    pt.vclubroom.identity.application.OAuthAppService oauthApps;
+
+    @Autowired
+    pt.vclubroom.calendar.application.FeedTokenService feeds;
+
     /** A token (returned) and Robot Planner's access to this account. */
     private String tokenAndApp(UUID userId) {
         String id = UUID.randomUUID().toString();
@@ -145,6 +151,62 @@ class RecoveryEndsAccessIntegrationTests {
                 + "password and tell us.",
             "You logged in with a one-time login link, so we removed 1 personal token. Make new tokens in Settings › Developer. If "
                 + "this wasn't you, change your password and tell us.");
+    }
+
+    /** A real app's access and refresh tokens, and a calendar link: a reset ends all three, and the notice names the link. */
+    @Test
+    void aResetRefusesIssuedAppTokensAndTheCalendarLink() throws Exception {
+        User eva = local("oat");
+        String callback = "https://bot.example.test/back";
+        var app = oauthApps.register(local("own").id(),
+            new pt.vclubroom.identity.application.AppDetails("Bot", null, null, List.of(callback)), true);
+        String clientId = app.app().clientId();
+        String basic = "Basic " + java.util.Base64.getEncoder().encodeToString(
+            (clientId + ":" + app.clientSecret()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
+        String challenge = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+            java.security.MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        String consentPage = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
+                .queryParam("redirect_uri", callback).queryParam("scope", "profile:read").queryParam("state", "s")
+                .queryParam("code_challenge", challenge).queryParam("code_challenge_method", "S256").with(user(eva.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        String state = java.net.URLDecoder.decode(org.springframework.web.util.UriComponentsBuilder.fromUriString(consentPage).build()
+            .getQueryParams().getFirst("state"), java.nio.charset.StandardCharsets.UTF_8);
+        String back = com.jayway.jsonpath.JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", clientId)
+                .param("state", state).param("scope", "profile:read").with(user(eva.id(), false)).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.redirectUri");
+        String code = java.net.URLDecoder.decode(org.springframework.web.util.UriComponentsBuilder.fromUriString(back).build()
+            .getQueryParams().getFirst("code"), java.nio.charset.StandardCharsets.UTF_8);
+        String issued = mvc.perform(post("/oauth2/token").header("Authorization", basic).param("grant_type", "authorization_code")
+                .param("code", code).param("redirect_uri", callback).param("code_verifier", verifier))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String access = com.jayway.jsonpath.JsonPath.read(issued, "$.access_token");
+        String refresh = com.jayway.jsonpath.JsonPath.read(issued, "$.refresh_token");
+        mvc.perform(get("/api/me").with(bearer(access))).andExpect(status().isOk());
+        String feed = feeds.rotate(eva.id());
+        mvc.perform(get("/ical/feeds/{token}.ics", feed)).andExpect(status().isOk());
+
+        mvc.perform(post("/api/public/password-reset").with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"loginOrEmail\":\"" + eva.login() + "\"}")).andExpect(status().isNoContent());
+        await().atMost(Duration.ofSeconds(10)).until(() -> !jdbc.queryForList(
+            "select link from notification.notifications where recipient_id = ? and type = 'PASSWORD_RESET_LINK'", String.class, eva.id()).isEmpty());
+        String link = jdbc.queryForObject("select link from notification.notifications where recipient_id = ? and type = 'PASSWORD_RESET_LINK'",
+            String.class, eva.id());
+        mvc.perform(post("/api/public/password-reset/confirm").with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"token\":\"" + link.substring("/reset-password?token=".length()) + "\",\"newPassword\":\"brand-new-pass-1\"}"))
+            .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/me").with(bearer(access))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/oauth2/token").header("Authorization", basic).param("grant_type", "refresh_token").param("refresh_token", refresh))
+            .andExpect(status().isBadRequest()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .jsonPath("$.error").value("invalid_grant"));
+        mvc.perform(get("/ical/feeds/{token}.ics", feed)).andExpect(status().isNotFound());
+        assertThat(removedNotices(eva.id(), 1)).containsExactly("You reset your password, so we removed Bot's access and your calendar "
+            + "link. Apps will ask you to allow them again the next time you use them. Calendar apps stop updating. Get a new link in "
+            + "Settings › Calendar and add it again. If this wasn't you, change your password and tell us.");
+        assertThat(com.jayway.jsonpath.JsonPath.<Boolean>read(jdbc.queryForObject(
+            "select data::text from notification.notifications where recipient_id = ? and type = 'ACCESS_REMOVED'", String.class, eva.id()),
+            "$.calendarLinkRemoved")).isTrue();
     }
 
     @Test

@@ -25,30 +25,36 @@ public class CredentialRevocation {
     private final AuthorizedAppService apps;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    /** The calendar link, when the calendar module is there (module tests run identity alone). */
+    private final org.springframework.beans.factory.ObjectProvider<pt.vclubroom.shared.security.CalendarLinkAccess> calendar;
 
-    CredentialRevocation(AccessTokenService tokens, AuthorizedAppService apps, ApplicationEventPublisher events, Clock clock) {
+    CredentialRevocation(AccessTokenService tokens, AuthorizedAppService apps, ApplicationEventPublisher events, Clock clock,
+                         org.springframework.beans.factory.ObjectProvider<pt.vclubroom.shared.security.CalendarLinkAccess> calendar) {
+        this.calendar = calendar;
         this.tokens = tokens;
         this.apps = apps;
         this.events = events;
         this.clock = clock;
     }
 
-    /** Whether any personal access token still works, or any app has access. */
+    /** Whether any personal access token still works, any app has access, or a calendar link works. */
     @Transactional(readOnly = true)
     public boolean hasAccess(UUID userId) {
-        return tokens.list(userId).stream().anyMatch(t -> !t.expired()) || !apps.list(userId).isEmpty();
+        return tokens.list(userId).stream().anyMatch(t -> !t.expired()) || !apps.list(userId).isEmpty()
+            || calendar.stream().anyMatch(c -> c.hasCalendarLink(userId));
     }
 
-    /** Every token and app access of this person ends; how many tokens worked, and which apps had access. */
+    /** Every token, app access and calendar link of this person ends; what worked until now. */
     @Transactional
     public AccessRemoved revokeTokensAndApps(UUID userId, Cause cause) {
         int working = (int) tokens.list(userId).stream().filter(t -> !t.expired()).count();
         List<String> names = apps.list(userId).stream().map(AuthorizedAppView::name).toList();
         tokens.revokeAll(userId);
         apps.revokeAll(userId);
+        boolean link = calendar.stream().map(c -> c.removeCalendarLink(userId)).reduce(false, Boolean::logicalOr);
         Instant now = clock.instant();
-        AccessRemoved removed = new AccessRemoved(userId, cause.name(), working, names, now);
-        if (working > 0 || !names.isEmpty()) {
+        AccessRemoved removed = new AccessRemoved(userId, cause.name(), working, names, link, now);
+        if (working > 0 || !names.isEmpty() || link) {
             events.publishEvent(removed);
         }
         return removed;

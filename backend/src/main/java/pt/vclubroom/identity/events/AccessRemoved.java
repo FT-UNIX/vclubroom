@@ -10,5 +10,5 @@ import java.util.UUID;
  * isn't empty. {@code cause}: RESET (they reset their password), RESTORED (an admin restored their access), LOGIN_LINK
  * (they logged in with a one-time login link), CHANGED (they changed their password and chose to).
  */
-public record AccessRemoved(UUID userId, String cause, int tokens, List<String> apps, Instant at) {
+public record AccessRemoved(UUID userId, String cause, int tokens, List<String> apps, boolean calendarLinkRemoved, Instant at) {
 }

@@ -12,13 +12,25 @@ class AccessRemovedTextTests {
 
     @Test
     void itCountsTokensAndNamesOneAppOrCountsSeveral() {
-        assertThat(IdentityNotificationListener.accessRemovedBody("RESET", 2, List.of())).isEqualTo(
+        assertThat(IdentityNotificationListener.accessRemovedBody("RESET", 2, List.of(), false)).isEqualTo(
             "You reset your password, so we removed 2 personal tokens. Make new tokens in Settings › Developer." + END);
-        assertThat(IdentityNotificationListener.accessRemovedBody("RESTORED", 0, List.of("Robot Planner"))).isEqualTo(
+        assertThat(IdentityNotificationListener.accessRemovedBody("RESTORED", 0, List.of("Robot Planner"), false)).isEqualTo(
             "An admin restored your account, so we removed Robot Planner's access. Apps will ask you to allow them again the next "
                 + "time you use them." + END);
-        assertThat(IdentityNotificationListener.accessRemovedBody("CHANGED", 1, List.of("A", "B", "C"))).isEqualTo(
+        assertThat(IdentityNotificationListener.accessRemovedBody("CHANGED", 1, List.of("A", "B", "C"), false)).isEqualTo(
             "You changed your password, so we removed 1 personal token and 3 apps' access. Make new tokens in Settings › Developer. "
                 + "Apps will ask you to allow them again the next time you use them." + END);
+    }
+
+    /** #1399: the calendar link comes last in the list, and says what to do about it. */
+    @Test
+    void theCalendarLinkComesLast() {
+        assertThat(IdentityNotificationListener.accessRemovedBody("RESET", 0, List.of(), true)).isEqualTo(
+            "You reset your password, so we removed your calendar link. Calendar apps stop updating. Get a new link in Settings › "
+                + "Calendar and add it again." + END);
+        assertThat(IdentityNotificationListener.accessRemovedBody("RESTORED", 2, List.of("Bot"), true)).isEqualTo(
+            "An admin restored your account, so we removed 2 personal tokens, Bot's access and your calendar link. Make new tokens "
+                + "in Settings › Developer. Apps will ask you to allow them again the next time you use them. Calendar apps stop "
+                + "updating. Get a new link in Settings › Calendar and add it again." + END);
     }
 }
