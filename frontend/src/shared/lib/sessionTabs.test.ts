@@ -60,14 +60,14 @@ describe("followSessionAcrossTabs (#1083)", () => {
   });
 
   it("drops what's held behind an Undo before it empties and reloads (#1398)", async () => {
-    const stale = tab("ada");
-    const login = tab(null);
+    const a = tab("ada");
+    const b = tab("ada");
     await settled();
     const order: string[] = [];
     holdSend(() => order.push("dropped"));
-    stale.reload.mockImplementation(() => order.push("reloaded"));
+    b.reload.mockImplementation(() => order.push("reloaded"));
 
-    login.client.setQueryData(["me"], { id: "bob", login: "bob" });
+    a.client.setQueryData(["me"], null);                         // logged out in tab A (a tab of nobody says so as it starts)
 
     await waitFor(() => expect(order).toEqual(["dropped", "reloaded"]));
   });
