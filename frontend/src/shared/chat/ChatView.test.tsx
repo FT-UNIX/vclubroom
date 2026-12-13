@@ -70,7 +70,7 @@ describe("a message that wasn't sent (PT-12)", () => {
   it("doesn't show people a bare status code", () => {
     failed("HTTP 500");
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toMatch(/^Not sent\.Retry/);
+    expect(alert.textContent).toMatch(/^Not sent\.Try again/);
     expect(alert.textContent).not.toContain("500");
   });
 

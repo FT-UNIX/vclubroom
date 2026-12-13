@@ -18,6 +18,7 @@ import {
 } from "./api";
 import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
 
@@ -29,13 +30,19 @@ const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"
 export function RolesEditor() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
   const allowed = can(membership, "ROLE_MANAGE");
-  const { data: roles } = useRoles(clubId, allowed);
-  const { data: catalogue = [] } = usePermissions();
+  const rolesQuery = useRoles(clubId, allowed);
+  const roles = rolesQuery.data;
+  const catalogueQuery = usePermissions();
+  const catalogue = catalogueQuery.data ?? [];
   const [editing, setEditing] = useState<ClubRole | "new" | null>(null);
   const [deleting, setDeleting] = useState<ClubRole | null>(null);
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([membershipQuery, rolesQuery, catalogueQuery], "roles");
+  if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
     return <EmptyState icon={LockIcon} title="Only role managers see this" description="Ask an owner for a role with the Manage roles permission." />;
@@ -67,7 +74,7 @@ export function RolesEditor() {
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
                       {role.system ? "Edit permissions" : "Edit"}
                     </Button>
-                    {!role.system && <Button variant="ghost" size="sm" onClick={() => setDeleting(role)}>Delete</Button>}
+                    {!role.system && <Button variant="outline" size="sm" onClick={() => setDeleting(role)}>Delete…</Button>}
                   </div>
                 )}
               </CardHeader>
@@ -140,7 +147,7 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
             <div role="radiogroup" aria-label="Colour" className="flex gap-2">
               {COLORS.map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={c} onClick={() => setColor(c)}
-                        className="size-7 rounded-full outline-none ring-offset-2 focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:ring-2 aria-checked:ring-foreground"
+                        className="size-7 rounded-full outline-hidden ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
                         style={{ backgroundColor: c }} />
               ))}
             </div>

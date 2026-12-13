@@ -221,6 +221,13 @@ class FeedIntegrationTests {
         feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + quiet + "')]", hasSize(0)));
         as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true}")     // an older client: the choice stays
             .andExpect(jsonPath("$.shareClosedClubJoins").value(true));
+        // #1351 (PV-3): turning it off hides that join again; turning it back on shows it, never the earlier one.
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true,\"shareClosedClubJoins\":false}")
+            .andExpect(jsonPath("$.shareClosedClubJoins").value(false));
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + shared + "')]", hasSize(0)));
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true,\"shareClosedClubJoins\":true}");
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + shared + "')]", hasSize(1)));
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + quiet + "')]", hasSize(0)));
     }
 
     private void askAndAccept(User who, User owner, String clubId) throws Exception {

@@ -142,7 +142,7 @@ export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
       if (typeof src !== "string" || !src || !isSameSite(src)) return <PostImage src={src} alt={alt} />;
       return (
         <button type="button" onClick={() => onImage(src)} aria-label={`Open picture: ${alt || "picture in the post"}`}
-                className="inline-block cursor-zoom-in rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring">
+                className="inline-block cursor-zoom-in rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
           <img src={src} alt={alt ?? ""} loading="lazy" className="inline-block h-auto max-h-[28rem] max-w-full rounded-lg" />
         </button>
       );

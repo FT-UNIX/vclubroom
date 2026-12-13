@@ -22,11 +22,15 @@ public class UserProvisioningService {
     private final Clock clock;
     private final ClubroomNameService names;
     private final pt.vclubroom.audit.api.AuditTrail audit;
+    private final long homeCampusId;
 
     public UserProvisioningService(UserRepository users, ApplicationEventPublisher events,
                                    IdentityProperties properties, Clock clock, ClubroomNameService names,
-                                   pt.vclubroom.audit.api.AuditTrail audit) {
+                                   pt.vclubroom.audit.api.AuditTrail audit,
+                                   @org.springframework.beans.factory.annotation.Value("${app.forty-two.home-campus-id:"
+                                       + pt.vclubroom.identity.domain.FortyTwoProfile.LISBOA_CAMPUS_ID + "}") long homeCampusId) {
         this.audit = audit;
+        this.homeCampusId = homeCampusId;
         this.users = users;
         this.events = events;
         this.properties = properties;
@@ -37,6 +41,10 @@ public class UserProvisioningService {
     @Transactional
     public ProvisionedUser provisionFromFortyTwo(FortyTwoProfile profile) {
         Instant now = clock.instant();
+        boolean home = profile.atHome(homeCampusId);
+        boolean known = profile.campusId() != null;                          // F401-1: no primary campus from 42
+        String ftLogin = profile.login();
+        profile = profile.forCampus(homeCampusId);                           // #1323: staff and alumni at home only
         User user = users.findByFtId(profile.ftId()).orElse(null);
 
         if (user == null) {
@@ -51,7 +59,7 @@ public class UserProvisioningService {
                 users.save(prepared);
                 events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(prepared.id(), "FORTY_TWO_LINKED", profile.login(), now));
                 events.publishEvent(new UserProfileSynced(prepared.id(), profile.login(), profile.poolYear(),
-                    profile.poolMonth(), profile.campusNames(), profile.cursusSlugs(), profile.alumni(), now));
+                    profile.poolMonth(), profile.campusNames(), profile.cursusSlugs(), profile.alumni(), home, now));
                 return new ProvisionedUser(prepared.id(), prepared.login(), prepared.isAdmin(), prepared.isActive());
             }
             if (users.existsByLoginIgnoreCase(profile.login())) {           // BR-23
@@ -63,13 +71,17 @@ public class UserProvisioningService {
             names.nameNewAccount(user);                                  // U-15: while logins are hidden, a made-up name
             events.publishEvent(new UserRegistered(user.id(), user.login(), user.provider().name(), now));
         } else {
-            user.syncFromFortyTwo(profile, now);
+            user.syncFromFortyTwo(profile, now, known);
+        }
+        if (!known) {
+            audit.record(user.id(), "FORTY_TWO_NO_PRIMARY_CAMPUS", "USER", user.id().toString(), user.login(),
+                java.util.Map.of("summary", "42 sent no primary campus for @" + ftLogin + "; kept their groups and labels."));
         }
         user.recordLogin(now);
         users.save(user);
 
         events.publishEvent(new UserProfileSynced(user.id(), profile.login(), profile.poolYear(),
-            profile.poolMonth(), profile.campusNames(), profile.cursusSlugs(), profile.alumni(), now));
+            profile.poolMonth(), profile.campusNames(), profile.cursusSlugs(), profile.alumni(), home, now, known));
 
         return new ProvisionedUser(user.id(), user.login(), user.isAdmin(), user.isActive());
     }

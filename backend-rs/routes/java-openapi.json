@@ -950,6 +950,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "mine" : {
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string"
           },
@@ -2815,6 +2818,10 @@
         "properties" : {
           "allowed" : {
             "type" : "boolean"
+          },
+          "reason" : {
+            "enum" : [ "FRIENDS_ONLY", "NO_SHARED_CLUB" ],
+            "type" : [ "string", "null" ]
           }
         },
         "type" : "object"
@@ -2970,6 +2977,12 @@
           "memberCount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "ownerSince" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OwnerSince"
+            },
+            "type" : "array"
           },
           "owners" : {
             "items" : {
@@ -3128,6 +3141,32 @@
           },
           "status" : {
             "enum" : [ "PENDING_APPROVAL", "ACTIVE", "REJECTED", "ARCHIVED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MyJoinRequest" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "clubId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "slug" : {
             "type" : "string"
           }
         },
@@ -3372,6 +3411,19 @@
           },
           "tickets" : {
             "$ref" : "#/components/schemas/TrackerBacklog"
+          }
+        },
+        "type" : "object"
+      },
+      "OwnerSince" : {
+        "properties" : {
+          "since" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3709,7 +3761,7 @@
             "type" : "boolean"
           },
           "group" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           },
           "inApp" : {
@@ -4514,6 +4566,30 @@
           },
           "twoFactor" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "SignInLinkPreview" : {
+        "properties" : {
+          "login" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SignInLinkRequest" : {
+        "properties" : {
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SignInLinkResult" : {
+        "properties" : {
+          "next" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -12118,6 +12194,33 @@
         "tags" : [ "goal-calendar-controller" ]
       }
     },
+    "/api/me/join-requests" : {
+      "get" : {
+        "description" : "Token scope: `clubs:read`.",
+        "operationId" : "myJoinRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyJoinRequest"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "bearer" : [ "clubs:read" ]
+        } ],
+        "tags" : [ "membership-controller" ]
+      }
+    },
     "/api/me/look" : {
       "put" : {
         "operationId" : "changeProfileLook",
@@ -12292,7 +12395,7 @@
           "name" : "group",
           "required" : true,
           "schema" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           }
         } ],
@@ -14025,7 +14128,7 @@
     },
     "/api/public/invites/{token}/preview.html" : {
       "get" : {
-        "operationId" : "preview_1",
+        "operationId" : "preview_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "token",
@@ -14111,7 +14214,7 @@
     },
     "/api/public/sign-in-link" : {
       "get" : {
-        "operationId" : "signIn",
+        "operationId" : "open",
         "parameters" : [ {
           "in" : "query",
           "name" : "token",
@@ -14122,6 +14225,58 @@
         } ],
         "responses" : {
           "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sign-in-link-controller" ]
+      },
+      "post" : {
+        "operationId" : "signIn",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SignInLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignInLinkResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sign-in-link-controller" ]
+      }
+    },
+    "/api/public/sign-in-link/preview" : {
+      "get" : {
+        "operationId" : "preview_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "token",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignInLinkPreview"
+                }
+              }
+            },
             "description" : "OK"
           }
         },
