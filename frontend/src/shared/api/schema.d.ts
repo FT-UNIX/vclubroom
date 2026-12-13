@@ -1996,7 +1996,7 @@ export interface paths {
                 path: { clubId: string };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: { content: { "application/json": { /** @description #1206: required, for the audit log */ reason: string } } };
             responses: {
                 200: {
                     headers: { [name: string]: unknown };

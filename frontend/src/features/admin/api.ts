@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import { refreshPublicPages } from "@/shared/lib/publicPages";
 import type { components } from "@/shared/api/schema";
+import { ApiError } from "@/shared/api/errors";
 
 export type AdminClub = components["schemas"]["ClubResponse"];
 export type RevivalRequest = components["schemas"]["RevivalRequestResponse"];
@@ -72,11 +73,23 @@ export function restoreUntil(club: AdminClub, now = Date.now()): Date | null {
 }
 
 /** CM2-7 (#1206): Restore, admins only: the club opens again as it was. */
+const REASON_WORDS: Record<string, string> = {
+  REASON_REQUIRED: "Add a reason. It goes in the audit log.",
+  REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
+};
+
 export function useRestoreClub() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (clubId: string) =>
-      (await api.POST("/api/admin/clubs/{clubId}/restore", { params: { path: { clubId } } })).data as AdminClub,
+    mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) => {
+      try {
+        return (await api.POST("/api/admin/clubs/{clubId}/restore", { params: { path: { clubId } }, body: { reason } })).data as AdminClub;
+      } catch (error) {
+        // failure-copy.md: the reason's two codes in our words (the confirm shows them under its field)
+        const words = error instanceof ApiError ? REASON_WORDS[error.code ?? ""] : undefined;
+        throw words ? new Error(words) : error;
+      }
+    },
     onSuccess: () => {
       refreshPublicPages();
       return Promise.all([

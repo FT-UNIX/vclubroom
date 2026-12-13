@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +55,11 @@ describe("AdminClubsPage", () => {
     fireEvent.click(buttons[0]!);
     expect(screen.getByRole("dialog").textContent).toContain("Events cancelled by the archive stay cancelled.");
     fireEvent.click(screen.getByRole("button", { name: "Restore club" }));
-    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/restore", { params: { path: { clubId: "c2" } } }));
+    expect(api.POST).not.toHaveBeenCalledWith("/api/admin/clubs/{clubId}/restore", expect.anything());          // a reason first
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Reason (required)"), { target: { value: "Archived the wrong club" } });
+    fireEvent.click(screen.getByRole("button", { name: "Restore club" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/restore",
+      { params: { path: { clubId: "c2" } }, body: { reason: "Archived the wrong club" } }));
     expect(toast.success).toHaveBeenCalledWith("Robot Lab is open again.");
   });
 
@@ -73,5 +77,20 @@ describe("AdminClubsPage", () => {
       { params: { path: { clubId: "c1" } }, body: { reason: "Inactive for a year" } }));
     expect(toast.success).toHaveBeenCalledWith("Chess Club was archived.");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("still archives when the counts can't load, with the general line (CM2-7)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.endsWith("/archive-preview")
+      ? Promise.reject(new Error("down"))
+      : Promise.resolve({ data: { items: [chess], page: 0, size: 100, totalElements: 1 } })) as never);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/archive-preview", expect.anything()));
+    expect(screen.getByRole("dialog").textContent).toContain("Members are told. Upcoming events are cancelled and the people going are told.");
+    fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: "Inactive" } });
+    fireEvent.click(screen.getByRole("button", { name: "Archive club" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/archive",
+      { params: { path: { clubId: "c1" } }, body: { reason: "Inactive" } }));
   });
 });

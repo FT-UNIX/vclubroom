@@ -111,8 +111,8 @@ function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   return (
     <ConfirmDialog open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
                    description="It opens again as it was, with the same owners and the same era. Events cancelled by the archive stay cancelled."
-                   confirmLabel="Restore club" busyLabel="Restoring…"
-                   onConfirm={() => restore.mutateAsync(club?.id ?? "").then(() => { toast.success(`${shown?.name} is open again.`); })} />
+                   confirmLabel="Restore club" busyLabel="Restoring…" withReason
+                   onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${shown?.name} is open again.`); })} />
   );
 }
 
