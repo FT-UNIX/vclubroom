@@ -24,7 +24,8 @@ export function PasswordForm() {
       await api.PUT("/api/me/password", { body: { currentPassword: current, newPassword: next } });
     },
   });
-  const mismatch = again.length > 0 && again !== next;
+  const [tried, setTried] = useState(false);                       // F369-13: Save was pressed with the two different
+  const mismatch = (tried || again.length > 0) && again !== next;
   const [empty, setEmpty] = useState(false);                       // #404: an empty submit is stopped here, never sent
   const shown = empty || aboutThePassword(change.error);
   // #1146 (FC2-4): a failure that names a field shows under it, focused; anything else is a toast. The current
@@ -32,12 +33,16 @@ export function PasswordForm() {
   const [newPasswordError, setNewPasswordError] = useState<string | undefined>();
   const currentRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLInputElement>(null);
+  const againRef = useRef<HTMLInputElement>(null);
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (change.isPending) return;
     setNewPasswordError(undefined);
     if (!current) { setEmpty(true); currentRef.current?.focus(); return; }
+    // F369-13 (#479's rule): the button stays enabled; what's wrong is said at the field, which gets focus
+    if (next.length < MIN) { setNewPasswordError(`Use at least ${MIN} characters.`); nextRef.current?.focus(); return; }
+    if (next !== again) { setTried(true); againRef.current?.focus(); return; }
     change.mutate(undefined, {
       onSuccess: () => {
         toast.success("Password changed. Your other browsers are logged out.");
@@ -74,11 +79,12 @@ export function PasswordForm() {
       </Field>
       <Field>
         <FieldLabel htmlFor="new-password-again">New password, again</FieldLabel>
-        <Input id="new-password-again" type="password" autoComplete="new-password" value={again} aria-invalid={mismatch}
+        <Input ref={againRef} id="new-password-again" type="password" autoComplete="new-password" value={again}
+               aria-invalid={mismatch || undefined} aria-describedby={mismatch ? "new-password-again-error" : undefined}
                onChange={(e) => setAgain(e.target.value)} />
-        {mismatch && <p className="text-xs text-destructive">The two don't match.</p>}
+        {mismatch && <p id="new-password-again-error" className="text-xs font-medium text-destructive-ink">The two don't match.</p>}
       </Field>
-      <Button type="submit" disabled={next.length < MIN || next !== again} aria-disabled={change.isPending || undefined}>Change password</Button>
+      <Button type="submit" busy={change.isPending}>Change password</Button>
     </form>
   );
 }

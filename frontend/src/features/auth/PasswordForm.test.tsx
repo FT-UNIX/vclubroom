@@ -30,9 +30,15 @@ describe("PasswordForm", () => {
     fill("Current password", "temporary-123");
     fill("New password", "short");
     fill("New password, again", "short");
-    expect(submit().disabled).toBe(true);
+    expect(submit().disabled).toBe(false);                                          // F369-13: it says what's wrong instead
+    fireEvent.click(submit());
+    expect(screen.getByText("Use at least 10 characters.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("New password"));
     fill("New password", "my-own-secret");
     expect(screen.getByText("The two don't match.")).toBeTruthy();
+    fireEvent.click(submit());
+    expect(document.activeElement).toBe(screen.getByLabelText("New password, again"));
+    expect(api.PUT).not.toHaveBeenCalled();
     fill("New password, again", "my-own-secret");
     fireEvent.click(submit());
 
