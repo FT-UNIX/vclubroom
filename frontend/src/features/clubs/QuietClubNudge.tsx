@@ -4,6 +4,8 @@ import { usePublicClub } from "@/features/discovery";
 import { Button, buttonVariants } from "@/shared/ui/button";
 
 const QUIET_DAYS = 21;
+/** Younger clubs get CM2-8's Set up card instead. */
+const NEW_CLUB_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
 const key = (clubId: string) => `clubroom.quietNudge.${clubId}`;
 
@@ -26,7 +28,8 @@ export function quietFor(days: number): string {
 /**
  * QS-3 (#1181): on club Home, an owner whose club had no activity for 21 days is nudged once in a while: "Robot Lab has
  * been quiet for 3 weeks." with Plan an event, Write a post and Not now (hidden 21 days). Club Home only, never a
- * notice. Last activity is the club's own value (today: forum posts; #1180 adds chat, events, answers and goal ticks).
+ * notice, and never for a club under 30 days old (CM2-8's Set up card). Last activity is the club's own value, which
+ * #1180 makes count chat messages, events, answers and goal ticks as well as forum posts.
  */
 export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, now = Date.now() }: {
   clubId: string; slug: string; name: string;
@@ -40,7 +43,9 @@ export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, now = Date
   const [hidden, setHidden] = useState(() => snoozed(clubId, now));
   const last = profile?.lastActivityAt ? Date.parse(profile.lastActivityAt) : NaN;
   const days = Math.floor((now - last) / DAY);
-  if (hidden || !Number.isFinite(days) || days < QUIET_DAYS) return null;
+  const founded = profile?.foundedAt ? Date.parse(profile.foundedAt) : NaN;
+  const young = Number.isFinite(founded) && now - founded < NEW_CLUB_DAYS * DAY;
+  if (hidden || young || !Number.isFinite(days) || days < QUIET_DAYS) return null;
 
   function notNow() {
     try { localStorage.setItem(key(clubId), String(now + QUIET_DAYS * DAY)); } catch { /* private mode: hidden for this visit */ }
