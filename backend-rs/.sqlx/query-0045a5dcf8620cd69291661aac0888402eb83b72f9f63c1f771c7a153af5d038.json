@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,\n                  archived_at IS NOT NULL AS \"archived!\", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish\n           FROM goals.goals WHERE club_id = $1 AND (archived_at IS NULL) <> $2\n           ORDER BY featured DESC, created_at DESC",
+  "query": "SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,\n                  archived_at IS NOT NULL AS \"archived!\", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish,\n                  first_ended_at\n           FROM goals.goals WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -162,12 +162,22 @@
             "name": "announce_finish"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "first_ended_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "goals.goals",
+            "name": "first_ended_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Bool"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -185,8 +195,9 @@
       false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "e1b2ffadfae4c348faa38bbf9e631366655af622126e54930c84079d3778448e"
+  "hash": "0045a5dcf8620cd69291661aac0888402eb83b72f9f63c1f771c7a153af5d038"
 }

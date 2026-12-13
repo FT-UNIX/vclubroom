@@ -45,6 +45,7 @@ public enum NotificationType {
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
     COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone
     GOAL_DUE_SOON(true, false),                 // E36-S02: an item of a goal you joined is due tomorrow
+    GOAL_ENDED(true, false),                    // #1391: a goal you joined ended, by End goal or its end date (sent by Rust)
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
     GROUP_REMOVED(true, false);                 // #1203: whoever started a group removed you (never says who)

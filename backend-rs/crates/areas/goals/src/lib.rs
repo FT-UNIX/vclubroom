@@ -5,6 +5,7 @@ pub mod achievements;
 pub mod badges;
 pub mod calendar;
 pub mod days;
+pub mod ended;
 pub mod events;
 pub mod goals;
 pub mod http;

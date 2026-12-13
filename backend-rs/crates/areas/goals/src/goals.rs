@@ -42,6 +42,8 @@ pub(crate) struct Goal {
     pub cadence: Option<String>,
     pub leaderboard: bool,
     pub announce_finish: bool,
+    /// #1391 (GL-1): when it first ended, by End goal or by its end date.
+    pub first_ended_at: Option<OffsetDateTime>,
 }
 
 impl Goal {
@@ -81,7 +83,8 @@ pub async fn of_club(
     let goals = sqlx::query_as!(
         Goal,
         r#"SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,
-                  archived_at IS NOT NULL AS "archived!", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish
+                  archived_at IS NOT NULL AS "archived!", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish,
+                  first_ended_at
            FROM goals.goals WHERE club_id = $1 AND (archived_at IS NULL) <> $2
            ORDER BY featured DESC, created_at DESC"#,
         club,
@@ -219,6 +222,10 @@ pub async fn change(
     )
     .execute(&mut *conn)
     .await?;
+    // #1391: End goal tells whoever joined (not the manager who pressed it); a goal already over by date was told then.
+    if change.archived == Some(true) && !goal.archived {
+        crate::ended::tell(conn, id, Some(actor.user)).await?;
+    }
     get(conn, actor, id, now).await
 }
 
@@ -742,6 +749,7 @@ async fn views(
             featured: g.featured,
             archived: g.archived,
             ended: ended(g, today),
+            ended_before: g.first_ended_at.is_some(),
             created_at: g.created_at,
             item_count: count(items.len()),
             my_done: count(items.iter().filter(|i| i.done_by_me).count()),
@@ -764,7 +772,8 @@ pub(crate) async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Goal, Erro
     let goal = sqlx::query_as!(
         Goal,
         r#"SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,
-                  archived_at IS NOT NULL AS "archived!", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish
+                  archived_at IS NOT NULL AS "archived!", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish,
+                  first_ended_at
            FROM goals.goals WHERE id = $1"#,
         id
     )
@@ -875,6 +884,7 @@ mod tests {
             cadence: None,
             leaderboard: false,
             announce_finish: true,
+            first_ended_at: None,
         }
     }
 

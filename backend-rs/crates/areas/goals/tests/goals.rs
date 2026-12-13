@@ -430,3 +430,55 @@ async fn a_goal_ends_after_its_own_end_date() {
     };
     assert_eq!(refused(g::create(&mut c, w.owner, w.club, wrong, NOW).await), Refusal::LengthInvalid);
 }
+
+/// #1391: "{goal} ended. See where everyone got to.", in the bell, to whoever joined: on End goal (not to the manager
+/// who pressed it), and once an end date's club day is over (a goal ended by hand isn't told twice).
+#[tokio::test]
+async fn joiners_hear_when_a_goal_ends() {
+    let Some(w) = world().await else { return };
+    let mut c = w.conn().await;
+    let told = async |goal: Uuid| -> Vec<Value> {
+        w.events(notify::dispatch::REQUESTED)
+            .await
+            .into_iter()
+            .filter(|r| r["draft"]["type"] == "GOAL_ENDED" && r["draft"]["data"]["goalId"] == goal.to_string())
+            .collect()
+    };
+    let by_hand = w.goal("PERSONAL", &[None]).await;
+    for who in [w.owner, w.ana, w.rui] {
+        g::join(&mut c, who, by_hand.id, true, NOW).await.unwrap();
+    }
+    let end = GoalChange { archived: Some(true), ..GoalChange::default() };
+    g::change(&mut c, w.owner, by_hand.id, end.clone(), NOW).await.unwrap();
+    let notices = told(by_hand.id).await;
+    assert_eq!(notices.len(), 1);
+    let mut expected = vec![w.ana.user, w.rui.user];
+    expected.sort_unstable();
+    assert_eq!(notices[0]["recipients"], serde_json::json!(expected), "not the owner who ended it");
+    assert_eq!(notices[0]["draft"]["title"], "Read Dune ended. See where everyone got to.");
+    assert!(notices[0]["draft"]["body"].is_null());
+    assert_eq!(notices[0]["draft"]["dedupKey"], format!("GOAL_ENDED:{}", by_hand.id));
+    g::change(&mut c, w.owner, by_hand.id, end.clone(), NOW).await.unwrap();
+    assert_eq!(told(by_hand.id).await.len(), 1, "already ended: nothing new");
+    // GL-1: once per goal. Reopened and ended again, even long after (notices go after 90 days), it tells no one.
+    let reopen = GoalChange { archived: Some(false), ..GoalChange::default() };
+    let reopened = g::change(&mut c, w.owner, by_hand.id, reopen, NOW).await.unwrap();
+    assert!(!reopened.ended && reopened.ended_before, "the page asks End {{goal}} again?");
+    g::change(&mut c, w.owner, by_hand.id, end, NOW + time::Duration::days(200)).await.unwrap();
+    assert_eq!(told(by_hand.id).await.len(), 1, "ended again after a reopen: no second notice");
+
+    let sprint = NewGoal { title: Some("Sprint".into()), kind: Some("CHALLENGE".into()), ..NewGoal::default() };
+    let new = NewGoal { ends_on: Some(date!(2026 - 12 - 12)), ..sprint };
+    let dated = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
+    g::join(&mut c, w.ana, dated.id, true, NOW).await.unwrap();
+    goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 12)).await.unwrap();
+    assert!(told(dated.id).await.is_empty(), "its last day isn't over");
+    goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 13)).await.unwrap();
+    goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 14)).await.unwrap();
+    let notices = told(dated.id).await;
+    assert_eq!(notices.len(), 1, "a rerun the next day repeats nothing");
+    assert_eq!(notices[0]["recipients"], serde_json::json!([w.ana.user]));
+    assert!(notices[0]["draft"]["link"].as_str().is_some_and(|l| l.ends_with(&format!("/goals/{}", dated.id))));
+    goals::ended::tell_ended_by_date(&w.pool, date!(2026 - 12 - 20)).await.unwrap();
+    assert_eq!(told(dated.id).await.len(), 1, "a week later it's out of the window");
+}
