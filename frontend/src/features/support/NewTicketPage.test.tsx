@@ -27,10 +27,10 @@ afterEach(() => {
 });
 
 describe("NewTicketPage", () => {
-  it("names the request it follows as T-214, linked (F399-8)", () => {
+  it("doesn't say it follows T-214 until the server keeps that link (#1463, was F399-8)", () => {
     renderPage("/support/new?follows=214");
-    expect(screen.getByRole("link", { name: "T-214" }).getAttribute("href")).toBe("/support/214");
-    expect(screen.getByText(/^Follows/).textContent).toBe("Follows T-214");
+    expect(screen.queryByText(/^Follows/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "T-214" })).toBeNull();
   });
 
   it("keeps Send request reachable while it sends, and sends once (F399-9)", async () => {

@@ -58,6 +58,9 @@ function appPath(value: string | null): string | null {
   return ok ? value : null;
 }
 
+/** Whether the server keeps which request a new one follows (#1463). Until then the form doesn't say it does. */
+const FOLLOWS_KEPT = false;
+
 /** /support/new (E17-S02): what it's about, a title and the details; the page it came from, if wanted. */
 export function NewTicketPage() {
   const [params] = useSearchParams();
@@ -105,7 +108,8 @@ export function NewTicketPage() {
       <PageHeader title="New request" description="Tell the team what's going on. You'll get their answers here and by email."
                   actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>Your requests</Link>} />
       <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
-        {follows && <p className="text-sm text-muted-foreground">Follows <Link to={`/support/${follows}`} className="text-link underline underline-offset-4">{requestRef(follows)}</Link></p>}
+        {/* #1463: no backend keeps the link yet, so the line waits for it (the request is still sent with it) */}
+        {FOLLOWS_KEPT && follows && <p className="text-sm text-muted-foreground">Follows <Link to={`/support/${follows}`} className="text-link underline underline-offset-4">{requestRef(follows)}</Link></p>}
         <RadioFieldset legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
                        value={type} onValueChange={(next) => setType(next as typeof type)}>
             {TICKET_TYPES.map(({ type: value, label, description: hint, icon: Icon }) => (
