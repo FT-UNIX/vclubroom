@@ -19,6 +19,7 @@
 /invite/:token
 /u/:handle
 /people/:tab
+/messages
 /messages/:id
 /support/:number
 /community

@@ -25,10 +25,12 @@ class ConversationContentService implements ConversationContent {
     @Override
     @Transactional(readOnly = true)
     public Optional<DirectMessageRef> message(long messageId) {
-        return jdbc.query("select conversation_id, author_id, body, deleted_at, system from conversation.messages where id = ?",
+        return jdbc.query("select conversation_id, author_id, body, media_ids, edited_at, deleted_at, system from conversation.messages where id = ?",
             (rs, n) -> rs.getBoolean("system") ? null : new DirectMessageRef(rs.getObject("conversation_id", UUID.class),
                 rs.getObject("author_id", UUID.class), rs.getTimestamp("deleted_at") != null ? null : excerpt(plain(rs.getString("body"))),
-                rs.getTimestamp("deleted_at") != null), messageId).stream().filter(java.util.Objects::nonNull).findFirst();
+                rs.getTimestamp("deleted_at") != null, rs.getTimestamp("deleted_at") != null ? null : rs.getString("body"),
+                rs.getTimestamp("deleted_at") != null ? java.util.List.of() : java.util.List.of((UUID[]) rs.getArray("media_ids").getArray()),
+                rs.getTimestamp("edited_at") == null ? null : rs.getTimestamp("edited_at").toInstant()), messageId).stream().filter(java.util.Objects::nonNull).findFirst();
     }
 
     @Override

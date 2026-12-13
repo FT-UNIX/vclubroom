@@ -134,6 +134,28 @@ class RoleIntegrationTests {
         }
     }
 
+    /** #1367: changing a role's permissions tells its holders; deleting it tells each one what they keep (R2C-7, R2C-16). */
+    @Test
+    void holdersAreToldWhenTheirRoleChangesOrGoes() throws Exception {
+        String role = createRole(founder, "Helpers", "\"CONTENT_MODERATE\"");
+        assign(founder, ada, role).andExpect(status().isOk());
+        assign(founder, bob, role).andExpect(status().isOk());
+
+        send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/clubs/{id}/roles/{roleId}", clubId, role),
+            founder, "{\"permissions\":[\"CONTENT_MODERATE\",\"EVENT_MANAGE\"]}").andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(events.stream(pt.vclubroom.membership.events.RolePermissionsChanged.class))
+            .singleElement().satisfies(e -> org.assertj.core.api.Assertions.assertThat(e.holderIds()).containsExactlyInAnyOrder(ada, bob));
+
+        long before = events.stream(pt.vclubroom.membership.events.MemberRolesChanged.class).count();
+        send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/clubs/{id}/roles/{roleId}", clubId, role),
+            founder, "").andExpect(status().is2xxSuccessful());
+        var told = events.stream(pt.vclubroom.membership.events.MemberRolesChanged.class).skip(before).toList();
+        org.assertj.core.api.Assertions.assertThat(told).extracting(pt.vclubroom.membership.events.MemberRolesChanged::userId)
+            .containsExactlyInAnyOrder(ada, bob);
+        org.assertj.core.api.Assertions.assertThat(told).allSatisfy(e ->
+            org.assertj.core.api.Assertions.assertThat(e.roleIds()).doesNotContain(UUID.fromString(role)));
+    }
+
     @Test
     void anOwnerCreatesARoleAndItsHoldersCanDoWhatItAllows() throws Exception {
         mvc.perform(get("/api/permissions").with(user(ada, false)))
