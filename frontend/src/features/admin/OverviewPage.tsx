@@ -1,29 +1,48 @@
 import { Link } from "@/shared/navigation";
-import { useAdminClubContentReports } from "@/features/reports";
+import { useAdminClubContentReports, useAdminReports } from "@/features/reports";
+import { Button } from "@/shared/ui/button";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { cn } from "@/shared/lib/utils";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import { useOwnerlessClubs, usePendingClubCount, usePendingRevivalCount } from "./api";
+import { useAdminClubs, useOwnerlessClubs, useRevivalRequests } from "./api";
 import { useHealthState } from "./OpsCard";
+
+type Count = {
+  key: string;
+  queries: { isPending: boolean; isError: boolean; isFetching: boolean; refetch: () => unknown }[];
+  n: number;
+  one: string;
+  many: string;
+  /** "Couldn't check {what}." */
+  what: string;
+  to: string;
+};
 
 /**
  * /admin, the Overview (E34-S06, U-10): only what needs an admin now, each card leading to where it gets done. When
  * nothing waits, it says so.
  */
 export function OverviewPage() {
-  const approvals = usePendingClubCount();
-  const revivals = usePendingRevivalCount();
-  const { data: reports } = useAdminClubContentReports();
-  const { data: ownerless } = useOwnerlessClubs();
+  const approvals = useAdminClubs("PENDING_APPROVAL");
+  const revivals = useRevivalRequests();
+  const clubReports = useAdminClubContentReports();
+  const peopleReports = useAdminReports();
+  const ownerless = useOwnerlessClubs();
   const health = useHealthState();
-  const openReports = reports?.totalElements ?? reports?.items?.length ?? 0;
-  const orphans = ownerless?.items?.length ?? 0;
 
-  const cards = [
-    { n: approvals, label: approvals === 1 ? "club to approve" : "clubs to approve", to: "/admin/approvals" },
-    { n: revivals, label: revivals === 1 ? "revival request" : "revival requests", to: "/admin/revivals" },
-    { n: openReports, label: openReports === 1 ? "reported club post" : "reported club posts", to: "/admin/reports" },
-    { n: orphans, label: orphans === 1 ? "club with no owner" : "clubs with no owner", to: "/admin/clubs?ownerless=1" },
-  ].filter((c) => c.n > 0);
+  // R8J-1 (#1215): a count that hasn't loaded, or failed, is never taken for 0. R8J-3: every open report on
+  // Admin › Reports counts, club content and people or direct messages alike.
+  const counts: Count[] = [
+    { key: "approvals", queries: [approvals], n: approvals.data?.totalElements ?? 0, one: "club to approve", many: "clubs to approve", what: "approvals", to: "/admin/approvals" },
+    { key: "revivals", queries: [revivals], n: revivals.data?.totalElements ?? 0, one: "revival request", many: "revival requests", what: "revival requests", to: "/admin/revivals" },
+    { key: "reports", queries: [clubReports, peopleReports], one: "open report", many: "open reports", what: "reports", to: "/admin/reports",
+      n: (clubReports.data?.totalElements ?? clubReports.data?.items?.length ?? 0) + (peopleReports.data?.length ?? 0) },
+    { key: "ownerless", queries: [ownerless], n: ownerless.data?.items?.length ?? 0, one: "club with no owner", many: "clubs with no owner", what: "clubs with no owner", to: "/admin/clubs?ownerless=1" },
+  ];
+  const loading = counts.some((c) => c.queries.some((q) => q.isPending));
+  const failed = counts.filter((c) => c.queries.some((q) => q.isError));
+  const shown = counts.filter((c) => !c.queries.some((q) => q.isPending || q.isError) && c.n > 0);
+  const allClear = !loading && failed.length === 0 && shown.length === 0 && health !== "late";
 
   return (
     <>
@@ -33,22 +52,38 @@ export function OverviewPage() {
           Something on the platform is late. <span className="text-sm underline">Open Health</span>
         </Link>
       )}
-      {cards.length === 0 && health !== "late" ? (
+      <p role="status" className="sr-only">{loading ? "Checking what needs you…" : ""}</p>
+      {allClear ? (
         <p className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">Nothing waits for you. All caught up.</p>
       ) : (
         <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {cards.map(({ n, label, to }) => (
-            <li key={to}>
-              <Link to={to} className={cn("block h-full rounded-xl border bg-card p-4 hover:bg-muted/50")}>
-                <span className="block font-display text-[44px] leading-none">{n}</span>
-                <span className="block text-sm font-semibold">{label}</span>
-              </Link>
-            </li>
-          ))}
+          {counts.map((c) => {
+            if (c.queries.some((q) => q.isPending)) return <li key={c.key}><Skeleton className="h-[88px] rounded-xl" /></li>;
+            if (c.queries.some((q) => q.isError)) {
+              const retrying = c.queries.some((q) => q.isFetching);
+              return (
+                <li key={c.key} role="alert" className="flex h-full flex-col justify-between gap-2 rounded-xl border border-dashed p-4 text-sm">
+                  <span>Couldn't check {c.what}.</span>
+                  <Button variant="outline" size="sm" disabled={retrying} onClick={() => c.queries.forEach((q) => { if (q.isError) void q.refetch(); })}>
+                    {retrying ? "Trying again…" : "Try again"}
+                  </Button>
+                </li>
+              );
+            }
+            if (c.n === 0) return null;
+            return (
+              <li key={c.key}>
+                <Link to={c.to} className={cn("block h-full rounded-xl border bg-card p-4 hover:bg-muted/50")}>
+                  <span className="block font-display text-[44px] leading-none">{c.n}</span>
+                  <span className="block text-sm font-semibold">{c.n === 1 ? c.one : c.many}</span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
       <p className="mt-6 text-sm text-muted-foreground">
-        Reports about people and direct messages are in <Link to="/admin/reports" className="text-link underline">Reports</Link>; every admin action is in the <Link to="/admin/audit" className="text-link underline">Audit log</Link>.
+        Every admin action is in the <Link to="/admin/audit" className="text-link underline">Audit log</Link>.
       </p>
     </>
   );
