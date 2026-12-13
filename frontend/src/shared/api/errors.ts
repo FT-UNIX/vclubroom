@@ -5,7 +5,7 @@ export interface ProblemDetail {
   detail?: string;
   instance?: string;
   code?: string;
-  errors?: { field: string; message: string }[];
+  errors?: { field: string; message: string; code?: string }[];
 }
 
 export class ApiError extends Error {

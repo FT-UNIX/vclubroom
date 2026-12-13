@@ -30,6 +30,7 @@ export const routes: RouteObject[] = [
           { path: "forgot-password", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.ForgotPasswordPage })) },
           { path: "reset-password", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.ResetPasswordPage })) },
           { path: "cant-log-in", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.CantLogInPage })) },
+          { path: "confirm-email", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.ConfirmEmailPage })) },   // #1338
           { path: "status", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.StatusPage })) },
           { path: "changelog", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.ChangelogPage })) },
           { path: "rules", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.RulesPage })) },     // E42-S09

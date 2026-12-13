@@ -67,6 +67,7 @@ policy() {   # policy <path> <expected Referrer-Policy>
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
 policy "/reset-password?token=x" "no-referrer"
+policy "/confirm-email?token=x" "no-referrer"
 
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log

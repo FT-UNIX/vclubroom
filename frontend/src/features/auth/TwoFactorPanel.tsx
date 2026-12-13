@@ -28,12 +28,22 @@ import { useMe } from "./useMe";
  * codes are shown once, right after.
  */
 export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } = {}) {
-  const { data: status, isPending } = useTwoFactorStatus();
+  const { data: status, isPending, isError, refetch, isRefetching } = useTwoFactorStatus();
   const queryClient = useQueryClient();
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
 
   if (isPending) return <Skeleton className="h-24" />;
+  // FR-E1: never "isn't available" when the check itself failed
+  if (isError && !status) {
+    return (
+      <p role="alert" className="text-sm">
+        Couldn't check two-factor login.{" "}
+        <Button variant="link" className="h-auto p-0" aria-disabled={isRefetching || undefined}
+                onClick={() => { if (!isRefetching) void refetch(); }}>Try again</Button>
+      </p>
+    );
+  }
   if (codes) {
     // Only now: an administrator's setup screen (AdminSetupGate) goes away when "me" says it's done.
     return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); onCodesSaved?.(); }} />;

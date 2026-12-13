@@ -10,6 +10,7 @@ export { RequireAdmin } from "./RequireAdmin";
 export { RequireAuth } from "./RequireAuth";
 
 export { useMe, type Me } from "./useMe";
+export { EMAIL_NOT_SENT_KEY, notSentLine } from "./emailConfirmation";
 export { UserMenu } from "./UserMenu";
 export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";

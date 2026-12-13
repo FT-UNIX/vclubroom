@@ -1,0 +1,81 @@
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { Link, useSearchParams } from "@/shared/navigation";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { notSentLine } from "./emailConfirmation";
+import { useMe } from "./useMe";
+
+/**
+ * /confirm-email?token= (#1338, AE-1): the link in "Confirm your Clubroom email". The page sends the token itself,
+ * so a mail client's link scanner (a GET) can't confirm an address on its own. Works logged out. Copy: design lead.
+ */
+export function ConfirmEmailPage() {
+  usePageTitle("Confirm your email");
+  const [params] = useSearchParams();
+  const token = params.get("token") ?? "";
+  const { data: me } = useMe();
+  const confirm = useMutation({
+    mutationFn: async () => (await api.POST("/api/public/email-confirmation", { body: { token } })).data,
+  });
+  const resend = useMutation({ mutationFn: async () => { await api.POST("/api/me/email/confirmation"); } });
+  const sent = useRef(false);
+  useEffect(() => {
+    if (token && !sent.current) { sent.current = true; confirm.mutate(); }
+  }, [token, confirm]);
+
+  const code = confirm.error instanceof ApiError ? confirm.error.code : undefined;
+  const settings = me
+    ? <Link to={me.adminSetup ? "/" : "/settings"} className={buttonVariants()}>{me.adminSetup ? "Continue setting up" : "Open Settings"}</Link>
+    : <Link to="/login" className={buttonVariants()}>Log in</Link>;
+
+  let title: string;
+  let line: string | null = null;
+  let action = settings;
+  if (!token || code === "EMAIL_CONFIRMATION_NOT_FOUND") {
+    title = "This link doesn't work.";
+    line = "Use the latest email we sent, or send a new link from Settings › Account.";
+  } else if (confirm.isPending || confirm.isIdle) {
+    return <div className="mx-auto max-w-md py-10"><Skeleton className="h-32" /></div>;
+  } else if (confirm.isSuccess) {
+    title = `Email confirmed. Clubroom mail now goes to ${confirm.data?.email ?? "your address"}.`;
+  } else if (code === "EMAIL_CONFIRMATION_REPLACED") {
+    title = "A newer link was sent. Use the latest email.";
+  } else if (code === "EMAIL_CONFIRMATION_USED") {
+    title = "This link was already used.";
+    line = "If your email still isn't confirmed, send a new link from Settings › Account.";
+  } else if (code === "EMAIL_CONFIRMATION_EXPIRED") {
+    title = "This link has expired.";
+    line = "Links work for 24 hours.";
+    action = me ? (
+      resend.isSuccess ? <p role="status" className="text-sm">Check {me.email}. We sent a new link.</p> : (
+        <div className="space-y-2">
+          <Button aria-disabled={resend.isPending || undefined} onClick={() => { if (!resend.isPending) resend.mutate(); }}>
+            {resend.isPending ? "Sending…" : "Send a new link"}
+          </Button>
+          {resend.isError && <p role="alert" className="text-sm text-destructive-ink">{notSentLine(!!me.admin)}</p>}
+        </div>
+      )
+    ) : <><p className="text-sm">Log in to send a new one.</p>{settings}</>;
+  } else {
+    title = "Couldn't confirm your email.";
+    line = "Try again in a few minutes.";
+    action = <Button onClick={() => confirm.mutate()}>Try again</Button>;
+  }
+
+  return (
+    <div className="mx-auto max-w-md py-10">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl"><h1>{title}</h1></CardTitle>
+          {line && <CardDescription>{line}</CardDescription>}
+        </CardHeader>
+        <CardContent className="space-y-3">{action}</CardContent>
+      </Card>
+    </div>
+  );
+}

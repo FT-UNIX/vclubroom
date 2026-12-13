@@ -7,6 +7,7 @@ import { useMe } from "./useMe";
 const AdminSetupGate = lazy(() => import("./AdminSetupGate").then((m) => ({ default: m.AdminSetupGate })));
 const WelcomeDialog = lazy(() => import("./WelcomeDialog").then((m) => ({ default: m.WelcomeDialog })));
 const ChooseNewPasswordGate = lazy(() => import("./ChooseNewPasswordGate").then((m) => ({ default: m.ChooseNewPasswordGate })));
+const AdminAccountSetup = lazy(() => import("./AdminAccountSetup").then((m) => ({ default: m.AdminAccountSetup })));
 
 /**
  * Logged-out visitors go to /login?returnTo=<this page> and come back here after logging in. An administrator
@@ -21,15 +22,22 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   // Once they've saved the codes, "me" still says the setup is needed until its refetch lands: that stale answer
   // mustn't open the gate again (it stayed open until a reload, e.g. on an app's consent page).
   const [setupDone, setSetupDone] = useState(false);
-  if (me?.twoFactorSetupRequired && !setupOpen && !setupDone) setSetupOpen(true);
+  if ((me?.twoFactorSetupRequired || me?.adminSetup === "TWO_FACTOR") && !setupOpen && !setupDone) setSetupOpen(true);
   if (isPending) return <FullPageSpinner />;
   if (!me) {
     const returnTo = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
   }
+  // FR-E1 (#1338): the first admin sets up their account, then two-factor login; a later login resumes where they were
+  if (me.adminSetup === "ACCOUNT") return <Suspense fallback={<FullPageSpinner />}><AdminAccountSetup me={me} /></Suspense>;
   if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06
   if (setupOpen) {
-    return <Suspense fallback={<FullPageSpinner />}><AdminSetupGate onDone={() => { setSetupDone(true); setSetupOpen(false); }} /></Suspense>;
+    return (
+      <Suspense fallback={<FullPageSpinner />}>
+        <AdminSetupGate firstRun={me.adminSetup === "TWO_FACTOR"} soleAdmin={!!me.soleAdmin}
+                        onDone={() => { setSetupDone(true); setSetupOpen(false); }} />
+      </Suspense>
+    );
   }
   return <>{children}{me.welcomePending && <Suspense fallback={null}><WelcomeDialog me={me} /></Suspense>}</>;
 }
