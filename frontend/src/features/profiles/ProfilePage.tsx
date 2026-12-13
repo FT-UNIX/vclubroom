@@ -25,6 +25,7 @@ import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ProfileLinks } from "./ProfileLinks";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { profileTitle } from "./profileTitle";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -32,7 +33,7 @@ import { usePageTitle } from "@/shared/lib/usePageTitle";
  */
 /** R7F-21: the tab and the screen reader say whose profile: "Rui Costa (@rui) · Clubroom". Only once it's loaded. */
 function ProfileTitle({ name, login }: { name?: string; login: string }) {
-  usePageTitle(name && name !== login ? `${name} (@${login})` : `@${login}`);
+  usePageTitle(profileTitle(name, login));                           // F388-6: web/ uses the same
   return null;
 }
 

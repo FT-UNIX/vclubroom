@@ -106,7 +106,7 @@ function joinFeedback(clubName: string, arrived = false) {
   return {
     onSuccess: (outcome: { status?: string }) => {
       const line = outcome.status === "JOINED" ? joinedLine(clubName) : "Request sent. The owners will review it.";
-      if (arrived) arriveThenSay(() => toast.success(line))   // F388-3: waits for the club's name, then speaks;
+      if (arrived) arriveThenSay(() => toast.success(line));   // F388-3: waits for the club's name, then speaks
       else toast.success(line);
     },
     onError: (error: Error) => toast.error(error.message),

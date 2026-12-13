@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { HydrationBoundary } from "../../../../query/HydrationBoundary";
 import { ProfilePage } from "../../../../client/profile";
 import { peoplePage, profileOf } from "../../../../server/people";
+import { profileTitle } from "@/features/profiles/profileTitle";
 
 type Props = { params: Promise<{ login: string }> };
 
@@ -11,9 +12,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: person?.login ? `${profileTitle(person.displayName, person.login)} · Clubroom` : "Profile · Clubroom" };
 }
 
-function profileTitle(name: string | undefined, login: string) {
-  return name && name !== login ? `${name} (@${login})` : `@${login}`;
-}
 
 export default async function Page({ params }: Props) {
   return <HydrationBoundary state={await peoplePage("profile", await params)}><ProfilePage /></HydrationBoundary>;
