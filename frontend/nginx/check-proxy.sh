@@ -5,13 +5,20 @@
 # - tokens never reach the access log (#376, #1164): invite and calendar feed paths, and ?token=, in the request and
 #   in the Referer;
 # - the reset page sends no Referer (#1164);
-# - login attempts are counted per IPv4 address and per IPv6 /64 (#1165).
+# - login attempts are counted per IPv4 address and per IPv6 /64 (#1165);
+# - link-preview bots opening an invite get the backend's preview head, people get the page (#1128).
 set -eu
 cat > /etc/nginx/conf.d/zz-storage-stub.conf <<'CONF'
 server {
     listen 8333;
     client_max_body_size 0;
     location / { return 200; }
+}
+# The backend, saying which address it was asked for (its own log off: only the proxy's masked one is read back)
+server {
+    listen 8080;
+    access_log off;
+    location / { default_type text/plain; return 200 "backend $request_uri"; }
 }
 CONF
 log=/var/log/nginx/access.log
@@ -56,6 +63,18 @@ policy() {   # policy <path> <expected Referrer-Policy>
 }
 policy "/reset-password?token=x" "no-referrer"
 policy "/" "strict-origin-when-cross-origin"
+
+preview() {   # preview <user agent> <path> <expected start of the body>
+    got=$(curl -s -A "$1" "http://127.0.0.1$2" | head -c 200)
+    case $got in "$3"*) echo "ok   $2 for ${1%% *}: ${3:-the page}" ;; *) fail "$2 for $1: got \"$got\", expected \"$3…\"" ;; esac
+}
+preview "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)" /invite/abc123 "backend /api/public/invites/abc123/preview.html"
+preview "WhatsApp/2.24.1 A"                                               /invite/abc123/ "backend /api/public/invites/abc123/preview.html"
+preview "facebookexternalhit/1.1"                                         /invite/abc123 "backend /api/public/invites/abc123/preview.html"
+preview "TelegramBot (like TwitterBot)"                                   /invite/abc123 "backend /api/public/invites/abc123/preview.html"
+preview "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Discord/250.0" /invite/abc123 ""
+preview "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"                    /invite/abc123 ""
+preview "Mozilla/5.0 (compatible; Discordbot/2.0)"                        /invite/abc123/extra ""
 
 # Login attempts per IPv4 address and per IPv6 /64 (#1165): 1 + a burst of 5 pass, the 7th is refused (503, or 429
 # once the login limit answers RATE_LIMITED, #1136). Sent to
