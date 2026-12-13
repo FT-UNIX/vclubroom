@@ -12,6 +12,7 @@ const MODES = [
 /** How long Busy lasts (U-18): by default until the day ends at 4 a.m. (U-04). */
 const BUSY_FOR: { duration: BusyDuration; label: string }[] = [
   { duration: "1H", label: "For 1 hour" },
+  { duration: "4H", label: "For 4 hours" },                     // U-18
   { duration: "UNTIL_4AM", label: "Until 04:00" },
   { duration: "TOMORROW_18", label: "Until tomorrow at 18:00" },
   { duration: "UNTIL_TURNED_OFF", label: "Until I turn it off" },
