@@ -101,13 +101,13 @@ describe("MembersPage", () => {
     // the page is older than Dee's new role
     vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_ABOVE_YOU",
       detail: "You can only act on members whose permissions you also have." } as never));
-    const reads = reads("/api/clubs/{clubId}/members");
+    const before = reads("/api/clubs/{clubId}/members");
     fireEvent.click(screen.getByRole("button", { name: "Remove Dee Treasurer" }));
     const removing = await screen.findByRole("dialog");
     fireEvent.click(within(removing).getByRole("radio", { name: "1. Be respectful" }));
     fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
     expect((await within(removing).findByRole("alert")).textContent).toBe("You can only act on members whose permissions you also have.");
-    await waitFor(() => expect(reads("/api/clubs/{clubId}/members")).toBeGreaterThan(reads));
+    await waitFor(() => expect(reads("/api/clubs/{clubId}/members")).toBeGreaterThan(before));
   });
 
   it("never offers Remove on my own row, and nothing to change in a club that isn't active (#1079 review)", async () => {
