@@ -30,7 +30,7 @@ import { copyText } from "@/shared/lib/copyText";
 const REASON_LIMIT = 500;
 
 type Confirm = {
-  title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean; tone?: "default" | "danger";
+  title: string; description: string; label: string; action: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean; tone?: "default" | "danger";
   busy?: string;
 } | null;
 
@@ -71,7 +71,10 @@ export function UsersPage() {
     // U-21, #1251: all four ask why; the reason goes in the audit log
     const tone = change.status === "DISABLED" || change.platformRole === "USER" ? "danger" : "default";
     const busy = change.status === "ACTIVE" ? "Enabling…" : undefined;
-    setConfirm({ title, description, label, withReason: true, tone, busy, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
+    // #1348: what failed, in words ("Couldn't disable the account. Try again.")
+    const action = change.status === "DISABLED" ? "disable the account" : change.status === "ACTIVE" ? "enable the account"
+      : change.platformRole === "ADMIN" ? `make ${name} an admin` : `remove ${name}'s admin rights`;
+    setConfirm({ title, description, label, action, withReason: true, tone, busy, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
   return (
@@ -142,6 +145,7 @@ export function UsersPage() {
                         title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
                         description: "Every personal access token they made stops working at once. Their scripts and apps need new ones.",
                         label: "Revoke tokens",
+                        action: "revoke the tokens",
                         withReason: true,
                         run: (reason) => revokeTokens.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                       })}>Revoke tokens</Button>
@@ -151,6 +155,7 @@ export function UsersPage() {
                           description: "Their authenticator app and recovery codes stop working, and they log in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
                             + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
                           label: "Reset second factor",
+                          action: "reset the second factor",
                           withReason: true,
                           run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                         })}>Reset second factor</Button>
@@ -167,7 +172,7 @@ export function UsersPage() {
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
       {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
-      <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
+      <ConfirmDialog action={confirm?.action ?? "change the account"} open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
                      confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} busyLabel={confirm?.busy} onConfirm={(reason) => confirm!.run(reason)}
                      onClose={() => setConfirm(null)} />
     </>

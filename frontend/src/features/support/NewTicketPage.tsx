@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
-import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/shared/ui/field";
@@ -11,6 +10,7 @@ import { type TicketType, useSubmitTicket } from "./api";
 import { TICKET_TYPES } from "./ticketTypes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
+import { toastError } from "@/shared/ui/toastError";
 import { ApiError } from "@/shared/api/errors";
 import { XIcon } from "lucide-react";
 import { formatDateTime } from "@/shared/lib/dates";
@@ -98,7 +98,7 @@ export function NewTicketPage() {
     }, {
       // HR-3: the request's page says it was sent, in a status line there, not a toast
       onSuccess: (ticket) => navigate(`/support/${ticket.number}?sent=1`),
-      onError: (error) => { if (!limitReached(error)) toast.error(error.message); },   // the limit is said by the button (EF-7)
+      onError: (error) => { if (!limitReached(error)) toastError(error, "send your request"); },   // the limit is said by the button (EF-7)
     });
   }
   const limit = submit.isError ? limitReached(submit.error) : null;

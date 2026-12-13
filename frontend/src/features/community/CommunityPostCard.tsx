@@ -12,6 +12,7 @@ import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPo
 import { CommunityComposer, communityDraft } from "./CommunityComposer";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
+import { toastError } from "@/shared/ui/toastError";
 import { discardDraft } from "@/shared/chat/discardDraft";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
@@ -75,7 +76,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
       {post.quoteOf && <QuotedPost post={post.quoteOf} />}
       <div className="flex flex-wrap items-center gap-1">
         <ReactionBar counts={post.reactionCounts} mine={post.myReactions}
-                     onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toast.error(e.message) })} />
+                     onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toastError(e, add ? "add the reaction" : "remove the reaction") })} />
         {linkToThread && !post.rootId && (
           <Link to={`/community/posts/${post.id}`} aria-label={`Replies: ${post.replyCount ?? 0}`}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">
@@ -86,7 +87,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <>
             <Button variant="ghost" size="sm" aria-pressed={!!post.repostedByMe} disabled={repost.isPending}
                     aria-label={post.repostedByMe ? `Undo repost (${post.repostCount ?? 0})` : `Repost (${post.repostCount ?? 0})`}
-                    onClick={() => repost.mutate({ postId: post.id ?? "", repost: !post.repostedByMe }, { onError: (e) => toast.error(e.message) })}
+                    onClick={() => repost.mutate({ postId: post.id ?? "", repost: !post.repostedByMe }, { onError: (e) => toastError(e, post.repostedByMe ? "undo the repost" : "repost") })}
                     className={post.repostedByMe ? "text-emerald-600" : undefined}>
               <Repeat2Icon aria-hidden="true" className="size-3.5" /> {post.repostCount ? post.repostCount : ""}
             </Button>
@@ -97,13 +98,13 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
         {post.mine && !post.rootId && (
           <Button variant="ghost" size="sm" aria-label="Pin to my profile" disabled={pin.isPending}
-                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile"), onError: (e) => toast.error(e.message) })}>
+                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") })}>
             <PinIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}
         {post.mine ? (
           <Button variant="ghost" size="sm" aria-label="Delete"
-                  onClick={() => undo.run(post.id ?? "", {
+                  onClick={() => undo.run(post.id ?? "", { action: "delete the post",
                     message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
                   })}>
             <Trash2Icon aria-hidden="true" className="size-3.5" />
@@ -115,7 +116,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <Button variant="ghost" size="sm" aria-label="Remove as moderator" disabled={moderate.isPending}
                   onClick={() => moderate.mutate(post.id ?? "", {
                     onSuccess: () => toast.success("Removed. The author is told."),
-                    onError: (e) => toast.error(e.message),
+                    onError: (e) => toastError(e, "remove the post"),
                   })}>
             <ShieldXIcon aria-hidden="true" className="size-3.5" />
           </Button>

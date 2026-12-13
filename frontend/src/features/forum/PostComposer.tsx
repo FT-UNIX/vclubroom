@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreatePost } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { toastError } from "@/shared/ui/toastError";
 import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
 import { useDraftText } from "@/shared/chat/placeDrafts";
 
@@ -28,7 +28,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
         setMediaIds([]);
         setPickerKey((k) => k + 1);
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "post"),
     });
   }
 

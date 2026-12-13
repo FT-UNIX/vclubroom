@@ -7,6 +7,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { useCreateGoal } from "./api";
 import { TemplatePicker } from "./TemplatePicker";
 import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Managers start a goal (E36-S01): milestones (with due dates), a checklist or a challenge, personal or shared progress;
@@ -29,7 +30,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
       create.mutate({ title, description, kind, progress: challenge ? "PERSONAL" : progress, ...(challenge ? { cadence } : {}),
         items: challenge ? [] : items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })) }, {
         onSuccess: () => { toast.success("Goal started"); onDone(); },
-        onError: (err) => toast.error(err.message),
+        onError: (err) => toastError(err, "create the goal"),
       });
     }}>
       <TemplatePicker onFill={(fill) => {
