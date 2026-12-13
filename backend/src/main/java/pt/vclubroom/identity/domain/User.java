@@ -336,6 +336,20 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /**
+     * A 42 login reached an account an admin prepared with a temporary password nobody used: it goes, so no password an
+     * admin knows survives. The account signs in with 42 from now on; its owner can add a password in Settings.
+     */
+    public boolean dropUnusedTemporaryPassword(Instant now) {
+        if (!passwordMustChange || passwordHash == null) {
+            return false;
+        }
+        this.passwordHash = null;
+        this.passwordMustChange = false;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+        return true;
+    }
+
     /** E37-S02: an admin expects this 42 login to land here (null clears it); only while no 42 account is linked. */
     /**
      * U-16: the admin's override, else STAFF or ALUMNI from 42 for linked accounts (students: none), else the local label.

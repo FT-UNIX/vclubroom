@@ -21,9 +21,12 @@ public class UserProvisioningService {
     private final IdentityProperties properties;
     private final Clock clock;
     private final ClubroomNameService names;
+    private final pt.vclubroom.audit.api.AuditTrail audit;
 
     public UserProvisioningService(UserRepository users, ApplicationEventPublisher events,
-                                   IdentityProperties properties, Clock clock, ClubroomNameService names) {
+                                   IdentityProperties properties, Clock clock, ClubroomNameService names,
+                                   pt.vclubroom.audit.api.AuditTrail audit) {
+        this.audit = audit;
         this.users = users;
         this.events = events;
         this.properties = properties;
@@ -40,6 +43,10 @@ public class UserProvisioningService {
             User prepared = users.findPreparedFor(profile.login()).orElse(null);
             if (prepared != null) {                                         // E37-S02: an admin set this account up
                 prepared.linkPrepared(profile, now);
+                if (prepared.dropUnusedTemporaryPassword(now)) {                // the admin-set password goes unused
+                    audit.record(prepared.id(), "TEMPORARY_PASSWORD_REMOVED", "USER", prepared.id().toString(), prepared.login(),
+                        java.util.Map.of("reason", "First login with 42; the admin-set temporary password was never used."));
+                }
                 prepared.recordLogin(now);
                 users.save(prepared);
                 events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(prepared.id(), "FORTY_TWO_LINKED", profile.login(), now));
