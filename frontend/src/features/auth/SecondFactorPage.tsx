@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
+import { Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
@@ -93,7 +93,8 @@ export function SecondFactorPage() {
         <CardContent>
           <form onSubmit={submit} className="space-y-4" noValidate>
             <CodeField id="second-factor" label="Code" value={value} onChange={(next) => { setValue(next); setError(null); }}
-                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setValue(""); }} error={error} autoFocus inputRef={field} />
+                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setValue(""); }} error={error} autoFocus inputRef={field}
+                       lostTo="/cant-log-in?what=LOST_2FA" />
             <Button type="submit" className="w-full" disabled={busy} focusableWhenDisabled aria-busy={busy || undefined}>
               {busy ? "Checking…" : "Continue"}
             </Button>
@@ -101,10 +102,6 @@ export function SecondFactorPage() {
           <div className="mt-2 text-sm">
             <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
           </div>
-          {/* SR-1b (phone-web.md): a way out for someone with neither their phone nor their codes */}
-          <p className="mt-3 text-sm">
-            <Link to="/cant-log-in?what=LOST_2FA" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Lost your phone and codes?</Link>
-          </p>
         </CardContent>
       </Card>
     </div>
