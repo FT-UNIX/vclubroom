@@ -42,6 +42,7 @@ export function LoginPage() {
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
   const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
+  const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
@@ -61,6 +62,19 @@ export function LoginPage() {
         <Duck pose="idle" size={80} />
         <p className="font-display text-[34px] leading-none">Come on in</p>
       </div>
+      {loggedOut && (
+        <div role="status" className="mb-4 rounded-xl border bg-card p-3 text-sm">
+          <p className="font-semibold">You've logged out.</p>
+          {/* SD-5: logging out of Clubroom leaves the browser logged in to 42, where "Log in with 42" goes straight through */}
+          {loggedOut === "42" && (
+            <p className="mt-1 text-muted-foreground">
+              On a shared computer, also log out of{" "}
+              <a href="https://intra.42.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-link hover:underline">42 intra</a>
+              {" "}and close the browser.
+            </p>
+          )}
+        </div>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Log in to Clubroom</CardTitle>

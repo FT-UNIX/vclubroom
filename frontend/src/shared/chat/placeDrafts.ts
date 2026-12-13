@@ -1,19 +1,16 @@
+import { readPerson, writePerson } from "@/shared/lib/personStorage";
+
 /**
  * What someone was writing in each chat place (a channel, a DM, a Community room), kept for this tab (WA-2, WA-3,
  * #1155): the composer's text and the message being replied to. Switching away and back restores both; sending or
- * cancelling clears them. sessionStorage, so a reload keeps them and another tab doesn't see them.
+ * cancelling clears them. sessionStorage, so a reload keeps them and another tab doesn't see them. Kept per person and
+ * wiped on logout (SD-4, #1188): a draft never comes back for someone else.
  */
-const DRAFT = "clubroom.draft.";
-const REPLY = "clubroom.reply.";
+const DRAFT = "draft.";
+const REPLY = "reply.";
 
-function read(key: string): string | null {
-  try { return sessionStorage.getItem(key); } catch { return null; }
-}
-function write(key: string, value: string | null) {
-  try {
-    if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key);
-  } catch { /* storage full or off: the draft lives as long as the page */ }
-}
+const read = (key: string) => readPerson("session", key);
+const write = (key: string, value: string | null) => writePerson("session", key, value || null);
 
 export const readDraft = (place: string | undefined) => (place && read(DRAFT + place)) || "";
 export const writeDraft = (place: string | undefined, body: string) => { if (place) write(DRAFT + place, body); };

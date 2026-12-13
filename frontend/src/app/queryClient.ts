@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
+import { setPerson } from "@/shared/lib/personStorage";
 
 /**
  * The app's query client. A 401 from any request means the session ended (it expired, the password was changed in
@@ -18,6 +19,12 @@ export function createQueryClient(): QueryClient {
           !(error instanceof ApiError && error.status < 500) && failureCount < 2,
       },
     },
+  });
+  // Person-scoped storage (#1188) follows whoever ["me"] says is logged in, however it was set (login, 2FA, a 401)
+  client.getQueryCache().subscribe((event) => {
+    if (event.query.queryKey.length === 1 && event.query.queryKey[0] === "me") {
+      setPerson((event.query.state.data as { id?: string } | null | undefined)?.id ?? null);
+    }
   });
   return client;
 }
