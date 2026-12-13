@@ -77,7 +77,8 @@ describe("NewTicketPage", () => {
     fireEvent.click(send());
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/support/tickets", { body: {
-        type: "SUGGESTION", title: "Dark calendar", description: "Please.", pageUrl: undefined, userAgent: undefined,
+        type: "SUGGESTION", title: "Dark calendar", description: "A darker theme for the evening.", pageUrl: undefined, userAgent: undefined,
+        follows: undefined,
       } }));
   });
 
@@ -90,7 +91,7 @@ describe("NewTicketPage", () => {
     vi.mocked(api.POST).mockRejectedValue(new Error("You have sent 10 tickets in the last 24 hours. Please try again tomorrow."));
     renderPage("/support/new");
 
-    fireEvent.click(screen.getByRole("radio", { name: /Question/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /A question/ }));
     fill("Title", "How do I leave a club?");
     fill("Details", "I can't find it.");
     fireEvent.click(send());

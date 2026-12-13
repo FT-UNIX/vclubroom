@@ -70,7 +70,7 @@ describe("TicketPage", () => {
   });
 
   it("sends a reply and asks again when a notification arrives", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: ticket } as never);
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...ticket, status: "OPEN" } } as never);   // waiting asks for "Your answer"
     vi.mocked(api.POST).mockResolvedValue({ data: { id: "m3", author: "REPORTER", body: "On Linux" } } as never);
     renderPage();
 

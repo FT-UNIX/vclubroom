@@ -118,7 +118,7 @@ export function TicketPage() {
         <ArrowLeftIcon className="size-4" aria-hidden="true" /> Help & feedback
       </BackLink>
       {sent && (
-        <p ref={sentLine} tabIndex={-1} role="status" className="mb-4 max-w-3xl rounded-lg border p-3 text-sm font-medium outline-none">
+        <p ref={sentLine} tabIndex={-1} role="status" className="mb-4 max-w-3xl rounded-lg border p-3 text-sm font-medium outline-hidden">
           Request {requestRef(ticket.number)} sent. We'll answer here and by email.
         </p>
       )}

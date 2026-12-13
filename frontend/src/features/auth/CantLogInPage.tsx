@@ -33,7 +33,7 @@ export function CantLogInPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Can't log in</CardTitle>
-          <CardDescription>Tell us who you are and what happened. We'll get back to you by email, usually within a day.</CardDescription>
+          <CardDescription>Tell us who you are and what happened. We'll get back to you by email, usually within 2 days.</CardDescription>
         </CardHeader>
         <CardContent>
           {send.isSuccess ? (

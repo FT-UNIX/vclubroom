@@ -20,10 +20,13 @@ import { requestRef } from "./requestRef";
  * HQ-1: the daily limit, with the number the server set (its `limit`, else the one its detail names). Anything else
  * is null.
  */
+/** F399-10: the server's daily limit, for a refusal that doesn't say it. */
+const DAILY_LIMIT = 10;
+
 export function limitReached(error: unknown): string | null {
   if (!(error instanceof ApiError) || error.code !== "TICKET_LIMIT_REACHED") return null;
   const n = (error.problem as { limit?: number } | null)?.limit ?? Number(error.problem?.detail?.match(/\d+/)?.[0]);
-  return `You've sent ${n || "your"} requests today. Try again tomorrow, or add to one you've already sent.`;
+  return `You've sent ${n || DAILY_LIMIT} requests today. Try again tomorrow, or add to one you've already sent.`;
 }
 
 type Sent = { key: "page" | "time" | "browser" | "errorId"; label: string; value: string };
@@ -117,7 +120,7 @@ export function NewTicketPage() {
               </label>
             ))}
         </RadioFieldset>
-        {/* U-273 A: the approved 30-day promise for privacy requests */}
+        {/* U-273 A: the approved 30-day promise for privacy requests; HQ-3: no account-deletion link in 1.5.0 */}
         {type === "PRIVACY" && <p className="text-sm text-muted-foreground">We'll do it within 30 days.</p>}
         <Field>
           <FieldLabel htmlFor="ticket-title">Title</FieldLabel>
@@ -146,7 +149,6 @@ export function NewTicketPage() {
           </label>
         )}
         {chosen?.withBrowser && !reported && <p className="text-sm text-muted-foreground">Your browser's name and version are sent with it.</p>}
-        {type === "PRIVACY" && <p className="text-sm text-muted-foreground">We'll do it within 30 days.</p>}{/* HQ-3: no account-deletion link in 1.5.0 */}
         {limit && (
           <p role="alert" className="text-sm">
             {limit} <Link to="/support" className="text-link underline underline-offset-4">Your requests</Link>

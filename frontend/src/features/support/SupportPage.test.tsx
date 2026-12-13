@@ -76,7 +76,7 @@ describe("SupportPage (HR-2, HR-4)", () => {
     fireEvent.click(club);
     expect(busy.getAttribute("aria-expanded")).toBe("false");
     expect(club.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.queryByText(/They wait in the bell/)).toBeNull();
+    expect(screen.getByText(/They wait in the bell/).closest("[hidden]")).not.toBeNull();   // kept for aria-controls, hidden
     await screen.findByText("We usually answer within 2 days.");
   });
 });
