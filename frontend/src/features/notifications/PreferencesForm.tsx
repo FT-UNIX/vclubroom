@@ -7,6 +7,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
@@ -40,7 +41,7 @@ function areaOf(p: Preference): PreferenceGroup {
   if (t.startsWith("GOAL_")) return "GOALS";
   if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
-  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
+  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_") || t.startsWith("ADMIN_RIGHTS_")) return "ACCOUNT";
   return "CLUBS";
 }
 
@@ -69,11 +70,15 @@ function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" {
  */
 export function PreferencesForm() {
   const { data: me } = useMe();
-  const { data: preferences } = usePreferences();
+  const preferencesQuery = usePreferences();
+  const preferences = preferencesQuery.data;
   const save = useSavePreferences();
   const saveGroup = useSavePreferenceGroup();
   const [open, setOpen] = useState<ReadonlySet<PreferenceGroup>>(new Set());
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([preferencesQuery], "your notification settings");
+  if (failed) return failed;
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
