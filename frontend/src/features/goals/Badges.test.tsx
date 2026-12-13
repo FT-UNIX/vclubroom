@@ -41,7 +41,8 @@ describe("Badges and system rows (E36-S03)", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { shown: true, badges: [] } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { shown: false, badges: [] } } as never);
     wrap(<><BadgeList userId="me" /><BadgeSettings userId="me" /></>);
-    const toggle = await screen.findByRole("switch");
+    const toggle = await screen.findByRole("switch", { name: "Show my badges on my profile" });     // R7B-10: its own name
+    await waitFor(() => expect(toggle.getAttribute("aria-disabled") ?? toggle.getAttribute("data-disabled")).toBeNull());
     expect(screen.queryByText("Badges")).toBeNull();
     fireEvent.click(toggle);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/badges/settings", { body: { shown: false } }));
