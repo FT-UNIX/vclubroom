@@ -276,7 +276,7 @@ class ConversationIntegrationTests {
         as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + dan.id() + "\"}")
             .andExpect(jsonPath("$.people", hasSize(3)));
         as(dan, get("/api/conversations/{id}/messages", id))
-            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Ada added Dan"));   // from joining on
+            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Ada added Dan. Dan can see messages from now on."));   // from joining on
 
         as(bob, delete("/api/conversations/{id}/participants/{u}", id, cy.id())).andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("NOT_GROUP_CREATOR"));
@@ -295,7 +295,7 @@ class ConversationIntegrationTests {
         java.util.List<String> system = new java.util.ArrayList<>();
         lines.forEach(m -> { if (m.get("system").asBoolean()) system.add(m.get("body").asText()); });
         org.assertj.core.api.Assertions.assertThat(system)
-            .containsExactly("Ada added Dan", "Bob left", "Ada removed Cy", "Ada named the conversation \u201cWeekend trip\u201d");
+            .containsExactly("Ada added Dan. Dan can see messages from now on.", "Bob left", "Ada removed Cy", "Ada named the conversation \u201cWeekend trip\u201d");
         long line = lines.get(lines.size() - 1).get("id").asLong();
         as(ada, patch("/api/conversation-messages/{id}", line), "{\"body\":\"edited\"}").andExpect(status().isForbidden());
         as(dan, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.unread").value(0));     // system lines aren't unread
@@ -413,7 +413,7 @@ class ConversationIntegrationTests {
         as(bob, post("/api/conversations/invites/{i}/join", invite)).andExpect(jsonPath("$.people", hasSize(2)))
             .andExpect(jsonPath("$.invited", hasSize(0)));
         as(bob, get("/api/conversations/{id}/messages", id))
-            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Bob joined again"));
+            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Bob joined and can see messages from now on."));
     }
 
     @Test

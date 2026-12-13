@@ -198,7 +198,8 @@ public class ConversationService {
             insert into conversation.participants (conversation_id, user_id, joined_at) values (?, ?, ?)
             on conflict (conversation_id, user_id) do update set left_at = null, joined_at = excluded.joined_at,
                 last_read_message_id = null""", conversationId, userId, now());
-        systemLine(me, conversationId, name(me) + " added " + name(userId));
+        String added = name(userId);                                   // #335: the new-member rule, said where it applies
+        systemLine(me, conversationId, name(me) + " added " + added + ". " + added + " can see messages from now on.");
         pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
         return view(me, conversationId);
     }
@@ -297,7 +298,7 @@ public class ConversationService {
         jdbc.update("""
             update conversation.participants set left_at = null, joined_at = ?, last_read_message_id = null
             where conversation_id = ? and user_id = ?""", now(), conversationId, me);
-        systemLine(me, conversationId, name(me) + " joined again");
+        systemLine(me, conversationId, name(me) + " joined and can see messages from now on.");
         pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
         return view(me, conversationId);
     }
