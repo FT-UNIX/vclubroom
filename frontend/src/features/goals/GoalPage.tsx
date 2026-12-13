@@ -144,7 +144,7 @@ export function GoalPage() {
           <Button variant="outline" size="sm" onClick={() => change.mutate({ archived: !goal.archived }, { onError })}>
             {goal.archived ? "Reopen goal" : "End goal"}
           </Button>
-          <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>Delete</Button>
+          <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
       {/* R2CG-29 (#1097): leaving used to drop your progress in one tap. It's kept 30 days now (U-125 A) */}
