@@ -79,20 +79,31 @@ const labelOf = (type: Type) => LABELS[type]?.label
   ?? type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
 
 function defaults(p: Preference): string {
-  if (p.defaultInApp && p.defaultEmail) return "Default: in-app and email";
-  if (p.defaultInApp) return "Default: in-app only";
-  return p.defaultEmail ? "Default: email only" : "Default: off";
+  const on = [p.defaultInApp && "in-app", p.defaultEmail && "email", p.pushable && p.defaultPush && "push"].filter(Boolean) as string[];
+  if (on.length === 0) return "Default: off";
+  if (on.length === 1) return `Default: ${on[0]} only`;
+  return `Default: ${on.slice(0, -1).join(", ")} and ${on.at(-1)}`;
 }
 
-const isDefault = (p: Preference) => p.inApp === p.defaultInApp && p.email === p.defaultEmail;
+const isDefault = (p: Preference) => p.inApp === p.defaultInApp && p.email === p.defaultEmail && (!p.pushable || !!p.push === !!p.defaultPush);
 
-type Channel = "inApp" | "email";
+type Channel = "inApp" | "email" | "push";
+const CHANNELS: { channel: Channel; name: string }[] = [
+  { channel: "inApp", name: "In app" }, { channel: "email", name: "Email" }, { channel: "push", name: "Push" },
+];
 
-/** All on, all off, or some of each, for one channel of an area. */
-function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" {
-  const on = rows.filter((p) => p[channel]).length;
-  return on === rows.length ? "on" : on === 0 ? "off" : "some";
+/** All on, all off, or some of each, for one channel of an area (push counts only the types that can push). */
+function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" | "none" {
+  const counted = channel === "push" ? rows.filter((p) => p.pushable) : rows;
+  if (counted.length === 0) return "none";
+  const on = counted.filter((p) => p[channel]).length;
+  return on === counted.length ? "on" : on === 0 ? "off" : "some";
 }
+
+/** One type's three choices, with one changed. */
+const choice = (p: Preference, change: Partial<Record<Channel, boolean>>): PreferenceChoice => ({
+  type: p.type!, inApp: !!p.inApp, email: !!p.email, ...(p.pushable ? { push: !!p.push } : {}), ...change,
+});
 
 /**
  * Notifications by area (E34-S05, U-09): one in-app and one email switch per area, and "Fine-tune" for each kind
@@ -129,9 +140,9 @@ export function PreferencesForm() {
                 <p className="text-sm text-muted-foreground">{about}</p>
               </div>
               <div className="flex gap-4">
-                {(["inApp", "email"] as const).map((channel) => {
+                {CHANNELS.map(({ channel, name }) => {
                   const state = stateOf(rows, channel);
-                  const name = channel === "inApp" ? "In app" : "Email";
+                  if (state === "none") return null;
                   return (
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
                       <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
@@ -161,6 +172,7 @@ export function PreferencesForm() {
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
                   <th scope="col" className="w-16 font-normal">In app</th>
                   <th scope="col" className="w-16 font-normal">Email</th>
+                  <th scope="col" className="w-16 font-normal">Push</th>
                 </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -175,11 +187,17 @@ export function PreferencesForm() {
                       </th>
                       <td className="text-center">
                         <Switch aria-label={`${label}: in-app`} checked={!!p.inApp}
-                                onCheckedChange={(on) => choose([{ type, inApp: on, email: !!p.email }])} />
+                                onCheckedChange={(on) => choose([choice(p, { inApp: on })])} />
                       </td>
                       <td className="text-center">
                         <Switch aria-label={`${label}: email`} checked={!!p.email}
-                                onCheckedChange={(on) => choose([{ type, inApp: !!p.inApp, email: on }])} />
+                                onCheckedChange={(on) => choose([choice(p, { email: on })])} />
+                      </td>
+                      <td className="text-center">
+                        {/* PU-3: a few types are email only, never pushed */}
+                        {p.pushable
+                          ? <Switch aria-label={`${label}: push`} checked={!!p.push} onCheckedChange={(on) => choose([choice(p, { push: on })])} />
+                          : <span className="text-xs text-muted-foreground">Email only</span>}
                       </td>
                     </tr>
                   );
@@ -191,7 +209,7 @@ export function PreferencesForm() {
         );
       })}
       <Button variant="outline" size="sm" disabled={changed.length === 0 || save.isPending}
-              onClick={() => choose(changed.map((p) => ({ type: p.type!, inApp: !!p.defaultInApp, email: !!p.defaultEmail })))}>
+              onClick={() => choose(changed.map((p) => choice(p, { inApp: !!p.defaultInApp, email: !!p.defaultEmail, push: !!p.defaultPush })))}>
         Restore the defaults
       </Button>
     </div>
