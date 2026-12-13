@@ -46,6 +46,9 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
   const [tapped, setTapped] = useState<RsvpStatus | null>(null);       // Q393-4: only that button spins
   // Q393-2: at most one answer waits for the connection, and it's the value to save, not a toggle
   const pending = useRef<{ target: Target; button: RsvpStatus } | null>(null);
+  // F393-2: the line belongs to this event; another event's buttons start without it (a good answer clears it in save)
+  const [lineFor, setLineFor] = useState(event.id);
+  if (lineFor !== event.id) { setLineFor(event.id); setFailure(null); }
 
   function save(target: Target, button: RsvpStatus) {
     if (rsvp.isPending) return;                                       // one answer at a time

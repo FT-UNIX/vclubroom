@@ -97,6 +97,21 @@ describe("RsvpButtons", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/events/{eventId}/rsvp", expect.objectContaining({ body: { status: "GOING" } })));
   });
 
+  it("refreshes the event after a refused answer, and a good answer clears the line (F393-1, F393-2)", async () => {
+    const client = new QueryClient();
+    const refresh = vi.spyOn(client, "invalidateQueries");
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(500, { status: 500, detail: "boom" }))
+      .mockResolvedValueOnce({ data: { ...blitz, going: 3, myRsvp: "GOING" } } as never);
+    render(<QueryClientProvider client={client}><RsvpButtons event={blitz} /></QueryClientProvider>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn't save your answer."));
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ["event", "e1"] });
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(""));
+  });
+
   it("spins only the tapped button and greys none (Q393-4)", async () => {
     vi.mocked(api.PUT).mockReturnValue(new Promise(() => {}) as never);
     renderButtons(blitz);

@@ -86,7 +86,11 @@ export function useRsvp(eventId: string) {
     },
     onSuccess: (event) => eventChanged(queryClient, event),
     // EA-1: a refused answer means the event changed (closed, deleted, not mine any more): show its latest state
-    onError: () => queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
+    // (F393-1: the event's own key is outside "calendar", so it's refreshed by name)
+    onError: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
+      queryClient.invalidateQueries({ queryKey: calendarKeys.event(eventId) }),
+    ]),
   });
 }
 
