@@ -3,6 +3,9 @@
 //! sense ("deleted"). Their files go back to unattached, and the orphan cleanup deletes them from storage
 //! ([`crate::uploads::clean_up_orphans`]) unless something not deleted still shows them. Notifications older than
 //! [`KEEP_NOTIFICATIONS`] are removed. Every step is idempotent: a purged row has no text or files left to find.
+//!
+//! #1250: anything an open report points at keeps its text and files until the report is decided, so moderators
+//! never judge a report whose evidence the purge removed; the next run after it closes purges it.
 
 use serde::Serialize;
 use sqlx::PgPool;
@@ -77,6 +80,7 @@ async fn chat_messages(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<Uu
             r#"WITH gone AS (
                    SELECT id, media_ids FROM chat.messages
                    WHERE deleted_at < $1 AND (body <> '' OR cardinality(media_ids) > 0)
+                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'MESSAGE' AND r.target_id = messages.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
                    UPDATE chat.messages m SET body = '', media_ids = '{}' FROM gone WHERE m.id = gone.id RETURNING m.id)
@@ -107,6 +111,7 @@ async fn conversation_messages(
             r#"WITH gone AS (
                    SELECT id, media_ids FROM conversation.messages
                    WHERE deleted_at < $1 AND (body <> '' OR cardinality(media_ids) > 0)
+                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'DIRECT_MESSAGE' AND r.target_id = messages.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
                    UPDATE conversation.messages m SET body = '', media_ids = '{}' FROM gone WHERE m.id = gone.id
@@ -135,6 +140,7 @@ async fn forum_posts(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<Uuid
                    SELECT id FROM forum.posts p
                    WHERE deleted_at < $1
                      AND (body <> '' OR title IS NOT NULL OR EXISTS (SELECT 1 FROM forum.post_media pm WHERE pm.post_id = p.id))
+                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'POST' AND r.target_id = p.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                unlinked AS (
                    DELETE FROM forum.post_media pm USING gone WHERE pm.post_id = gone.id RETURNING pm.media_id),
@@ -162,6 +168,7 @@ async fn forum_comments(pool: &PgPool, cutoff: OffsetDateTime) -> Result<u64, sq
         let rows = sqlx::query_scalar!(
             r#"WITH gone AS (
                    SELECT id FROM forum.comments WHERE deleted_at < $1 AND body <> ''
+                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'COMMENT' AND r.target_id = comments.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (UPDATE forum.comments c SET body = '' FROM gone WHERE c.id = gone.id RETURNING c.id)
                SELECT count(*) AS "rows!" FROM blanked"#,
@@ -185,6 +192,7 @@ async fn community_posts(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<
             r#"WITH gone AS (
                    SELECT id, media_ids FROM community.posts
                    WHERE deleted_at < $1 AND (body <> '' OR cardinality(media_ids) > 0)
+                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'COMMUNITY_POST' AND r.target_id = posts.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
                    UPDATE community.posts p SET body = '', media_ids = '{}' FROM gone WHERE p.id = gone.id RETURNING p.id)
@@ -211,6 +219,7 @@ async fn community_rooms(pool: &PgPool, cutoff: OffsetDateTime, files: &mut Vec<
             r#"WITH gone AS (
                    SELECT id, media_ids FROM community.room_messages
                    WHERE deleted_at < $1 AND (body <> '' OR cardinality(media_ids) > 0)
+                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'ROOM_MESSAGE' AND r.target_id = room_messages.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
                    UPDATE community.room_messages m SET body = '', media_ids = '{}' FROM gone WHERE m.id = gone.id

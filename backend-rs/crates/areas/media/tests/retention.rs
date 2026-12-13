@@ -88,3 +88,67 @@ async fn deleted_messages_lose_their_text_and_files_after_30_days_and_old_notifi
     let again = purge(&pool, now).await.expect("a second run");
     assert_eq!(row(&pool, old).await, (String::new(), vec![]), "idempotent: {again:?}");
 }
+
+async fn report(pool: &PgPool, target_type: &str, target_id: &str, status: &str) {
+    sqlx::query(
+        "INSERT INTO report.reports (id, reporter_id, target_type, target_id, target_author_id, reason, status, created_at)
+         VALUES ($1, $1, $2, $3, $1, 'HARASSMENT', $4, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(target_type)
+    .bind(target_id)
+    .bind(status)
+    .execute(pool)
+    .await
+    .expect("a report");
+}
+
+/// #1250: an open report keeps its evidence. A deleted message older than 30 days that an open report points at keeps
+/// its text and its picture; once the report is decided, the next run purges it.
+#[tokio::test]
+async fn an_open_report_keeps_the_deleted_message_and_its_picture() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let picture = attached(&pool).await;
+    let reported = message(&pool, "the reported words", &[picture], Some(now - KEEP_DELETED - Duration::days(5))).await;
+    let other = attached(&pool).await;
+    let closed = message(&pool, "decided long ago", &[other], Some(now - KEEP_DELETED - Duration::days(5))).await;
+    report(&pool, "MESSAGE", &reported.to_string(), "OPEN").await;
+    report(&pool, "MESSAGE", &closed.to_string(), "DISMISSED").await;
+
+    purge(&pool, now).await.expect("purge");
+    assert_eq!(row(&pool, reported).await, ("the reported words".to_owned(), vec![picture]));
+    assert_eq!(status(&pool, picture).await, "ATTACHED", "the picture stays for the moderators");
+    assert_eq!(row(&pool, closed).await, (String::new(), vec![]), "a decided report doesn't hold anything back");
+
+    sqlx::query("UPDATE report.reports SET status = 'ACTIONED' WHERE target_type = 'MESSAGE' AND target_id = $1")
+        .bind(reported.to_string())
+        .execute(&pool)
+        .await
+        .expect("decided");
+    purge(&pool, now).await.expect("purge");
+    assert_eq!(row(&pool, reported).await, (String::new(), vec![]));
+    assert_eq!(status(&pool, picture).await, "READY", "handed to the orphan cleanup");
+}
+
+/// F403-2: the purge skips content only while its report is OPEN, the one undecided status today. A new status (a
+/// review, an appeal) fails this test until someone decides whether the purge must skip it too.
+#[tokio::test]
+async fn every_report_status_is_either_skipped_by_the_purge_or_decided() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let check: String = sqlx::query_scalar(
+        "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
+         JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+         WHERE n.nspname = 'report' AND t.relname = 'reports' AND pg_get_constraintdef(c.oid) LIKE '%status%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the status check");
+    let mut statuses: Vec<&str> = check.split('\'').skip(1).step_by(2).collect();
+    statuses.sort_unstable();
+    assert_eq!(
+        statuses,
+        ["ACTIONED", "DISMISSED", "OPEN"],
+        "a new report status: make media::retention skip its content if it is undecided, then update this list"
+    );
+}

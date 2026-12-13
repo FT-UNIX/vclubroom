@@ -37,9 +37,17 @@ public class FeedService {
     /** Rows read per page before the access filters (some fall out: spaces I can't read). */
     private static final int READ_AHEAD = 4;
 
+    /**
+     * #1119 (CE-4): an event shows under its current title, and not at all once cancelled or gone (the calendar's own
+     * table, read as the feed reads clubs' spaces).
+     */
     private static final String CANDIDATES = """
-        select * from social.activities a
+        select a.id, a.kind, a.actor_id, a.club_id, a.space_id, a.target_id, a.excerpt, a.at,
+               coalesce((select e.title from calendar.events e where a.kind = 'SCHEDULED_EVENT' and e.id = a.target_id), a.title) as title
+        from social.activities a
         where a.at < :before and a.actor_id <> :me
+          and (a.kind <> 'SCHEDULED_EVENT'
+               or exists (select 1 from calendar.events e where e.id = a.target_id and e.status = 'SCHEDULED'))
           and not (a.actor_id = any(cast(:hidden as uuid[])))
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
                or a.kind = 'NEW_CLUB'

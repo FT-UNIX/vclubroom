@@ -40,6 +40,21 @@ describe("LoginPage", () => {
     expect(loadPage).toHaveBeenCalledWith(authorize, { replace: true });
   });
 
+  it("tells someone only in the Piscine what Clubroom is for, as a notice, not an error (FD-10, #1309)", () => {
+    renderLogin("/login?failure=piscine");
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.");
+    expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
+    expect(screen.queryByRole("alert")).toBeNull();                                // not a fault
+    expect(screen.queryByRole("link", { name: "Can't log in?" })).toBeNull();
+  });
+
+  it("shows only the Piscine notice, even with another reason in the address", () => {
+    renderLogin("/login?failure=piscine&error=unavailable");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
@@ -66,7 +81,18 @@ describe("LoginPage", () => {
 
   it("tells the user when Login with 42 failed", () => {
     renderLogin("/login?error");
-    expect(screen.getByRole("alert").textContent).toContain("Logging in with 42 did not complete");
+    expect(screen.getByRole("alert").textContent).toContain("Logging in with 42 didn't work. Try again, or tell us if it keeps happening.");
+  });
+
+  it("says what went wrong with 42, with its next step (FD-1, #1195)", () => {
+    renderLogin("/login?error=unavailable");
+    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. Passwords still work.");
+    expect(screen.getByRole("button", { name: "Try again with 42" })).toBeTruthy();
+    cleanup();
+    renderLogin("/login?error=linked_elsewhere");
+    expect(screen.getByRole("alert").textContent).toContain("Ask an admin to merge them.");
+    expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");
+    expect(screen.getByRole("button", { name: "Log in with 42" })).toBeTruthy();   // a permanent cause: no "Try again"
   });
 
   it("goes to the code page when the account has a second factor (E23-S02)", async () => {
