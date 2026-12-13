@@ -70,10 +70,12 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
   const second = [showClub ? row.club : undefined, row.part].filter(Boolean).join(" · ");
   return (
     <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
-      <span className="w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground">{row.time}</span>
+      {/* PW-B (#1074): the 96 px time column from 400 px; below, the time goes above the title, which gets the width */}
+      <span className="hidden w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground min-[25rem]:block">{row.time}</span>
       <span aria-hidden="true" style={row.clubId ? clubHueStyle(row.clubId) as CSSProperties : undefined}
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />
       <span className="min-w-0 flex-1 self-center py-2">
+        <span className="block font-mono text-xs tabular-nums text-muted-foreground min-[25rem]:hidden">{row.time}</span>
         <span className={cn("block truncate text-[15px] font-semibold", row.cancelled && "line-through")}>{row.title}</span>
         {second && <span className="block truncate text-[13px] text-muted-foreground">{second}</span>}
       </span>

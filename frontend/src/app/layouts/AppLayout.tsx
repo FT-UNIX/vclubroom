@@ -95,7 +95,8 @@ export function AppLayout() {
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
         <main id="main" tabIndex={-1} className={cn("outline-none", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
-          {me && <OwnershipInvitations />}
+          {/* PW-B (#1074): never inside a chat, where it took the messages' room */}
+          {me && !chat && <OwnershipInvitations />}
           <Outlet />
         </main>
         {!chat && <SiteFooter />}
