@@ -387,5 +387,8 @@ async fn the_meeting_link_and_who_can_t_go_are_for_those_going_and_the_hosts() {
     let all = [Answer::Going, Answer::Interested, Answer::NotGoing];
     assert!(rsvps::attendees(&mut conn, w.member, event, &all).await.unwrap().is_empty());
     let hosts_see = rsvps::attendees(&mut conn, w.owner, event, &all).await.unwrap();
-    assert_eq!(hosts_see.iter().map(|a| (a.user.id, a.status)).collect::<Vec<_>>(), [(w.member.user, Answer::NotGoing)]);
+    assert_eq!(
+        hosts_see.iter().map(|a| (a.user.id, a.status)).collect::<Vec<_>>(),
+        [(w.member.user, Answer::NotGoing)]
+    );
 }
