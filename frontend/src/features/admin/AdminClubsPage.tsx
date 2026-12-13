@@ -31,6 +31,13 @@ const STATUSES: { value: ClubStatusFilter; label: string }[] = [
   { value: "REJECTED", label: "Rejected" },
 ];
 
+/** AD-7 (#1430): each tab's own empty words (Rejected keeps the general line). */
+const EMPTY: Partial<Record<ClubStatusFilter, string>> = {
+  ACTIVE: "No active clubs yet.",
+  PENDING_APPROVAL: "No clubs waiting for approval.",
+  ARCHIVED: "No archived clubs.",
+};
+
 /**
  * /admin/clubs (E15-S01): every club by status; active clubs can be archived (E14-S01, D-13). "No owner" lists the
  * clubs left without an owner, each with the owner rescue (E34-S06).
@@ -63,7 +70,7 @@ export function AdminClubsPage() {
       </Tabs>
       {isPending && <Skeleton className="h-24" />}
       {failedLoad(shown, "the clubs")}
-      {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title="No clubs with this status" />}
+      {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title={ownerlessOnly ? "Every club has an owner." : EMPTY[status] ?? "No clubs with this status"} />}
       <div className="space-y-2">
         {data?.items?.map((club) => (
           <Card key={club.id}>
