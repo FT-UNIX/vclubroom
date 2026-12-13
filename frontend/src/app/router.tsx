@@ -33,6 +33,8 @@ export const routes: RouteObject[] = [
           { path: "status", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.StatusPage })) },
           { path: "changelog", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.ChangelogPage })) },
           { path: "rules", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.RulesPage })) },     // E42-S09
+          // #1128: public, so a visitor sees the club before logging in
+          { path: "invite/:token", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.InviteLinkPage })) },
 
           // Logged-in users
           {
@@ -89,7 +91,6 @@ export const routes: RouteObject[] = [
               { path: "u/:login", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.ProfilePage })) },
               { path: "u/:login/followers", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowersPage })) },   // E42-S07
               { path: "u/:login/following", lazy: () => import("@/features/profiles/pages").then((m) => ({ Component: m.FollowingPage })) },
-              { path: "invite/:token", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.InviteLinkPage })) },
               { path: "posts/:postId", lazy: () => import("@/features/forum/pages").then((m) => ({ Component: m.PostRedirectPage })) },
               { path: "events/:eventId", lazy: () => import("@/features/calendar/pages").then((m) => ({ Component: m.EventPage })) },
               { path: "calendar", lazy: () => import("@/features/calendar/pages").then((m) => ({ Component: m.CampusCalendarPage })) },

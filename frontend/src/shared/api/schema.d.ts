@@ -2905,6 +2905,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/invites/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1128: an invite link for anyone, logged out too (no session). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["PublicInvite"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invite-links/{token}": {
         parameters: {
             query?: never;
@@ -4675,6 +4712,8 @@ export interface components {
         JoinedThroughLink: {
             /** Format: uuid */
             membershipId?: string;
+            /** #1128: where to land: the club's Lounge, else /c/{slug}. */
+            landingPath?: string;
         };
         CancelEventRequest: {
             reason?: string;
@@ -5456,12 +5495,37 @@ export interface components {
             homepageUrl?: string;
             scopes?: string[];
         };
+        /** #1128: what anyone sees of an invite link, logged out. */
+        PublicInvite: {
+            /** @enum {string} */
+            state: "ACTIVE" | "PENDING" | "ARCHIVED" | "UNAVAILABLE";
+            club: components["schemas"]["PublicInviteClub"] | null;
+        };
+        PublicInviteClub: {
+            name: string;
+            slug: string;
+            pictureUrl?: string | null;
+            tagline?: string | null;
+            /**
+             * Format: int32
+             * @description DV2-10: null under 10 members
+             */
+            memberCount?: number | null;
+        };
         InviteLinkPreview: {
             /** Format: uuid */
             clubId?: string;
             clubSlug?: string;
-            clubName?: string;
+            /** #1128: null for EXPIRED, USED_UP and REVOKED (H4). */
+            clubName?: string | null;
+            /** ACTIVE, EXPIRED, USED_UP, REVOKED, PENDING, ARCHIVED, REMOVED, BLOCKED, CLUB_NOT_ACTIVE (a rejected club). */
             state?: string;
+            /** #1128: the link's creator, only while they're still an active member. */
+            inviterName?: string | null;
+            pictureUrl?: string | null;
+            tagline?: string | null;
+            /** Format: int32 */
+            memberCount?: number;
             /** Format: date-time */
             expiresAt?: string;
             alreadyMember?: boolean;
