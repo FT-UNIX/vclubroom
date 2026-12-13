@@ -90,4 +90,6 @@ public final class AppLinks {
     public static String securitySettings() { return "/settings/security"; }
 
     public static String tokenSettings() { return "/settings/developer#tokens"; }
+
+    public static String calendarSettings() { return "/settings/calendar"; }
 }
