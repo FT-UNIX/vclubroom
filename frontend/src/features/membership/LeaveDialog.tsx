@@ -6,7 +6,7 @@ import { holdSend } from "@/shared/lib/heldSends";
 import { Link, useLocation, useNavigate } from "@/shared/navigation";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useLeaveClub, useLeavingCounts, useMyMembership } from "./api";
+import { useLeaveClub, useLeavingCounts } from "./api";
 
 type Named = { title: string };
 
@@ -25,22 +25,23 @@ export function listed(first: Named[], count: number): string {
  * hands the club on first. Leaving lands on the club's home, or Clubs for a hidden club (#1288, F392-2), and waits
  * 10 s behind "You left {club}." with Undo.
  */
-export function LeaveDialog({ club, owner = false, open, onClose }: {
+export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, onClose }: {
   club: { id: string; name: string; slug?: string; joinPolicy: string; hidden?: boolean; status?: string };
   owner?: boolean;
+  /** My roles in the club, from the membership the caller already has (a second query here refetched it on mount). */
+  roles?: { name?: string; system?: boolean }[];
   open: boolean;
   onClose: () => void;
 }) {
   const leave = useLeaveClub(club.id);
   const { rsvps, goals } = useLeavingCounts(club.id, open);
-  const { data: membership } = useMyMembership(club.id);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
   const comeBack = club.status === "ARCHIVED" ? "It's archived, so you can't join again unless it's revived."    // F392-3 (#1206)
     : club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again.";
   // LC-1: the roles that end with membership (Member is everyone's; Owner is handled through Ownership)
-  const roles = (membership?.roles ?? []).filter((role) => !role.system).map((role) => role.name ?? "");
+  const roles = myRoles.filter((role) => !role.system).map((role) => role.name ?? "");
 
   const lines = (() => {
     if (rsvps.isPending || goals.isPending) return <Skeleton className="h-10" aria-label="Checking what leaving removes" />;
@@ -80,6 +81,7 @@ export function LeaveDialog({ club, owner = false, open, onClose }: {
                    onConfirm={() => {
                      // #1288: a channel, settings or members page is for members; the club's home is for everyone
                      if (home && pathname !== home) navigate(home, { replace: true });
+                     // errors: leaveWithUndo says them, with Try again (LD-3)
                      arriveThenSay(() => leaveWithUndo(club.name, () => leave.mutateAsync(undefined)));
                      return Promise.resolve();
                    }}>

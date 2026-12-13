@@ -7,7 +7,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(() => "t1"), error: vi.fn(), 
 
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); });
 
-const undo = () => (vi.mocked(toast.success).mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
+const undo = () => (vi.mocked(toast.success).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } }).action.onClick();
 
 describe("the held leave (LC-2, MX-2)", () => {
   it("is sent when the toast goes, once", async () => {

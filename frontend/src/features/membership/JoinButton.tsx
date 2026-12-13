@@ -94,7 +94,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {action}
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
-      <LeaveDialog club={club} owner={!!membership.owner} open={leaving} onClose={() => setLeaving(false)} />
+      <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={() => setLeaving(false)} />
     </>
   );
 }

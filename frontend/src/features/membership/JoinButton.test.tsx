@@ -154,7 +154,7 @@ describe("JoinButton", () => {
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });          // the arrival wait
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    const options = vi.mocked(toast.success).mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    const options = vi.mocked(toast.success).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } };
     options.action.onClick();
     await vi.advanceTimersByTimeAsync(10_000);
     vi.useRealTimers();
@@ -212,7 +212,7 @@ describe("JoinButton", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't leave Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
-    const options = vi.mocked(toast.error).mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    const options = vi.mocked(toast.error).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } };
     options.action.onClick();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledTimes(2));
   });
