@@ -38,7 +38,7 @@ describe("RequireAuth", () => {
     expect(await screen.findByText("Set up two-factor sign-in", {}, { timeout: 5000 })).toBeTruthy();   // E21-S02: loads on demand
     expect(screen.queryByText("secret")).toBeNull();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
-  });
+  }, 15_000);   // the setup page loads on demand: on a busy machine that alone took the default 5 s
 
   it("shows the page to logged-in users", () => {
     renderAt("/clubs/new", student, <RequireAuth>secret</RequireAuth>);
