@@ -259,3 +259,34 @@ async fn reading_clears_the_notices_of_what_was_read() {
     assert!(read && !email, "read, and its email no longer goes out");
     assert_eq!(w.pushes(bob, "notifications.read").await.len(), 1);
 }
+
+/// #1405: someone added later doesn't read an earlier message through a reply to it, on the page or live.
+#[tokio::test]
+async fn a_reply_doesn_t_show_what_came_before_you_joined() {
+    let Some(w) = world().await else { return };
+    let f = files(&w.public);
+    let (ada, bob, dan) = (w.person("rada").await, w.person("rbob").await, w.person("rdan").await);
+    for o in [bob, dan] {
+        w.friends(ada, o).await;
+    }
+    let mut conn = w.pool.acquire().await.unwrap();
+    let t = now();
+    let g = c::start(&mut conn, f, ada, Some(vec![Some(bob)]), Some("Surprise"), t).await.unwrap();
+    let secret = m::send(&mut conn, f, ada, g.id, says("Dan's gift: a bike"), t).await.unwrap();
+    c::add(&mut conn, f, ada, g.id, Some(dan), t + time::Duration::seconds(1)).await.unwrap();
+    let reply = NewMessage { reply_to_id: Some(secret.id), ..says("Shh, he's here") };
+    let reply = m::send(&mut conn, f, ada, g.id, reply, t + time::Duration::seconds(2)).await.unwrap();
+
+    let later = t + time::Duration::seconds(3);
+    let seen = m::page(&mut conn, f, dan, g.id, None, later).await.unwrap();
+    let quoted = seen.iter().find(|x| x.id == reply.id).unwrap().reply_to.clone().unwrap();
+    assert!(quoted.before_you_joined && quoted.body.is_none() && quoted.author.is_none());
+    let seen = m::page(&mut conn, f, bob, g.id, None, later).await.unwrap();
+    let quoted = seen.iter().find(|x| x.id == reply.id).unwrap().reply_to.clone().unwrap();
+    assert!(!quoted.before_you_joined && quoted.body.as_deref() == Some("Dan's gift: a bike") && quoted.author.is_some());
+
+    let live = w.pushes(dan, "message.created").await;
+    let pushed = live.iter().find(|p| p["payload"]["id"] == reply.id).expect("pushed to Dan");
+    assert_eq!(pushed["payload"]["replyTo"]["beforeYouJoined"], true);
+    assert!(pushed["payload"]["replyTo"]["body"].is_null() && pushed["payload"]["replyTo"]["author"].is_null());
+}

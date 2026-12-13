@@ -122,6 +122,8 @@ pub struct Page {
     people: HashMap<Uuid, UserSummary>,
     logins: HashMap<Uuid, String>,
     media: HashMap<Uuid, media::View>,
+    /// When each participant joined each conversation of the page (#1405): what they may read starts then.
+    joined: HashMap<(Uuid, Uuid), OffsetDateTime>,
 }
 
 impl Page {
@@ -134,6 +136,16 @@ impl Page {
         let ids: Vec<i64> = rows.iter().map(|m| m.id).collect();
         let quoted_ids: Vec<i64> = rows.iter().filter_map(|m| m.reply_to_id).collect();
         let quoted = self::rows(conn, &quoted_ids).await?;
+        let conversations: Vec<Uuid> = rows.iter().map(|m| m.conversation_id).collect::<HashSet<_>>().into_iter().collect();
+        let joined = sqlx::query!(
+            "SELECT conversation_id, user_id, joined_at FROM conversation.participants WHERE conversation_id = ANY($1)",
+            &conversations
+        )
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .map(|p| ((p.conversation_id, p.user_id), p.joined_at))
+        .collect();
         let mut reactions: HashMap<i64, Vec<(Uuid, String)>> = HashMap::new();
         if !ids.is_empty() {
             for r in sqlx::query!(
@@ -161,7 +173,7 @@ impl Page {
         let logins = people.iter().map(|(id, s)| (*id, s.login.clone())).collect();
         let file_ids: Vec<Uuid> = live.flat_map(|m| m.media_ids.iter().copied()).collect();
         let media = media::views(&mut *conn, files.public, files.objects, &file_ids, now).await?;
-        Ok(Self { rows, quoted, reactions, people, logins, media })
+        Ok(Self { rows, quoted, reactions, people, logins, media, joined })
     }
 
     /// The page as `viewer` sees it, in the order loaded.
@@ -191,14 +203,17 @@ impl Page {
             edited_at: m.edited_at,
             deleted,
             system: m.system,
-            reply_to: m.reply_to_id.and_then(|q| self.quoted.get(&q)).map(|q| ReplyPreview {
-                id: q.id,
-                author: self.people.get(&q.author_id).cloned(),
-                body: q
-                    .deleted_at
-                    .is_none()
-                    .then(|| rules::preview(&rules::plain(&q.body, &self.logins), REPLY_PREVIEW)),
-                deleted: q.deleted_at.is_some(),
+            reply_to: m.reply_to_id.and_then(|q| self.quoted.get(&q)).map(|q| {
+                // #1405: a message from before the viewer joined stays unread through a reply; not a participant, none.
+                let before = self.joined.get(&(m.conversation_id, viewer)).is_none_or(|at| q.created_at < *at);
+                ReplyPreview {
+                    id: q.id,
+                    author: if before { None } else { self.people.get(&q.author_id).cloned() },
+                    body: (!before && q.deleted_at.is_none())
+                        .then(|| rules::preview(&rules::plain(&q.body, &self.logins), REPLY_PREVIEW)),
+                    deleted: q.deleted_at.is_some(),
+                    before_you_joined: before,
+                }
             }),
             reaction_counts: counts,
             my_reactions: mine,

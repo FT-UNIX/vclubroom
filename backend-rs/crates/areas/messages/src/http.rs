@@ -70,6 +70,8 @@ pub struct ReplyPreview {
     /// Mentions as `@login`, cut at 140; null once deleted.
     pub body: Option<String>,
     pub deleted: bool,
+    /// #1405: written before the viewer joined, so neither `author` nor `body` is shown.
+    pub before_you_joined: bool,
 }
 
 /// An invitation back into a group I left.
