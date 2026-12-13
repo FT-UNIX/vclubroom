@@ -63,7 +63,6 @@
     "features/people/PeoplePage.tsx": 3,
     "features/presence/BusyBanner.tsx": 1,
     "features/profiles/BioForm.tsx": 1,
-    "features/profiles/BlockedPeople.tsx": 1,
     "features/profiles/ClubroomNameForm.tsx": 2,
     "features/profiles/ProfileLinksEditor.tsx": 2,
     "features/profiles/ProfileLookForm.tsx": 1,

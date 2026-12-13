@@ -16,6 +16,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type CampusGroup, useAdminCampusGroups, useCampusGroupMembers, useCampusGroupMembership, useDeleteCampusGroup, useSaveCampusGroup,
 } from "./api";
@@ -27,7 +28,8 @@ const memberCount = (n = 0) => `${n} ${n === 1 ? "member" : "members"}`;
  * created, renamed and filled here; synced ones follow 42 profiles at each login (E13-S04) and are read-only.
  */
 export function CampusGroupsPage() {
-  const { data: groups, isPending } = useAdminCampusGroups();
+  const groupsQuery = useAdminCampusGroups();
+  const { data: groups, isPending } = groupsQuery;
   const [editing, setEditing] = useState<CampusGroup | "new" | null>(null);
   const manual = groups?.filter((g) => !g.synced) ?? [];
   const synced = groups?.filter((g) => g.synced) ?? [];
@@ -36,6 +38,7 @@ export function CampusGroupsPage() {
     <>
       <PageHeader title="Campus groups" actions={<Button onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New group</Button>} />
   {isPending && <Skeleton className="h-24" />}
+  {failedLoad(groupsQuery, "the campus groups")}
   <section aria-labelledby="manual-heading" className="mb-8 space-y-3">
   <h2 id="manual-heading" className="text-lg font-semibold">Manual groups</h2>
   {groups && manual.length === 0 && <EmptyState icon={UsersIcon} title="No manual groups yet" description="Create one for staff, tutors or a student association." />}
@@ -48,8 +51,8 @@ export function CampusGroupsPage() {
   {synced.length > 0 && <ul className="divide-y rounded-xl border">
     {synced.map((group) => (
         <li key={group.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-      <span className="flex items-center gap-2"><RefreshCwIcon className="size-3.5 text-muted-foreground" aria-hidden="true" /> {group.name}</span>
-        <span className="text-muted-foreground">{memberCount(group.memberCount)}</span>
+      <span className="flex min-w-0 items-center gap-2 break-words"><RefreshCwIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> {group.name}</span>
+        <span className="shrink-0 text-muted-foreground">{memberCount(group.memberCount)}</span>
   </li>
   ))}
     </ul>}
@@ -86,7 +89,8 @@ export function CampusGroupsPage() {
 
       function Members({ group }: { group: CampusGroup }) {
         const groupId = group.id ?? "";
-        const { data: members = [] } = useCampusGroupMembers(groupId, true);
+        const membersQuery = useCampusGroupMembers(groupId, true);
+        const members = membersQuery.data ?? [];
         const membership = useCampusGroupMembership(groupId);
         const undo = useUndoable();                             // E57-S03: removing someone offers Undo
         const shown = members.filter(({ user }) => !undo.isHidden(user?.id ?? ""));
@@ -105,6 +109,8 @@ export function CampusGroupsPage() {
           });
         }
 
+        const failed = failedLoad(membersQuery, "the members", { compact: true });   // never "Nobody yet" after a failure
+        if (failed) return failed;
         return (
           <div className="space-y-3">
             {shown.length === 0

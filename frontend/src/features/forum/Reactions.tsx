@@ -12,6 +12,7 @@ export function Reactions({ target, counts, mine, readOnly }: {
   mine?: string[];
   readOnly?: boolean;
 }) {
+  // load-state: picker options
   const { data: options = [] } = useReactionOptions();
   const toggle = useToggleReaction(target);
   const quick = options.map((o) => o.emoji ?? "").filter(Boolean);

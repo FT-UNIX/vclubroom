@@ -375,7 +375,7 @@ every port re-checks the ones it touches against the harness (S04).
 | # | What Java does | What Rust does |
 |---|---|---|
 | W2 | Errors Spring builds itself (unknown path, 405, 415, malformed JSON, a bad query parameter) have no `code`. | the same status with `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `MALFORMED_REQUEST`, `INVALID_PARAMETER` (proposed names, settled with the harness in S04) |
-| W3 | A signed-out 401 on `/api/**` and `/ws` has no body. | 401 problem `UNAUTHENTICATED`. A session waiting for its second factor still gets `TWO_FACTOR_REQUIRED`. |
+| W3 | A signed-out 401 on `/api/**` and `/ws` is problem `SESSION_ENDED` (#1221). | The same 401 problem `SESSION_ENDED` ("Log in to continue."). A session waiting for its second factor still gets `TWO_FACTOR_REQUIRED`. |
 | W4 | A missing role and a CSRF failure give a 403 in Spring Boot's `/error` JSON `{timestamp,status,error,path}`, and so do uncaught 500s. | 403 problem `FORBIDDEN` or `CSRF_FAILED`, and 500 `INTERNAL_ERROR` |
 | W14 | `/ical/feeds/{token}.ics` and `/api/link-icons/...` answer 404 with an empty body. | 404 problem `NOT_FOUND` (same rule; not in the coordinator's list, so flagged for review) |
 

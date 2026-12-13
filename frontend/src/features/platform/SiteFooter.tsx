@@ -11,8 +11,8 @@ export function SiteFooter() {
         <span>{appVersion(data?.current, "v")}</span>
         <nav aria-label="Platform" className="flex flex-wrap gap-x-4">
           <Link to="/rules" className="hover:text-foreground">Community rules</Link>
-          {/* Served by the backend (springdoc), not a page of the app: a full page load. */}
-          <a href="/swagger-ui.html" className="hover:text-foreground">API docs</a>
+          {/* F271-2 (#1368): the app's own API reference, no full page load */}
+          <Link to="/developers/api" className="hover:text-foreground">API docs</Link>
           <Link to="/status" className="hover:text-foreground">Status</Link>
           <Link to="/changelog" className="hover:text-foreground">Changelog</Link>
         </nav>

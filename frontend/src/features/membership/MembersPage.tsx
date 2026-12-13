@@ -24,6 +24,8 @@ import { RemoveWithReasonDialog } from "@/features/reports";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { toastError } from "@/shared/ui/toastError";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { JoinButton } from "./JoinButton";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -31,12 +33,13 @@ import { toastError } from "@/shared/ui/toastError";
  * outlet context (see JoinRequestsPage).
  */
 export function MembersPage() {
-  const club = useOutletContext<{ id?: string; name?: string }>();
+  const club = useOutletContext<{ id?: string; name?: string; status?: string; joinPolicy?: string; slug?: string; hidden?: boolean }>();
   const clubId = club.id ?? "";
   const [text, setText] = useState("");
   const query = useDebounce(text, 300);
   const { data: membership } = useMyMembership(clubId);
-  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useMembers(clubId, query);
+  const membersQuery = useMembers(clubId, query);
+  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = membersQuery;
   const [removing, setRemoving] = useState<Member | null>(null);
   const [blocking, setBlocking] = useState<Member | null>(null);
   const [assigning, setAssigning] = useState<Member | null>(null);
@@ -46,7 +49,9 @@ export function MembersPage() {
   const total = data?.pages[0]?.totalElements ?? 0;
 
   if (error instanceof ApiError && error.status === 403) {
-    return <EmptyState icon={LockIcon} title="Members only" description="Join the club to see who is in it." />;
+    // LS-2: the way in, right where it's needed
+    return <EmptyState icon={LockIcon} title="Members only" description="Join the club to see who is in it."
+                       action={<JoinButton club={{ id: clubId, name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug, hidden: club.hidden }} />} />;
   }
   return (
     <>
@@ -55,7 +60,7 @@ export function MembersPage() {
              value={text} onChange={(event) => setText(event.target.value)} />
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
-      ) : members.length === 0 ? (
+      ) : failedLoad(membersQuery, "the members") ?? (members.length === 0 ? (
         <NoResults query={text} onClear={() => setText("")}
                    wider={text.trim().length >= 2 ? { label: `Search everyone for “${text.trim()}”`, to: `/people/discover?q=${encodeURIComponent(text.trim())}` } : undefined} />
       ) : (
@@ -93,7 +98,7 @@ export function MembersPage() {
             </li>
           ))}
         </ul>
-      )}
+      ))}
       {hasNextPage && (
         <div className="mt-4 flex justify-center">
           <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
@@ -154,6 +159,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
   held: Set<ClubPermission>;
   onClose: () => void;
 }) {
+  // load-state: picker options in the roles dialog
   const { data: roles = [] } = useRoles(clubId);
   const assign = useAssignRoles(clubId);
   const holds = new Set((member.roles ?? []).filter((role) => !role.system).map((role) => role.id));

@@ -43,6 +43,8 @@ export function LoginPage() {
   // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
+  const notice = loggedOutElsewhere ? "You logged out in another tab."
+    : params.get("ended") === "1" && !params.has("error") && !piscine ? "Your session ended. Log in again to carry on." : "";
   const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
@@ -71,13 +73,12 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {/* F408-3: the region is there, empty, from the first render; its text arrives after, so it's announced */}
-          <p role="status" className={loggedOutElsewhere ? "rounded-lg bg-muted px-3 py-2 text-sm" : "sr-only"}>
-            {loggedOutElsewhere ? "You logged out in another tab." : ""}
-          </p>
+          {/* F408-3: one status region, there (empty) from the first render, so its text is announced when it arrives;
+              EF-1 (#1221): why they're here after the session ended under a page */}
+          <p role="status" className={notice ? "rounded-lg bg-muted px-3 py-2 text-sm" : "sr-only"}>{notice}</p>
           {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              This sign-in link has expired or was already used. Contact support for a new one.
+              This login link has expired or was already used. Ask an admin for a new one.
             </p>
           )}
           {piscine && (

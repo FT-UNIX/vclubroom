@@ -12,6 +12,7 @@ import { toastError } from "@/shared/ui/toastError";
  * E12 also sends a notification; this stays the place to answer. Loaded only when there is one (OwnershipInvitations).
  */
 export function OwnershipInvitationsList() {
+  // load-state: a strip shown only when something waits
   const { data: invitations = [] } = useMyInvitations();
   // One mutation for the list: it stays mounted while the answered invitation disappears, so the toast still runs.
   const answer = useAnswerInvitation();

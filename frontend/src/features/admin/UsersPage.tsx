@@ -21,6 +21,7 @@ import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useRese
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
 
 type Confirm = { title: string; description: string; label: string; action: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
@@ -34,7 +35,8 @@ export function UsersPage() {
   const { data: me } = useMe();
   const [params] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");   // /admin/people?q=login, from a notification
-  const { data, isPending } = useAdminUsers(useDeferredValue(query.trim()));
+  const users = useAdminUsers(useDeferredValue(query.trim()));
+  const { data, isPending } = users;
   const update = useUpdateUser();
   const revokeTokens = useRevokeUserTokens();
   const resetTwoFactor = useResetUserTwoFactor();
@@ -66,6 +68,7 @@ export function UsersPage() {
         <Input aria-label="Search users" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {isPending && <Skeleton className="h-24" />}
+      {failedLoad(users, "people")}
       {data?.items?.length === 0 && <NoResults query={query} onClear={query ? () => setQuery("") : undefined} />}
       <ul aria-label="Users" className="space-y-2">
         {data?.items?.map((user) => {
