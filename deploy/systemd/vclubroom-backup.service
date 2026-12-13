@@ -1,0 +1,18 @@
+# #1544 (U-208 A): the daily backup (scripts/backup.sh). Installed by the owner on the server, as root:
+#   cp deploy/systemd/vclubroom-backup.{service,timer} /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now vclubroom-backup.timer
+# Its output goes to the journal: journalctl -u vclubroom-backup. A failed run shows in `systemctl --failed`.
+[Unit]
+Description=Clubroom daily backup (database, uploads, tracker, encrypted .env)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/home/deploy/vclubroom
+ExecStart=/home/deploy/vclubroom/scripts/backup.sh
+# A backup never competes with the site for the CPU or the disk
+Nice=10
+IOSchedulingClass=idle

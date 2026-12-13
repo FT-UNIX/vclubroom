@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Backs up the production stack's data: the database (pg_dump), uploaded files (SeaweedFS) and the ticket tracker
-# (Forgejo). Run it on the server, from the demo clone, by hand or from cron (09-deployment §12):
-#   0 4 * * * /home/deploy/vclubroom/scripts/backup.sh >> /home/deploy/vclubroom-backups/backup.log 2>&1
-# Each run writes BACKUP_DIR/<date-time>/ (removed again if the run fails) and deletes runs older than BACKUP_KEEP_DAYS. Copy BACKUP_DIR off the server
+# (Forgejo). Run it on the server, from the demo clone, by hand or daily from the systemd timer in deploy/systemd
+# (#1544; installing it is in that unit's header). deploy.sh runs it before every deploy too.
+# Each run writes BACKUP_DIR/<date-time>/ (removed again if the run fails) and deletes runs older than BACKUP_KEEP_DAYS
+# (30 by default, U-208 A). Copy BACKUP_DIR off the server
 # too: a backup on the same disk doesn't survive losing the server.
 # It also keeps .env, encrypted with age (E66-S01): it holds the two-factor key, and without it nobody's authenticator
 # works. Only the keys in deploy/backup-recipients.txt can read it; their private halves are held by the owner, off the
@@ -13,7 +14,7 @@ umask 077                                                  # the dump holds ever
 cd "$(dirname "$0")/.."                                    # → the repository root
 PROJECT=${BACKUP_PROJECT:-vclubroom-demo}                  # deploy.sh's project name
 BACKUP_DIR=${BACKUP_DIR:-$HOME/vclubroom-backups}          # outside the clone: deploy.sh refuses a dirty one
-KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+KEEP_DAYS=${BACKUP_KEEP_DAYS:-30}                          # #1544 (U-208 A)
 compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.prod.yaml "$@"; }
 
 out="$BACKUP_DIR/$(date +%F-%H%M%S)"
