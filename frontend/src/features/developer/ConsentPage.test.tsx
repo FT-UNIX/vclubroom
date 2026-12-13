@@ -137,4 +137,11 @@ describe("ConsentPage", () => {
     );
     expect(await screen.findByText(text, {}, { timeout: 3000 })).toBeTruthy();
   });
+
+  it("keeps Allow pressable, and says to choose something when there's nothing to allow (F1026-1)", async () => {
+    renderConsent({ ...stats, scopes: [] }, "client_id=vcr_app_stats&scope=&state=st%3D");
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
+    expect(screen.getByText("Choose at least one thing this app may do.")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

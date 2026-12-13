@@ -32,6 +32,7 @@ export function ConsentPage() {
   const { data: request, isPending, error } = useConsentRequest(clientId, params.get("scope") ?? "");
   const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
+  const [nothing, setNothing] = useState(false);              // F1026-1: Allow pressed with nothing to allow
   const [failure, setFailure] = useState<string | null>(null);
   const [loggedOut, setLoggedOut] = useState(false);
 
@@ -54,6 +55,7 @@ export function ConsentPage() {
   const returnHosts = request.returnHosts ?? [];
 
   async function answer(chosen: string[]) {
+    if (busy) return;                                       // F1026-1: aria-disabled, so a press while busy does nothing
     setBusy(true);
     setFailure(null);
     try {
@@ -100,7 +102,7 @@ export function ConsentPage() {
           <div>
             {/* DV-38: asking for more leads with what's new; what you already allowed is marked as such */}
             <p className="mb-2 font-medium">{allowedBefore.length > 0 ? `${request.name} now also wants to:` : `${request.name} wants to:`}</p>
-            <ul className="space-y-2">
+            <ul id="consent-scopes" className="space-y-2" aria-describedby={nothing ? "consent-nothing" : undefined}>
               {[...newScopes, ...allowedBefore].map((scope) => (
                 <li key={scope} className="flex items-start gap-2">
                   <CheckIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", granted.has(scope) ? "text-muted-foreground" : "text-primary")} />
@@ -112,6 +114,7 @@ export function ConsentPage() {
                 </li>
               ))}
             </ul>
+            {nothing && <p id="consent-nothing" role="alert" className="mt-2 text-destructive-ink">Choose at least one thing this app may do.</p>}
             <p className="mt-2 text-muted-foreground">{NO_DIRECT_MESSAGES}</p>
           </div>
           {/* DV-39: where answering sends you, so a lookalike app shows its own address */}
@@ -125,7 +128,11 @@ export function ConsentPage() {
         </CardContent>
         <CardFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           <Button variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => void answer([])}>Cancel</Button>
-          <Button className="w-full sm:w-auto" disabled={busy || scopes.length === 0} onClick={() => void answer(scopes)}>Allow</Button>
+          {/* F1026-1 (FC2-5): Allow stays pressable; nothing to allow says so at the list, and working reads Allowing… */}
+          <Button className="w-full sm:w-auto" aria-disabled={busy || undefined}
+                  onClick={() => { if (scopes.length === 0) { setNothing(true); return; } void answer(scopes); }}>
+            {busy ? "Allowing…" : "Allow"}
+          </Button>
         </CardFooter>
       </Card>
     </div>
