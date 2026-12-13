@@ -430,3 +430,21 @@ async fn attendees_across_a_block_are_left_out_but_still_counted() {
     assert!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().is_empty(), "they blocked me");
     assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().going, 1, "the count stays");
 }
+
+/// #985 (LC-1): leaving says which upcoming events I host, answered or not, and marks my answers to them.
+#[tokio::test]
+async fn leaving_lists_the_events_i_host() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let hosted = schedule(&w, "Mine", now + Duration::hours(30), now).await;
+    let _unanswered = schedule(&w, "Also mine", now + Duration::hours(50), now).await;
+    let mut tx = w.pool.begin().await.unwrap();
+    rsvps::answer(&mut tx, w.owner, hosted, Some(Answer::Going), now).await.unwrap();
+    rsvps::answer(&mut tx, w.member, hosted, Some(Answer::Going), now).await.unwrap();
+    let mine = rsvps::upcoming_in_club(&mut tx, w.owner.user, w.club, now).await.unwrap();
+    assert_eq!((mine.count, mine.first.len(), mine.first[0].hosting), (1, 1, true));
+    assert_eq!(mine.hosted_count, 2, "answered or not");
+    assert_eq!(mine.hosted.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Mine", "Also mine"]);
+    let theirs = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
+    assert_eq!((theirs.first[0].hosting, theirs.hosted_count), (false, 0));
+}
