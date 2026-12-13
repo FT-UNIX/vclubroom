@@ -52,7 +52,7 @@ describe("who am I during a deploy (EF-1, #1136)", () => {
     vi.mocked(api.GET).mockRejectedValue(new TypeError("Failed to fetch"));
     renderGate();
     expect(screen.getByText("secret")).toBeTruthy();
-    expect(await screen.findByText("Clubroom is having trouble. Retrying…", {}, { timeout: 4000 })).toBeTruthy();
+    expect(await screen.findByText("Clubroom is having trouble. Trying again…", {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.queryByText(/login page/)).toBeNull();
   });
 
@@ -90,5 +90,12 @@ describe("who am I during a deploy (EF-1, #1136)", () => {
     await waitFor(() => expect(sessionStorage.getItem("clubroom.me")).toBeTruthy());
     const kept = JSON.parse(sessionStorage.getItem("clubroom.me")!) as { me: Record<string, unknown> };
     expect(Object.keys(kept.me).filter((k) => kept.me[k] !== undefined).sort()).toEqual(["displayName", "id", "login"]);
+  });
+
+  it("says Clubroom is updating while the server answers 503 (F432-2)", async () => {
+    keptAna();
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(503, null));
+    renderGate();
+    expect(await screen.findByText("Clubroom is updating. Trying again…", {}, { timeout: 4000 })).toBeTruthy();
   });
 });
