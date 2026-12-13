@@ -63,6 +63,7 @@ export const routes: RouteObject[] = [
                       { path: "profile", lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubSettingsProfile })) },
                       { path: "requests", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.JoinRequestsPage })) },
                       { path: "invites", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.InviteLinksPage })) },
+                      { path: "blocked", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.BlockedMembersPage })) },
                       { path: "roles", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.RolesEditor })) },
                       { path: "groups", lazy: () => import("@/features/groups/pages").then((m) => ({ Component: m.GroupsSettings })) },
                       { path: "spaces", lazy: () => import("@/features/spaces/pages").then((m) => ({ Component: m.SpaceSettings })) },
