@@ -70,7 +70,7 @@ export function ThisDeviceCard() {
       )}
       {state === "blocked" && (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-sm">Blocked by your browser. {BLOCKED.split(". ")[1]}</p>
+          <p className="mr-auto text-sm">Blocked by your browser. {BLOCKED}</p>
           <Button variant="outline" size="sm" onClick={() => setHelp("blocked")}>How to allow…</Button>
         </div>
       )}
@@ -97,7 +97,7 @@ export function MessageTextSwitch() {
       <span className="grid gap-0.5">
         <span className="font-semibold">Show message text in push</span>
         <span id="message-text-help" className="text-sm text-muted-foreground">
-          Off: notifications say “Sent you a message” instead of the message. Mentions, replies and comments show only their title.
+          Off: notifications say “Sent you a message” instead of the message. Support replies never show their text.
         </span>
       </span>
       <Switch aria-describedby="message-text-help" checked={data?.showMessageText ?? true}
@@ -116,7 +116,7 @@ export function PushDevices() {
   return (
     <section aria-labelledby="push-devices" className="space-y-2">
       <h3 id="push-devices" className="font-bold">Devices that get push</h3>
-      {shown.length === 0 ? <p className="text-sm text-muted-foreground">No devices yet. Push settings apply once a device has push on.</p> : (
+      {shown.length === 0 ? <p className="text-sm text-muted-foreground">No devices yet.</p> : (
         <ul className="divide-y rounded-xl border bg-card">
           {shown.map((device: PushDevice) => (
             <li key={device.id} className="flex flex-wrap items-center gap-2 px-4 py-3">

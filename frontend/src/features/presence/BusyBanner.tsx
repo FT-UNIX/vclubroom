@@ -13,7 +13,7 @@ export function BusyBanner() {
   if (status?.mode !== "BUSY") return null;
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
-      <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> New notifications stay here and aren't emailed. Security alerts, support replies and reminders for events you're going to still are.</p>
+      <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> New notifications stay here and aren't emailed or pushed. Security alerts, support replies and reminders for events you're going to still are.</p>
       <Button variant="outline" size="sm" disabled={save.isPending}
               onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toast.error(e.message) })}>
         Turn off Busy

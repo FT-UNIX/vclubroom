@@ -14,6 +14,7 @@ export function cspFor(nonce: string): string {
   return [
     "default-src 'self'", `script-src 'self' 'nonce-${nonce}'`, "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://cdn.intra.42.fr", "media-src 'self' blob:", "connect-src 'self'", "font-src 'self' data:",
+    "worker-src 'self'",                                                     // E46: /sw.js, for push only
     "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'",
   ].join("; ");
 }

@@ -1,13 +1,19 @@
-import { PreferencesForm } from "@/features/notifications";
+import { MessageTextSwitch, PreferencesForm, PushDevices, ThisDeviceCard } from "@/features/notifications";
 import { BusyBanner } from "@/features/presence";
 import { PageHeader } from "@/shared/ui/PageHeader";
 
+/** Settings › Notifications (PU-4): this device's push on top, then the preferences, message text and devices. */
 export function NotificationSettings() {
   return (
     <>
       <PageHeader title="Notifications" description="Where each kind of news reaches you. Saved as you go." />
       <BusyBanner />
-      <PreferencesForm />
+      <div className="space-y-6">
+        <ThisDeviceCard />
+        <PreferencesForm />
+        <MessageTextSwitch />
+        <PushDevices />
+      </div>
     </>
   );
 }
