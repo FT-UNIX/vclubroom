@@ -26,14 +26,13 @@ function expiry(choice: (typeof CLEAR_AFTER)[number]["id"]): string | undefined 
   return new Date(Date.now() + option.ms).toISOString();
 }
 
-/** Text, an emoji and when it clears; rendered next to the account menu, not inside it. */
+/**
+ * Text, an emoji and when it clears; rendered next to the account menu, not inside it. R7E-2 (#1221): nothing can be
+ * saved until the current status has loaded (a guessed "AUTO" turned Invisible or Busy off), and the dialog stays
+ * open until the save succeeds, so a failed save keeps what was typed.
+ */
 export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { data: status } = useMyStatus(open);
-  const save = useSaveStatus();
-  const onSave = (next: MyStatus) => save.mutate(next, { onError: (e) => toast.error(e.message) });
-  const [text, setText] = useState(status?.text ?? "");
-  const [emoji, setEmoji] = useState(status?.emoji ?? "");
-  const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
+  const { data: status, isError, refetch } = useMyStatus(open);
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
@@ -41,28 +40,46 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
           <DialogTitle>Custom status</DialogTitle>
           <DialogDescription>Tell people what you're up to. It shows on your profile and next to your name.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          <div role="group" aria-label="Emoji" className="flex flex-wrap gap-1">
-            {["📚", "💻", "🎮", "☕", "🏃", "🎉", ...QUICK_REACTIONS.slice(0, 2)].map((e) => (
-              <button key={e} type="button" aria-pressed={emoji === e} onClick={() => setEmoji(emoji === e ? "" : e)}
-                      className={`rounded-md px-2 py-1 text-lg hover:bg-muted ${emoji === e ? "bg-muted ring-2 ring-primary" : ""}`}>{e}</button>
-            ))}
-          </div>
-          <Input aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span aria-hidden="true">Clear after</span>
-            <ChoiceSelect aria-label="Clear after" value={clear} onValueChange={(next) => next && setClear(next)}
-                          options={CLEAR_AFTER.map((c) => ({ value: c.id, label: c.label }))} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => { onSave({ mode: status?.mode ?? "AUTO" }); onClose(); }}>Clear status</Button>
-          <Button disabled={!text.trim() && !emoji} onClick={() => {
-            onSave({ mode: status?.mode ?? "AUTO", text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
-            onClose();
-          }}>Save</Button>
-        </DialogFooter>
+        {status ? <StatusForm status={status} onClose={onClose} />
+          : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>Try again</Button></p>
+          : <div aria-busy="true" className="h-32 animate-pulse rounded-md bg-muted" />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Mounted once the status is in, so the fields start from it. */
+function StatusForm({ status, onClose }: { status: MyStatus; onClose: () => void }) {
+  const save = useSaveStatus();
+  const saving = save.isPending;
+  const [text, setText] = useState(status.text ?? "");
+  const [emoji, setEmoji] = useState(status.emoji ?? "");
+  const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
+  // the mode stays what it is (Invisible, Busy and its end); only the custom part changes
+  const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, { onSuccess: onClose, onError: (e) => toast.error(e.message) });
+  return (
+    <>
+      <div className="space-y-3">
+        <div role="group" aria-label="Emoji" className="flex flex-wrap gap-1">
+          {["📚", "💻", "🎮", "☕", "🏃", "🎉", ...QUICK_REACTIONS.slice(0, 2)].map((e) => (
+            <button key={e} type="button" aria-pressed={emoji === e} onClick={() => setEmoji(emoji === e ? "" : e)}
+                    className={`rounded-md px-2 py-1 text-lg hover:bg-muted ${emoji === e ? "bg-muted ring-2 ring-primary" : ""}`}>{e}</button>
+          ))}
+        </div>
+        <Input aria-label="Status text" placeholder="Studying for exams" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span aria-hidden="true">Clear after</span>
+          <ChoiceSelect aria-label="Clear after" value={clear} onValueChange={(next) => next && setClear(next)}
+                        options={CLEAR_AFTER.map((c) => ({ value: c.id, label: c.label }))} />
+        </div>
+      </div>
+      <DialogFooter>
+        {/* FC2-5: aria-disabled while saving, so focus stays; an empty status still can't be saved */}
+        <Button variant="ghost" aria-disabled={saving || undefined} onClick={() => { if (!saving) onSave({}); }}>Clear status</Button>
+        <Button disabled={!text.trim() && !emoji} aria-disabled={saving || undefined} onClick={() => {
+          if (!saving) onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
+        }}>Save</Button>
+      </DialogFooter>
+    </>
   );
 }
