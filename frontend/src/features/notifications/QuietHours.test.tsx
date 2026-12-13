@@ -59,7 +59,7 @@ describe("the offer after turning push on (#1315)", () => {
     fireEvent.click(screen.getByRole("button", { name: "push turned on" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Pause notifications at night? 23:00 to 08:00",
       expect.objectContaining({ action: expect.objectContaining({ label: "Turn on" }), cancel: expect.objectContaining({ label: "Not now" }) })));
-    const options = vi.mocked(toast).mock.calls[0]![1] as { action: { onClick: () => void } };
+    const options = vi.mocked(toast).mock.calls[0]![1] as unknown as { action: { onClick: () => void } };
     options.action.onClick();
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-settings",
       { body: { quietHours: { enabled: true, from: "23:00", to: "08:00" } } }));
