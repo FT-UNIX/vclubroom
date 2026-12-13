@@ -4175,8 +4175,6 @@ export interface components {
             description?: string;
             location?: string;
             onlineUrl?: string;
-            /** #1119: whether there's a link; onlineUrl itself only for Going, the host and event managers. */
-            hasOnlineUrl?: boolean;
             /** Format: date-time */
             startsAt?: string;
             /** Format: date-time */
