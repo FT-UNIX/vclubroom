@@ -348,6 +348,10 @@ class ConversationIntegrationTests {
         verify(realtime).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.created"),
             org.mockito.ArgumentMatchers.<Object>argThat(v -> v instanceof pt.vclubroom.conversation.application.DirectMessageView m
                 && m.replyTo() != null && m.replyTo().beforeYouJoined() && m.replyTo().body() == null && m.replyTo().author() == null));
+        // Deleted since: still nothing of it, not even that it went.
+        as(ada, delete("/api/conversation-messages/{id}", secret)).andExpect(status().is2xxSuccessful());
+        as(dan, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.deleted").value(org.hamcrest.Matchers.contains(false)));
     }
 
     /** #1203: a block between anyone in a group and someone added refuses them, either way, without saying who blocked. */

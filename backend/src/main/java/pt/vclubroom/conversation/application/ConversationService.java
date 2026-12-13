@@ -765,7 +765,7 @@ public class ConversationService {
             Message q = m.replyToId() == null ? null : quoted.get(m.replyToId());
             boolean before = q != null && q.createdAt().isBefore(joinedAt);
             DirectMessageView.ReplyPreview reply = q == null ? null : before
-                ? new DirectMessageView.ReplyPreview(q.id(), null, null, q.deletedAt() != null, true)
+                ? new DirectMessageView.ReplyPreview(q.id(), null, null, false, true)      // nothing of it, not even a deletion
                 : new DirectMessageView.ReplyPreview(q.id(), authors.get(q.authorId()),
                     q.deletedAt() == null ? preview(Mentions.plain(q.body(), authors)) : null, q.deletedAt() != null, false);
             List<UserSummary> mentions = m.deletedAt() != null ? List.of()
