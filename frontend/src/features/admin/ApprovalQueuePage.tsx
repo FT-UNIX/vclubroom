@@ -84,7 +84,10 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
                    description="This is final."
                    reason={{ label: "Reason", hint: "The founder sees it in “My requests”.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"
-                   onConfirm={(reason) => reject.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                     .then(() => { toast.success(`${shown?.name} was turned down.`); })} />
+                   onConfirm={(reason) => {
+                     const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
+                     return reject.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
+                       .then(() => { toast.success(`${name} was turned down.`); });
+                   }} />
   );
 }

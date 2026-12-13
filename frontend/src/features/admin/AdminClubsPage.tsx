@@ -107,8 +107,11 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
                    description="Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. Pending join requests and ownership invitations are closed."
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
                    confirmLabel="Archive club" busyLabel="Archiving…"
-                   onConfirm={(reason) => archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                     .then(() => { toast.success(`${shown?.name} was archived.`); })} />
+                   onConfirm={(reason) => {
+                     const name = club?.name ?? "The club";             // F1064-3: named before the request, never "undefined"
+                     return archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
+                       .then(() => { toast.success(`${name} was archived.`); });
+                   }} />
   );
 }
 
