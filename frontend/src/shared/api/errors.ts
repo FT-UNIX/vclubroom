@@ -127,6 +127,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",       // DZ-6 (#1136): nginx's login limit, Retry-After 60
   MEDIA_TOO_LARGE: "This file is too big to upload. Try a smaller one: images up to 10 MB.",
   MEDIA_TYPE_NOT_ALLOWED: "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
+  MEMBER_ABOVE_YOU: null,                 // MB-1 (#1079): "You can only act on members whose permissions you also have."
   MEMBERSHIP_NOT_ACTIVE: "You're no longer a member of this club.",
   NO_EMAIL: null,
   NO_FORTY_TWO_PICTURE: null,

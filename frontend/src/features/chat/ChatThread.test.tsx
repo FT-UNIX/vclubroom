@@ -11,7 +11,10 @@ import { ChatThread, type ThreadMessage } from "./ChatThread";
 /** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
 const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
 
-vi.mock("@/features/profiles", () => ({ BlockedContent: ({ children }: { children: ReactNode }) => children }));
+vi.mock("@/features/profiles", () => ({
+  BlockedContent: ({ children }: { children: ReactNode }) => children,
+  useBlockedIds: () => new Set<string>(),                     // F375-1: nobody blocked
+}));
 vi.mock("@/features/reports", () => ({ ReportDialog: () => null }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 
