@@ -126,7 +126,7 @@ describe("races (WA-7, #1168)", () => {
   });
 
   it("closed under me with a draft: the reason, the draft kept with Copy, and no Retry", async () => {
-    writeDraft("c", "half a thought");
+    writeDraft(me.id, "c", "half a thought");
     const send = vi.fn().mockRejectedValue(new Error("offline"));
     const { rerender } = render(<Thread messages={[]} write={{ send }} />);
     const box = screen.getByRole("textbox", { name: "Write a message" });

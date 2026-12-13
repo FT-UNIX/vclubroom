@@ -4,6 +4,7 @@ import { forgetOutboxes } from "@/shared/chat/usePendingSends";
 import { loadDialog } from "@/shared/ui/dialog";
 import { loadDropdownMenu } from "@/shared/ui/dropdown-menu";
 import { loadSelect } from "@/shared/ui/select";
+import { resetDraftsForTests } from "@/shared/chat/placeDrafts";
 
 // Menus, dialogs and selects load their code on first use (E43-S15). The unit tests load it up front, so a component renders
 // as it did before and the tests read what it shows at once; deferred.test.tsx tests the deferring itself.
@@ -17,6 +18,7 @@ configure({ asyncUtilTimeout: 3000 });
 afterEach(() => {
   forgetOutboxes();
   sessionStorage.clear();
+  resetDraftsForTests();
 });
 
 // jsdom 31.1 added a real window.matchMedia that evaluates queries against its 1024 px window, so "(min-width: 64rem)"

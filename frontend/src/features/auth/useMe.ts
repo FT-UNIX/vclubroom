@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import type { components } from "@/shared/api/schema";
+import { noteSessionPerson } from "@/shared/chat/placeDrafts";
 
 export type Me = components["schemas"]["MeResponse"];
 
@@ -50,10 +51,12 @@ export function useMe() {
         const { data } = await api.GET("/api/me");
         const me = data ?? null;
         keep(me);
+        noteSessionPerson(me?.id ?? null);            // SO-1: who this page loaded as, for the drafts' one-time move
         return me;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           keep(null);
+          noteSessionPerson(null);
           return null;
         }
         throw error;

@@ -133,8 +133,9 @@ export function ChatThread<M extends ThreadMessage>({
 }) {
   const undo = useUndoable();
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
-  const [replyingTo, setReplyingTo] = useState<M | null>(() => readReply<M>(resetKey));
-  useEffect(() => writeReply(resetKey, replyingTo), [resetKey, replyingTo]);
+  // SO-1 (#1359): kept per person, so the next one in this tab never sees them
+  const [replyingTo, setReplyingTo] = useState<M | null>(() => readReply<M>(me?.id, resetKey));
+  useEffect(() => writeReply(me?.id, resetKey, replyingTo), [me?.id, resetKey, replyingTo]);
   const [reporting, setReporting] = useState<M | null>(null);
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
@@ -144,7 +145,7 @@ export function ChatThread<M extends ThreadMessage>({
     item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error)),
   (nonce) => known.has(nonce), resetKey);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
-  const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
+  const leftBehind = writing ? "" : readDraft(me?.id, resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
@@ -180,7 +181,7 @@ export function ChatThread<M extends ThreadMessage>({
         </p>
       )}
       <TypingLine names={typing?.names ?? []} />
-      <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
+      <MessageComposer draftKey={resetKey} draftOwner={me?.id} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
                        above={replyingTo && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
