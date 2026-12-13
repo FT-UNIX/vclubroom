@@ -99,7 +99,7 @@ describe("UsersPage", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { method: "TEMPORARY_PASSWORD", temporaryPassword: "temp-pass-1" } } as never);
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Restore access" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Ticket (optional)"), { target: { value: "T-12" } });
+    fireEvent.change(within(dialog).getByLabelText("Request (optional)"), { target: { value: "T-12" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Set a temporary password" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Set temporary password" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/restore-access",
