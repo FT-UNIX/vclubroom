@@ -104,6 +104,8 @@ pub struct GoalView {
     pub featured: bool,
     pub archived: bool,
     pub ended: bool,
+    /// #1391 (GL-1): it ended once already (its notice went then), so ending it again asks "End {goal} again?".
+    pub ended_before: bool,
     #[serde(with = "platform::instant")]
     pub created_at: OffsetDateTime,
     pub item_count: i32,

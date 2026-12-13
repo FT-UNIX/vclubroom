@@ -11,12 +11,12 @@ use uuid::Uuid;
 
 use crate::days;
 
-/// Tell the goal's joiners still in its club, but not `ended_by` (the manager who pressed End goal). Once per goal
-/// (GL-1): the goal remembers its notice went, so ending it again after a reopen, an end by date after an End goal, a
-/// rerun or a second worker (the row is locked) tells no one.
+/// Tell the goal's joiners still in its club, but not `ended_by` (the manager who pressed End goal). Only when the
+/// goal first ends (GL-1): it keeps that moment, so ending it again after a reopen, however long after, an end by date
+/// after an End goal, a rerun or a second worker tells no one.
 pub async fn tell(conn: &mut PgConnection, goal_id: Uuid, ended_by: Option<Uuid>) -> Result<bool, sqlx::Error> {
     let Some(goal) = sqlx::query!(
-        "SELECT title, club_id FROM goals.goals WHERE id = $1 AND ended_notice_sent_at IS NULL FOR UPDATE",
+        "UPDATE goals.goals SET first_ended_at = now() WHERE id = $1 AND first_ended_at IS NULL RETURNING title, club_id",
         goal_id
     )
     .fetch_optional(&mut *conn)
@@ -36,9 +36,6 @@ pub async fn tell(conn: &mut PgConnection, goal_id: Uuid, ended_by: Option<Uuid>
         return Ok(false);
     }
     recipients.sort_unstable();
-    sqlx::query!("UPDATE goals.goals SET ended_notice_sent_at = now() WHERE id = $1", goal_id)
-        .execute(&mut *conn)
-        .await?;
     let draft = notify::Draft {
         kind: notify::Type::GoalEnded,
         title: format!("{} ended. See where everyone got to.", goal.title),

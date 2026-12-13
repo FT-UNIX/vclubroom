@@ -460,10 +460,11 @@ async fn joiners_hear_when_a_goal_ends() {
     assert_eq!(notices[0]["draft"]["dedupKey"], format!("GOAL_ENDED:{}", by_hand.id));
     g::change(&mut c, w.owner, by_hand.id, end.clone(), NOW).await.unwrap();
     assert_eq!(told(by_hand.id).await.len(), 1, "already ended: nothing new");
-    // GL-1: once per goal. Reopened and ended again, even much later, it tells no one.
+    // GL-1: once per goal. Reopened and ended again, even long after (notices go after 90 days), it tells no one.
     let reopen = GoalChange { archived: Some(false), ..GoalChange::default() };
-    g::change(&mut c, w.owner, by_hand.id, reopen, NOW).await.unwrap();
-    g::change(&mut c, w.owner, by_hand.id, end, NOW + time::Duration::days(40)).await.unwrap();
+    let reopened = g::change(&mut c, w.owner, by_hand.id, reopen, NOW).await.unwrap();
+    assert!(!reopened.ended && reopened.ended_before, "the page asks End {{goal}} again?");
+    g::change(&mut c, w.owner, by_hand.id, end, NOW + time::Duration::days(200)).await.unwrap();
     assert_eq!(told(by_hand.id).await.len(), 1, "ended again after a reopen: no second notice");
 
     let sprint = NewGoal { title: Some("Sprint".into()), kind: Some("CHALLENGE".into()), ..NewGoal::default() };
