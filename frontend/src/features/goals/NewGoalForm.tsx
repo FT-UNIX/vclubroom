@@ -63,10 +63,11 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{kind === "MILESTONES" ? "Milestones" : "Items"}</legend>
         {items.map((item, i) => (
-          <div key={i} className="flex gap-2">
-            <Input aria-label={`Item ${i + 1}`} placeholder={kind === "MILESTONES" ? "Chapters 1-5" : "Book the room"} maxLength={160}
+          // PW-92 (#1074): on phones the title takes the row, the date and Remove go under it
+          <div key={i} className="flex flex-wrap gap-2 sm:flex-nowrap">
+            <Input aria-label={`Item ${i + 1}`} className="max-sm:basis-full" placeholder={kind === "MILESTONES" ? "Chapters 1-5" : "Book the room"} maxLength={160}
                    value={item.title} onChange={(e) => setItems((list) => list.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-            <Input type="date" aria-label={`Item ${i + 1} due`} className="w-40" value={item.dueOn}
+            <Input type="date" aria-label={`Item ${i + 1} due`} className="min-w-0 flex-1 sm:w-40 sm:flex-none" value={item.dueOn}
                    onChange={(e) => setItems((list) => list.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
             {items.length > 1 && (
               <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1}`}

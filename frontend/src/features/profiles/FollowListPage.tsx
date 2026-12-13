@@ -161,7 +161,7 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
   return (
     <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} />} name={name} login={p.login ?? undefined}
                tags={<AccountLabel label={p.label} className="ml-0" />} hint={entry.followsMe && p.id !== me ? "Follows you" : undefined}
-               line={presenceLine(presence)}
+               line={presenceLine(presence)} actionsBelow        // PW-155 (#1074): the name keeps the row on phones
                actions={<>
                  {p.id === me ? <span className="min-w-28 text-center text-sm text-muted-foreground">You</span>
                    : p.id && <FollowButton userId={p.id} name={name} following={!!entry.followedByMe} />}
