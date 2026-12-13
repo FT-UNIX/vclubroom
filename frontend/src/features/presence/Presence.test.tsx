@@ -58,7 +58,7 @@ describe("StatusMenuItems", () => {
     </QueryClientProvider>);
 
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Busy/ }));
-    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "BUSY", duration: "UNTIL_4AM" } }));   // U-18: until the day ends
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "BUSY" } }));   // FC-1: no duration unless one is picked
     expect(await screen.findByRole("menuitem", { name: "For 1 hour" })).toBeTruthy();                                                // then: how long
 
     fireEvent.click(screen.getByRole("menuitem", { name: /Set a custom status/ }));

@@ -91,6 +91,11 @@ export function busyUntilText(status?: MyStatus): string {
   if (!status?.busyUntil) return "until you turn it off";
   const at = new Date(status.busyUntil);
   const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
-  const sameDay = at.toLocaleDateString("en-GB", { timeZone: "Europe/Lisbon" }) === new Date().toLocaleDateString("en-GB", { timeZone: "Europe/Lisbon" });
-  return sameDay ? `until ${time}` : `until ${time} tomorrow`;
+  const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Lisbon" });
+  const today = new Date();
+  const tomorrow = new Date(today.getTime() + 86_400_000);
+  if (day(at) === day(today)) return `until ${time}`;
+  if (day(at) === day(tomorrow)) return `until ${time} tomorrow`;
+  // FC-2: Busy for days
+  return `until ${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Lisbon" })}`;
 }
