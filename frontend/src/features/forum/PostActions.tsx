@@ -13,7 +13,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { Textarea } from "@/shared/ui/textarea";
-import { RemoveWithReasonDialog } from "@/features/reports";
+import { preloadRemoveWithReasonDialog, RemoveWithReasonDialog } from "@/features/reports";
 import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
 
 /**
@@ -37,7 +37,8 @@ export function PostActions({ post, onDeleteOwn }: {
 
   return (
     <>
-      <DropdownMenu>
+      {/* F465-1: Remove… is one press away, so its dialog's code starts coming as the menu opens */}
+      <DropdownMenu onOpenChange={(open) => { if (open && post.canDelete && !mine) preloadRemoveWithReasonDialog(); }}>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Post actions" />}>
           <EllipsisIcon />
         </DropdownMenuTrigger>

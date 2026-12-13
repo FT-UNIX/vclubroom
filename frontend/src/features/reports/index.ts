@@ -5,4 +5,4 @@ export { useAdminClubContentReports, useAdminReports, useCommunityReports } from
 export { ReportButton, ReportDialog } from "./ReportButton";
 export type { ReportTarget } from "./api";
 export type { Removal } from "./RemoveWithReasonDialog";
-export { RemoveWithReasonDialog } from "./LazyRemoveWithReasonDialog";
+export { preloadRemoveWithReasonDialog, RemoveWithReasonDialog } from "./LazyRemoveWithReasonDialog";

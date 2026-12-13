@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
@@ -14,10 +14,10 @@ import { PeopleMovedHint } from "./PeopleMovedHint";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { CommunityRoom } from "./LazyCommunityRoom";
 
 // A topic's chat (the whole chat thread) loads when Chat is first picked: Posts is the view Community opens on, and the
 // page stays within its size budget (E43-S15)
-const CommunityRoom = lazy(() => import("./CommunityRoom").then((m) => ({ default: m.CommunityRoom })));
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
@@ -80,7 +80,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         </div>
       )}
       {/* One room per topic (#951): its live messages and draft stay its own */}
-      {inRoom ? <Suspense fallback={<Skeleton className="h-64" />}><CommunityRoom key={current.slug} topic={current} /></Suspense> : (<>
+      {inRoom ? <CommunityRoom key={current.slug} topic={current} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (

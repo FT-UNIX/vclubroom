@@ -1,0 +1,17 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CommunityRoom } from "./LazyCommunityRoom";
+
+vi.mock("./CommunityRoom", () => { throw new TypeError("Failed to fetch dynamically imported module"); });
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("Community chat, loaded when picked (F465-2)", () => {
+  it("is heard as loading, then says it couldn't load the chat, with Try again", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const { container } = render(<CommunityRoom topic={{ id: "t1", slug: "general", name: "General" } as never} />);
+    expect(container.querySelector("[aria-busy='true']")?.textContent).toBe("Loading the chat");
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the chat.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
