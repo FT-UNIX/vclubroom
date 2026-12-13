@@ -2642,6 +2642,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/announcement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1236 (AN-1), hand-typed from the backend's announced shape until its snapshot: the planned cut and session end, or nulls. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Announcement"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/landing": {
         parameters: {
             query?: never;
@@ -4035,6 +4070,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** #1236 (AN-1), hand-typed until the backend's snapshot; sessionsEndAt's name is still to be confirmed */
+        Announcement: {
+            /** Format: date-time */
+            cutAt?: string | null;
+            /** Format: date-time */
+            sessionsEndAt?: string | null;
+            version?: string;
+        };
         BlockedMember: {
             /** Format: uuid */
             userId?: string;

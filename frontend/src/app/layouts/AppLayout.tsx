@@ -6,7 +6,7 @@ import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell } from "@/features/notifications";
 import { PeopleNavLink } from "@/features/people";
 import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
-import { SiteFooter } from "@/features/platform";
+import { SiteFooter, UpgradeBanner } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 // its own module, not the barrel: the chat views and the composer load with their routes (size budget)
@@ -80,6 +80,8 @@ export function AppLayout() {
             </div>
           </div>
           <NavigationProgress />
+          {/* AN-1 (#1236): part of the sticky top bar, so it pushes the page down and stays in view */}
+          {me?.id && <UpgradeBanner personId={me.id} />}
         </header>
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
