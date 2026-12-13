@@ -55,9 +55,10 @@ export function useClubProfileForm(initial: ClubFormValues) {
 
   const setValue = (name: Name, value: string) => register(name).onChange({ target: { value } });
 
-  function setError(name: FieldPath<ClubFormValues> | "root" | `root.${string}`, error: ErrorOption, options?: { shouldFocus?: boolean }) {
+  // the caller's words, as react-hook-form takes them (showServerErrors gives failureText's)
+  function setError(name: FieldPath<ClubFormValues> | "root" | `root.${string}`, { message }: ErrorOption, options?: { shouldFocus?: boolean }) {
     const key = (name.startsWith("root") ? "root" : name) as Name | "root";
-    setErrors((was) => ({ ...was, [key]: { message: error.message } }));
+    setErrors((was) => ({ ...was, [key]: { message } }));
     if (options?.shouldFocus && key !== "root") document.getElementById(key)?.focus();
   }
 
@@ -89,12 +90,6 @@ export function useClubProfileForm(initial: ClubFormValues) {
 
 /** The first message per field from the club form's checks, loaded on first use. */
 async function problems(values: ClubFormValues): Promise<Partial<Record<Name, string>>> {
-  const { clubFormSchema } = await import("./clubFormSchema");
-  const result = clubFormSchema.safeParse(values);
-  const found: Partial<Record<Name, string>> = {};
-  if (!result.success) for (const issue of result.error.issues) {
-    const field = issue.path[0] as Name;
-    found[field] ??= issue.message;
-  }
-  return found;
+  const { clubFormProblems } = await import("./clubFormSchema");
+  return clubFormProblems(values);
 }
