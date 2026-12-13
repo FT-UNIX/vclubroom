@@ -1,7 +1,8 @@
-import { CheckIcon, StarIcon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { CheckIcon, Loader2Icon, StarIcon, XIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
+import { useOnline } from "@/shared/lib/useOnline";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { type ClubEvent, type RsvpStatus, useRsvp } from "./api";
@@ -24,37 +25,62 @@ export function answerFailure(error: Error): string {
     if (error.status === 403) return "You can't answer this event any more.";
     if (error.status === 404) return "This event was deleted.";
   }
-  return "Couldn't save your answer. Try again.";
+  return "Couldn't save your answer.";                              // with its Try again button (Q393-3)
 }
 
+type Target = RsvpStatus | null;                                  // the answer to save; null takes it back
+
 export function RsvpButtons({ event }: { event: ClubEvent }) {
-  const [failure, setFailure] = useState<string | null>(null);
-  // EA-3: offline when the page loaded, the buttons say so and do nothing
-  const [loadedOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  const [failure, setFailure] = useState<{ line: string; retry?: { target: Target; button: RsvpStatus } } | null>(null);
+  // EA-3, Q393-1: while offline the buttons say so and do nothing, following the connection as it comes and goes
+  const offline = !useOnline();
   const rsvp = useRsvp(event.id ?? "");
   const saving = rsvp.isPending;
   const meaningId = useId();
+  // #1176: the answer shows at once, and the counts move with it while it saves
   const mine = saving ? (rsvp.variables ?? undefined) : event.myRsvp;
   const counts: Partial<Record<RsvpStatus, number>> = {
     GOING: shifted(event.going, "GOING", event.myRsvp, mine),
     INTERESTED: shifted(event.interested, "INTERESTED", event.myRsvp, mine),
   };
+  const [tapped, setTapped] = useState<RsvpStatus | null>(null);       // Q393-4: only that button spins
+  // Q393-2: at most one answer waits for the connection, and it's the value to save, not a toggle
+  const pending = useRef<{ target: Target; button: RsvpStatus } | null>(null);
 
-  function answer(status: RsvpStatus) {
-    if (loadedOffline || saving) return;                                      // offline from the start (EA-3); one answer at a time
+  function save(target: Target, button: RsvpStatus) {
+    if (rsvp.isPending) return;                                       // one answer at a time
+    pending.current = null;
     setFailure(null);
-    rsvp.mutate(mine === status ? null : status, {
+    setTapped(button);
+    rsvp.mutate(target, {
       onError: (error) => {
         // The design lead: a drop mid-save leaves the answer as it was and says so, trying again once back online
         if (!(error instanceof ApiError) && navigator.onLine === false) {
-          window.addEventListener("online", () => answer(status), { once: true });
-          toast.error("You're offline. We'll try again when you're back.", { action: { label: "Try again", onClick: () => answer(status) } });
+          pending.current = { target, button };
+          toast.error("You're offline. We'll try again when you're back.", { id: `rsvp-offline-${event.id}`,
+            action: { label: "Try again", onClick: () => save(target, button) } });
           return;
         }
-        setFailure(answerFailure(error));                                     // EA-1: under the buttons
+        const line = answerFailure(error);
+        // EA-1: only the generic failure can be tried again; a closed, refused or deleted event can't
+        setFailure({ line, retry: error instanceof ApiError && (error.code === "RSVP_CLOSED" || error.status === 403 || error.status === 404) ? undefined : { target, button } });
       },
+      onSettled: () => setTapped(null),
     });
   }
+
+  function answer(status: RsvpStatus) {
+    if (offline) return;
+    save(mine === status ? null : status, status);
+  }
+
+  // back online: the one waiting answer goes, once
+  useEffect(() => {
+    if (offline || !pending.current) return;
+    const { target, button } = pending.current;
+    save(target, button);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the connection comes back, not per render
+  }, [offline]);
 
   if (!event.canRsvp) {
     return (
@@ -66,16 +92,16 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
   const meaning = event.myRsvp === "INTERESTED" ? "You might go." : event.myRsvp === "NOT_GOING" ? "You can't go." : "";
   return (
     <div className="space-y-2">
-    <div role="group" aria-label="Your answer" aria-describedby={failure || loadedOffline ? `rsvp-failure-${event.id}` : undefined} className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Your answer" aria-describedby={failure || offline ? `rsvp-failure-${event.id}` : undefined} className="flex flex-wrap gap-2">
       {CHOICES.map(({ status, label, icon: Icon }) => {
         const pressed = mine === status;
         return (
           // F381-1: the pressed answer is described by what it means, so focusing it reads "You might go." too
-          <Button key={status} variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-disabled={saving || loadedOffline || undefined}
-            aria-describedby={pressed && meaning ? meaningId : undefined}
+          <Button key={status} variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-disabled={saving || offline || undefined}
+            aria-describedby={pressed && meaning ? meaningId : undefined} aria-busy={tapped === status || undefined}
             aria-label={counts[status] === undefined ? label : `${label}, ${counts[status]}`}
             onClick={() => answer(status)} className={cn(pressed && "shadow-sm")}>
-            <Icon aria-hidden="true" />
+            {tapped === status ? <Loader2Icon aria-hidden="true" className="animate-spin" /> : <Icon aria-hidden="true" />}
             {label}
             {counts[status] !== undefined && <span className="tabular-nums opacity-80">{counts[status]}</span>}
           </Button>
@@ -85,7 +111,14 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           there and whose text is replaced, so a change of answer is read once and lines never stack */}
       <p id={meaningId} role="status" className="basis-full text-sm text-muted-foreground empty:hidden">{meaning}</p>
     </div>
-    <p id={`rsvp-failure-${event.id}`} role="alert" className="text-sm text-destructive-ink empty:hidden">{loadedOffline ? "You're offline." : failure}</p>
+    <div id={`rsvp-failure-${event.id}`} role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive-ink empty:hidden">
+      {offline ? "You're offline." : failure && <>
+        {failure.line}
+        {failure.retry && (
+          <Button type="button" size="sm" variant="outline" onClick={() => save(failure.retry!.target, failure.retry!.button)}>Try again</Button>
+        )}
+      </>}
+    </div>
     </div>
   );
 }
