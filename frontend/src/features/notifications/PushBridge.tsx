@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "@/shared/navigation";
 import { useMarkRead, useUnreadCount } from "./api";
-import { noteFirstVisit } from "./PushOffer";
+import { noteFirstVisit } from "./pushOffers";
 import { pushSupported, serviceWorker } from "./push";
 
 type FromWorker = { type?: string; to?: string; notificationId?: string };
