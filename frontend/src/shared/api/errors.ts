@@ -219,3 +219,18 @@ export function passwordPausedMinutes(error: unknown): number | null {
   if (!(error instanceof ApiError) || error.code !== "PASSWORD_PAUSED") return null;
   return Math.max(1, Math.ceil((error.problem?.retryAfter ?? 60) / 60));
 }
+
+/**
+ * #1146 (FC2-4, WA-1): where a failure belongs on a form. The server's field errors by field, plus codes that name a
+ * field (`{ WRONG_PASSWORD: "currentPassword" }`) in failureText's words. Empty when nothing belongs on a field: say
+ * it at the form, or in a toast.
+ */
+export function errorsOnFields<F extends string>(error: unknown, action: string, codes: Partial<Record<string, F>> = {}): Partial<Record<F, string>> {
+  const failure = failureText(error, { action });
+  const found: Partial<Record<F, string>> = {};
+  for (const { field, message } of failure.fields ?? []) found[field as F] ??= message;
+  const code = error instanceof ApiError ? error.code : undefined;
+  const named = code ? codes[code] : undefined;
+  if (named && !found[named] && failure.text) found[named] = failure.text;
+  return found;
+}

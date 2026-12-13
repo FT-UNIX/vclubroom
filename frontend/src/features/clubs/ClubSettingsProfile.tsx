@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { type MediaPurpose, uploadMedia, UploadTooLarge } from "@/features/media";
-import { ApiError } from "@/shared/api/errors";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -16,6 +15,7 @@ import { type Club, type UpdateClubInput, useCategories, useUpdateClub } from ".
 import { clubFormResolver, parseTags, type ClubFormValues } from "./clubForm";
 import { ClubAddressForm } from "./ClubAddressForm";
 import { useCurrentClub } from "./currentClub";
+import { showServerErrors } from "@/shared/api/formErrors";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;                 // app.media.limits for images (R-12)
 
@@ -68,7 +68,7 @@ export function ClubSettingsProfile() {
       setBanner(null);
       toast.success(body.joinPolicy === "OPEN" ? "Saved. Anyone can join now, and everyone waiting is in." : "Saved.");
     } catch (error) {
-      form.setError("root", { message: error instanceof ApiError && error.problem?.detail ? error.problem.detail : "Saving failed. Please try again." });
+      showServerErrors(form, error, "save the profile");  // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 
