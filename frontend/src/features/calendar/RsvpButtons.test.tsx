@@ -40,7 +40,7 @@ describe("RsvpButtons", () => {
 
     const going = screen.getByRole("button", { name: "Going, 2" });
     expect(going.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("button", { name: "Interested, 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Maybe, 1" })).toBeTruthy();
     fireEvent.click(going);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/events/{eventId}/rsvp",
       { params: { path: { eventId: "e1" } }, body: { status: "GOING" } }));
@@ -51,6 +51,16 @@ describe("RsvpButtons", () => {
     expect(mine.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(mine);
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/events/{eventId}/rsvp", { params: { path: { eventId: "e1" } } }));
+  });
+
+  it("uses Going, Maybe and Can't go, and says what Maybe and Can't go mean once chosen (#1260)", () => {
+    renderButtons({ ...blitz, myRsvp: "INTERESTED" });
+    expect(screen.getByRole("button", { name: "Can't go" })).toBeTruthy();
+    expect(screen.getByText("You might go.")).toBeTruthy();
+    cleanup();
+    renderButtons({ ...blitz, myRsvp: "NOT_GOING" });
+    expect(screen.getByText("You can't go.")).toBeTruthy();
+    expect(screen.queryByText(/Interested|Not going/)).toBeNull();
   });
 
   it("is closed once the event is over", () => {

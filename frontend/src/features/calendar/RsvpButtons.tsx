@@ -6,12 +6,12 @@ import { type ClubEvent, type RsvpStatus, useRsvp } from "./api";
 
 const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] = [
   { status: "GOING", label: "Going", icon: CheckIcon },
-  { status: "INTERESTED", label: "Interested", icon: StarIcon },
-  { status: "NOT_GOING", label: "Not going", icon: XIcon },
+  { status: "INTERESTED", label: "Maybe", icon: StarIcon },
+  { status: "NOT_GOING", label: "Can't go", icon: XIcon },
 ];
 
 /**
- * Going / Interested / Not going (BR-22), with the counts. Pressing your current answer takes it back. Closed once
+ * Going / Maybe / Can't go (BR-22; the words are U-62 A's, #1260, the API's values stay), with the counts. Pressing your current answer takes it back. Closed once
  * the event has ended or was cancelled (the server says so in canRsvp). The answer shows at once (#1176): the counts
  * move with it while it saves, and go back, with the reason, if it fails.
  */
@@ -50,6 +50,9 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           </Button>
         );
       })}
+      {/* #1260 (calendar.md): an answer other than Going says what it means */}
+      {event.myRsvp === "INTERESTED" && <p className="basis-full text-sm text-muted-foreground">You might go.</p>}
+      {event.myRsvp === "NOT_GOING" && <p className="basis-full text-sm text-muted-foreground">You can't go.</p>}
     </div>
   );
 }

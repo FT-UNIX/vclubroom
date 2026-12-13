@@ -48,7 +48,7 @@ describe("EventPage", () => {
     expect((await screen.findByText("clock")).tagName).toBe("STRONG");
     expect(screen.getByRole("link", { name: "Chess Club" }).getAttribute("href")).toBe("/c/chess");
     expect(await screen.findByText("Ada Lopes")).toBeTruthy();                              // who's coming (E11-S03)
-    expect(screen.getByText("Interested")).toBeTruthy();
+    expect(screen.getByText("Maybe")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
