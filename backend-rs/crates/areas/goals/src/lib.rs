@@ -77,6 +77,8 @@ impl Refusal {
 pub enum Error {
     Db(sqlx::Error),
     Refused(Refusal),
+    /// #1518: the discussion thread isn't one of this club's posts that the manager reads; the club's name.
+    ThreadInvalid(String),
 }
 
 impl From<sqlx::Error> for Error {
@@ -96,6 +98,10 @@ impl From<Error> for ApiProblem {
         match e {
             Error::Db(e) => e.into(),
             Error::Refused(r) => r.problem().into(),
+            Error::ThreadInvalid(club) => {
+                Problem::new(400, "THREAD_INVALID", format!("That post isn't in {club}. Pick one of {club}'s posts."))
+                    .into()
+            }
         }
     }
 }

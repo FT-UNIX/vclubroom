@@ -41,6 +41,37 @@ impl World {
         g::create(&mut *self.conn().await, self.owner, self.club, new, NOW).await.unwrap()
     }
 
+    /// A published post in a new space of `club` (read by `read`: `CLUB_MEMBERS`, `PUBLIC`, `GROUPS`).
+    async fn post(&self, club: Uuid, read: &str, era: i32) -> Uuid {
+        let space = clubs::testing::space(&self.pool, club, read, &[]).await;
+        let (channel, post) = (Uuid::now_v7(), Uuid::now_v7());
+        sqlx::query(
+            "INSERT INTO space.channels (id, space_id, type, name, slug, created_at)
+             VALUES ($1, $2, 'FORUM', 'Board', $3, now())",
+        )
+        .bind(channel)
+        .bind(space)
+        .bind(format!("board-{}", channel.simple()))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, title, body, status, created_at,
+                                      last_activity_at)
+             VALUES ($1, $2, $3, $4, $5, $6, 'Thread', 'b', 'PUBLISHED', now(), now())",
+        )
+        .bind(post)
+        .bind(channel)
+        .bind(space)
+        .bind(club)
+        .bind(self.owner.user)
+        .bind(era)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        post
+    }
+
     async fn events(&self, kind: &str) -> Vec<Value> {
         sqlx::query_scalar::<_, Value>("SELECT payload FROM outbox.messages WHERE kind = $1 ORDER BY id")
             .bind(kind)
@@ -264,10 +295,47 @@ async fn someone_who_left_the_club_leaves_its_goals() {
 }
 
 #[tokio::test]
+async fn a_goals_thread_is_one_of_its_clubs_posts_its_manager_reads() {
+    let Some(w) = world().await else { return };
+    let goal = w.goal("PERSONAL", &[None]).await;
+    let other_club = clubs::testing::club(&w.pool, w.rui.user, &[]).await;
+    let (elsewhere, earlier) = (w.post(other_club, "PUBLIC", 1).await, w.post(w.club, "CLUB_MEMBERS", 0).await);
+    let deleted = w.post(w.club, "CLUB_MEMBERS", 1).await;
+    sqlx::query("UPDATE forum.posts SET status = 'DELETED', deleted_at = now() WHERE id = $1")
+        .bind(deleted)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(w.club).fetch_one(&w.pool).await.unwrap();
+    let mut c = w.conn().await;
+    let link = |post| GoalChange { thread_post_id: Some(post), ..GoalChange::default() };
+    for (post, why) in [
+        (elsewhere, "another club's post"),
+        (earlier, "an earlier era"),
+        (deleted, "deleted"),
+        (Uuid::now_v7(), "no post"),
+    ] {
+        match g::change(&mut c, w.owner, goal.id, link(post), NOW).await {
+            Err(e @ Error::ThreadInvalid(_)) => {
+                let problem = platform::http::ApiProblem::from(e);
+                let text = format!("{problem:?}");
+                assert!(text.contains("THREAD_INVALID"), "{why}: {text}");
+                assert!(text.contains(&format!("That post isn't in {name}. Pick one of {name}'s posts.")), "{why}");
+            }
+            other => panic!("{why}: {other:?}"),
+        }
+    }
+    let own = w.post(w.club, "CLUB_MEMBERS", 1).await;
+    let linked = g::change(&mut c, w.owner, goal.id, link(own), NOW).await.unwrap();
+    assert_eq!(linked.thread_post_id, Some(own));
+}
+
+#[tokio::test]
 async fn finishing_marks_the_thread_announces_and_earns_badges() {
     let Some(w) = world().await else { return };
     let goal = w.goal("PERSONAL", &[Some(date!(2026 - 12 - 14)), Some(date!(2026 - 12 - 20))]).await;
-    let thread = Uuid::now_v7();
+    let thread = w.post(w.club, "CLUB_MEMBERS", 1).await;
     let mut c = w.conn().await;
     g::change(&mut c, w.owner, goal.id, GoalChange { thread_post_id: Some(thread), ..GoalChange::default() }, NOW)
         .await
