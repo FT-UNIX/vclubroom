@@ -397,6 +397,28 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
             ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
             ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
+            ("POST", "/api/conversations", session),
+            ("GET", "/api/conversations/invites", session),
+            ("POST", "/api/conversations/invites/{inviteId}/join", session),
+            ("POST", "/api/conversations/invites/{inviteId}/decline", session),
+            ("GET", "/api/conversations/{conversationId}", session),
+            ("PATCH", "/api/conversations/{conversationId}", session),
+            ("PUT", "/api/conversations/{conversationId}/picture", session),
+            ("PUT", "/api/conversations/{conversationId}/description", session),
+            ("POST", "/api/conversations/{conversationId}/participants", session),
+            ("DELETE", "/api/conversations/{conversationId}/participants/{userId}", session),
+            ("GET", "/api/conversations/{conversationId}/messages", session),
+            ("POST", "/api/conversations/{conversationId}/messages", session),
+            ("POST", "/api/conversations/{conversationId}/typing", session),
+            ("PUT", "/api/conversations/{conversationId}/read", session),
+            ("PATCH", "/api/conversation-messages/{messageId}", session),
+            ("DELETE", "/api/conversation-messages/{messageId}", session),
+            ("PUT", "/api/conversation-messages/{messageId}/reactions/{emoji}", session),
+            ("DELETE", "/api/conversation-messages/{messageId}/reactions/{emoji}", session),
+            ("GET", "/api/me/messaging", session),
+            ("PUT", "/api/me/messaging", session),
+            ("GET", "/api/users/{userId}/can-message", session),
         ]
     );
 }
