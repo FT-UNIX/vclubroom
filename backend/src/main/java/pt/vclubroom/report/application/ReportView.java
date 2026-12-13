@@ -17,7 +17,8 @@ public record ReportView(UUID id, String targetType, String targetId, UUID clubI
 
     /**
      * #1237: the reported text and pictures as they were when reported ("As reported, Sun 13 Dec, 14:05"), for handlers.
-     * changed: EDITED ("Edited after the report."), DELETED ("Deleted after the report.") or null.
+     * changed: EDITED ("Edited after the report."), DELETED ("Deleted after the report."), REMOVED ("Removed by a
+     * moderator after the report.", #365 F365-1) or null.
      */
     public record Snapshot(String text, List<MediaView> pictures, Instant at, String changed) {
     }

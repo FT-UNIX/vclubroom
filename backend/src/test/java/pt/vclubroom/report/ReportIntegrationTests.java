@@ -192,6 +192,12 @@ class ReportIntegrationTests {
             .andExpect(jsonPath("$[0].snapshot.text").value("Meet me\n\nat the door, or else"))
             .andExpect(jsonPath("$[0].snapshot.changed").value("DELETED"));
 
+        // #365 (F365-1): a moderator's removal is told apart from the author's delete.
+        jdbcTemplate.update("update forum.posts set deleted_by = ? where id = ?::uuid", founder.id(), postId);
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].deleted").value(true))
+            .andExpect(jsonPath("$[0].snapshot.changed").value("REMOVED"));
+
         String person = JsonPath.read(report(founder, "USER", member.id().toString()).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString(), "$.id");
         org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(

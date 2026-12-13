@@ -145,7 +145,8 @@ public class ModerationService implements CommunityContent {
                 new MapSqlParameterSource("id", postId)).stream().findFirst()
             .map(r -> new ContentRef((UUID) r.get("author_id"), excerpt((String) r.get("body")),
                 AppLinks.communityThread(r.get("root_id") == null ? postId : (UUID) r.get("root_id")),
-                r.get("deleted_at") != null || r.get("hidden_at") != null, (String) r.get("body"), uuids(r.get("media_ids")), null));
+                r.get("deleted_at") != null || r.get("hidden_at") != null, (String) r.get("body"), uuids(r.get("media_ids")), null,
+                r.get("hidden_at") != null));                                                   // #365 (F365-1): a moderator hid it
     }
 
     @Override
@@ -155,7 +156,8 @@ public class ModerationService implements CommunityContent {
                 new MapSqlParameterSource("id", messageId)).stream().findFirst()
             .map(r -> new ContentRef((UUID) r.get("author_id"), excerpt((String) r.get("body")), null,
                 r.get("deleted_at") != null || r.get("hidden_at") != null, (String) r.get("body"), uuids(r.get("media_ids")),
-                r.get("edited_at") == null ? null : ((java.sql.Timestamp) r.get("edited_at")).toInstant()));
+                r.get("edited_at") == null ? null : ((java.sql.Timestamp) r.get("edited_at")).toInstant(),
+                r.get("hidden_at") != null));                                                   // #365 (F365-1)
     }
 
     /** A uuid[] column as a list (#1237). */

@@ -46,9 +46,9 @@ public class ReportService {
 
     /** conversationId: a direct message's conversation (E27-S04), which only its participants may report from. */
     private record Target(UUID clubId, UUID channelId, UUID conversationId, UUID authorId, String excerpt, String link, boolean deleted,
-                          String text, List<UUID> mediaIds, Instant editedAt) {
+                          String text, List<UUID> mediaIds, Instant editedAt, boolean removed) {
         Target(UUID clubId, UUID channelId, UUID conversationId, UUID authorId, String excerpt, String link, boolean deleted) {
-            this(clubId, channelId, conversationId, authorId, excerpt, link, deleted, null, List.of(), null);
+            this(clubId, channelId, conversationId, authorId, excerpt, link, deleted, null, List.of(), null, false);
         }
     }
 
@@ -298,17 +298,17 @@ public class ReportService {
     private Optional<Target> resolve(String type, String id) {
         try {
             return switch (type) {
-                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
-                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
-                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), null, r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
+                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted(), r.text(), r.mediaIds(), r.editedAt(), r.removed()));
+                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted(), r.text(), r.mediaIds(), r.editedAt(), r.removed()));
+                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), null, r.deleted(), r.text(), r.mediaIds(), r.editedAt(), r.removed()));
                 case "COMMUNITY_POST" -> community.post(UUID.fromString(id))
-                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), r.link(), r.gone(), r.text(), r.mediaIds(), r.editedAt()));
+                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), r.link(), r.gone(), r.text(), r.mediaIds(), r.editedAt(), r.removed()));
                 case "ROOM_MESSAGE" -> community.roomMessage(Long.parseLong(id))
-                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), null, r.gone(), r.text(), r.mediaIds(), r.editedAt()));
+                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), null, r.gone(), r.text(), r.mediaIds(), r.editedAt(), r.removed()));
                 case "EMOJI" -> customEmoji.find(UUID.fromString(id))
                     .map(e -> new Target(e.clubId(), null, null, e.addedBy(), ":" + e.name() + ":", null, false));
                 case "DIRECT_MESSAGE" -> conversations.message(Long.parseLong(id))
-                    .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
+                    .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted(), r.text(), r.mediaIds(), r.editedAt(), false));    // only its author deletes one
                 default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, null, u.id(), null, AppLinks.profile(u.login()), false));
             };
         } catch (IllegalArgumentException e) {                         // not a uuid / not a number
@@ -336,8 +336,8 @@ public class ReportService {
     }
 
     /**
-     * #1237: what was reported, as it was at report time, and whether it changed since (DELETED, else EDITED when edited
-     * after the copy was taken); null when nothing was copied (people, pictures, emoji, reports from before the copies).
+     * #1237: what was reported, as it was at report time, and whether it changed since (REMOVED by a moderator, DELETED
+     * by its author, else EDITED when edited after the copy was taken; #365 F365-1); null when nothing was copied (people, pictures, emoji, reports from before the copies).
      */
     private ReportView.Snapshot snapshot(Map<String, Object> row, Target now) {
         Timestamp at = (Timestamp) row.get("snapshot_at");
@@ -346,7 +346,7 @@ public class ReportService {
         }
         List<UUID> ids = uuids(row.get("snapshot_media"));
         Map<UUID, pt.vclubroom.media.api.MediaView> files = ids.isEmpty() ? Map.of() : media.resolve(ids);
-        String changed = now.deleted() ? "DELETED"
+        String changed = now.removed() ? "REMOVED" : now.deleted() ? "DELETED"
             : now.editedAt() != null && now.editedAt().isAfter(at.toInstant()) ? "EDITED" : null;
         return new ReportView.Snapshot((String) row.get("snapshot_text"),
             ids.stream().map(files::get).filter(java.util.Objects::nonNull).toList(), at.toInstant(), changed);

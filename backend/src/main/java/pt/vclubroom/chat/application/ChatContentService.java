@@ -22,7 +22,8 @@ class ChatContentService implements ChatContent {
             String flat = m.body() == null ? "" : m.body().replaceAll("\\s+", " ").strip();
             String excerpt = m.isDeleted() ? null : flat.length() <= 200 ? flat : flat.substring(0, 199) + "…";
             return new MessageRef(m.clubId(), m.channelId(), m.authorId(), excerpt, m.isDeleted(),   // #1237: the whole thing too
-                m.isDeleted() ? null : m.body(), m.isDeleted() ? java.util.List.of() : m.mediaIds(), m.editedAt());
+                m.isDeleted() ? null : m.body(), m.isDeleted() ? java.util.List.of() : m.mediaIds(), m.editedAt(),
+                m.deletedByModerator());                                                 // #365 (F365-1)
         });
     }
 }
