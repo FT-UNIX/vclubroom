@@ -12,9 +12,9 @@ const FUTURE = new Date(Date.now() + 86_400_000).toISOString();
 
 const BEFORE = new Date(Date.now() - 30 * 86_400_000).toISOString();
 
-function serve({ cutAt = PAST, seen = null as string | null, createdAt = BEFORE as string | undefined } = {}) {
+function serve({ cutAt = PAST, seen = null as string | null, createdAt = BEFORE as string | null } = {}) {
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
-    path === "/api/public/announcement" ? { cutAt, sessionsEndAt: null, version: "1.5.0" } : { id: "u1", updateCardSeen: seen, createdAt } })) as never);
+    path === "/api/public/announcement" ? { cutAt, sessionsEndAt: null, version: "1.5.0" } : { id: "u1", updateCardSeen: seen, createdAt: createdAt ?? undefined } })) as never);
 }
 
 function renderCard() {
@@ -38,7 +38,7 @@ describe("Home's Clubroom has been updated card (AN-3, #1236)", () => {
   });
 
   it("isn't shown before the cut, once this version was seen, or to accounts created after the cut (UC-1)", async () => {
-    for (const setup of [{ cutAt: FUTURE }, { seen: "1.5.0" }, { createdAt: new Date().toISOString() }, { createdAt: undefined }]) {
+    for (const setup of [{ cutAt: FUTURE }, { seen: "1.5.0" }, { createdAt: new Date().toISOString() }, { createdAt: null }]) {             // null: /api/me without createdAt
       serve(setup);
       renderCard();
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
