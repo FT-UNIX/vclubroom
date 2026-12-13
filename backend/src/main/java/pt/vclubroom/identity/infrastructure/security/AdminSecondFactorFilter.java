@@ -57,7 +57,7 @@ class AdminSecondFactorFilter extends OncePerRequestFilter {
     /** The same person without the admin role, or null when this isn't an admin's session. */
     private static Authentication withoutAdmin(Authentication auth) {
         if (auth.getPrincipal() instanceof LocalPrincipal p && p.admin()) {
-            return UsernamePasswordAuthenticationToken.authenticated(new LocalPrincipal(p.userId(), p.login(), false), null, USER);
+            return UsernamePasswordAuthenticationToken.authenticated(new LocalPrincipal(p.userId(), p.login(), false, p.temporaryPassword()), null, USER);
         }
         if (auth instanceof OAuth2AuthenticationToken token && token.getPrincipal() instanceof ClubroomOAuth2User u && u.admin()) {
             ClubroomOAuth2User member = new ClubroomOAuth2User(u.userId(), u.login(), false);

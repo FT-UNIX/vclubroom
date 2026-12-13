@@ -30,4 +30,7 @@ public interface UserDirectory {
 
     /** Everyone who can sign in (E42-S10: a notice to all, such as new community rules). */
     List<UUID> activeUserIds();
+
+    /** #1215 (MO-1): those of these people who can sign in, so disabled accounts are never asked to handle anything. */
+    Set<UUID> activeAmong(java.util.Collection<UUID> userIds);
 }

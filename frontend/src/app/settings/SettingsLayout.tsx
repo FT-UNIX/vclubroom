@@ -1,6 +1,7 @@
 import { ChevronLeftIcon } from "lucide-react";
+import { BackLink } from "@/shared/ui/BackLink";
 import { useEffect } from "react";
-import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
+import { NavLink, Outlet, useLocation } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { SECTIONS } from "./sections";
 
@@ -40,9 +41,9 @@ export function SettingsLayout() {
         ))}
       </nav>
       <div className="min-w-0 max-w-2xl">
-        <Link to="/settings" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground lg:hidden">
+        <BackLink to="/settings" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground lg:hidden">
           <ChevronLeftIcon aria-hidden="true" className="size-4" />Settings
-        </Link>
+        </BackLink>
         <Outlet />
       </div>
     </div>

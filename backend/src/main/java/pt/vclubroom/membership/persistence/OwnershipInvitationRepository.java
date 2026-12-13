@@ -45,6 +45,17 @@ public interface OwnershipInvitationRepository extends JpaRepository<OwnershipIn
            """)
     int expireAllBefore(@Param("now") Instant now);
 
+    /** #1173: what someone sent expires once they're no longer an owner (stepped down, removed, left). */
+    @Modifying
+    @Query("""
+           update OwnershipInvitation i
+           set i.status = pt.vclubroom.membership.domain.InvitationStatus.EXPIRED, i.respondedAt = :now,
+               i.version = i.version + 1
+           where i.clubId = :clubId and i.invitedBy = :invitedBy
+             and i.status = pt.vclubroom.membership.domain.InvitationStatus.PENDING
+           """)
+    int expireSentBy(@Param("clubId") UUID clubId, @Param("invitedBy") UUID invitedBy, @Param("now") Instant now);
+
     /** R-10: an archived club's pending invitations expire at once. */
     @Modifying
     @Query("""

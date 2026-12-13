@@ -59,6 +59,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select u.id from User u where u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE")
     List<UUID> findActiveIds();
 
+    @Query("select u.id from User u where u.id in :ids and u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE")
+    List<UUID> findActiveIdsAmong(@Param("ids") java.util.Collection<UUID> ids);
+
     @Query("""
            select u from User u
            where u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE

@@ -87,7 +87,7 @@ class FeedIntegrationTests {
     /** An OPEN club founded by founder, with its first forum channel (in its public General space). */
     private String[] club(User founder, String name) throws Exception {
         UUID id = clubs.requestCreation(new Actor(founder.id(), false),
-            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), id);
         await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(id, founder.id()));
         tx.executeWithoutResult(s -> clubRepository.findById(id).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
@@ -138,6 +138,66 @@ class FeedIntegrationTests {
             .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(0)));
     }
 
+    /** #1088: a post in an archived channel leaves the feed of members who can't open it; the owner still sees it. */
+    @Test
+    void anArchivedChannelsPostsLeaveTheFeedOfThoseWhoCannotOpenIt() throws Exception {
+        User owner = person("Olga Owner");
+        User writer = person("Walt Writer");
+        User reader = person("Rita Reader");
+        String[] club = club(owner, "Archive club");
+        join(writer, club[0]);
+        join(reader, club[0]);
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", club[0]).with(user(owner.id(), false)))
+            .andReturn().getResponse().getContentAsString();
+        String space = JsonPath.<String>read(spaces, "$[0].id");
+        String old = JsonPath.read(as(owner, post("/api/spaces/{id}/channels", space), "{\"type\":\"FORUM\",\"name\":\"Old news\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        publish(writer, old, "Soon archived");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(reader)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon archived"))));
+
+        as(owner, post("/api/channels/{id}/archive", old), "").andExpect(status().isNoContent());
+        feed(reader).andExpect(jsonPath("$.items[*].title", not(hasItem("Soon archived"))));
+        feed(owner).andExpect(jsonPath("$.items[*].title", hasItem("Soon archived")));
+    }
+
+    /** #1119 (CE-4): events show under their current title, and cancelled ones drop out. */
+    @Test
+    void eventsShowTheirCurrentTitleAndCancelledOnesGo() throws Exception {
+        User me = person("Me");
+        User founder = person("Founder");
+        String[] club = club(founder, "Events club");
+        join(me, club[0]);
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", club[0]).with(user(founder.id(), false))).andReturn().getResponse()
+            .getContentAsString();
+        UUID space = UUID.fromString(JsonPath.<String>read(spaces, "$[0].id"));
+        String tag = TestRequests.suffix();
+        UUID renamed = event(founder, club[0], space, "Jam " + tag, "SCHEDULED");
+        UUID cancelled = event(founder, club[0], space, "Picnic " + tag, "SCHEDULED");
+        jdbc.update("update calendar.events set title = ? where id = ?", "Online jam " + tag, renamed);
+        jdbc.update("update calendar.events set status = 'CANCELLED' where id = ?", cancelled);
+
+        feed(me).andExpect(jsonPath("$.items[*].title", hasItem("Online jam " + tag)))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Jam " + tag))))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Picnic " + tag))));
+    }
+
+    /** An event and its "scheduled" activity, as the calendar and ActivityRecorder write them. */
+    private UUID event(User host, String clubId, UUID space, String title, String status) {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        jdbc.update("""
+            insert into calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at, updated_at)
+            values (?, ?::uuid, ?, 0, ?, ?, ?, ?, ?, ?, ?)""", id, clubId, space, host.id(), title,
+            java.sql.Timestamp.from(now.plus(Duration.ofDays(2))), java.sql.Timestamp.from(now.plus(Duration.ofDays(2)).plusSeconds(3600)),
+            status, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
+        jdbc.update("""
+            insert into social.activities (id, kind, actor_id, club_id, space_id, target_id, title, at)
+            values (?, 'SCHEDULED_EVENT', ?, ?::uuid, ?, ?, ?, ?)""", UUID.randomUUID(), host.id(), clubId, space, id, title,
+            java.sql.Timestamp.from(now));
+        return id;
+    }
+
     /** U-20: joining a club that needs approval stays out of friends' feeds, unless they share those joins from then on. */
     @Test
     void joinsToClubsThatNeedApprovalAreSharedOnlyByChoice() throws Exception {
@@ -161,6 +221,13 @@ class FeedIntegrationTests {
         feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + quiet + "')]", hasSize(0)));
         as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true}")     // an older client: the choice stays
             .andExpect(jsonPath("$.shareClosedClubJoins").value(true));
+        // #1351 (PV-3): turning it off hides that join again; turning it back on shows it, never the earlier one.
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true,\"shareClosedClubJoins\":false}")
+            .andExpect(jsonPath("$.shareClosedClubJoins").value(false));
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + shared + "')]", hasSize(0)));
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true,\"shareClosedClubJoins\":true}");
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + shared + "')]", hasSize(1)));
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + quiet + "')]", hasSize(0)));
     }
 
     private void askAndAccept(User who, User owner, String clubId) throws Exception {

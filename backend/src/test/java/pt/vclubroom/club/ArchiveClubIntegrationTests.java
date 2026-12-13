@@ -95,7 +95,7 @@ class ArchiveClubIntegrationTests {
     @BeforeEach
     void aLivelyClub() throws Exception {
         name = "Origami " + TestRequests.suffix();
-        var club = clubs.requestCreation(new Actor(founder, false), new CreateClubCommand(name, null, null, "Arts", List.of()));
+        var club = clubs.requestCreation(new Actor(founder, false), new CreateClubCommand(name, null, null, "Arts", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN));
         clubId = club.id();
         slug = club.slug();
         clubs.approve(new Actor(admin, true), clubId);

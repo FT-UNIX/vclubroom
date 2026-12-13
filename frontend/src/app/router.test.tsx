@@ -38,7 +38,7 @@ describe("routes", () => {
 
   it("shows a friendly 404 for unknown URLs", () => {
     renderApp("/no/such/page");
-    expect(screen.getByText("Page not found")).toBeTruthy();
+    expect(screen.getByText("This page isn't available.")).toBeTruthy();
   });
 
   it("protects user pages", async () => {
@@ -79,7 +79,7 @@ describe("routes", () => {
     cleanup();
     renderApp("/admin/audit", admin);
     expect(await screen.findByRole("navigation", { name: "Admin" }, { timeout: 5000 })).toBeTruthy();
-    expect(screen.queryByText("Page not found")).toBeNull();
+    expect(screen.queryByText("This page isn't available.")).toBeNull();
   });
 
   it("sends old feed links to Home and Community (E34-S03)", async () => {
@@ -112,7 +112,7 @@ describe("routes", () => {
     for (const page of ["/admin/audit", "/admin/apps", "/admin/community"]) {
       renderApp(page, admin);
       expect(await screen.findByRole("navigation", { name: "Admin" }, { timeout: 5000 })).toBeTruthy();
-      expect(screen.queryByText("Page not found")).toBeNull();
+      expect(screen.queryByText("This page isn't available.")).toBeNull();
       cleanup();
     }
   });

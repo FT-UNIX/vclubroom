@@ -4,6 +4,7 @@ import { formatDate, formatDateTime } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type TimelineEntry, useTimeline } from "./api";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 const name = (person: TimelineEntry["actor"]) => <span className="font-medium">{person?.displayName ?? "Someone"}</span>;
 
@@ -41,10 +42,15 @@ function describe(entry: TimelineEntry): { icon: LucideIcon; text: ReactNode } {
 
 /** The club's lifecycle, newest first (history module). */
 export function Timeline({ clubId }: { clubId: string }) {
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useTimeline(clubId);
+  const timeline = useTimeline(clubId);
+  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = timeline;
   const entries = data?.pages.flatMap((page) => page.items ?? []) ?? [];
 
   if (isPending) return <Skeleton className="h-24" aria-hidden="true" />;
+  const failed = failedLoad(timeline, "the club's history");
+  if (failed) return failed;
+  // IV2-3: copy TO REVIEW
+  if (entries.length === 0) return <p className="text-sm text-muted-foreground">Nothing in its history yet.</p>;
   return (
     <div className="space-y-2">
       <ol aria-label="Timeline" className="space-y-3 border-l pl-4">

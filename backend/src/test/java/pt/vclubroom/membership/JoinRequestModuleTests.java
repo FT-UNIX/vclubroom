@@ -36,10 +36,16 @@ import pt.vclubroom.shared.security.Actor;
 class JoinRequestModuleTests {
 
     @MockitoBean
+    pt.vclubroom.realtime.api.RealtimePublisher realtime;     // #1367: membership pushes
+
+    @MockitoBean
     ClubCatalog clubCatalog;
 
     @MockitoBean
     UserDirectory userDirectory;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    pt.vclubroom.identity.api.Blocks blocks;              // #1212, from module "identity"
 
     @MockitoBean
     pt.vclubroom.audit.api.AuditTrail audit;
@@ -59,6 +65,9 @@ class JoinRequestModuleTests {
         given(clubCatalog.require(clubId)).willReturn(new ClubSnapshot(clubId, "chess", "Chess Club", ClubStatus.ACTIVE, JoinPolicy.APPROVAL, 1));
         scenario.publish(new ClubApproved(clubId, "chess", "Chess Club", founder, UUID.randomUUID(), 1, Instant.now()))
             .andWaitForEventOfType(OwnerAdded.class).matching(e -> e.clubId().equals(clubId)).toArrive();
+        // OwnerAdded is seen inside the listener's transaction: wait for its commit before joining (#1220).
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+            .until(() -> memberships.existsActive(clubId, founder));
         return clubId;
     }
 

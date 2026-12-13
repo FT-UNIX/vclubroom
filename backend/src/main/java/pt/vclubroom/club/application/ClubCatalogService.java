@@ -38,6 +38,11 @@ class ClubCatalogService implements ClubCatalog {
     }
 
     @Override
+    public Optional<String> tagline(UUID clubId) {
+        return clubs.findById(clubId).map(Club::tagline).filter(t -> t != null && !t.isBlank());
+    }
+
+    @Override
     public Optional<ClubSnapshot> findBySlug(String slug) {
         return clubs.findBySlug(slug).or(() -> clubs.findIdByAlias(slug).flatMap(clubs::findById))   // old addresses too (E04-S05)
             .map(ClubCatalogService::snapshot);

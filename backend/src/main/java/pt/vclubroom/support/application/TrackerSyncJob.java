@@ -29,7 +29,8 @@ import pt.vclubroom.support.persistence.TrackerCursor;
 
 /**
  * Keeps the app and the tracker in step. Sending (tickets, then reporters' replies) is safe with N instances (FOR UPDATE
- * SKIP LOCKED); its first failure ends the run, since the tracker is probably down. Reading asks the tracker what changed
+ * SKIP LOCKED); its first failure ends the run, since the tracker is probably down, unless the tracker refused only that
+ * ticket (#1200: a missing label), which is marked and skipped. Reading asks the tracker what changed
  * since the cursor: one instance at a time (the cursor row is locked), with an overlap, as the tracker counts in whole
  * seconds. Asking instead of being told (webhooks) means nothing is lost while the backend restarts: Forgejo doesn't
  * retry a webhook that failed.
@@ -40,6 +41,16 @@ class TrackerSyncJob {
     private static final Logger log = LoggerFactory.getLogger(TrackerSyncJob.class);
     private static final int BATCH = 20;
     private static final Duration OVERLAP = Duration.ofMinutes(2);
+    private static final int SKIPPED_KEPT = 1000;
+
+    /** #1428: replies skipped as not the team's, so the overlap doesn't ask and log again (the newest SKIPPED_KEPT). */
+    private final java.util.Set<Long> skipped = java.util.Collections.newSetFromMap(java.util.Collections.synchronizedMap(
+        new java.util.LinkedHashMap<>() {
+            @Override
+            protected boolean removeEldestEntry(java.util.Map.Entry<Long, Boolean> eldest) {
+                return size() > SKIPPED_KEPT;
+            }
+        }));
 
     private final TicketRepository tickets;
     private final TicketMessageRepository messages;
@@ -78,8 +89,10 @@ class TrackerSyncJob {
                 t.sentToTracker(issue, now);
             } catch (TrackerException e) {
                 log.warn("Ticket {} not sent to the tracker (attempt {}): {}", t.ref(), t.trackerAttempts() + 1, e.getMessage());
-                t.trackerFailed(e.getMessage(), now);
-                break;
+                t.trackerFailed(e.getMessage(), now, e.refused());
+                if (!e.refused()) {
+                    break;                                                // the tracker is down: the others would fail too
+                }
             }
         }
     }
@@ -125,12 +138,28 @@ class TrackerSyncJob {
             return;
         }
         for (TrackerChanges.Comment comment : changes.comments()) {
-            if (comment.byTracker() || messages.existsByTrackerCommentId(comment.id())) {
+            if (comment.byTracker() || skipped.contains(comment.id()) || messages.existsByTrackerCommentId(comment.id())) {
                 continue;
             }
             Optional<String> answer = TeamReplies.forReporter(comment.body());
             Optional<Ticket> ticket = tickets.findByTrackerIssue(comment.issue());
             if (answer.isPresent() && ticket.isPresent()) {
+                boolean staff;
+                try {
+                    staff = tracker.isStaff(comment.author());
+                } catch (TrackerException e) {
+                    if (!e.refused()) {                                 // the tracker, not this person: stop, read again next run
+                        log.error("Could not check who wrote a reply on the tracker: {}", e.getMessage());
+                        cursor.failed(e.getMessage());
+                        return;
+                    }
+                    staff = false;                                      // Forgejo refused this login: not staff
+                }
+                if (!staff) {                                           // #1428: only the support team answers
+                    log.warn("Skipped a /reply on tracker issue {} by {}: not on the support team", comment.issue(), comment.author());
+                    skipped.add(comment.id());
+                    continue;
+                }
                 Ticket t = ticket.get();
                 TicketMessage m = messages.save(TicketMessage.fromTeam(t.id(), answer.get(), comment.id(), now));
                 events.publishEvent(new TicketReplied(t.id(), t.number(), t.ref(), t.reporterId(), t.title(), m.id(), m.body(), now));

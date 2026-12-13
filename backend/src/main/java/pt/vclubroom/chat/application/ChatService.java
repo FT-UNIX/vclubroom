@@ -39,11 +39,17 @@ public class ChatService {
     private final pt.vclubroom.shared.realtime.TypingThrottle typing;
     private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final pt.vclubroom.identity.api.Blocks blocks;
+
+    /** #1334: each reader's own queue, so typing never crosses a block (the channel's topic can't tell readers apart). */
+    static final String QUEUE = "/queue/chat";
 
     ChatService(ChatMessageRepository messages, SpaceAccessPolicy spaceAccess, MediaCatalog mediaCatalog,
                 ChatMessageAssembler assembler, RealtimePublisher realtime, Clock clock, pt.vclubroom.club.api.ClubCatalog clubs,
                 pt.vclubroom.social.api.Presence presence, pt.vclubroom.identity.api.UserDirectory users,
-                pt.vclubroom.emoji.api.EmojiCatalog customEmoji, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                pt.vclubroom.emoji.api.EmojiCatalog customEmoji, org.springframework.jdbc.core.JdbcTemplate jdbc,
+                pt.vclubroom.identity.api.Blocks blocks) {
+        this.blocks = blocks;
         this.customEmoji = customEmoji;
         this.jdbc = jdbc;
         this.clubs = clubs;
@@ -95,7 +101,16 @@ public class ChatService {
         if (!typing.allow(actor.userId(), channelId) || !presence.showsTyping(actor.userId())) {
             return;
         }
-        users.findById(actor.userId()).ifPresent(me -> realtime.toTopic(topic(channelId), "typing", new TypingView(channelId, me)));
+        var me = users.findById(actor.userId()).orElse(null);
+        if (me == null) {
+            return;
+        }
+        // #1334: only to who has the channel open (its topic, whose subscription checked their read access to the
+        // channel), each on their own queue, never across a block either way, never to myself (F406-2, F406-3).
+        java.util.Set<UUID> except = new java.util.HashSet<>(blocks.blockedBy(actor.userId()));
+        except.addAll(blocks.blockersOf(actor.userId()));
+        except.add(actor.userId());
+        realtime.toSubscribersOf(topic(channelId), except, QUEUE, "chat.typing", new TypingView(channelId, me));
     }
 
     /**

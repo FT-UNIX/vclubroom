@@ -107,6 +107,8 @@ pub fn routes() -> ApiRoutes<AppState> {
     ApiRoutes::new()
         .get("/api/calendar", EventsRead, campus_calendar)
         .get("/api/clubs/{clubId}/events", EventsRead, club_calendar)
+        .get("/api/calendar/next", EventsRead, campus_next)
+        .get("/api/clubs/{clubId}/events/next", EventsRead, club_next)
         .post("/api/clubs/{clubId}/events", EventsWrite, schedule)
         .get("/api/events/{eventId}", EventsRead, event)
         .patch("/api/events/{eventId}", EventsWrite, edit)
@@ -149,6 +151,46 @@ async fn campus_calendar(
     let mine = p.scope.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("mine"));
     let mut conn = state.pool.acquire().await?;
     Ok(Json(calendars::campus(&mut conn, actor, from, to, mine).await?))
+}
+
+fn next_params(p: &http::NextParams) -> Result<(OffsetDateTime, i64), ApiProblem> {
+    let after = match p.after.as_deref() {
+        Some(_) => instant("after", p.after.as_deref())?,
+        None => OffsetDateTime::now_utc(),
+    };
+    let limit = match p.limit.as_deref() {
+        None => 3,
+        Some(text) => text
+            .parse::<i64>()
+            .ok()
+            .filter(|n| (1..=calendars::MAX_NEXT).contains(n))
+            .ok_or_else(|| bad_parameter(format!("limit: {text:?} is not a number from 1 to 10.")))?,
+    };
+    Ok((after, limit))
+}
+
+/// #1180: Home's "Next up", however far ahead (`scope=mine`: my clubs' events).
+async fn campus_next(
+    State(state): State<AppState>,
+    actor: Actor,
+    Params(p): Params<http::NextParams>,
+) -> Answer<Vec<http::CalendarItem>> {
+    let (after, limit) = next_params(&p)?;
+    let mine = p.scope.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("mine"));
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(calendars::next(&mut conn, actor, None, mine, after, limit).await?))
+}
+
+/// #1180: a club's "Next events", however far ahead.
+async fn club_next(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(club): PathParam<Uuid>,
+    Params(p): Params<http::NextParams>,
+) -> Answer<Vec<http::CalendarItem>> {
+    let (after, limit) = next_params(&p)?;
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(calendars::next(&mut conn, actor, Some(club), false, after, limit).await?))
 }
 
 async fn club_calendar(
