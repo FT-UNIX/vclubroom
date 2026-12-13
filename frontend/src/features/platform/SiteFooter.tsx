@@ -12,7 +12,7 @@ export function SiteFooter() {
         <nav aria-label="Platform" className="flex flex-wrap gap-x-4">
           <Link to="/rules" className="hover:text-foreground">Community rules</Link>
           {/* Served by the backend (springdoc), not a page of the app: a full page load. */}
-          <a href="/swagger-ui.html" className="hover:text-foreground">API docs</a>
+          <a href="/swagger-ui.html" target="_blank" rel="noopener" className="hover:text-foreground">API docs</a>
           <Link to="/status" className="hover:text-foreground">Status</Link>
           <Link to="/changelog" className="hover:text-foreground">Changelog</Link>
         </nav>
