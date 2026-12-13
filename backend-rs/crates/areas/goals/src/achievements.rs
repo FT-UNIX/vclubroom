@@ -115,14 +115,37 @@ pub(crate) async fn item_done(
         if last_due.is_some_and(|due| days::days_between(today, due) >= EARLY_DAYS) {
             award(conn, person, goal.club_id, "EARLY_BIRD", goal.id, now).await?;
         }
-        if goal.announce_finish && !shared {
-            events::raise(conn, events::FINISHED, &finished_event(goal, person, false, now)).await?;
+        if goal.announce_finish && !shared && chose_to_announce(conn, goal.id, person).await? {
+            announce(conn, goal, person, false, now).await?;
         }
     }
-    if goal.announce_finish && shared && any_new {
-        events::raise(conn, events::FINISHED, &finished_event(goal, by, true, now)).await?;
+    if goal.announce_finish && shared && any_new && chose_to_announce(conn, goal.id, by).await? {
+        announce(conn, goal, by, true, now).await?;
     }
     Ok(())
+}
+
+/// #1097 (CG-6): whether this member turned on "Announce my finishes" for the goal. The goal's own switch only allows.
+async fn chose_to_announce(conn: &mut PgConnection, goal: Uuid, person: Uuid) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT announce_finishes FROM goals.joins WHERE goal_id = $1 AND user_id = $2",
+        goal,
+        person
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or(false))
+}
+
+/// A finish for the club's chat (Java's `GoalChatAnnouncements` posts it once per goal and person).
+pub(crate) async fn announce(
+    conn: &mut PgConnection,
+    goal: &Goal,
+    by: Uuid,
+    shared: bool,
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    events::raise(conn, events::FINISHED, &finished_event(goal, by, shared, now)).await
 }
 
 fn finished_event(goal: &Goal, by: Uuid, shared: bool, at: OffsetDateTime) -> Finished {

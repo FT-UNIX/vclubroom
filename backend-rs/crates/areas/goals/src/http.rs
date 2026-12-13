@@ -106,7 +106,10 @@ pub struct GoalView {
     pub cadence: Option<String>,
     pub challenge: Option<Challenge>,
     pub leaderboard: bool,
+    /// The managers allow finishes in the club's chat (the club-side switch).
     pub announce_finish: bool,
+    /// #1097 (CG-6): I chose to announce my finishes of this goal (false when I haven't joined).
+    pub announce_my_finishes: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

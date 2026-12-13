@@ -41,6 +41,10 @@ pub enum Refusal {
     LeaderboardChallengesOnly,
     LeaderboardOff,
     NotJoined,
+    /// #1097: the goal's managers don't allow finishes in chat.
+    AnnounceOff,
+    /// #1097: Share needs a finish to share.
+    NotFinished,
 }
 
 impl Refusal {
@@ -68,6 +72,8 @@ impl Refusal {
             }
             Self::LeaderboardOff => (422, "GOAL_LEADERBOARD_OFF", "This challenge has no leaderboard."),
             Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join the challenge first."),
+            Self::AnnounceOff => (422, "GOAL_ANNOUNCE_OFF", "This goal's finishes aren't shared in the club's chat."),
+            Self::NotFinished => (422, "GOAL_NOT_FINISHED", "Finish the goal first."),
         };
         Problem::new(status, code, detail)
     }
@@ -113,6 +119,9 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/goals/{goalId}/leaderboard", ClubsRead, leaderboard)
         .put("/api/goals/{goalId}/leaderboard/hidden", ClubsWrite, hide)
         .delete("/api/goals/{goalId}/leaderboard/hidden", ClubsWrite, show)
+        .put("/api/goals/{goalId}/announce-finishes", ClubsWrite, announce_on)
+        .delete("/api/goals/{goalId}/announce-finishes", ClubsWrite, announce_off)
+        .post("/api/goals/{goalId}/finish/share", ClubsWrite, share_finish)
         .put("/api/goals/{goalId}/checkin", ClubsWrite, check_in)
         .delete("/api/goals/{goalId}/checkin", ClubsWrite, undo_check_in)
         .put("/api/goals/{goalId}/join", ClubsWrite, join)
@@ -226,6 +235,42 @@ async fn show(
     PathParam(id): PathParam<Uuid>,
 ) -> Answer<http::Leaderboard> {
     hide_or_show(&state, actor, id, false).await
+}
+
+/// #1097 (CG-6): "Announce my finishes" on this goal, on or off; answers with the goal.
+async fn announce(state: &AppState, actor: Actor, id: Uuid, on: bool) -> Answer<http::GoalView> {
+    let mut tx = state.pool.begin().await?;
+    let view = goals::announce_finishes(&mut tx, actor, id, on, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn announce_on(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+) -> Answer<http::GoalView> {
+    announce(&state, actor, id, true).await
+}
+
+async fn announce_off(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+) -> Answer<http::GoalView> {
+    announce(&state, actor, id, false).await
+}
+
+/// #1097 (CG-6): Share my finish of this goal in the club's chat, once (sharing again changes nothing).
+async fn share_finish(
+    State(state): State<AppState>,
+    actor: Actor,
+    PathParam(id): PathParam<Uuid>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut tx = state.pool.begin().await?;
+    goals::share_finish(&mut tx, actor, id, OffsetDateTime::now_utc()).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// One of the toggles that answer with the goal: check in, join, tick.

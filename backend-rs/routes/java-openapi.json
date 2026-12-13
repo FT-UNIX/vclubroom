@@ -2327,6 +2327,9 @@
           "announceFinish" : {
             "type" : "boolean"
           },
+          "announceMyFinishes" : {
+            "type" : "boolean"
+          },
           "archived" : {
             "type" : "boolean"
           },
