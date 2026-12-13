@@ -90,7 +90,7 @@ export function TicketPage() {
             </form>
           ) : (
             <p className="text-sm text-muted-foreground">
-              This ticket is closed. <Link to="/support/new" className="text-link underline underline-offset-4">Send a new one</Link> if you need more help.
+              This request is closed. <Link to="/support/new" className="text-link underline underline-offset-4">Send a new one</Link> if you need more help.
             </p>
           )}
         </section>
