@@ -103,7 +103,9 @@ export function SecondFactorPage() {
 
   async function signOut() {
     await logout().catch(() => undefined);
-    endSessionHere(false);                   // #1188: every tab, then a full load of Log in, nothing kept in memory
+    // #1188: every tab, then a full load of Log in, nothing kept in memory. The code step doesn't say whether this
+    // sign-in came through 42, so Log in also says they may still be logged in at 42 intra (SD-5).
+    endSessionHere(true);
   }
 
   return (
