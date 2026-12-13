@@ -218,6 +218,9 @@ public class ConversationService {
         systemLine(me, conversationId, leaving ? name(me) + " left" : name(me) + " removed " + name(userId));
         jdbc.update("update conversation.participants set left_at = ? where conversation_id = ? and user_id = ?",
             now(), conversationId, userId);
+        if (!leaving) {                                                 // #1203: told, without who did it
+            events.publishEvent(new pt.vclubroom.conversation.events.GroupRemoved(conversationId, (String) c.get("title"), userId));
+        }
         pushUpdated(before, conversationId);                            // the one who left or was removed hears too
     }
 

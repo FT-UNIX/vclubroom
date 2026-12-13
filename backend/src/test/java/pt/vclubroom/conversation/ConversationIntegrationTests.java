@@ -285,6 +285,10 @@ class ConversationIntegrationTests {
         // Bob heard of Dan joining and of his own leaving (his other tabs drop the conversation).
         verify(realtime, times(2)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.updated"), any());
         as(ada, delete("/api/conversations/{id}/participants/{u}", id, cy.id())).andExpect(status().isNoContent());
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->     // #1203: told, not by whom
+            as(cy, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_REMOVED')].title")
+                .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.startsWith("You were removed from")))));
+        as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_REMOVED')]", hasSize(0)));   // he left
         as(ada, patch("/api/conversations/{id}", id), "{\"title\":\"Weekend trip\"}").andExpect(jsonPath("$.title").value("Weekend trip"));
 
         JsonNode lines = json.readTree(as(ada, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString());

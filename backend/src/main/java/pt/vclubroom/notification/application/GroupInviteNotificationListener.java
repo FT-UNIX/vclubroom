@@ -30,4 +30,13 @@ class GroupInviteNotificationListener {
             null, AppLinks.groupInvite(e.inviteId()), Map.of("inviteId", e.inviteId().toString(), "conversationId", e.conversationId().toString()),
             "GROUP_INVITED:" + e.inviteId()), Set.of(e.userId()), e.invitedBy());
     }
+
+    /** #1203: "You were removed from Study 02.", never naming who removed them. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.conversation.events.GroupRemoved e) {
+        String group = e.groupTitle() != null ? e.groupTitle() : "a group conversation";
+        dispatcher.dispatch(new NotificationDraft(NotificationType.GROUP_REMOVED, "You were removed from " + group + ".",
+            null, AppLinks.messages(), Map.of("conversationId", e.conversationId().toString()),
+            "GROUP_REMOVED:" + e.conversationId() + ":" + e.userId() + ":" + System.currentTimeMillis()), Set.of(e.userId()));
+    }
 }

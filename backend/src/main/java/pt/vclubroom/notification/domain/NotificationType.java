@@ -46,7 +46,8 @@ public enum NotificationType {
     COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone
     GOAL_DUE_SOON(true, false),                 // E36-S02: an item of a goal you joined is due tomorrow
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
-    GROUP_INVITED(true, false);                 // #1203 (PF-2): someone asks you back into a group you left
+    GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
+    GROUP_REMOVED(true, false);                 // #1203: whoever started a group removed you (never says who)
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
@@ -67,7 +68,8 @@ public enum NotificationType {
         String n = name();
         if (n.startsWith("EVENT_")) return Group.EVENTS;
         if (n.startsWith("GOAL_")) return Group.GOALS;
-        if (n.equals("NEW_DIRECT_MESSAGE") || n.equals("DIRECT_MESSAGE_MENTION") || n.equals("GROUP_INVITED")) return Group.MESSAGES;
+        if (n.equals("NEW_DIRECT_MESSAGE") || n.equals("DIRECT_MESSAGE_MENTION") || n.equals("GROUP_INVITED")
+            || n.equals("GROUP_REMOVED")) return Group.MESSAGES;
         if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
         if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
             || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")
