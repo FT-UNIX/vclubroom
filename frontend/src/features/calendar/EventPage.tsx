@@ -95,7 +95,7 @@ function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolea
   const cancel = useCancelEvent(event.id ?? "");
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Cancel ${event.title}?`}
-                   description="The event stays visible, marked as cancelled. This cannot be undone."
+                   description={told(event)}
                    reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
                    confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"
                    onConfirm={(reason) => cancel.mutateAsync(reason ?? "").then(() => { toast.success("Event cancelled."); })} />
@@ -133,4 +133,13 @@ function PlaceActions({ place }: { place: string }) {
               className="pointer-coarse:min-h-11">Copy</Button>
     </span>
   );
+}
+
+/** ED-2: who hears about a cancellation, said before it's confirmed. */
+export function told(event: ClubEvent): string {
+  const going = event.going ?? 0;
+  const interested = event.interested ?? 0;
+  const who = [going ? `${going} going` : "", interested ? `${interested} interested` : ""].filter(Boolean).join(" and ");
+  const tell = who ? `${who} ${going + interested === 1 ? "is" : "are"} told now by notification and email. ` : "";
+  return `${tell}The event stays visible, marked as cancelled. This cannot be undone.`;
 }

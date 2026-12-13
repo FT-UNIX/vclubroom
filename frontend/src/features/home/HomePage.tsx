@@ -61,7 +61,8 @@ export function HomePage() {
             </p>
             <p className="mt-1 text-[17px] font-bold">{event.title}</p>
             <p className="font-mono text-xs text-muted-foreground">
-              {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
+              {/* ED-3: where to go, first */}
+              {event.location ? `${event.location} · ` : ""}{event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
             </p>
             <Link to={`/events/${event.id}`} className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
           </section>
@@ -174,7 +175,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
                   <span className="min-w-0">
                     <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
-                      {event.clubName} · {timeOf(event.start!)}{event.going ? ` · ${event.going} going` : ""}
+                      {event.clubName} · {timeOf(event.start!)}{event.location ? ` · ${event.location}` : ""}{event.going ? ` · ${event.going} going` : ""}
                     </span>
                   </span>
                 </Link>

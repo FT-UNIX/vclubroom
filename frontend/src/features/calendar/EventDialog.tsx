@@ -67,7 +67,12 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
     try {
       if (event) {
         await edit.mutateAsync(toEditRequest(values));
-        toast.success("Event updated.");
+        const moved = (values.location ?? "").trim() !== (event.location ?? "").trim();
+        toast.success("Event updated.", moved && firstPlaceChange() ? {
+          // ED-1: once, so hosts know why someone might still see the old place
+          description: `People who added ${event.title} to Google or Outlook see the change within a few hours. Those who subscribed by link may see the old place until their calendar refreshes.`,
+          duration: 12_000,
+        } : undefined);
         onDone();
       } else {
         const created = await schedule.mutateAsync(toEventRequest(values, cover.ids[0]));
@@ -160,4 +165,13 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
       </DialogFooter>
     </form>
   );
+}
+
+/** ED-1: whether this browser's host hasn't yet been told how calendar apps catch up with a new place. */
+function firstPlaceChange(): boolean {
+  try {
+    if (localStorage.getItem("clubroom.placeChangeNote")) return false;
+    localStorage.setItem("clubroom.placeChangeNote", "seen");
+  } catch { /* storage off: say it each time */ }
+  return true;
 }
