@@ -58,7 +58,7 @@ public class AccountDeletionService {
     @Transactional
     public void delete(Actor admin, UUID userId, String confirmName, String reason) {
         if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+            throw new InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
         }
         User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
         if (admin.userId().equals(userId)) {
@@ -68,7 +68,7 @@ public class AccountDeletionService {
             throw new BusinessRuleException("ACCOUNT_DELETED", "This account was deleted.");
         }
         if (user.mergedInto() != null) {
-            throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one: delete that one instead.");
+            throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one. Delete that one instead.");
         }
         if (user.isAdmin()) {                                                   // DL-4
             throw new BusinessRuleException("ACCOUNT_IS_ADMIN", "This person is an admin. Remove their admin role first.");
