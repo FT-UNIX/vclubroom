@@ -53,4 +53,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   ACCOUNT_DISABLED: { label: "My account is disabled" },
   COMMUNITY_CONTENT_RESTORED: { label: "A moderator restores my post or message" },
   OWNERSHIP_INVITATION_WITHDRAWN: { label: "My invitation to co-own a club is withdrawn" },
+  // #1190
+  CHAT_MENTION: { label: "Someone mentions me in a club chat" },
+  OWNERSHIP_INVITATION_EXPIRED: { label: "An owner invitation I sent runs out" },
 };
