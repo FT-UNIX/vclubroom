@@ -125,6 +125,13 @@ describe("races (WA-7, #1168)", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This message isn't available."));
   });
 
+  it("a failed un-react says it couldn't remove the reaction, not add it (F340-1)", async () => {
+    const react = vi.fn().mockRejectedValue(problem(500, "INTERNAL"));
+    render(<Thread messages={[{ id: 1, author: carol, body: "hi", createdAt: at(1), reactionCounts: { "👍": 1 }, myReactions: ["👍"] }]} react={react} />);
+    fireEvent.click(screen.getByRole("button", { name: /👍/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't remove that reaction. Try again."));
+  });
+
   it("closed under me with a draft: the reason, the draft kept with Copy, and no Retry", async () => {
     writeDraft("c", "half a thought");
     const send = vi.fn().mockRejectedValue(new Error("offline"));
