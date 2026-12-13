@@ -67,6 +67,8 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
           <Badge>{club.category}</Badge>
           {club.tags?.map((tag) => <Badge key={tag} variant="secondary">#{tag}</Badge>)}
         </div>
+        {/* FR-D1: the founder's choice, as the wizard's preview shows it; approving keeps it */}
+        <p className="text-sm">Join: {club.joinPolicy === "OPEN" ? "Anyone can join" : "Ask to join"}</p>
         {club.createdAt && <p className="text-xs text-muted-foreground">Requested <span suppressHydrationWarning>{formatRelative(club.createdAt)}</span></p>}
         {club.description && (showDescription
           ? <Markdown>{club.description}</Markdown>

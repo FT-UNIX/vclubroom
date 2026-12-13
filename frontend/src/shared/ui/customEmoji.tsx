@@ -73,7 +73,7 @@ function InlineEmoji({ item, set }: { item: CustomEmojiItem; set: CustomEmojiSet
   return (
     <span ref={box} className="relative inline-block">
       <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-label={`:${item.name}:`} onClick={() => setOpen((o) => !o)}
-              className="rounded align-text-bottom outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+              className="rounded align-text-bottom outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
         <EmojiGlyph item={item} />
       </button>
       {open && (

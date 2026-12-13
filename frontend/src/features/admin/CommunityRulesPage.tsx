@@ -15,6 +15,7 @@ import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory 
 import { Checkbox } from "@/shared/ui/checkbox";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { copyText } from "@/shared/lib/copyText";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -112,7 +113,7 @@ export function CommunityRulesPage() {
           {conflict && (
             <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
               <span className="flex-1">Someone updated the rules since you opened them. Copy your text, then reload.</span>
-              <Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(draft).then(() => toast.success("Your text is copied."))}>Copy</Button>
+              <Button size="sm" variant="outline" onClick={() => void copyText(draft, "Your text", { select: "rules-body" })}>Copy</Button>
               <Button size="sm" variant="outline" onClick={() => { stopEditing(); }}>Reload</Button>
             </div>
           )}
