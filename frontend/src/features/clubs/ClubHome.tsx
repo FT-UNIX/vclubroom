@@ -45,7 +45,9 @@ export function ClubHome() {
         <QuietClubNudge clubId={club.id} slug={club.slug} name={club.name ?? "This club"} writeTo={firstForum}
                         onPlan={canPlan ? () => setPlanning(true) : undefined} />
       )}
-      {open && club.id && club.slug && <FeaturedGoalStrip clubId={club.id} slug={club.slug} />}
+      {open && club.id && club.slug && (
+        <FeaturedGoalStrip clubId={club.id} slug={club.slug} archivedClub={club.status === "ACTIVE" ? undefined : club.name ?? "This club"} />
+      )}
       {/* Newcomers first meet what the club is about; members already know, and find it under About. */}
       {!member && (
         <section aria-labelledby="intro-heading" className="space-y-3 rounded-xl border bg-card p-4">

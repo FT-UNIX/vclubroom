@@ -61,6 +61,17 @@ describe("Challenges (E36-S02)", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/goals/{goalId}/checkin", { params: { path: { goalId: "c1" } } }));
   });
 
+  it("in an archived club the featured goal is read-only: no check-in, and it says why (GA-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [
+      { id: "c1", title: "A puzzle a day", featured: true, kind: "CHALLENGE", progress: "PERSONAL", itemCount: 0, myDone: 0, joiners: 3,
+        challenge: { currentStreak: 12, checkedInCount: 3, checkedIn: false, recent: [] } },
+    ] } as never);
+    wrap(<FeaturedGoalStrip clubId="club" slug="chess" archivedClub="Chess Club" />);
+    const strip = await screen.findByRole("region", { name: "Featured goal" });
+    expect(within(strip).getByText("Chess Club is archived, so this goal is read-only.")).toBeTruthy();
+    expect(within(strip).queryByRole("button")).toBeNull();
+  });
+
   it("the Today strip shows nothing when there's nothing", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [] } as never);
     wrap(<TodayStrip />);
