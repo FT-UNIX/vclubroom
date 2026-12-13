@@ -2,17 +2,19 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaPicker } from "./MediaPicker";
 import { uploadMedia } from "./uploadMedia";
+import { ApiError } from "@/shared/api/errors";
 
 vi.mock("./uploadMedia", async (original) => ({ ...(await original<typeof import("./uploadMedia")>()), uploadMedia: vi.fn() }));
 
-/** An upload that the test advances by hand: progress(p), done(id), fail(message). */
+/** An upload that the test advances by hand: progress(p), done(id), fail(message), refuse(error). */
 function controllableUpload() {
-  const control: { progress: (p: number) => void; done: (id: string) => void; fail: (m: string) => void; signal?: AbortSignal } = {} as never;
+  const control: { progress: (p: number) => void; done: (id: string) => void; fail: (m: string) => void; refuse: (e: unknown) => void; signal?: AbortSignal } = {} as never;
   vi.mocked(uploadMedia).mockImplementationOnce((_file, _purpose, onProgress, signal) => new Promise((resolve, reject) => {
     control.signal = signal;
     control.progress = (p) => onProgress?.(p);
     control.done = resolve;
     control.fail = (m) => reject(new Error(m));
+    control.refuse = reject;
   }));
   return control;
 }
@@ -22,6 +24,7 @@ const choose = (...files: File[]) => fireEvent.change(screen.getByLabelText("Cho
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(uploadMedia).mockReset();         // an upload a test never started mustn't answer the next test's
 });
 
 describe("MediaPicker", () => {
@@ -54,17 +57,25 @@ describe("MediaPicker", () => {
     expect(uploadMedia).not.toHaveBeenCalled();
   });
 
-  it("shows the server's reason when an upload fails, and removes files", async () => {
+  it("refuses a kind of file the server won't take before sending it (PT-32)", () => {
+    render(<MediaPicker purpose="POST_ATTACHMENT" onChange={vi.fn()} />);
+    choose(new File(["a"], "song.flac", { type: "audio/flac" }));
+    expect(screen.getByRole("alert").textContent?.trim()).toBe("song.flac can't be uploaded here. Use a picture, video or audio file.");
+    expect(uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it("says the server's refusal in the picker's words, and removes files", async () => {
     const upload = controllableUpload();
     const onChange = vi.fn();
     render(<MediaPicker purpose="POST_ATTACHMENT" onChange={onChange} />);
 
-    choose(new File(["a"], "song.flac", { type: "audio/flac" }));
-    await act(async () => upload.fail("Unsupported file type audio/flac"));
-    expect(screen.getByRole("alert").textContent).toBe("Unsupported file type audio/flac");
+    choose(new File(["a"], "song.mp3", { type: "audio/mpeg" }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalled());
+    await act(async () => upload.refuse(new ApiError(415, { status: 415, code: "MEDIA_TYPE_NOT_ALLOWED", detail: "Unsupported file type audio/mpeg" })));
+    expect(screen.getByRole("alert").textContent?.trim()).toBe("song.mp3 can't be uploaded here. Use a picture, video or audio file.");
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove song.flac" }));
-    expect(screen.queryByText(/song.flac/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove song.mp3" }));
+    expect(screen.queryByText(/song.mp3/)).toBeNull();
     expect(onChange).toHaveBeenLastCalledWith([], false);
   });
 
@@ -72,6 +83,7 @@ describe("MediaPicker", () => {
     const first = controllableUpload();
     render(<MediaPicker purpose="POST_ATTACHMENT" onChange={vi.fn()} />);
     choose(new File(["v"], "clip.mp4", { type: "video/mp4" }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalled());
     await act(async () => first.fail("Upload failed (500)"));
     expect(screen.getByRole("alert").textContent?.trim()).toBe("Couldn't upload. Try again.");
     expect(screen.queryByText(/500/)).toBeNull();
