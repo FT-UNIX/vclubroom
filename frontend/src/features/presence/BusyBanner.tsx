@@ -13,11 +13,10 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
   if (status?.mode !== "BUSY") return null;
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
-      {/* BB-2 */}
-      {/* BS-2; admins' health alerts added to the design lead's line (TO REVIEW) */}
-      <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> People see you're Busy. Phone
-        notifications and emails wait, except security notices, Help &amp; feedback replies{admin ? ", health alerts" : ""} and
-        events you're going to.</p>
+      {/* BB-2, status-feedback.md (2026-12-13): health alerts for admins only */}
+      <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications aren't emailed or pushed.
+        A few things still come through: security alerts, changes and reminders for events you're going to, things waiting
+        on your decision{admin ? ", health alerts" : ""}, and Help &amp; feedback replies.</p>
       <Button variant="outline" size="sm" disabled={save.isPending}
               onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toast.error(e.message) })}>
         Turn off Busy
