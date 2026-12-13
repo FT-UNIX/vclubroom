@@ -90,7 +90,7 @@ describe("ChatRoom", () => {
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
 
     write("again?");
-    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(2));
     const nonces = vi.mocked(api.POST).mock.calls.map((call) => (call[1] as { body: { clientNonce: string } }).body.clientNonce);
     expect(nonces[1]).toBe(nonces[0]);

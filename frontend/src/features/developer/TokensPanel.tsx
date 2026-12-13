@@ -8,6 +8,7 @@ import { Input } from "@/shared/ui/input";
 import { type CreatedToken, type Token, useRevokeToken, useTokens } from "./api";
 import { CreateTokenDialog } from "./CreateTokenDialog";
 import { MAX_ACTIVE_TOKENS, describeScopes } from "./scopes";
+import { Link } from "@/shared/navigation";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
@@ -26,7 +27,7 @@ export function TokensPanel() {
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
         Let your own scripts and apps use the Clubroom API as you, within the scopes you choose. Send the token in
-        an <code>Authorization: Bearer</code> header; the <a className="text-link underline underline-offset-4" href="/swagger-ui.html">API docs</a> name
+        an <code>Authorization: Bearer</code> header; the <Link className="text-link underline underline-offset-4" to="/developers/api">API docs</Link> name
         the scope each endpoint needs.
       </p>
       {created && (
@@ -61,7 +62,7 @@ export function TokensPanel() {
                 {token.lastUsedAt ? ` · Last used ${formatDateTime(token.lastUsedAt)}` : " · Never used"}
               </p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setRevoking(token)}>Revoke</Button>
+            <Button variant="outline" size="sm" onClick={() => setRevoking(token)}>Revoke…</Button>
           </li>
         ))}
       </ul>

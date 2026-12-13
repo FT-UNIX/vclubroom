@@ -5,7 +5,8 @@ export { ProfileLookForm } from "./ProfileLookForm";
 export { BlockedContent } from "./BlockedContent";
 export { useBlockedIds } from "./api";
 export { BlockedPeople } from "./BlockedPeople";
-export { useBlock, useBlocks, useProfile } from "./api";
+export { useProfile } from "./api";
+export { useBlock, useBlocks } from "./blocks";
 
 export { ProfilePictureForm } from "./ProfilePictureForm";
 export { ProfileLinksEditor } from "./ProfileLinksEditor";

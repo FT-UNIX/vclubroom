@@ -20,6 +20,6 @@ fn the_rust_backend_answers_and_knows_who_is_calling() {
 
         let token = Client::token(&c.ana.token(&["profile:read"]).await).get("/api/v2-probe/caller").await;
         assert_eq!(token.status(200).body["kind"], "token");
-        Client::anonymous().get("/api/v2-probe/caller").await.problem(401, "UNAUTHENTICATED");
+        Client::anonymous().get("/api/v2-probe/caller").await.problem(401, "SESSION_ENDED");
     });
 }

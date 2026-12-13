@@ -9,6 +9,9 @@ import { MessageButton } from "./MessageButton";
 import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
+
+setSignedInAs("u1");                       // drafts are kept per person (F408-1)
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -179,13 +182,13 @@ describe("ConversationPage (E27-S02)", () => {
     await screen.findByRole("list", { name: "Messages" });
     fireEvent.change(box(), { target: { value: "for c1 only" } });
     fireEvent.keyDown(box(), { key: "Enter" });                          // fails: stays, marked not sent, with Retry
-    expect(await screen.findByRole("button", { name: /retry/i })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("button", { name: /reply/i })[0]!);
     fireEvent.change(box(), { target: { value: "half a thought" } });   // a draft, replying to someone
 
     await router.navigate("/messages/c2");
     await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe(""));
-    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();   // c1's failed send isn't c2's to retry
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();   // c1's failed send isn't c2's to retry
     expect(screen.queryByText("for c1 only")).toBeNull();
     expect(screen.queryByText(/replying to/i)).toBeNull();
     fireEvent.change(box(), { target: { value: "c2's own words" } });
@@ -194,7 +197,7 @@ describe("ConversationPage (E27-S02)", () => {
     await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe("half a thought"));
     expect(screen.getByText(/replying to/i)).toBeTruthy();
     expect(screen.getByText("for c1 only")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /retry/i }));      // and Retry still sends to c1
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));      // and Retry still sends to c1
     const toC1 = () => (vi.mocked(api.POST).mock.calls as unknown as [string, { params?: { path?: { conversationId?: string } } }][])
       .filter(([path, init]) => path.endsWith("/messages") && init.params?.path?.conversationId === "c1");
     await waitFor(() => expect(toC1()).toHaveLength(2));
@@ -226,7 +229,7 @@ describe("ConversationPage (E27-S02)", () => {
 
     await router.navigate("/messages/c1");
     expect(await screen.findByText("sent on the way out")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /retry/i })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {
@@ -329,10 +332,10 @@ describe("ConversationPage (E27-S02)", () => {
     expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
   });
 
-  it("says when I can't write anymore, instead of a composer", async () => {
+  it("says when I can't write any more, instead of a composer", async () => {
     backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false } });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
-    expect(await screen.findByText(/You can't send messages here anymore/)).toBeTruthy();
+    expect(await screen.findByText(/You can't send messages here any more/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
   });
 });
@@ -370,6 +373,10 @@ describe("groups (E27-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
     fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
+    const removed = lastUndoToast(toast);                                                            // DC-1: Undo first
+    expect(removed.message).toBe("Cy was removed.");
+    expect(api.DELETE).not.toHaveBeenCalled();
+    removed.expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",
       { params: { path: { conversationId: "c1", userId: "u-cy" } } }));
     const addable = screen.getByRole("list", { name: "Friends to add" });
@@ -397,6 +404,8 @@ describe("groups (E27-S03)", () => {
       { params: { path: { conversationId: "c1" } }, body: { description: "Sunday hikes" } }));
     expect(screen.getByRole("img", { name: "The group's current picture" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("group", { name: "Picture" })).getByRole("button", { name: "Remove" }));
+    expect(screen.queryByRole("img", { name: "The group's current picture" })).toBeNull();      // DC-1: gone at once, with Undo
+    lastUndoToast(toast).expire();
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/picture",
       { params: { path: { conversationId: "c1" } }, body: { mediaId: null } }));
   });
