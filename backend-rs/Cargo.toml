@@ -27,6 +27,7 @@ media = { path = "crates/areas/media" }
 moderation = { path = "crates/areas/moderation" }
 notify = { path = "crates/areas/notify" }
 ops = { path = "crates/areas/ops" }
+posts = { path = "crates/areas/posts" }
 social = { path = "crates/areas/social" }
 
 axum = { version = "0.8.9", default-features = false }

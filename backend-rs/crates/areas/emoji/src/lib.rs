@@ -371,8 +371,45 @@ async fn remove_emoji(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The name in a custom emoji token, `:name:` (Java's `EmojiCatalog.TOKEN`: 2 to 32 of a-z, 0-9 and _), or None.
+#[must_use]
+pub fn token_name(value: &str) -> Option<&str> {
+    let name = value.strip_prefix(':')?.strip_suffix(':')?;
+    let ok = (2..=32).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    ok.then_some(name)
+}
+
+/// Whether `:name:` is an emoji of that set (`club` None: the Community's), as Java's `EmojiCatalog.exists`.
+///
+/// # Errors
+/// The database's.
+pub async fn exists(conn: &mut PgConnection, club: Option<Uuid>, token: &str) -> Result<bool, sqlx::Error> {
+    let Some(name) = token_name(token) else {
+        return Ok(false);
+    };
+    let found = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM emoji.emoji WHERE club_id IS NOT DISTINCT FROM $1 AND name = $2) AS "found!""#,
+        club,
+        name
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(found)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tokens_are_java_s() {
+        assert_eq!(super::token_name(":party_parrot:"), Some("party_parrot"));
+        assert_eq!(super::token_name(":ab:"), Some("ab"));
+        for not in [":a:", ":Party:", "party", ":with space:", "::", ":é_x:"] {
+            assert_eq!(super::token_name(not), None, "{not}");
+        }
+        assert_eq!(super::token_name(&format!(":{}:", "a".repeat(33))), None);
+    }
+
     use super::*;
 
     #[test]

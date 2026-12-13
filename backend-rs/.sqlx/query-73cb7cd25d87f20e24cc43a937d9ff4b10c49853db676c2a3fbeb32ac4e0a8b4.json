@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM forum.reactions WHERE target_type = $1 AND target_id = $2 AND user_id = $3 AND emoji = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "73cb7cd25d87f20e24cc43a937d9ff4b10c49853db676c2a3fbeb32ac4e0a8b4"
+}

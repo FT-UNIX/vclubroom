@@ -134,6 +134,25 @@ impl ObjectStore {
         })
     }
 
+    /// A GET URL for a private file, good for `ttl` from `now` (Java's `presignDownload`): what private attachments
+    /// are shown with, to people already allowed to see them.
+    ///
+    /// # Errors
+    /// A bucket name that can't be in a URL.
+    pub fn presign_download(
+        &self,
+        bucket: &str,
+        key: &str,
+        ttl: Duration,
+        now: OffsetDateTime,
+    ) -> Result<String, StorageError> {
+        let bucket = self.bucket(&self.public, bucket)?;
+        let get = bucket.get_object(Some(&self.credentials), key);
+        let at =
+            jiff::Timestamp::from_second(now.unix_timestamp()).map_err(|e| StorageError::Address(e.to_string()))?;
+        Ok(get.sign_with_time(ttl, &at).to_string())
+    }
+
     /// What's under `key`, or None.
     ///
     /// # Errors
