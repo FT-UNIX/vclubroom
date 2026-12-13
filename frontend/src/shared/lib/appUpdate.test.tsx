@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorView } from "@/app/ErrorView";
 import { TestRouter } from "@/shared/navigation/testing";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
@@ -19,8 +19,29 @@ describe("the update bar (UP-1, EF-4)", () => {
       noteServerVersion(null, "v1.5.0");                    // the backend doesn't send it yet
       noteServerVersion("v1.6.0", "");                      // development and tests
       noteServerVersion("v1.6.0", "local");
+      noteServerVersion("v1.6.0", "dev");
+      noteServerVersion("v1.4.9", "v1.5.0");                // an older (rolled back) server isn't an update
     });
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");             // the region is there, and says nothing
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+  });
+
+  it("isn't offered again for a release this tab already reloaded for (an old cached file can't keep it up)", () => {
+    sessionStorage.setItem("clubroom:reloaded-for", "1.5.1");
+    render(<UpdateBar />);
+    act(() => noteServerVersion("v1.5.1", "v1.5.0"));
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+    act(() => noteServerVersion("v1.5.2", "v1.5.0"));                    // a newer one still is
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    sessionStorage.clear();
+  });
+
+  it("says unsent text will be lost when drafts can't be kept", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("off"); });
+    render(<UpdateBar />);
+    act(() => noteServerVersion("v1.5.1", "v1.5.0"));
+    expect(screen.getByRole("status").textContent).toBe("Clubroom was updated. Reload to get the new version. Text you haven't sent will be lost.");
+    setItem.mockRestore();
   });
 
   it("says Clubroom was updated, with Reload, and a minor release can be hidden", () => {
@@ -29,7 +50,8 @@ describe("the update bar (UP-1, EF-4)", () => {
     expect(screen.getByRole("status").textContent).toContain("Clubroom was updated. Reload to get the new version.");
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
   it("adds that unsent files need adding again only while a composer holds one", () => {

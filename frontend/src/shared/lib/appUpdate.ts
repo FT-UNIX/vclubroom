@@ -22,14 +22,26 @@ let state: AppUpdate = { behind: false, required: false, hidden: false };
 const listeners = new Set<() => void>();
 const set = (next: AppUpdate) => { state = next; listeners.forEach((l) => l()); };
 
+const newer = (a: Semver, b: Semver) => a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
+
+/** The release a Reload was for: if the tab still gets older code after it (a cache), the bar doesn't come back for it. */
+const RELOADED_FOR = "clubroom:reloaded-for";
+let latest: Semver | null = null;
+function reloadedFor(): string | null {
+  try { return sessionStorage.getItem(RELOADED_FOR); } catch { return null; }
+}
+
 /**
- * UP-1 (EF-4): an API response's X-Clubroom-Version. A release other than this build's means the tab is behind; until
- * the backend sends the header, nothing happens. Development builds ("local", "ci", "") never compare.
+ * UP-1 (EF-4): an API response's X-Clubroom-Version. Only a release newer than this build's means the tab is behind (an
+ * older or rolled-back server doesn't); until the backend sends the header, nothing happens. Development builds
+ * ("local", "ci", "dev", "") never compare. Once a Reload was for that release, it isn't offered again in this tab:
+ * version skew (an old cached file) can't leave a bar that Reload can't clear.
  */
 export function noteServerVersion(header: string | null, build = BUILD_VERSION) {
   const server = parse(header);
   const mine = parse(build);
-  if (!server || !mine || server.join(".") === mine.join(".")) return;
+  if (!server || !mine || !newer(server, mine) || reloadedFor() === server.join(".")) return;
+  latest = server;
   const required = server[0] > mine[0];
   if (state.behind && state.required === required) return;
   set({ behind: true, required, hidden: state.hidden && !required });
@@ -51,6 +63,7 @@ export function useAppUpdate(): AppUpdate {
 
 /** For tests. */
 export function resetAppUpdate() {
+  latest = null;
   set({ behind: false, required: false, hidden: false });
 }
 
@@ -88,5 +101,6 @@ export function isStaleCodeError(error: unknown): boolean {
  */
 export function reloadForUpdate() {
   keepUnsentAsDrafts(readDraft, writeDraft);
+  try { if (latest) sessionStorage.setItem(RELOADED_FOR, latest.join(".")); } catch { /* no storage: it may show again */ }
   window.location.reload();
 }
