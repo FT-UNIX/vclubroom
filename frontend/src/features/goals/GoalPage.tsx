@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import { BackLink } from "@/shared/ui/BackLink";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useOutletContext, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
@@ -10,7 +11,7 @@ import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useAnnounceMyFinishes, useChangeGoal, useDeleteGoal, useGoal, useJoinGoal, useShareFinish } from "./api";
+import { changeGoalKey, useAnnounceMyFinishes, useChangeGoal, useDeleteGoal, useGoal, useJoinGoal, useShareFinish } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
 import { readOnlyLine } from "./FeaturedGoalStrip";
@@ -39,6 +40,8 @@ export function GoalPage() {
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
   const [ending, setEnding] = useState(false);
+  const queryClient = useQueryClient();
+  const reopenedToast = useRef<string | number | null>(null);    // GL-1 review: its Undo goes once End or Reopen is pressed again
   const join = useJoinGoal(goalId);
   const announceMine = useAnnounceMyFinishes(goalId);
   const share = useShareFinish(goalId);
@@ -64,15 +67,23 @@ export function GoalPage() {
   // #1097 (R2CG-29): leaving goes at once with Undo; progress is kept 30 days anyway (U-125 A)
   const joined = !!goal.joined && !undo.isHidden("leave");
   const leave = () => undo.run("leave", { message: `You left ${goal.title}.`, commit: () => join.mutateAsync(false) });
+  const dropReopenedUndo = () => {
+    if (reopenedToast.current !== null && typeof toast.dismiss === "function") toast.dismiss(reopenedToast.current);
+    reopenedToast.current = null;
+  };
   const reopen = () => change.mutate({ archived: false }, {
     onError,
-    onSuccess: () => toast.success(`${goal.title} is open again.`, { duration: UNDO_MS, action: {
-      // GL-1: undoing ends it again, and nobody is told twice (the server sends GOAL_ENDED once), so no Undo of that
-      label: "Undo", onClick: () => {
-        if (change.isPending) return;                                     // GL-1 review: no race with a Reopen still out
-        change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${goal.title} ended.`) });
-      },
-    } }),
+    onSuccess: () => {
+      reopenedToast.current = toast.success(`${goal.title} is open again.`, { duration: UNDO_MS, action: {
+        // GL-1: undoing ends it again, and nobody is told twice (the server sends GOAL_ENDED once), so no Undo of that
+        label: "Undo", onClick: () => {
+          // GL-1 review: read now, not from the render that made the toast, so a change still out can't race
+          if (queryClient.isMutating({ mutationKey: changeGoalKey(goalId) }) > 0) return;
+          reopenedToast.current = null;
+          change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${goal.title} ended.`) });
+        },
+      } });
+    },
   });
   const shareFinish = () => share.mutate(undefined, {
     onSuccess: () => toast.success(`Shared in ${club.name ?? "the club"}'s chat.`),
@@ -186,7 +197,7 @@ export function GoalPage() {
           )}
           {/* GL-1: ending tells everyone who joined (#1391), so it asks first; reopening is a quiet correction, with Undo */}
           <Button variant="outline" size="sm" aria-disabled={change.isPending || undefined}
-                  onClick={() => { if (change.isPending) return; if (goal.archived) reopen(); else setEnding(true); }}>
+                  onClick={() => { if (change.isPending) return; dropReopenedUndo(); if (goal.archived) reopen(); else setEnding(true); }}>
             {goal.archived ? "Reopen goal" : "End goal"}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>

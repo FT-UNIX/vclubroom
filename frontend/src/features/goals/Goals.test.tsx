@@ -10,7 +10,9 @@ import { GoalPage } from "./GoalPage";
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 const toastSuccess = vi.fn();
 const toastPlain = vi.fn();
-vi.mock("sonner", () => ({ toast: Object.assign((...a: unknown[]) => toastPlain(...a), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }));
+const toastDismiss = vi.fn();
+vi.mock("sonner", () => ({ toast: Object.assign((...a: unknown[]) => toastPlain(...a),
+  { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn(), dismiss: (...a: unknown[]) => toastDismiss(...a) }) }));
 
 const ana = { id: "u1", login: "ana", displayName: "Ana" };
 const dune = { id: "g1", clubId: "c1", title: "Read Dune", kind: "MILESTONES", progress: "PERSONAL", featured: true, archived: false,
@@ -93,6 +95,26 @@ describe("Club goals (E36-S01)", () => {
     reopened.action.onClick();                                          // Undo ends it again: told as ended, no Undo
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune ended."));
     expect(api.PATCH).toHaveBeenLastCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: true } });
+  });
+
+  it("an old Reopen toast's Undo goes once End or Reopen is pressed again, and never races a change (GL-1 review)", async () => {
+    vi.mocked(api.GET).mockResolvedValueOnce({ data: { ...dune, archived: true, ended: true, endedBefore: true } } as never)
+      .mockReturnValue(new Promise(() => {}) as never);                     // refetches never answer: the PATCHes decide
+    const open = { ...dune, endedBefore: true }, closed = { ...open, archived: true, ended: true };
+    vi.mocked(api.PATCH).mockResolvedValueOnce({ data: open } as never).mockResolvedValueOnce({ data: closed } as never)
+      .mockReturnValueOnce(new Promise(() => {}) as never);                 // the second Reopen stays out
+    toastSuccess.mockReturnValueOnce("reopened-1");
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen goal" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune is open again.", expect.anything()));
+    const firstUndo = (toastSuccess.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick;
+    fireEvent.click(await screen.findByRole("button", { name: "End goal" }));
+    expect(toastDismiss).toHaveBeenCalledWith("reopened-1");               // its Undo is gone
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "End goal" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen goal" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledTimes(3));
+    firstUndo();                                                            // pressed anyway, while the Reopen is out
+    expect(api.PATCH).toHaveBeenCalledTimes(3);
   });
 
   it("ending a goal that ended before says nobody is told again (GL-1)", async () => {

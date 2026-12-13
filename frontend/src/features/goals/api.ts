@@ -57,9 +57,13 @@ export function useCreateGoal(clubId: string) {
     "Couldn't create the goal.");
 }
 
+/** The key every change of one goal runs under, so a page can tell whether one is still out (GL-1). */
+export const changeGoalKey = (goalId: string) => ["goal", goalId, "change"];
+
 export function useChangeGoal(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: changeGoalKey(goalId),
     mutationFn: async (change: components["schemas"]["GoalChange"]) => {
       const { data, error } = await api.PATCH("/api/goals/{goalId}", { params: { path: { goalId } }, body: change });
       if (error) throw problem(error, "Couldn't change the goal.");
