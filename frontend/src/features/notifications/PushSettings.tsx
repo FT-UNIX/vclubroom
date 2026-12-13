@@ -57,7 +57,7 @@ export function ThisDeviceCard() {
             </Button>
           )}
           <Button variant="outline" size="sm" disabled={!online || turnOff.isPending}
-                  onClick={() => turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device.") })}>
+                  onClick={() => turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device."), onError: () => toast.error("Couldn't turn off push. Try again.") })}>
             Turn off
           </Button>
         </div>
