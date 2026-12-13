@@ -44,6 +44,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
 
   const later = () => { notNow(userId); setClosed(true); };
   const on = () => {
+    if (turnOn.isPending) return;                             // FC2-5: aria-disabled while it works
     if (state === "install") { setGuide(true); setClosed(true); return; }     // iOS in the browser: the Home Screen first (PU-2)
     turnOn.mutate(undefined, {
       onSuccess: (outcome) => {
@@ -58,7 +59,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
     <section aria-label="Notification offer" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
       <p className="mr-auto">{text}</p>
       {!online && <span className="text-xs text-muted-foreground">You're offline.</span>}
-      <Button variant="outline" size="sm" disabled={!online || turnOn.isPending} onClick={on}>Turn on</Button>
+      <Button variant="outline" size="sm" disabled={!online} aria-disabled={turnOn.isPending || undefined} onClick={on}>Turn on</Button>
       <Button variant="ghost" size="sm" onClick={later}>Not now</Button>
     </section>
   );

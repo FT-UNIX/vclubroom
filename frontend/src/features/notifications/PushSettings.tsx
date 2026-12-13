@@ -55,7 +55,8 @@ export function ThisDeviceCard() {
   if (isPending) return <Skeleton className="h-20" />;
   const offline = !online && <p className="text-sm text-muted-foreground">You're offline.</p>;
 
-  const on = () => turnOn.mutate(undefined, {
+  // FC2-5: the buttons stay focusable while they work (aria-disabled), and a press then does nothing
+  const on = () => !turnOn.isPending && turnOn.mutate(undefined, {
     onSuccess: (outcome) => sayOutcome(outcome, () => setHelp("blocked")),
     onError: () => toast.error("Couldn't turn on push.", { action: { label: "Try again", onClick: on } }),
   });
@@ -67,13 +68,13 @@ export function ThisDeviceCard() {
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex items-center gap-2 text-sm"><BellIcon aria-hidden="true" className="size-4" /> Push on this device: On</p>
           {mine && (
-            <Button variant="ghost" size="sm" disabled={!online || test.isPending}
-                    onClick={() => test.mutate(mine.id, { onError: (e) => toast.error(testFailure(e)) })}>
+            <Button variant="ghost" size="sm" disabled={!online} aria-disabled={test.isPending || undefined}
+                    onClick={() => { if (!test.isPending) test.mutate(mine.id, { onError: (e) => toast.error(testFailure(e)) }); }}>
               Send a test
             </Button>
           )}
-          <Button variant="outline" size="sm" disabled={!online || turnOff.isPending}
-                  onClick={() => turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device."), onError: () => toast.error("Couldn't turn off push. Try again.") })}>
+          <Button variant="outline" size="sm" disabled={!online} aria-disabled={turnOff.isPending || undefined}
+                  onClick={() => !turnOff.isPending && turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device."), onError: () => toast.error("Couldn't turn off push. Try again.") })}>
             Turn off
           </Button>
         </div>
@@ -81,7 +82,7 @@ export function ThisDeviceCard() {
       {state === "off" && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex items-center gap-2 text-sm"><BellOffIcon aria-hidden="true" className="size-4" /> Push on this device: Off</p>
-          <Button variant="outline" size="sm" disabled={!online || turnOn.isPending} onClick={on}>Turn on</Button>
+          <Button variant="outline" size="sm" disabled={!online} aria-disabled={turnOn.isPending || undefined} onClick={on}>Turn on</Button>
         </div>
       )}
       {state === "blocked" && (
