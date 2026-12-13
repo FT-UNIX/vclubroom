@@ -21,12 +21,16 @@ class SupportNotificationListener {
     static final java.util.regex.Pattern LINK = java.util.regex.Pattern.compile(
         "(?i)\\b(?:[a-z][a-z0-9+.-]*://|www\\.|[a-z0-9-]+(?:\\.[a-z0-9-]+)+/)\\S");
 
-    static final String WITH_LINK = "The team's answer has a link. Open Clubroom to see it on the ticket's page.";
+    /** HS-4: people call it a request. Our own link to it is fine in email; only links from the reply stay out. */
+    static final String WITH_LINK = "The team's answer includes a link. Read it on your request page: ";
 
     private final NotificationDispatcher dispatcher;
+    private final String publicUrl;
 
-    SupportNotificationListener(NotificationDispatcher dispatcher) {
+    SupportNotificationListener(NotificationDispatcher dispatcher,
+                                @org.springframework.beans.factory.annotation.Value("${app.public-url}") String publicUrl) {
         this.dispatcher = dispatcher;
+        this.publicUrl = publicUrl.replaceAll("/+$", "");
     }
 
     @ApplicationModuleListener
@@ -47,7 +51,7 @@ class SupportNotificationListener {
         }
         // #1228: a reply with a link (a data copy's download, say) is never copied into the notice or its email; the
         // link stays on the ticket's page.
-        String body = LINK.matcher(e.body()).find() ? WITH_LINK
+        String body = LINK.matcher(e.body()).find() ? WITH_LINK + publicUrl + link(e.number())
             : e.body().length() <= EXCERPT ? e.body() : e.body().substring(0, EXCERPT) + "…";
         dispatcher.dispatch(new NotificationDraft(NotificationType.SUPPORT_TICKET_REPLIED,
             e.ref() + ": the team answered “" + e.title() + "”", body,
