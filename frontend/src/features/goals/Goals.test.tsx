@@ -136,6 +136,12 @@ describe("Club goals (E36-S01)", () => {
     expect(await screen.findByRole("button", { name: "Delete…" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reopen goal" })).toBeNull();
     expect(screen.queryByText(/You can reopen it/)).toBeNull();
+    cleanup();
+
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true } } as never);   // F460-3: no date sent
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    expect(await screen.findByRole("button", { name: "Reopen goal" })).toBeTruthy();
+    expect(screen.queryByText(/You can reopen it/)).toBeNull();
   });
 
   it("ending a goal that ended before says nobody is told again (GL-1)", async () => {

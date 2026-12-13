@@ -72,8 +72,11 @@ export function GoalPage() {
     if (reopenedToast.current !== null && typeof toast.dismiss === "function") toast.dismiss(reopenedToast.current);
     reopenedToast.current = null;
   };
-  const changing = change.isPending;
-  const reopenUntil = goal.archived ? reopenDay(goal.reopenUntil) : null;                                  // End or Reopen waits for its answer (GL-1 review)
+  const changing = change.isPending;                                  // End or Reopen waits for its answer (GL-1 review)
+  // F460-3: the last day Reopen works, for the line; without one (an older server) Reopen shows with no line, and the
+  // server still refuses a late one
+  const reopenUntil = goal.archived ? reopenDay(goal.reopenUntil) : null;
+  const canReopen = goal.archived && (!goal.reopenUntil || reopenUntil !== null);
   const reopen = () => change.mutate({ archived: false }, {
     // GL-1: a page from before the 7 days ran out says so, and reads the goal again (its Reopen goes)
     onError: (error) => {
@@ -206,7 +209,7 @@ export function GoalPage() {
             </Button>
           )}
           {/* GL-1: ending tells everyone who joined (#1391), so it asks first; reopening is a quiet correction, with Undo */}
-          {(!goal.archived || reopenUntil) && (
+          {(!goal.archived || canReopen) && (
             <Button variant="outline" size="sm" aria-disabled={changing || undefined}
                     onClick={() => { if (changing) return; dropReopenedUndo(); if (goal.archived) reopen(); else setEnding(true); }}>
               {/* F460-2: says it's working while the reopen is out */}
