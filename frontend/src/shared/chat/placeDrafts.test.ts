@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { dropDrafts, noteSessionPerson, readDraft, readReply, resetDraftsForTests, writeDraft, writeReply } from "./placeDrafts";
+import { noteSessionPerson, readDraft, readReply, resetDraftsForTests, writeDraft, writeReply } from "./placeDrafts";
 
 afterEach(() => { sessionStorage.clear(); resetDraftsForTests(); });
 
@@ -36,15 +36,5 @@ describe("place drafts by person (SO-1, #1359)", () => {
     noteSessionPerson("ana");
     expect(readDraft("bea", "c2")).toBe("");
     expect(sessionStorage.getItem("clubroom:u:bea:draft.c2")).toBeNull();
-  });
-
-  it("logging out leaves no drafts in the tab", () => {
-    writeDraft("ana", "c1", "private");
-    sessionStorage.setItem("clubroom.draft.c9", "old");
-    sessionStorage.setItem("clubroom:theme", "dark");
-    dropDrafts();
-    expect(readDraft("ana", "c1")).toBe("");
-    expect(sessionStorage.getItem("clubroom.draft.c9")).toBeNull();
-    expect(sessionStorage.getItem("clubroom:theme")).toBe("dark");  // only drafts go
   });
 });

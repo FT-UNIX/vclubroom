@@ -5,7 +5,8 @@
  *
  * SO-1 (#1359, SD-4): keyed by person, `clubroom:u:{personId}:draft.{place}` and `…:reply.{place}`, so whoever logs in
  * next in this tab (a shared computer, or switch-off day's new login) never sees someone else's half-written message.
- * Logging out drops the person's drafts. Nothing is kept for nobody: without a person, drafts live as long as the page.
+ * Logging out keeps them (U-190 B): the same person logging back in finds them again. Nothing is kept for nobody:
+ * without a person, drafts live as long as the page.
  */
 const OLD_DRAFT = "clubroom.draft.";
 const OLD_REPLY = "clubroom.reply.";
@@ -75,11 +76,6 @@ export function readReply<M>(person: string | undefined, place: string | undefin
 export const writeReply = (person: string | undefined, place: string | undefined, message: unknown) => {
   if (person && place) write(key(person, "reply", place), message ? JSON.stringify(message) : null);
 };
-
-/** Logging out (SO-1): the person's drafts and replies leave the tab with them. */
-export function dropDrafts() {
-  for (const k of keys()) if (k.startsWith("clubroom:u:") || k.startsWith(OLD_DRAFT) || k.startsWith(OLD_REPLY)) write(k, null);
-}
 
 /** Tests only: forget what this page load noted. */
 export function resetDraftsForTests() {
