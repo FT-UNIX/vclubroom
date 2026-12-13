@@ -64,6 +64,9 @@ export function MembersPage() {
   }
   const removable = (member: Member) => canRemove && actsOn(member);
   const assignable = (member: Member) => canAssign && actsOn(member);
+  /** Why a manager sees no buttons on a row (R2C-1, from the club management branch): someone who can do more. */
+  const above = (member: Member) => (canAssign || canRemove) && !member.owner && member.userId !== me?.id
+    && !membership?.owner && !!roles && !actsOn(member);
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const total = data?.pages[0]?.totalElements ?? 0;
 
@@ -98,6 +101,7 @@ export function MembersPage() {
                   <Badge key={role.id} variant={role.system ? "default" : "secondary"}>{role.name}</Badge>
                 ))}
               </div>
+              {above(member) && <span className="text-xs text-muted-foreground">Has powers you don't have</span>}
               {assignable(member) && (
                 <Button variant="ghost" size="sm" aria-label={`Roles of ${member.displayName}`} onClick={() => setAssigning(member)}>
                   Roles

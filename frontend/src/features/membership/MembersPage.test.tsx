@@ -91,6 +91,7 @@ describe("MembersPage", () => {
     expect(screen.getByRole("button", { name: "Remove Dee Treasurer" })).toBeTruthy();          // Treasurer: MEMBER_REMOVE, mine too
     expect(screen.queryByRole("button", { name: "Remove Cy Lead" })).toBeNull();              // Event lead can do more than I can
     expect(screen.queryByRole("button", { name: "Remove and block Cy Lead" })).toBeNull();
+    expect(screen.getAllByText("Has powers you don't have")).toHaveLength(1);                // only on Cy's row
 
     // the page is older than Dee's new role
     vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_ABOVE_YOU",
