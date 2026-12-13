@@ -50,8 +50,11 @@ class TimelineProjector {
 
     @ApplicationModuleListener
     void on(ClubArchived e) {
+        if (entries.projectedAt(e.clubId(), "ARCHIVED:" + e.clubId() + ":" + e.endedEra(), e.occurredAt())) {
+            return;                                                         // projected before the key named the moment
+        }
         record(e.clubId(), e.endedEra(), TimelineEntryType.ARCHIVED, e.archivedBy(), null,
-            Map.of("reason", e.reason() == null ? "" : e.reason()), e.occurredAt(),
+            Map.of("reason", e.reason() == null ? "" : e.reason(), "by", e.by()), e.occurredAt(),
             "ARCHIVED:" + e.clubId() + ":" + e.endedEra() + ":" + e.occurredAt());   // #1206: one per archival, restored or not
     }
 
