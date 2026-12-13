@@ -28,6 +28,21 @@ describe("an admin's sign-in link (R7E-3, #1221)", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/settings/security?restored=1"));
   });
 
+  it("keeps focus on Log in while it logs in, and a second press does nothing (LF-3, PT-30)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { login: "rui" } } as never);
+    vi.mocked(api.POST).mockReturnValue(new Promise(() => {}) as never);       // still logging in
+    renderPage();
+    const button = await screen.findByRole("button", { name: "Log in" });
+    button.focus();
+    fireEvent.click(button);
+    const busy = await screen.findByRole("button", { name: "Logging in…" });
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    expect(busy.hasAttribute("disabled")).toBe(false);
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
   it("says when the link is spent or expired", async () => {
     vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404, code: "SIGN_IN_LINK_INVALID" } as never));
     renderPage();

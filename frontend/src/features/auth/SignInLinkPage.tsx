@@ -30,6 +30,7 @@ export function SignInLinkPage() {
     mutationFn: async () => (await api.POST("/api/public/sign-in-link", { body: { token } })).data,
     onSuccess: (answer) => window.location.assign(answer?.next || "/"),
   });
+  const busy = use.isPending || use.isSuccess;                     // logging in, or leaving for the next page
   // F351-2: unknown (404), used or expired (410) or malformed (400) all read the same: this link is spent
   const spent = (error: unknown) => error instanceof ApiError && [400, 404, 410].includes(error.status);
   const failed = !token || spent(preview.error) || spent(use.error);
@@ -56,7 +57,8 @@ export function SignInLinkPage() {
           ) : (
             <>
               {/* errors: shown under the button */}
-              <Button className="w-full" disabled={use.isPending || use.isSuccess} onClick={() => use.mutate()}>{use.isPending || use.isSuccess ? "Logging in…" : "Log in"}</Button>
+              {/* LF-3 (PT-30, FC2-5): aria-disabled while it logs in, so focus stays on it; a second press does nothing */}
+              <Button className="w-full" aria-disabled={busy || undefined} onClick={() => { if (!busy) use.mutate(); }}>{busy ? "Logging in…" : "Log in"}</Button>
               {use.isError && <p role="alert" className="text-destructive">Couldn't log in. Try again.</p>}
             </>
           )}
