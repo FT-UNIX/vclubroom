@@ -1,6 +1,5 @@
 import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, LinkIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { SheetHandle } from "@/shared/ui/SheetHandle";
 import { Button } from "@/shared/ui/button";
@@ -9,6 +8,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { QUICK_REACTIONS, ReactionPicker } from "@/shared/ui/ReactionBar";
+import { copyText } from "@/shared/lib/copyText";
 
 /**
  * What can be done with one message (E58-S03, AUDIT P-3). Each place passes only what it allows for this message and
@@ -36,14 +36,7 @@ export type MessageActionSpec = {
 const LONG_PRESS_MS = 450;
 const MOVE_TOLERANCE_PX = 10;
 
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("Copied.");
-  } catch {
-    toast.error("Couldn't copy it. Select the text instead.");
-  }
-}
+const copy = (text: string, what = "Text") => copyText(text, what);
 
 /**
  * The actions for one message row: a hover toolbar on desktop (React, Reply, Edit, and "…" for the rest), and on touch
@@ -316,7 +309,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         <div className="py-1">
           {spec.onReply && <button type="button" onClick={then(spec.onReply)} className={sheetRow}><CornerUpLeftIcon aria-hidden="true" /> Reply</button>}
           {spec.copyText && <button type="button" onClick={then(() => void copy(spec.copyText!))} className={sheetRow}><CopyIcon aria-hidden="true" /> Copy text</button>}
-          {link && <button type="button" onClick={then(() => void copy(link))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
+          {link && <button type="button" onClick={then(() => void copy(link, "Link"))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
           {spec.onEdit && <button type="button" onClick={then(spec.onEdit)} className={sheetRow}><PencilIcon aria-hidden="true" /> Edit</button>}
           {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report</button>}
           {spec.more?.map((item) => (

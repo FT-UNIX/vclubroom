@@ -17,6 +17,7 @@ import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
+import { copyText } from "@/shared/lib/copyText";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -121,8 +122,7 @@ export function isStreetAddress(place: string): boolean {
  */
 function PlaceActions({ place }: { place: string }) {
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
-  const copy = () => navigator.clipboard?.writeText(place)
-    .then(() => toast.success("Place copied."), () => toast.error("Couldn't copy. Select the place and copy it."));
+  const copy = () => copyText(place, "Place");
   return (
     <span className="inline-flex gap-1">
       {isStreetAddress(place) && (
