@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -41,13 +41,35 @@ describe("AdminClubsPage", () => {
     expect((screen.getByRole("button", { name: "Make owner" }) as HTMLButtonElement).disabled).toBe(true);   // pick someone first
   });
 
+  it("restores a club archived less than 30 days ago, and only then (CM2-7, #1206)", async () => {
+    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
+    const old = { ...chess, id: "c3", name: "Go Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: "2026-01-01T10:00:00Z" }] };
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [recent, old], page: 0, size: 100, totalElements: 2 } } as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: { ...recent, status: "ACTIVE" } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><AdminClubsPage /></TestRouter></QueryClientProvider>);
+
+    const buttons = await screen.findAllByRole("button", { name: "Restore…" });
+    expect(buttons).toHaveLength(1);                                             // Go Club is past the 30 days
+    expect(buttons[0]!.getAttribute("aria-describedby")).toBe("restore-until-c2");
+    expect(document.getElementById("restore-until-c2")!.textContent).toMatch(/^Until (today|tomorrow|\w{3} \d{1,2} \w{3}( \d{4})?)$/);   // WQ-14, shown
+    fireEvent.click(buttons[0]!);
+    expect(screen.getByRole("dialog").textContent).toContain("Events cancelled by the archive stay cancelled.");
+    fireEvent.click(screen.getByRole("button", { name: "Restore club" }));
+    expect(api.POST).not.toHaveBeenCalledWith("/api/admin/clubs/{clubId}/restore", expect.anything());          // a reason first
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Reason (required)"), { target: { value: "Archived the wrong club" } });
+    fireEvent.click(screen.getByRole("button", { name: "Restore club" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/restore",
+      { params: { path: { clubId: "c2" } }, body: { reason: "Archived the wrong club" } }));
+    expect(toast.success).toHaveBeenCalledWith("Robot Lab is open again.");
+  });
+
   it("archives an active club with a reason", async () => {
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Archive…" }));
     const confirm = screen.getByRole("button", { name: "Archive club" }) as HTMLButtonElement;
     fireEvent.click(confirm);                                                     // a reason is required
-    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: " Inactive for a year " } });
     fireEvent.click(confirm);
 
@@ -55,5 +77,20 @@ describe("AdminClubsPage", () => {
       { params: { path: { clubId: "c1" } }, body: { reason: "Inactive for a year" } }));
     expect(toast.success).toHaveBeenCalledWith("Chess Club was archived.");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("still archives when the counts can't load, with the general line (CM2-7)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path.endsWith("/archive-preview")
+      ? Promise.reject(new Error("down"))
+      : Promise.resolve({ data: { items: [chess], page: 0, size: 100, totalElements: 1 } })) as never);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Archive…" }));
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/archive-preview", expect.anything()));
+    expect(screen.getByRole("dialog").textContent).toContain("Members are told. Upcoming events are cancelled and the people going are told.");
+    fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: "Inactive" } });
+    fireEvent.click(screen.getByRole("button", { name: "Archive club" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/archive",
+      { params: { path: { clubId: "c1" } }, body: { reason: "Inactive" } }));
   });
 });

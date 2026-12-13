@@ -12,7 +12,7 @@ const MAX_ATTACHMENTS = 4;
  * attachment, and waits for its uploads. The paperclip inside the field at the left, the emoji button and Send at the
  * right. `:name` suggests the place's emoji; in a group DM, `@` suggests its people (E38-S03).
  */
-export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…", maxLength = 4000, attachments = true, people = [], above, draftKey, draftOwner }: {
+export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…", maxLength = 4000, attachments = true, people = [], above, draftKey }: {
   onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; placeholder?: string; maxLength?: number;
   /** The paperclip (U-44: in every chat). */
   attachments?: boolean;
@@ -22,11 +22,9 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
   above?: ReactNode;
   /** The place, whose draft this is: kept for the tab, back when the place is (WA-2, WA-3). */
   draftKey?: string;
-  /** Whose draft (SO-1, #1359): without a person nothing is kept beyond the page. */
-  draftOwner?: string;
 }) {
-  const [body, setBody] = useState(() => readDraft(draftOwner, draftKey));
-  useEffect(() => writeDraft(draftOwner, draftKey, body), [draftOwner, draftKey, body]);
+  const [body, setBody] = useState(() => readDraft(draftKey));
+  useEffect(() => writeDraft(draftKey, body), [draftKey, body]);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const mentions = useMentionPicker(people);
   const field = emoji.fieldProps.ref;

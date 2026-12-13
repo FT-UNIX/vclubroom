@@ -60,8 +60,12 @@ describe("CampusGroupsPage", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}/members/{userId}",
       { params: { path: { groupId: "t1", userId: "u1" } } }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete group" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    const deleting = await screen.findByRole("dialog");
+    expect(within(deleting).getByText(/^1 member\. Spaces that let this group in/)).toBeTruthy();         // #1251: names how many
+    // F384-6: no reason until the backend takes one in a body; never a reason in the URL
+    expect(within(deleting).queryByLabelText(/Reason/)).toBeNull();
+    fireEvent.click(within(deleting).getByRole("button", { name: "Delete group" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}", { params: { path: { groupId: "t1" } } }));
   });
 });

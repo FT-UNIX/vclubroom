@@ -37,6 +37,7 @@ describe("ApprovalQueuePage", () => {
     renderQueue();
     const chess = await card("Chess Club");
     expect(within(chess).getByText("Blitz on Fridays")).toBeTruthy();
+    expect(within(chess).getByText("Join: Ask to join")).toBeTruthy();                   // FR-D1: no choice sent reads as Ask to join
     fireEvent.click(within(chess).getByRole("button", { name: "Show description" }));
     expect((await within(chess).findByText("Welcome")).tagName).toBe("STRONG");
   });
@@ -55,7 +56,7 @@ describe("ApprovalQueuePage", () => {
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Reject club" });
     fireEvent.click(confirm);                                     // no reason yet
-    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason.")).toBeTruthy();
 
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Same as the Chess Club" } });
     fireEvent.click(confirm);

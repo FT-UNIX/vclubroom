@@ -12,7 +12,7 @@ export const TICKET_TYPES: { type: TicketType; label: string; description: strin
   { type: "ACCOUNT", label: "Club or account problem", description: "Joining a club, ownership, a club to restore, logging in.", icon: UserCogIcon },
   { type: "REPORT", label: "Report content or behaviour", description: "A post, comment, club or person that breaks the rules.", icon: FlagIcon },
   { type: "ACCESSIBILITY", label: "Accessibility", description: "Hard or impossible to use, for example with a screen reader or only a keyboard.", icon: AccessibilityIcon, withBrowser: true },
-  { type: "PRIVACY", label: "Privacy or my data", description: "A copy of your data, a correction, or deleting your account.", icon: LockIcon },
+  { type: "PRIVACY", label: "Privacy or my data", description: "A copy of your data, a correction, or deleting your account. We answer within 30 days.", icon: LockIcon },   // U-273 A
   { type: "OTHER", label: "Something else", description: "Anything that doesn't fit above.", icon: MessageSquareIcon },
 ];
 
