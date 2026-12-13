@@ -135,8 +135,13 @@ export function ChatThread<M extends ThreadMessage>({
 }) {
   const undo = useUndoable();
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
-  const [replyingTo, setReplyingTo] = useState<M | null>(() => readReply<M>(resetKey));
-  useEffect(() => writeReply(resetKey, replyingTo), [resetKey, replyingTo]);
+  // #1436 (design lead): the reply is kept by id only and found again among the messages once they're in; one that
+  // isn't there any more (or this person can't read) leaves no quote
+  const [replyId, setReplyId] = useState<number | null>(() => readReply(resetKey));
+  useEffect(() => writeReply(resetKey, replyId), [resetKey, replyId]);
+  const replyingTo = replyId === null ? null : messages.find((m) => m.id === replyId) ?? null;
+  if (replyId !== null && !replyingTo && !loading) setReplyId(null);
+  const setReplyingTo = (message: M | null) => setReplyId(typeof message?.id === "number" ? message.id : null);
   const [reporting, setReporting] = useState<M | null>(null);
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));

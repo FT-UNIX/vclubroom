@@ -5,6 +5,7 @@ import { createQueryClient } from "@/app/queryClient";
 import { bootstrapCsrf } from "@/shared/api/client";
 import { recordServerSeeds } from "@/shared/api/serverSeeds";
 import { followSessionAcrossTabs } from "@/shared/lib/sessionTabs";
+import { reloadOnSessionEnd } from "@/shared/lib/reloadOnSessionEnd";
 import { listenForInstallPrompt } from "@/shared/lib/installPrompt";
 import { trackVisualViewport } from "@/shared/lib/visualViewport";
 import { applyTheme, useThemeStore } from "@/shared/lib/theme";
@@ -24,6 +25,7 @@ export function Providers({ state, children }: { state: DehydratedState; childre
   useEffect(() => void bootstrapCsrf(), []);   // the XSRF-TOKEN cookie, before the first POST
   useEffect(() => trackVisualViewport(), []);   // E57-S10: the chat and sheets stay above the iOS keyboard
   useEffect(() => followSessionAcrossTabs(client), [client]);   // #1083: every tab follows the one session
+  useEffect(() => reloadOnSessionEnd(), []);   // #1436: drafts saved, then one full load (the SPA keeps its in-page line)
   // When a page fails on the server, React renders the document again in the browser and <html> gets the server's
   // class back, which has no "dark" for a "system" choice: put the theme in effect back on it
   useLayoutEffect(() => applyTheme(theme), [theme]);

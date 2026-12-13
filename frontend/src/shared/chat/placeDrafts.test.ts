@@ -11,7 +11,7 @@ describe("placeDrafts (F408-1)", () => {
   it("keeps a draft and a reply quote for the person who wrote them, never the next one in this tab", () => {
     setSignedInAs("ada");
     writeDraft("c1", "half a thought");
-    writeReply("c1", { id: "m1" });
+    writeReply("c1", 41);
     expect(readDraft("c1")).toBe("half a thought");
 
     setSignedInAs("bea");                            // Ada logs out, Bea logs in: the same channel, an empty composer
@@ -20,7 +20,17 @@ describe("placeDrafts (F408-1)", () => {
 
     setSignedInAs("ada");
     expect(readDraft("c1")).toBe("half a thought");
-    expect(readReply<{ id: string }>("c1")?.id).toBe("m1");
+    expect(readReply("c1")).toBe(41);
+  });
+
+  it("keeps only the replied message's id, never its text or author (#1436)", () => {
+    setSignedInAs("ada");
+    writeReply("c1", 41);
+    expect(JSON.stringify(Object.fromEntries(Object.entries(sessionStorage)))).not.toMatch(/body|author/);
+    sessionStorage.setItem(Object.keys(sessionStorage).find((k) => k.includes("reply."))!, JSON.stringify({ id: 7, body: "old format" }));
+    expect(readReply("c1")).toBe(7);                     // a draft saved before this change still finds its message
+    writeReply("c1", null);
+    expect(readReply("c1")).toBeNull();
   });
 
   it("keeps nothing while nobody is logged in", () => {
