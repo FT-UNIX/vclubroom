@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- EF-4 (#1136): nginx serves this when it can't reach a backend (a deploy). It tries again by itself every 10 s. -->
-<meta http-equiv="refresh" content="10">
+<!-- EF-4 (#1136): nginx serves this when it can't reach a backend (a deploy). updating.js checks every 10 s and
+     reloads only once the site answers (DZ-7); without scripts, a plain refresh does it. -->
+<noscript><meta http-equiv="refresh" content="10"></noscript>
 <title>Clubroom is updating</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/theme-init.js"></script><!-- html.dark: the person's theme, or the device's -->
@@ -26,7 +27,7 @@
   <img src="/logo.svg" alt="">
   <h1>Clubroom is updating</h1>
   <p id="what">Back in a minute. This page tries again by itself.</p>
-  <p><a href="">Try again now</a> <a href="/status">Status</a></p>
+  <p><a id="again" href="">Try again now</a> <a href="/status">Status</a></p>
 </main>
 </body>
 </html>

@@ -116,12 +116,12 @@ passes  "IPv6, a /64 of zeros next to it" 2001::6:1:2:3:4
 limited "IPv4" 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7
 passes  "IPv4, the next address" 198.51.100.8
 
-# EO-14 (#1136): 1 + a burst of 5 pass, so the 7th quick try is refused as a problem a person can read, with Retry-After
+# EO-14, DZ-6 (#1136): 1 + a burst of 5 pass, so the 7th quick try is refused as a problem a person can read, with Retry-After
 for i in 1 2 3 4 5 6; do login 198.51.100.20 >/dev/null; done
 curl -s -D /tmp/h -o /tmp/b -X POST -H "CF-Connecting-IP: 198.51.100.20" "http://$self/api/auth/login"
 headers=$(tr -d '\r' < /tmp/h)
-if echo "$headers" | head -1 | grep -q " 429" && echo "$headers" | grep -qi "^retry-after: 60$" && grep -q '"code":"RATE_LIMITED"' /tmp/b \
-   && echo "$headers" | grep -qi "^content-type: application/problem+json"; then echo "ok   login: the 7th quick try is 429 RATE_LIMITED, Retry-After 60"
+if echo "$headers" | head -1 | grep -q " 429" && echo "$headers" | grep -qi "^retry-after: 60$" && grep -q '"code":"LOGIN_RATE_LIMITED"' /tmp/b \
+   && echo "$headers" | grep -qi "^content-type: application/problem+json"; then echo "ok   login: the 7th quick try is 429 LOGIN_RATE_LIMITED, Retry-After 60"
 else fail "login 7th: $(echo "$headers" | head -1), $(cat /tmp/b)"; fi
 
 # EF-4: a 503 the backend answers itself is passed on as it is, never swapped for the proxy's own
