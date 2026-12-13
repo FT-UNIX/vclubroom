@@ -39,6 +39,8 @@ const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined>
   EVENT_REMINDER: { label: "Reminders before events I'm going to" },
   NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
   DIRECT_MESSAGE_MENTION: { label: "Someone mentions me in a group conversation" },
+  GROUP_INVITED: { label: "Someone asks me back into a group conversation" },
+  GROUP_REMOVED: { label: "I'm removed from a group conversation" },
   FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
   FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
   COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
@@ -69,7 +71,7 @@ function areaOf(p: Preference): PreferenceGroup {
   const t = p.type ?? "";
   if (t.startsWith("EVENT_")) return "EVENTS";
   if (t.startsWith("GOAL_")) return "GOALS";
-  if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION") return "MESSAGES";
+  if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
   if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
   return "CLUBS";
