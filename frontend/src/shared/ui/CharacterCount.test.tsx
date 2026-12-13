@@ -42,11 +42,11 @@ describe("PT-31 counter", () => {
     const { rerender } = render(<CharacterCount id="c" length={490} limit={500} />);
     rerender(<CharacterCount id="c" length={501} limit={500} />);
     const status = screen.getByRole("status");
-    expect(status.textContent).toBe("1 characters over");
+    expect(status.textContent).toBe("1 character over");
     const node = status.firstChild;
     rerender(<CharacterCount id="c" length={505} limit={500} />);
     rerender(<CharacterCount id="c" length={523} limit={500} />);
-    expect(status.textContent).toBe("1 characters over");                    // the visible counter moves on; the live region doesn't
+    expect(status.textContent).toBe("1 character over");                    // the visible counter moves on; the live region doesn't
     expect(status.firstChild).toBe(node);
   });
 });
