@@ -31,13 +31,14 @@ import pt.vclubroom.shared.web.AppLinks;
 
 /**
  * Invite links (E07-S05): members who may approve members make links that let people join at once, whatever the
- * club's join policy, for 1 hour, 1 day, 7 days or 30 days, optionally up to a number of uses, until revoked.
+ * club's join policy, for 1, 7 or 30 days, optionally up to a number of uses, until revoked.
  */
 @Service
 public class InviteLinkService {
 
     /** The only lifetimes offered: never "no expiry". */
-    static final Set<Duration> LIFETIMES = Set.of(Duration.ofHours(1), Duration.ofDays(1), Duration.ofDays(7), Duration.ofDays(30));
+    /** New links last 1, 7 or 30 days; 1-hour links made before this keep working until they expire. */
+    static final Set<Duration> LIFETIMES = Set.of(Duration.ofDays(1), Duration.ofDays(7), Duration.ofDays(30));
     static final int MAX_USES = 1000;
     static final int MAX_ACTIVE_PER_CLUB = 20;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -68,7 +69,7 @@ public class InviteLinkService {
     public CreatedInviteLink create(Actor actor, UUID clubId, Duration lifetime, Integer maxUses) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_APPROVE);     // CLUB_NOT_ACTIVE / PERMISSION_DENIED
         if (lifetime == null || !LIFETIMES.contains(lifetime)) {
-            throw new InvalidRequestException("INVITE_LINK_EXPIRY_INVALID", "Choose 1 hour, 1 day, 7 days or 30 days.");
+            throw new InvalidRequestException("INVITE_LINK_EXPIRY_INVALID", "Choose 1, 7 or 30 days.");
         }
         if (maxUses != null && (maxUses < 1 || maxUses > MAX_USES)) {
             throw new InvalidRequestException("INVITE_LINK_USES_INVALID", "A use limit is between 1 and " + MAX_USES + ".");

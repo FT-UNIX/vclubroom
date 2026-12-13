@@ -124,6 +124,9 @@ class InviteLinkIntegrationTests {
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
         send(get("/api/clubs/{id}/invite-links", clubId), member, "").andExpect(status().isForbidden());
         send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":48}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVITE_LINK_EXPIRY_INVALID"))
+            .andExpect(jsonPath("$.detail").value("Choose 1, 7 or 30 days."));
+        send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":1}")      // no more 1-hour links
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVITE_LINK_EXPIRY_INVALID"));
         send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":0}")
             .andExpect(status().isBadRequest());
@@ -133,8 +136,8 @@ class InviteLinkIntegrationTests {
 
     @Test
     void aRevokedOrExpiredLinkStopsWorking() throws Exception {
-        String revoked = create("{\"expiresInHours\":1}");
-        String expired = create("{\"expiresInHours\":1}");
+        String revoked = create("{\"expiresInHours\":24}");
+        String expired = create("{\"expiresInHours\":24}");
         String id = JsonPath.read(send(get("/api/clubs/{id}/invite-links", clubId), founder, "")
             .andReturn().getResponse().getContentAsString(), "$[1].id");                     // the older one: "revoked"
         send(delete("/api/clubs/{id}/invite-links/{linkId}", clubId, id), founder, "").andExpect(status().isNoContent());
