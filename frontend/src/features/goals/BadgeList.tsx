@@ -45,9 +45,10 @@ function Pin({ badge }: { badge: Badge }) {
       </span>
       <span>
         <span className="font-bold">{info.name}</span>
-        <span className="text-muted-foreground"> · {badge.clubSlug && badge.clubName
-          ? <Link to={`/c/${badge.clubSlug}`} className="hover:underline">{badge.clubName}</Link>
-          : "A club badge"}</span>
+        {badge.clubSlug && badge.clubName
+          ? <span className="text-muted-foreground"> · <Link to={`/c/${badge.clubSlug}`} className="hover:underline">{badge.clubName}</Link></span>
+          : !info.says.endsWith(" in a club") && <span className="text-muted-foreground"> · A club badge</span>}
+        {/* F409-3: "Finished 5 goals in a club" already says it */}
         <span className="block text-xs text-muted-foreground">{info.says}</span>
       </span>
     </li>

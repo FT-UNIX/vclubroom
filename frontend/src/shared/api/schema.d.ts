@@ -4465,13 +4465,17 @@ export interface components {
         GoalBadge: {
             /** @enum {string} */
             kind?: "FIRST_FINISH" | "FINISHER" | "EARLY_BIRD" | "STREAK_7" | "STREAK_30" | "STREAK_100";
-            /** Format: uuid */
-            clubId?: string;
-            clubSlug?: string;
-            clubName?: string;
+            /**
+             * Format: uuid
+             * @description #1092: the club and the goal's title are null when the viewer may not know the club (by hand:
+             * the snapshot doesn't mark them nullable, as for InviteLinkPreview.clubName)
+             */
+            clubId?: string | null;
+            clubSlug?: string | null;
+            clubName?: string | null;
             /** Format: date-time */
             earnedAt?: string;
-            goalTitle?: string;
+            goalTitle?: string | null;
             cadence?: string;
         };
         GoalBadges: {
