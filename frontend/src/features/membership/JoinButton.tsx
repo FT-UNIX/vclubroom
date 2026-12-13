@@ -46,7 +46,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     rest.delete("intent");
     setParams(rest, { replace: true });
     if (joinable) {
-      join.mutate(undefined, joinFeedback(club.name));                // errors: joinFeedback has onError
+      join.mutate(undefined, joinFeedback(club.name, true));          // errors: joinFeedback has onError
     }
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name]);
 
@@ -98,14 +98,23 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   );
 }
 
-/** The same toasts whether the join comes from a click or from ?intent=join. */
-function joinFeedback(clubName: string) {
+/**
+ * The same toasts whether the join comes from a click or from ?intent=join. AX-8: "Joined Robot Lab." After arriving
+ * by link (`arrived`), the club's name takes focus and the toast waits for the page title to be read (R7F-24).
+ */
+function joinFeedback(clubName: string, arrived = false) {
   return {
-    onSuccess: (outcome: { status?: string }) =>
-      toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : "Request sent. The owners will review it."),
+    onSuccess: (outcome: { status?: string }) => {
+      const line = outcome.status === "JOINED" ? joinedLine(clubName) : "Request sent. The owners will review it.";
+      if (arrived) arriveThenSay(() => toast.success(line))   // F388-3: waits for the club's name, then speaks;
+      else toast.success(line);
+    },
     onError: (error: Error) => toast.error(error.message),
   };
 }
+
+/** AX-8's confirmation of a join. */
+export const joinedLine = (clubName: string) => `Joined ${clubName}.`;
 
 function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
   const leave = useLeaveClub(club.id);
