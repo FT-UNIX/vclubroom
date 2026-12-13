@@ -114,7 +114,7 @@ export function ProfilePictureForm() {
       <PictureCropDialog file={file} saving={uploading} onCancel={() => setFile(null)} onSave={(cropped) => void save(cropped)} />
       <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete your uploaded picture?"
                      description="It's removed for good. To use it again, upload it again."
-                     confirmLabel="Delete picture" busyLabel="Deleting…"
+                     confirmLabel="Delete picture" busyLabel="Deleting…" action="delete the picture"
                      onConfirm={() => deleteUpload.mutateAsync(undefined).then(() => { toast.success("Picture deleted."); })} />
     </section>
   );
