@@ -161,6 +161,43 @@ class FeedIntegrationTests {
         feed(owner).andExpect(jsonPath("$.items[*].title", hasItem("Soon archived")));
     }
 
+    /** #1119 (CE-4): events show under their current title, and cancelled ones drop out. */
+    @Test
+    void eventsShowTheirCurrentTitleAndCancelledOnesGo() throws Exception {
+        User me = person("Me");
+        User founder = person("Founder");
+        String[] club = club(founder, "Events club");
+        join(me, club[0]);
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", club[0]).with(user(founder.id(), false))).andReturn().getResponse()
+            .getContentAsString();
+        UUID space = UUID.fromString(JsonPath.<String>read(spaces, "$[0].id"));
+        String tag = TestRequests.suffix();
+        UUID renamed = event(founder, club[0], space, "Jam " + tag, "SCHEDULED");
+        UUID cancelled = event(founder, club[0], space, "Picnic " + tag, "SCHEDULED");
+        jdbc.update("update calendar.events set title = ? where id = ?", "Online jam " + tag, renamed);
+        jdbc.update("update calendar.events set status = 'CANCELLED' where id = ?", cancelled);
+
+        feed(me).andExpect(jsonPath("$.items[*].title", hasItem("Online jam " + tag)))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Jam " + tag))))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Picnic " + tag))));
+    }
+
+    /** An event and its "scheduled" activity, as the calendar and ActivityRecorder write them. */
+    private UUID event(User host, String clubId, UUID space, String title, String status) {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.now();
+        jdbc.update("""
+            insert into calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at, updated_at)
+            values (?, ?::uuid, ?, 0, ?, ?, ?, ?, ?, ?, ?)""", id, clubId, space, host.id(), title,
+            java.sql.Timestamp.from(now.plus(Duration.ofDays(2))), java.sql.Timestamp.from(now.plus(Duration.ofDays(2)).plusSeconds(3600)),
+            status, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
+        jdbc.update("""
+            insert into social.activities (id, kind, actor_id, club_id, space_id, target_id, title, at)
+            values (?, 'SCHEDULED_EVENT', ?, ?::uuid, ?, ?, ?, ?)""", UUID.randomUUID(), host.id(), clubId, space, id, title,
+            java.sql.Timestamp.from(now));
+        return id;
+    }
+
     /** U-20: joining a club that needs approval stays out of friends' feeds, unless they share those joins from then on. */
     @Test
     void joinsToClubsThatNeedApprovalAreSharedOnlyByChoice() throws Exception {

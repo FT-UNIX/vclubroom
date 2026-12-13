@@ -66,7 +66,12 @@ describe("SecondFactorPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("alert").textContent).toBe("Enter all 6 digits.");
     expect(api.POST).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "Lost your phone and codes?" }).getAttribute("href")).toBe("/cant-log-in");
+    expect(screen.getAllByRole("link", { name: "Lost your phone and codes?" })).toHaveLength(1);              // one way out, not two
+  });
+
+  it("offers a way out to someone who lost their phone and their codes (SR-1b)", async () => {
+    renderPage(true);
+    expect((await screen.findByRole("link", { name: "Lost your phone and codes?" })).getAttribute("href")).toBe("/cant-log-in?what=LOST_2FA");
   });
 
   it("goes back to the login form when nothing waits for a code", async () => {

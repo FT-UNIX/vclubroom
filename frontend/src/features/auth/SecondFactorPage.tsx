@@ -93,7 +93,8 @@ export function SecondFactorPage() {
         <CardContent>
           <form onSubmit={submit} className="space-y-4" noValidate>
             <CodeField id="second-factor" label="Code" value={value} onChange={(next) => { setValue(next); setError(null); }}
-                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setValue(""); }} error={error} autoFocus inputRef={field} />
+                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setValue(""); }} error={error} autoFocus inputRef={field}
+                       lostTo="/cant-log-in?what=LOST_2FA" />
             <Button type="submit" className="w-full" disabled={busy} focusableWhenDisabled aria-busy={busy || undefined}>
               {busy ? "Checking…" : "Continue"}
             </Button>
