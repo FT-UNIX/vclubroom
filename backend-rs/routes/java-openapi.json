@@ -3776,6 +3776,11 @@
       },
       "PresenceView" : {
         "properties" : {
+          "busyUntil" : {
+            "description" : "#1190 (FC-10): when Busy ends, for BUSY only; null if it lasts until turned off",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "emoji" : {
             "type" : "string"
           },
