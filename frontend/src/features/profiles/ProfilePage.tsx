@@ -25,6 +25,7 @@ import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ProfileLinks } from "./ProfileLinks";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { BackTo } from "@/shared/ui/BackLink";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -32,7 +33,8 @@ import { BackTo } from "@/shared/ui/BackLink";
  */
 export function ProfilePage() {
   const { login = "" } = useParams();
-  const { data: profile, isPending, error } = useProfile(login);
+  const profileQuery = useProfile(login);
+  const { data: profile, isPending, error } = profileQuery;
   const { data: me } = useMe();
   const blocked = useBlockedIds();
   const block = useBlock();
@@ -47,6 +49,9 @@ export function ProfilePage() {
   if (error instanceof ApiError && error.status === 404) {
     return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
   }
+  // EO-24, IV2-2: a failure that isn't a 404 says so with Try again, never "not found"
+  const failed = failedLoad(profileQuery, "this profile");
+  if (failed) return failed;
   if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
   const person = profile.person;
   if (person.login && person.login.toLowerCase() !== login.toLowerCase()) {
@@ -145,6 +150,7 @@ export function ProfilePage() {
                       <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="sm" shape="square" />
                       <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}
+                      {club.archived && <Badge variant="outline">Archived</Badge>}
                     </Link>
                   </li>
                 ))}

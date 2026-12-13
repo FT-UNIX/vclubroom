@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
 import { useHydrated } from "@/shared/lib/useHydrated";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
@@ -22,8 +22,10 @@ const VIEW_KEY = "calendar.view";
  * Month · Week · List) over our own List, or the Month and Week grids, which load when picked. List is the default;
  * the choice is remembered across visits, one preference for both places. Phones get Month and List only.
  */
-export function EventsCalendar({ items, loading, showClub, onRangeChange, deadlines = [], next, now = new Date() }: {
+export function EventsCalendar({ items, loading, failed = null, showClub, onRangeChange, deadlines = [], next, now = new Date() }: {
   items: CalendarItem[];
+  /** The period's events didn't load (failedLoad): shown in place of the list or grid, never an empty month (PT-18). */
+  failed?: ReactNode;
   /** QS-4 (#1181): where to look for what comes after an empty month or week (a club, or the campus scope). */
   next?: { clubId: string } | { scope: "all" | "mine" };
   /** The period's events are on their way: a skeleton, never "No events" too early. */
@@ -90,6 +92,7 @@ export function EventsCalendar({ items, loading, showClub, onRangeChange, deadli
                      after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} />
       )}
       {view === null ? <ListSkeleton />
+        : failed ? failed
         : view === "list" ? (loading ? <ListSkeleton /> : !(next && empty) && <CalendarList items={items} deadlines={deadlines} month={date.slice(0, 7)} showClub={showClub} now={now} />)
         : <LazyCalendarView items={items} showClub={showClub} onRangeChange={onRangeChange} deadlines={deadlines} view={view} date={date} />}
     </div>

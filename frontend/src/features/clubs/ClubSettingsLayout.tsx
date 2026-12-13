@@ -8,14 +8,19 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCurrentClub } from "./currentClub";
 import { visibleSettingsTabs } from "./settingsTabs";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** /c/:slug/settings/*: one tab per permission the viewer holds, the open tab below. */
 export function ClubSettingsLayout() {
   const club = useCurrentClub();
   const { slug = "" } = useParams();   // the address's: ClubLayout already sent an old one to the club's current
-  const { data: membership } = useMyMembership(club.id ?? "");
+  const membershipQuery = useMyMembership(club.id ?? "");
+  const membership = membershipQuery.data;
   const { data: requests } = useJoinRequests(club.id ?? "", can(membership, "MEMBER_APPROVE"));
 
+  // ES-1 (#1289): a failed load says so, with Try again, instead of spinning forever
+  const failed = failedLoad(membershipQuery, "this club's settings");
+  if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
   const tabs = visibleSettingsTabs(membership);
   if (tabs.length === 0) {
