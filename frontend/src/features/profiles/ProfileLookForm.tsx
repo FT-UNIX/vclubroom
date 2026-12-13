@@ -31,7 +31,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
 
   function submit(next: Partial<ProfileLook> = {}) {
     save.mutate({ accent, links: look?.links ?? [], bannerMediaId: removing ? undefined : banner, ...next }, {   // links as saved
-      onSuccess: () => { toast.success("Profile updated"); setPickerKey((k) => k + 1); },
+      onSuccess: () => { toast.success("Look saved."); setPickerKey((k) => k + 1); },          // SM-2
       onError: (e) => toastError(e, "save the look"),
     });
   }
@@ -67,7 +67,8 @@ export function ProfileLookForm({ userId }: { userId: string }) {
                      onChange={(ids, busy) => { setUploading(busy); if (ids[0]) setBanner(ids[0]); }} />
         <p className="text-xs text-muted-foreground">Without a banner, your profile's header uses your accent colour.</p>
       </fieldset>
-      <Button type="submit" disabled={save.isPending || uploading}>{uploading ? "Uploading…" : "Save look"}</Button>
+      {/* R7B-6: only when the accent or banner differs from what's saved */}
+      <Button type="submit" disabled={save.isPending || uploading || (accent === (look?.accent ?? DEFAULT_ACCENT) && (removing ? undefined : banner) === look?.bannerMediaId)}>{uploading ? "Uploading…" : "Save look"}</Button>
     </form>
   );
 }
