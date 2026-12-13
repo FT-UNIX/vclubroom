@@ -87,7 +87,7 @@ class FeedIntegrationTests {
     @BeforeEach
     void aClubWithTwoForums() throws Exception {
         clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Chess " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand("Chess " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(clubId, founder)
             && !spaceAccess.readableForumChannels(clubId, new Actor(founder, false)).isEmpty());

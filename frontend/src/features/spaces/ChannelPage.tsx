@@ -14,6 +14,8 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL } from "@/shared/chat";
 import { cn } from "@/shared/lib/utils";
 import { ApiError } from "@/shared/api/errors";
+import { PublicSpaceNote } from "./PublicSpaceNote";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -21,7 +23,7 @@ import { ApiError } from "@/shared/api/errors";
  * clubs imports spaces for the sidebar).
  */
 export function ChannelPage() {
-  const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
+  const club = useOutletContext<{ id?: string; slug?: string; name?: string; status?: string; joinPolicy?: string; hidden?: boolean }>();
   const { spaceSlug, channelSlug } = useParams();
   const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(club.id ?? "");
   const find = (list?: typeof spaces) => list?.flatMap((space) => (space.channels ?? []).map((channel) => ({ ...channel, archived: channel.archived || space.archived })))
@@ -35,6 +37,9 @@ export function ChannelPage() {
   const notice = useArchivedNotice(club.id ?? "", spaceSlug ?? "", channelSlug ?? "", !!withArchived && !listed);
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
   const { data: chatUnread } = useChatUnread(club.id ?? "");
+  // #1183: the tab names the channel, as each kind reads: "#random · Chess Club", "Ideas (forum) · Chess Club"
+  const titled = fresh ?? listed;
+  usePageTitle(titled?.name ? channelTitle(titled.name, titled.type) : null, club.name);
 
   if (isError && !spaces) return <ErrorState what="this channel" onRetry={refetch} retrying={isRefetching} />;
   // #1288: someone who isn't (or is no longer) a member gets no managed list and no notice (403/404); that's "isn't
@@ -71,6 +76,10 @@ export function ChannelPage() {
           This channel is archived. You can read it, but nothing new can be posted.
         </p>
       )}
+      {!channel.archived && (() => {
+        const space = spaces.find((s) => s.slug === spaceSlug);
+        return <PublicSpaceNote club={club} spaceId={space?.id} readLevel={space?.readLevel} channelName={channel.name} />;
+      })()}
       {channel.type === "CHAT"
         // One room per channel (#951): its own sent nonces and announcements, never the last channel's
         ? <ChatRoom key={channel.id} channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />
@@ -88,4 +97,10 @@ function ChannelUnavailable({ clubSlug }: { clubSlug?: string }) {
     <EmptyState icon={SearchXIcon} title="This channel isn't available."
                 action={clubSlug && <Link to={`/c/${clubSlug}`} className={buttonVariants({ variant: "outline" })}>Open the club</Link>} />
   );
+}
+
+/** A channel in a tab title: chat channels with their #, others with their kind ("Lounge (voice)" when voice comes). */
+export function channelTitle(name: string, type?: string): string {
+  if (type === "CHAT") return `#${name}`;
+  return `${name} (${(type ?? "forum").toLowerCase()})`;
 }

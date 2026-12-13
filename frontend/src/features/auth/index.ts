@@ -14,3 +14,4 @@ export { ServerAway, TroubleBar } from "./ServerAway";
 export { UserMenu } from "./UserMenu";
 export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";
+export { SessionEndedBanner } from "./SessionEndedBanner";

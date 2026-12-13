@@ -26,7 +26,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (state === "loading") return <FullPageSpinner />;
   if (state === "unknown") return <ServerAway />;          // EF-1 (#1136): no answer is not "logged out"
   if (!me) {
-    const returnTo = encodeURIComponent(location.pathname + location.search);
+    const returnTo = encodeURIComponent(location.pathname + location.search + location.hash);   // F351-3: the #hash too
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
   }
   if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06

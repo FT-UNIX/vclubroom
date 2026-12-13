@@ -19,6 +19,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
+import { copyText } from "@/shared/lib/copyText";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -60,8 +61,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
       <p className="mr-auto">{reason ?? note} Your draft is kept.</p>
-      <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(draft).then(
-        () => toast("Copied."), () => toast.error("Couldn't copy. Select the text in your draft instead."))}>Copy</Button>
+      <Button variant="outline" size="sm" onClick={() => void copyText(draft, "Draft")}>Copy</Button>
     </div>
   );
 }
@@ -77,7 +77,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty,
+  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty, onSeen,
   hideTabsOnPhone, scrollProps, announce,
 }: {
   label: string;
@@ -130,6 +130,11 @@ export function ChatThread<M extends ThreadMessage>({
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
   /** For screen readers, other people's new messages (a live region). */
   announce?: string;
+  /**
+   * #1084 (LU-9): the newest message, each time it's actually seen: the reader is at the bottom of a visible tab (not
+   * scrolled up behind the "new messages" pill). What marks a chat read.
+   */
+  onSeen?: (newestId: number) => void;
 }) {
   const undo = useUndoable();
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
@@ -159,6 +164,12 @@ export function ChatThread<M extends ThreadMessage>({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
     hasOlder: older.has, loadingOlder: older.loading, loadOlder: older.load, resetKey, pendingKey: outbox.settlingKey,
   });
+  const newestId = messages.at(-1)?.id;
+  const seen = useRef(onSeen);
+  useEffect(() => { seen.current = onSeen; });
+  useEffect(() => {
+    if (scroll.seeing && !loading && typeof newestId === "number") seen.current?.(newestId);
+  }, [scroll.seeing, loading, newestId]);
   const placed = placeMessages(rows, (row) => row.kind === "message"
     ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: !!system?.(row.message), reply: !!row.message.replyTo }
     : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt, reply: !!row.item.payload.replyTo },
@@ -176,7 +187,7 @@ export function ChatThread<M extends ThreadMessage>({
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
         <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
-          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
+          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Try all again</button>
         </p>
       )}
       <TypingLine names={typing?.names ?? []} />
@@ -315,7 +326,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
       .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
       .finally(() => { busy.current = false; setSaving(false); });
   }
-  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, "Couldn't add that reaction. Try again."))); });
+  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, add ? "Couldn't add that reaction. Try again." : "Couldn't remove that reaction. Try again."))); });
 
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>

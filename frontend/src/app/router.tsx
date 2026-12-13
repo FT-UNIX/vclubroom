@@ -30,9 +30,13 @@ export const routes: RouteObject[] = [
           { path: "forgot-password", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.ForgotPasswordPage })) },
           { path: "reset-password", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.ResetPasswordPage })) },
           { path: "cant-log-in", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.CantLogInPage })) },
+          { path: "sign-in-link", lazy: () => import("@/features/auth/pages").then((m) => ({ Component: m.SignInLinkPage })) },   // #1221
           { path: "status", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.StatusPage })) },
           { path: "changelog", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.ChangelogPage })) },
           { path: "rules", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.RulesPage })) },     // E42-S09
+          // #1368 (AD-17): the API reference, readable logged out; /developers leads to it until #643's docs home
+          { path: "developers", element: <Navigate to="/developers/api" replace /> },
+          { path: "developers/api", lazy: () => import("@/features/developer/pages").then((m) => ({ Component: m.ApiReferencePage })) },
           // #1128: public, so a visitor sees the club before logging in
           { path: "invite/:token", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.InviteLinkPage })) },
 
@@ -62,6 +66,7 @@ export const routes: RouteObject[] = [
                       { path: "profile", lazy: () => import("@/features/clubs/pages").then((m) => ({ Component: m.ClubSettingsProfile })) },
                       { path: "requests", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.JoinRequestsPage })) },
                       { path: "invites", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.InviteLinksPage })) },
+                      { path: "blocked", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.BlockedMembersPage })) },
                       { path: "roles", lazy: () => import("@/features/membership/pages").then((m) => ({ Component: m.RolesEditor })) },
                       { path: "groups", lazy: () => import("@/features/groups/pages").then((m) => ({ Component: m.GroupsSettings })) },
                       { path: "spaces", lazy: () => import("@/features/spaces/pages").then((m) => ({ Component: m.SpaceSettings })) },
