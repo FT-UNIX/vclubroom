@@ -85,7 +85,7 @@ describe("AdminClubsPage", () => {
       : Promise.resolve({ data: { items: [chess], page: 0, size: 100, totalElements: 1 } })) as never);
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Archive…" }));
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/archive-preview", expect.anything()));
     expect(screen.getByRole("dialog").textContent).toContain("Members are told. Upcoming events are cancelled and the people going are told.");
     fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: "Inactive" } });

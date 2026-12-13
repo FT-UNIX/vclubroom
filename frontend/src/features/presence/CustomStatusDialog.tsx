@@ -51,6 +51,7 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
 /** Mounted once the status is in, so the fields start from it. */
 function StatusForm({ status, onClose }: { status: MyStatus; onClose: () => void }) {
   const save = useSaveStatus();
+  const saving = save.isPending;
   const [text, setText] = useState(status.text ?? "");
   const [emoji, setEmoji] = useState(status.emoji ?? "");
   const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
@@ -73,9 +74,11 @@ function StatusForm({ status, onClose }: { status: MyStatus; onClose: () => void
         </div>
       </div>
       <DialogFooter>
-        <Button variant="ghost" disabled={save.isPending} onClick={() => onSave({})}>Clear status</Button>
-        <Button disabled={(!text.trim() && !emoji) || save.isPending} onClick={() =>
-          onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) })}>Save</Button>
+        {/* FC2-5: aria-disabled while saving, so focus stays; an empty status still can't be saved */}
+        <Button variant="ghost" aria-disabled={saving || undefined} onClick={() => { if (!saving) onSave({}); }}>Clear status</Button>
+        <Button disabled={!text.trim() && !emoji} aria-disabled={saving || undefined} onClick={() => {
+          if (!saving) onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
+        }}>Save</Button>
       </DialogFooter>
     </>
   );
