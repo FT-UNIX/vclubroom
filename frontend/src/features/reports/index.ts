@@ -4,3 +4,4 @@ export { useAdminClubContentReports, useAdminReports, useClubReports, useCommuni
 
 export { ReportButton, ReportDialog } from "./ReportButton";
 export type { ReportTarget } from "./api";
+export { type Removal, RemoveWithReasonDialog, RULES } from "./RemoveWithReasonDialog";

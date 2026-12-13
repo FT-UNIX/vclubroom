@@ -97,7 +97,7 @@ export function ClubLayout() {
                 <li key={label}>
                   <Link to={path ? `/c/${slug}/${path}` : `/c/${slug}`} aria-current={current === label ? "page" : undefined}
                         className={cn(
-                          chat ? "min-h-10 pointer-coarse:min-h-11" : "min-h-11", "relative flex items-center px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                          chat ? "min-h-10 pointer-coarse:min-h-11" : "min-h-11", "relative flex items-center px-3 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
                           current === label
                             ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary"
                             : "text-muted-foreground hover:text-foreground",

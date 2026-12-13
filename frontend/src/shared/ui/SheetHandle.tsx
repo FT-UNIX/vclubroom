@@ -17,7 +17,9 @@ export function SheetHandle({ onClose, button = true, className }: { onClose: ()
   const down = (event: ReactPointerEvent<HTMLElement>) => {
     const sheet = event.currentTarget.closest<HTMLElement>("[data-slot=dialog-content]");
     if (!sheet || event.button !== 0) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    // A pointer that's already gone (lifted, cancelled) throws NotFoundError, in browsers and in jsdom 31.1 (#415):
+    // the drag then goes on without capture rather than failing
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* no capture */ }
     drag.current = { y: event.clientY, at: performance.now(), sheet };
     moved.current = 0;
     sheet.style.transition = "none";
