@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
-import { PostLoginRedirect, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
 import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
-import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
+import { PostLoginRedirect, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell } from "@/features/notifications";
