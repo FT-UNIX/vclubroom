@@ -203,7 +203,11 @@ export function ChatThread<M extends ThreadMessage>({
               <ThreadItem message={message} first={first} mine={mine} author={nameOf(message)} myId={me?.id} above={quote(message)}
                           canEdit={!!edit?.can(message)} save={edit ? (body) => edit.save(message, body) : undefined}
                           react={react && ((emoji, add) => react(message, emoji, add))}
-                          onReply={writing?.replies ? () => setReplyingTo(message) : undefined}
+                          onReply={writing?.replies ? () => {
+                            setReplyingTo(message);
+                            // #1176: straight to writing; in the tap itself, so a phone opens its keyboard
+                            document.querySelector<HTMLElement>("[data-composer]")?.focus();
+                          } : undefined}
                           onDelete={remove?.can(message) ? () => undo.run(String(message.id), {
                             message: "Message deleted.", keepHidden: true, commit: () => remove.run(message),
                           }) : moderate?.can(message) ? () => setRemoving(message) : undefined}

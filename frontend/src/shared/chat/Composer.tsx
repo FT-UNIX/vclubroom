@@ -91,6 +91,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
 }) {
   const [picker, setPicker] = useState<"popover" | "sheet" | null>(null);
   const fieldBox = useRef<HTMLDivElement>(null);
+  const sendPressedWhileTyping = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   const field = () => fieldBox.current?.querySelector<HTMLElement>("textarea, input");
 
@@ -108,7 +109,14 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
   }
 
   return (
-    <form className="relative" onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit(); }}
+    <form className="relative" onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            const typing = fieldBox.current?.contains(document.activeElement) || sendPressedWhileTyping.current;
+            sendPressedWhileTyping.current = false;
+            onSubmit();
+            // #1176: Send keeps the keyboard up, so the next message can follow (the field had the cursor)
+            if (typing) fieldBox.current?.querySelector<HTMLElement>("textarea, input")?.focus();
+          }}
           onKeyDown={(event) => {
             if (onEmoji && isEmojiShortcut(event)) {
               event.preventDefault();
@@ -131,6 +139,8 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
             </button>
           )}
           <button type="submit" disabled={!ready} aria-label="Send" aria-describedby={waiting ? "composer-waiting" : undefined}
+                  // pressing Send mustn't take the cursor (and the phone keyboard) away from the field
+                  onPointerDown={(event) => { sendPressedWhileTyping.current = !!fieldBox.current?.contains(document.activeElement); event.preventDefault(); }}
                   className={cn(HIT_AREA_44, iconButton, "disabled:cursor-default",
                                 ready ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "bg-muted")}>
             {waiting ? <Loader2Icon aria-hidden="true" className="size-[18px] animate-spin motion-reduce:animate-none" /> : <SendHorizontalIcon aria-hidden="true" className="size-[18px]" />}

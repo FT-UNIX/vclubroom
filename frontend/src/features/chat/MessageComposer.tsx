@@ -50,6 +50,7 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
       <Textarea
         {...emoji.fieldProps}
         aria-label="Write a message"
+        data-composer=""
         placeholder={placeholder}
         rows={1}
         maxLength={maxLength}

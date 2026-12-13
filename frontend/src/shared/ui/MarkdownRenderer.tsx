@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/shared/lib/utils";
+import { Link } from "@/shared/navigation";
 import { EmojiText } from "./customEmoji";
 import { isSameSite, MARKDOWN_CLASS } from "./Markdown";
 
@@ -28,18 +29,36 @@ const linkClass = "text-link underline underline-offset-4"; // E57-S07: never du
 
 
 /**
- * Links in user content open in a new tab and pass no referrer or ranking (07-security §7). Images from this site are
- * sized to fit the post; others become a link to the image, named by its alt text.
+ * Links in user content to other sites open in a new tab and pass no referrer or ranking (07-security §7). Links to
+ * Clubroom's own pages open in the same tab, as the app moves (#1176): a new tab per club or event link left phones with
+ * piles of tabs. Images from this site are sized to fit the post; others become a link to the image, named by its alt text.
  */
 const components: Components & { "emoji-text"?: (props: { children?: React.ReactNode }) => React.ReactNode } = {
   "emoji-text": ({ children }) => <EmojiText>{String(children ?? "")}</EmojiText>,
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => {
+    const own = typeof href === "string" ? ownPage(href) : null;
+    if (own) return <Link to={own} className={linkClass}>{children}</Link>;
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
+        {children}
+      </a>
+    );
+  },
   img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
 };
+
+/**
+ * The app path of a link to one of Clubroom's pages, or null: another site, a file (uploads, the API, feeds open as
+ * themselves), or something that isn't a page.
+ */
+export function ownPage(href: string): string | null {
+  if (!isSameSite(href)) return null;
+  let url: URL;
+  try { url = new URL(href, window.location.href); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol) || /^\/(api|assets|media-private|media-public|ical|_next|_vc|connect|login|oauth2|internal|swagger-ui|v3|ws|userinfo|\.well-known)(\/|$)/.test(url.pathname)) return null;
+  if (/\.[a-z0-9]{2,5}$/i.test(url.pathname)) return null;
+  return url.pathname + url.search + url.hash;
+}
 
 /** A picture in user content: this site's sized to fit, others a link named by the alt text. */
 function PostImage({ src, alt }: { src?: unknown; alt?: string }) {

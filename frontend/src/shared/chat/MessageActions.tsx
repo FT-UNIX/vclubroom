@@ -2,6 +2,7 @@ import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, LinkIcon, type Luci
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
+import { SheetHandle } from "@/shared/ui/SheetHandle";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import {
@@ -63,6 +64,9 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = () => { opener.current = document.activeElement as HTMLElement | null; setSheet(true); };
   const returnFocus = () => {
+    // #1176: Reply put the cursor in the composer (and the keyboard up, on a phone): leave it there
+    const now = document.activeElement as HTMLElement | null;
+    if (now?.matches("[data-composer]")) return now;
     const before = opener.current;
     if (before?.isConnected && row.current?.contains(before)) return before;
     // with a mouse the toolbar's current button; on touch, where the toolbar isn't rendered, the button that opens the sheet
@@ -279,7 +283,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         <DialogTitle className="sr-only">{name}</DialogTitle>
         {/* E58-S13 (PT-6): a visible Close, 44 px, beside the handle; Escape and tapping the dim close it too */}
         <div className="relative mb-1 flex h-11 items-start justify-center">
-          <span aria-hidden="true" className="mt-0.5 h-1.5 w-9 rounded-full bg-border" />
+          <SheetHandle onClose={close} button={false} className="mt-0.5" />
           <DialogClose render={<Button variant="ghost" size="icon" aria-label="Close" className="absolute -top-1 right-2 size-11 text-muted-foreground" />}>
             <XIcon aria-hidden="true" className="size-5" />
           </DialogClose>
