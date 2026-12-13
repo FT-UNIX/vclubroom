@@ -54,7 +54,7 @@ export function OwnershipInvitationsList() {
     <ul aria-label="Ownership invitations" className="space-y-2">
       {shown.map((invitation) => (
         <li key={invitation.id} id={`ownership-invitation-${invitation.id}`} tabIndex={-1}
-            className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
           <CrownIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <p className="min-w-0 flex-1">
             <span className="font-medium">{invitation.invitedBy?.displayName ?? "An owner"}</span>
