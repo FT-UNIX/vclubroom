@@ -13,6 +13,7 @@ export function savingFailed(retry: () => void) {
  */
 export function useInstantSave() {
   const [shown, setShown] = useState(false);
+  const [saves, setSaves] = useState(0);              // F373-3: each save's "Saved." is a new node, so two quick ones are both read
   const [pending, setPending] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -20,12 +21,13 @@ export function useInstantSave() {
     setPending(true);
     setShown(false);
     save().then(() => {
+      setSaves((n) => n + 1);
       setShown(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setShown(false), 2000);
     }, () => savingFailed(() => run(save))).finally(() => setPending(false));
   };
-  const note = <span role="status" className="text-xs text-muted-foreground">{shown ? "Saved." : ""}</span>;
+  const note = <span role="status" className="text-xs text-muted-foreground">{shown && <span key={saves}>Saved.</span>}</span>;
   return { run, pending, note };
 }
 
@@ -52,7 +54,9 @@ export function SettingSwitch({ label, help, checked, disabled, save, dim = fals
         <span className="flex shrink-0 items-center gap-2">
           {note}
           <Switch aria-labelledby={`${id}-label`} aria-describedby={help ? `${id}-help` : undefined} checked={checked}
-                  disabled={disabled || pending} onCheckedChange={(on) => run(() => save(on))} />
+                  // F373-2 (FC2-5): aria-disabled while it saves, so focus stays on the switch; a press then does nothing
+                  disabled={disabled} aria-disabled={pending || undefined}
+                  onCheckedChange={(on) => { if (!pending) run(() => save(on)); }} />
         </span>
       </div>
       {help && <p id={`${id}-help`} className="text-sm text-muted-foreground">{help}</p>}

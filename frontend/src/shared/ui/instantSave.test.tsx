@@ -25,4 +25,21 @@ describe("SettingSwitch (SM-2, #1211)", () => {
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(true));
     expect(save).toHaveBeenCalledTimes(2);
   });
+
+  it("stays focusable while it saves, and ignores presses until the server answers (F373-2)", async () => {
+    let done: () => void = () => {};
+    const save = vi.fn(() => new Promise<void>((resolve) => { done = resolve; }));
+    render(<SettingSwitch label="Show when I'm typing" checked save={save} />);
+    const toggle = screen.getByRole("switch");
+    toggle.focus();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.getAttribute("aria-disabled")).toBe("true"));
+    expect(toggle.hasAttribute("disabled")).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    expect(save).toHaveBeenCalledTimes(1);
+    done();
+    expect((await screen.findByRole("status")).textContent).toBe("Saved.");
+  });
 });
+
