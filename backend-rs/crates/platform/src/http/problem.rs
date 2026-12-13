@@ -156,7 +156,7 @@ impl IntoResponse for EdgeError {
                 Some((header::RETRY_AFTER, decision.retry_after_seconds.to_string())),
             ),
             Self::SignInAgain => (
-                Problem::new(403, "SIGN_IN_AGAIN", "Confirm it's you first: enter your password or a two-factor code."),
+                Problem::new(403, "SIGN_IN_AGAIN", "Confirm it's you first."),
                 None,
             ),
             Self::BridgeBroken(fault) => {

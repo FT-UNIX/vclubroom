@@ -40,7 +40,7 @@ public class IdentityConfirmation {
     /** SIGN_IN_AGAIN unless the latest proof (sign-in or confirmation) is under 10 minutes old. */
     public void requireFresh(Instant lastProof) {
         if (lastProof == null || lastProof.isBefore(clock.instant().minus(FRESH))) {
-            throw new ForbiddenException("SIGN_IN_AGAIN", "Confirm it's you first: enter your password or a two-factor code.");
+            throw new ForbiddenException("SIGN_IN_AGAIN", "Confirm it's you first.");
         }
     }
 
