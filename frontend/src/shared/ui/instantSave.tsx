@@ -2,16 +2,19 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/shared/ui/switch";
 
-/** SM-2: a failed instant save. The control still shows the saved value; Try again tries the same change again. */
-export function savingFailed(retry: () => void) {
-  toast.error("Couldn't save.", { action: { label: "Try again", onClick: retry } });   // the action says "Try again", so the text doesn't
+/**
+ * SM-2, F373-1: a failed instant save names the setting: "Couldn't save “Show when I'm typing”." The control still
+ * shows the saved value; the Try again action tries the same change again, so the text doesn't say it.
+ */
+export function savingFailed(what: string | undefined, retry: () => void) {
+  toast.error(what ? `Couldn't save “${what}”.` : "Couldn't save.", { action: { label: "Try again", onClick: retry } });
 }
 
 /**
  * SM-2: "Saved." beside an instant control for 2 s, read out politely. The live region stays in the page, so each
  * save is announced; `run` waits for the server, then says Saved. or offers Try again.
  */
-export function useInstantSave() {
+export function useInstantSave(what?: string) {
   const [shown, setShown] = useState(false);
   const [saves, setSaves] = useState(0);              // F373-3: each save's "Saved." is a new node, so two quick ones are both read
   const [pending, setPending] = useState(false);
@@ -25,7 +28,7 @@ export function useInstantSave() {
       setShown(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setShown(false), 2000);
-    }, () => savingFailed(() => run(save))).finally(() => setPending(false));
+    }, () => savingFailed(what, () => run(save))).finally(() => setPending(false));
   };
   const note = <span role="status" className="text-xs text-muted-foreground">{shown && <span key={saves}>Saved.</span>}</span>;
   return { run, pending, note };
@@ -46,7 +49,7 @@ export function SettingSwitch({ label, help, checked, disabled, save, dim = fals
   dim?: boolean;
 }) {
   const id = useId();
-  const { run, pending, note } = useInstantSave();
+  const { run, pending, note } = useInstantSave(typeof label === "string" ? label : undefined);
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-4 text-sm">

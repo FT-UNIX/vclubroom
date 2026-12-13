@@ -31,7 +31,7 @@ describe("ClubroomNameForm (U-15)", () => {
     expect(toast.success).toHaveBeenCalledWith("Clubroom name saved.");
     expect(await screen.findByText(/You can change it again on/)).toBeTruthy();
     expect((screen.getByLabelText("Clubroom name") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText("Admins show 42 logins for everyone.")).toBeTruthy();         // locked switch
+    expect(screen.getByText("An admin set 42 logins to show for everyone.")).toBeTruthy();         // locked switch
     const sw = screen.getByRole("switch");
     expect(sw.hasAttribute("data-disabled") || sw.getAttribute("aria-disabled") === "true").toBe(true);
   });

@@ -12,7 +12,7 @@ const OPTIONS: { value: FollowVisibility; label: string }[] = [
 export function FollowPrivacyForm({ login }: { login: string }) {
   const { data: visibility } = useFollowPrivacy();
   const choose = useChooseFollowPrivacy();
-  const { run, pending, note } = useInstantSave();
+  const { run, pending, note } = useInstantSave("Who can see my followers and who I follow");
   const id = useId();
   return (
     <div className="space-y-3">
@@ -23,9 +23,9 @@ export function FollowPrivacyForm({ login }: { login: string }) {
           {note}
         </div>
         <RadioGroup aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} className="flex flex-wrap gap-x-4 gap-y-0 text-sm"
-                    value={visibility ?? ""} disabled={!visibility || pending}
-                    // errors: useInstantSave says so, with Retry (SM-2)
-                    onValueChange={(next) => { if (next !== visibility) run(() => choose.mutateAsync(next as FollowVisibility)); }}>
+                    // FC2-5: aria-disabled while it saves, so focus stays put; errors: useInstantSave says so, with Try again (SM-2)
+                    value={visibility ?? ""} disabled={!visibility} aria-disabled={pending || undefined}
+                    onValueChange={(next) => { if (next !== visibility && !pending) run(() => choose.mutateAsync(next as FollowVisibility)); }}>
           {OPTIONS.map((o) => <RadioOption key={o.value} value={o.value} label={o.label} />)}
         </RadioGroup>
         <p id={`${id}-help`} className="text-sm text-muted-foreground">Your counts are hidden too when people can't see the lists.</p>

@@ -82,7 +82,7 @@ export function ClubroomNameForm() {
         <SettingSwitch label="Show my 42 login on my profile" disabled={!!mine.lockedBy}
                        checked={mine.lockedBy === "PLATFORM" ? true : mine.lockedBy === "ADMIN" ? false : !!mine.showFortyTwoLogin}
                        save={(on) => /* errors: SettingSwitch, with Retry */ show.mutateAsync(on)}
-                       help={mine.lockedBy === "PLATFORM" ? "Admins show 42 logins for everyone."
+                       help={mine.lockedBy === "PLATFORM" ? "An admin set 42 logins to show for everyone."
                          : mine.lockedBy === "ADMIN" ? "An admin hid your 42 login."
                          : `${mine.fortyTwoLogin}. People can look you up on the intra with it.`} />
       )}

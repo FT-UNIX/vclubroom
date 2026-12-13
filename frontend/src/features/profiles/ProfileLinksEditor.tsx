@@ -23,7 +23,7 @@ type Link = NonNullable<ProfileLook["links"]>[number];
 export function ProfileLinksEditor({ userId }: { userId: string }) {
   const { data: look } = useProfileLook(userId);
   const save = useSaveProfileLook(userId);
-  const styleSave = useInstantSave();
+  const styleSave = useInstantSave("Show links on my profile as");
   const links = look?.links ?? [];
   const style = look?.linkStyle ?? "ICON_AND_LABEL";
   const [editing, setEditing] = useState<number | "new" | null>(null);
@@ -97,9 +97,9 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
           {styleSave.note}
         </div>
         <RadioGroup aria-labelledby="link-style-label" className="flex flex-wrap gap-x-4 gap-y-0 text-sm" value={style}
-                    disabled={save.isPending || styleSave.pending}
-                    // errors: useInstantSave says so, with Retry (SM-2)
-                    onValueChange={(next) => { if (next !== style) styleSave.run(() => save.mutateAsync({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links, linkStyle: next as LinkStyle })); }}>
+                    // FC2-5: aria-disabled while the style saves; errors: useInstantSave says so, with Try again (SM-2)
+                    disabled={save.isPending && !styleSave.pending} aria-disabled={styleSave.pending || undefined}
+                    onValueChange={(next) => { if (next !== style && !styleSave.pending) styleSave.run(() => save.mutateAsync({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links, linkStyle: next as LinkStyle })); }}>
           {STYLES.map((s) => <RadioOption key={s.value} value={s.value} label={s.label} />)}
         </RadioGroup>
         {links.length > 0 && (
