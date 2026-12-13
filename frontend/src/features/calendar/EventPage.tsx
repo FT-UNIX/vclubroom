@@ -104,12 +104,15 @@ function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolea
 
 /**
  * A street address rather than a room on campus ("Cluster 2", "Auditorium"), which a maps search would send somewhere
- * else entirely (design QA, #343): a postal code, a street word, or "street, town".
+ * else entirely (design QA, #343): a street word at the start of a word, a postal code (1100-148), or "number, town".
+ * Never a link or an empty place. "Getting there" and campus-room coordinates (#1176) replace this later.
  */
+const STREET_WORD = /(?:^|[^\p{L}.])(?:rua|r\.|avenida|av\.|praça|largo|travessa|tv\.|calçada|estrada|alameda|rotunda|beco|street|road)(?=\s|$)/iu;
+
 export function isStreetAddress(place: string): boolean {
-  return /\b\d{4}-\d{3}\b/.test(place)
-    || /\b(rua|r\.|avenida|av\.|praça|praca|largo|travessa|estrada|alameda|calçada|street|st\.|road|avenue)\s/i.test(place)
-    || /\d+\s*,\s*\p{L}/u.test(place);
+  const text = place.trim();
+  if (!text || /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^www\./i.test(text)) return false;
+  return STREET_WORD.test(text) || /(?:^|\D)\d{4}-\d{3}(?!\d)/.test(text) || /\d+\s*,\s*\p{L}/u.test(text);
 }
 
 /**

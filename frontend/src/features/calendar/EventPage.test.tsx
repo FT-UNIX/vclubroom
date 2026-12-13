@@ -75,9 +75,14 @@ describe("EventPage", () => {
 
 describe("Maps beside a place (design QA, #343)", () => {
   it("is offered for a street address, never for a room on campus", () => {
-    for (const address of ["Rua Augusta 24, Lisboa", "Av. da Liberdade 110", "Praça do Comércio, 1100-148 Lisboa", "Fábrica 12, Lisboa"]) {
+    for (const address of ["Rua Augusta 24, Lisboa", "R. do Ouro 5", "Av. da Liberdade 110", "avenida de Roma 3", "Praça do Comércio",
+      "Largo do Carmo", "Tv. da Glória 2", "Calçada do Combro 30", "Rotunda do Relógio", "Beco do Forno", "Abbey Road",
+      "Baker Street", "1100-148 Lisboa", "Fábrica 12, Lisboa"]) {
       expect(isStreetAddress(address), address).toBe(true);
     }
-    for (const room of ["Cluster 2", "Auditorium", "Lab 2", "Kitchen", "Room 3.14"]) expect(isStreetAddress(room), room).toBe(false);
+    for (const room of ["Cluster 2", "Auditorium", "Lab 2", "Kitchen", "Room 3.14", "Ruaxyz hall", "Broadway Lab", "", "  ",
+      "https://meet.example/rua-augusta", "www.largo.pt"]) {
+      expect(isStreetAddress(room), room).toBe(false);
+    }
   });
 });
