@@ -388,6 +388,8 @@ class ConversationIntegrationTests {
         String invite = json.readTree(as(bob, get("/api/conversations/invites")).andExpect(jsonPath("$", hasSize(1)))
             .andExpect(jsonPath("$[0].title").value("Trip")).andExpect(jsonPath("$[0].invitedBy.id").value(ada.id().toString()))
             .andReturn().getResponse().getContentAsString()).get(0).get("id").asText();
+        as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'GROUP_INVITED')].link")
+            .value(org.hamcrest.Matchers.contains("/messages?invite=" + invite)));          // the page answers it by id
         as(bob, post("/api/conversations/invites/{i}/decline", invite)).andExpect(status().isNoContent());
         as(bob, post("/api/conversations/invites/{i}/decline", invite)).andExpect(status().isNotFound());
 

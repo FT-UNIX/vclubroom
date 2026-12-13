@@ -27,7 +27,7 @@ class GroupInviteNotificationListener {
             .map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : u.login()).orElse("Someone");
         String group = e.groupTitle() != null ? e.groupTitle() : "a group conversation";
         dispatcher.dispatch(new NotificationDraft(NotificationType.GROUP_INVITED, who + " wants to add you back to " + group + ".",
-            null, AppLinks.messages(), Map.of("inviteId", e.inviteId().toString(), "conversationId", e.conversationId().toString()),
+            null, AppLinks.groupInvite(e.inviteId()), Map.of("inviteId", e.inviteId().toString(), "conversationId", e.conversationId().toString()),
             "GROUP_INVITED:" + e.inviteId()), Set.of(e.userId()), e.invitedBy());
     }
 }
