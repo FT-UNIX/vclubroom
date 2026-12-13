@@ -11,5 +11,5 @@ import pt.vclubroom.identity.api.UserSummary;
  */
 public record ReportView(UUID id, String targetType, String targetId, UUID clubId, UserSummary targetAuthor,
                          String reason, String details, String excerpt, String link, boolean deleted, Instant createdAt,
-                         String pictureUrl) {
+                         String pictureUrl, boolean sentToAdmins) {
 }

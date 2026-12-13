@@ -190,6 +190,17 @@ class SecurityConfig {
                                                      PasswordEncoder passwordEncoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
+        // #1215 (FD-1): "disabled" only once the password was right, so a wrong guess learns nothing about the account.
+        provider.setPreAuthenticationChecks(user -> {
+            if (!user.isAccountNonLocked()) {
+                throw new org.springframework.security.authentication.LockedException("locked");
+            }
+        });
+        provider.setPostAuthenticationChecks(user -> {
+            if (!user.isEnabled()) {
+                throw new org.springframework.security.authentication.DisabledException("disabled");
+            }
+        });
         return new ProviderManager(provider);
     }
 }

@@ -143,7 +143,7 @@ class IdentityNotificationListener {
     void on(pt.vclubroom.identity.events.ProfilePictureRemovedByAdmin e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.PROFILE_PICTURE_REMOVED, "An admin removed your profile picture",
             "An admin removed your profile picture because it didn't follow the community rules. You can upload a different one "
-                + "in Settings › Profile.\n\nCommunity rules: " + rulesUrl,             // plain text in the app and email: the full address
+                + "in Settings › Profile.\n\nCommunity rules: " + rulesUrl + "\n\n" + Recourse.LINE,             // plain text in the app and email: the full address
             AppLinks.profileSettings(), Map.of(), "PROFILE_PICTURE_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
 

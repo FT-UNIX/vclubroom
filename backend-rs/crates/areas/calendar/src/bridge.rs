@@ -167,3 +167,33 @@ pub async fn club_archived(pool: &PgPool, archived: ClubArchived, now: OffsetDat
     tx.commit().await?;
     Ok(cancelled.len())
 }
+
+/// Java's `AccountDisabled` (#1215, MO-4), raised by its identity bridge.
+pub const ACCOUNT_DISABLED: &str = "identity.account_disabled";
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDisabled {
+    pub user_id: Uuid,
+}
+
+/// A disabled account's upcoming events go to their club's longest-standing owner who can still sign in; with no such
+/// owner the event stays as it is (an admin sees the club as ownerless). Idempotent.
+pub async fn account_disabled(pool: &PgPool, e: AccountDisabled, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!(
+        "UPDATE calendar.events ev SET created_by = o.user_id, updated_at = $2, version = ev.version + 1
+         FROM (SELECT DISTINCT ON (m.club_id) m.club_id, m.user_id
+               FROM membership.memberships m
+               JOIN membership.membership_roles mr ON mr.membership_id = m.id
+               JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'
+               WHERE m.status = 'ACTIVE' AND m.user_id <> $1
+                 AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts)
+               ORDER BY m.club_id, m.joined_at) o
+         WHERE ev.club_id = o.club_id AND ev.created_by = $1 AND ev.status = 'SCHEDULED' AND ev.starts_at > $2",
+        e.user_id,
+        micros(now)
+    )
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
+}

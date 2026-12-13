@@ -112,7 +112,7 @@ public class ReportService {
         if (inserted == 0) {
             throw new ConflictException("ALREADY_REPORTED", "You've already reported this. Moderators will look at it.");
         }
-        events.publishEvent(new ReportFiled(id, target.clubId(), target.channelId(), targetType));
+        events.publishEvent(new ReportFiled(id, target.clubId(), target.channelId(), targetType, target.authorId()));
         return id;
     }
 
@@ -123,16 +123,18 @@ public class ReportService {
             throw new ForbiddenException("PERMISSION_DENIED", "Only the club's moderators see its reports.");
         }
         // Only content this moderator may read: CONTENT_MODERATE doesn't open restricted spaces (SPACE_ACCESS_ALL does).
-        return views(jdbc.queryForList("select * from report.reports where club_id = ? and status = 'OPEN' order by created_at desc", clubId),
-            actor);
+        return views(jdbc.queryForList("""
+            select * from report.reports where club_id = ? and status = 'OPEN' and target_author_id is distinct from ?
+            order by created_at desc""", clubId, actor.userId()), actor);                // #1215: never your own
     }
 
     /** Reports about people (and direct messages), for platform admins (SecurityConfig limits /api/admin to them). */
     @Transactional(readOnly = true)
-    public List<ReportView> adminQueue() {
+    public List<ReportView> adminQueue(Actor actor) {
         return views(jdbc.queryForList("""
             select * from report.reports where club_id is null and status = 'OPEN'
-              and target_type not in ('COMMUNITY_POST', 'ROOM_MESSAGE') order by created_at desc"""), null);
+              and target_type not in ('COMMUNITY_POST', 'ROOM_MESSAGE') and target_author_id is distinct from ?
+            order by created_at desc""", actor.userId()), null);                    // #1215: never your own
     }
 
     /**
@@ -146,11 +148,11 @@ public class ReportService {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             select * from (
                 select distinct on (target_type, target_id) r.*, count(*) over w as reporters, min(created_at) over w as first_reported,
-                       array_agg(id) over w as report_ids
+                       array_agg(id) over w as report_ids, bool_or(sent_to_admins_at is not null) over w as sent_any
                 from report.reports r where club_id is not null and status = 'OPEN'
                 window w as (partition by target_type, target_id)
                 order by target_type, target_id, created_at desc) items
-            order by first_reported, target_id limit ? offset ?""", pageSize, pageNo * pageSize);
+            order by sent_any desc, first_reported, target_id limit ? offset ?""", pageSize, pageNo * pageSize);   // #1215: sent first
         Long total = jdbc.queryForObject(
             "select count(distinct (target_type, target_id)) from report.reports where club_id is not null and status = 'OPEN'", Long.class);
         List<ReportView> views = views(rows, null);
@@ -180,7 +182,8 @@ public class ReportService {
         }
         return views(jdbc.queryForList("""
             select * from report.reports where target_type in ('COMMUNITY_POST', 'ROOM_MESSAGE') and status = 'OPEN'
-            order by created_at desc"""), null);
+              and target_author_id is distinct from ?
+            order by created_at desc""", actor.userId()), null);                     // #1215: never your own
     }
 
     /** outcome: DISMISSED (nothing to do) or ACTIONED (handled, e.g. the content was deleted). */
@@ -200,6 +203,9 @@ public class ReportService {
         if (!allowed) {
             throw new ForbiddenException("PERMISSION_DENIED", "You can't handle this report.");
         }
+        if (actor.userId().equals(row.get("target_author_id"))) {                  // #1215 (MO-9): never your own
+            throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else decides it.");
+        }
         if (!"OPEN".equals(row.get("status"))) {
             throw new ConflictException("REPORT_ALREADY_HANDLED", "Someone already handled this report.");
         }
@@ -210,6 +216,35 @@ public class ReportService {
             audit.record(actor.userId(), "REPORT_" + outcome, "REPORT", reportId.toString(), (String) row.get("target_type"),
                 java.util.Map.of("targetId", String.valueOf(row.get("target_id")), "reason", String.valueOf(row.get("reason"))));
         }
+    }
+
+    /**
+     * #1215 (MO-1): a club moderator who can't or won't decide a report sends it to the platform admins. It stays in the
+     * club's queue (either side may decide it); admins are told, and the club's log has it.
+     */
+    @Transactional
+    public void sendToAdmins(Actor actor, UUID reportId) {
+        Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
+            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
+        UUID clubId = (UUID) row.get("club_id");
+        boolean allowed = clubId != null && authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
+            && resolve((String) row.get("target_type"), (String) row.get("target_id"))
+                .map(t -> channelGone(t, actor) || canRead(actor, t)).orElse(true);
+        if (!allowed) {
+            throw new ForbiddenException("PERMISSION_DENIED", "You can't handle this report.");
+        }
+        if (!"OPEN".equals(row.get("status"))) {
+            throw new ConflictException("REPORT_ALREADY_HANDLED", "Someone already handled this report.");
+        }
+        if (row.get("sent_to_admins_at") != null) {
+            throw new ConflictException("REPORT_ALREADY_SENT", "This report is already with the admins.");
+        }
+        jdbc.update("update report.reports set sent_to_admins_at = ?, sent_to_admins_by = ? where id = ?",
+            Timestamp.from(clock.instant()), actor.userId(), reportId);
+        events.publishEvent(new pt.vclubroom.report.events.ReportSentToAdmins(reportId, clubId, (UUID) row.get("target_author_id")));
+        audit.record(actor.userId(), "CLUB_REPORT_SENT_TO_ADMINS", "CLUB", clubId.toString(), null,
+            Map.of("reportId", reportId.toString(), "targetType", String.valueOf(row.get("target_type")),
+                "targetId", String.valueOf(row.get("target_id"))));
     }
 
     /**
@@ -228,6 +263,9 @@ public class ReportService {
         String why = reason.strip().length() > 300 ? reason.strip().substring(0, 300) : reason.strip();
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
             .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
+        if (actor.userId().equals(row.get("target_author_id"))) {                  // #1215 (MO-9)
+            throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else decides it.");
+        }
         if (!"PROFILE_PICTURE".equals(row.get("target_type"))) {
             throw new InvalidRequestException("REPORT_NOT_A_PICTURE", "This report isn't about a profile picture.");
         }
@@ -302,7 +340,8 @@ public class ReportService {
             }
             return new ReportView((UUID) r.get("id"), type, targetId, (UUID) r.get("club_id"),
                 authors.get((UUID) r.get("target_author_id")), (String) r.get("reason"), (String) r.get("details"),
-                t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant(), (String) r.get("picture_url"));
+                t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant(), (String) r.get("picture_url"),
+                r.get("sent_to_admins_at") != null || Boolean.TRUE.equals(r.get("sent_any")));
         }).filter(java.util.Objects::nonNull).toList();
     }
 }

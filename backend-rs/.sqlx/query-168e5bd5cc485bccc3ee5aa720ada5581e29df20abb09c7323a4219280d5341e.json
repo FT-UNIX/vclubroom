@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendar.events ev SET created_by = o.user_id, updated_at = $2, version = ev.version + 1\n         FROM (SELECT DISTINCT ON (m.club_id) m.club_id, m.user_id\n               FROM membership.memberships m\n               JOIN membership.membership_roles mr ON mr.membership_id = m.id\n               JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'\n               WHERE m.status = 'ACTIVE' AND m.user_id <> $1\n                 AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts)\n               ORDER BY m.club_id, m.joined_at) o\n         WHERE ev.club_id = o.club_id AND ev.created_by = $1 AND ev.status = 'SCHEDULED' AND ev.starts_at > $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "168e5bd5cc485bccc3ee5aa720ada5581e29df20abb09c7323a4219280d5341e"
+}

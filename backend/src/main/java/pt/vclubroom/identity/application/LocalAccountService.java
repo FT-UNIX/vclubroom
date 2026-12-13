@@ -150,6 +150,12 @@ public class LocalAccountService {
     /** Role and/or status; never your own, so an admin can't lock themselves out by mistake. */
     @Transactional
     public AdminUserView update(Actor admin, UUID userId, PlatformRole role, UserStatus status) {
+        return update(admin, userId, role, status, null);
+    }
+
+    /** removePosts (#1215, MO-4): with a disable, DAY, WEEK or ALL of what they wrote is removed too. */
+    @Transactional
+    public AdminUserView update(Actor admin, UUID userId, PlatformRole role, UserStatus status, String removePosts) {
         if (admin.userId().equals(userId)) {
             throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Ask another admin to change your own role or status.");
         }
@@ -160,8 +166,14 @@ public class LocalAccountService {
             changed = true;
         }
         if (status != null && status != user.status()) {
-            if (status == UserStatus.DISABLED) user.disable(clock.instant());
-            else user.enable(clock.instant());
+            java.time.Instant now = clock.instant();
+            if (status == UserStatus.DISABLED) {
+                user.disable(now);
+                events.publishEvent(new pt.vclubroom.identity.events.AccountDisabled(userId, admin.userId(), now, since(removePosts, now)));
+            } else {
+                user.enable(now);
+                events.publishEvent(new pt.vclubroom.identity.events.AccountEnabled(userId, admin.userId(), now));
+            }
             changed = true;
         }
         if (changed) {
@@ -172,6 +184,19 @@ public class LocalAccountService {
             authorizedApps.revokeAll(userId);               // and the apps they let in (E20-S05)
         }
         return view(user);
+    }
+
+    private static java.time.Instant since(String removePosts, java.time.Instant now) {
+        if (removePosts == null || removePosts.isBlank()) {
+            return null;
+        }
+        return switch (removePosts) {
+            case "DAY" -> now.minus(java.time.Duration.ofHours(24));
+            case "WEEK" -> now.minus(java.time.Duration.ofDays(7));
+            case "ALL" -> java.time.Instant.EPOCH;
+            default -> throw new pt.vclubroom.shared.error.InvalidRequestException("REMOVE_POSTS_INVALID",
+                "Choose the last 24 hours, the last 7 days, or everything.");
+        };
     }
 
     /** A new temporary password for a local account; its sessions end. */

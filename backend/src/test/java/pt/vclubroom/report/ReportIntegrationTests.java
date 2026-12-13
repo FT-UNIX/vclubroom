@@ -130,6 +130,45 @@ class ReportIntegrationTests {
             .andExpect(jsonPath("$.items[*].type", hasItem("REPORT_HANDLED"))));
     }
 
+    private int noticesOf(User who, String title) {
+        return jdbcTemplate.queryForObject("select count(*) from notification.notifications where recipient_id = ? and title = ?",
+            Integer.class, who.id(), title);
+    }
+
+    /**
+     * #1215 (MO-1, MO-9): a report about the club's only moderator skips them and reaches the admins at once; they
+     * never see or decide it. A moderator can send a report on to the admins, once.
+     */
+    @Test
+    void reportsAlwaysReachSomeoneButNeverThePersonTheyAreAbout() throws Exception {
+        User admin = person("Ada Admin", PlatformRole.ADMIN);
+        String foundersPost = JsonPath.read(send(post("/api/channels/{id}/posts", forum), founder, "{\"title\":\"Mine\",\"body\":\"x\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String aboutFounder = JsonPath.read(report(member, "POST", foundersPost).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbcTemplate.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and data->>'reportId' = ?", Integer.class,
+            admin.id(), aboutFounder) == 1);
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and data->>'reportId' = ?", Integer.class,
+            founder.id(), aboutFounder)).isZero();
+        send(get("/api/clubs/{id}/reports", clubId), founder, "").andExpect(jsonPath("$[*].id", org.hamcrest.Matchers.not(hasItem(aboutFounder))));
+        send(post("/api/reports/{id}/dismiss", aboutFounder), founder, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("REPORT_ABOUT_YOU"));
+
+        String membersPost = JsonPath.read(send(post("/api/channels/{id}/posts", forum), member, "{\"title\":\"Ads\",\"body\":\"x\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String aboutMember = JsonPath.read(report(founder, "POST", membersPost).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        send(post("/api/reports/{id}/send-to-admins", aboutMember), member, "").andExpect(status().isForbidden());
+        send(post("/api/reports/{id}/send-to-admins", aboutMember), founder, "").andExpect(status().isNoContent());
+        send(post("/api/reports/{id}/send-to-admins", aboutMember), founder, "")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT_ALREADY_SENT"));
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[?(@.id == '" + aboutMember + "')].sentToAdmins").value(hasItem(true)));
+        await().atMost(Duration.ofSeconds(10)).until(() -> noticesOf(admin, "A club sent you a report") == 1);
+    }
+
     /**
      * #376: a report whose channel no longer exists (only a database change can do that: channels are archived, never
      * deleted) stays in the moderators' queue as gone, and they can close it.
