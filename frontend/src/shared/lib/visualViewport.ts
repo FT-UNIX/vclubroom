@@ -14,10 +14,21 @@ import { useSyncExternalStore } from "react";
  * hides then, so the page keeps the room (theme.css).
  */
 /** A short screen (TZ-2, #1089): less visible height than this, in CSS px (zoom shrinks it too). */
-export const SHORT_PX = 500;
+export const SHORT_PX = 520;
 
 /** Under this share of the tallest height seen at a width, a keyboard is taking the rest. */
 const KEYBOARD_SHARE = 0.75;
+
+/**
+ * F437-2: a keyboard needs something to type in and a touch screen. A desktop window dragged shorter, docked devtools
+ * or a find bar take height too, and must not hide the tab bar.
+ */
+function typingOnTouch(target: Window): boolean {
+  const el = target.document.activeElement as HTMLElement | null;
+  const editable = !!el && (el.isContentEditable || el.tagName === "TEXTAREA"
+    || (el.tagName === "INPUT" && !["button", "checkbox", "radio", "range", "submit", "reset", "file", "color", "image"].includes((el as HTMLInputElement).type)));
+  return editable && !!target.matchMedia?.("(pointer: coarse)").matches;
+}
 
 export function trackVisualViewport(target: Window = window): () => void {
   const vv = target.visualViewport;
@@ -31,7 +42,7 @@ export function trackVisualViewport(target: Window = window): () => void {
     const width = Math.round(vv.width);
     const most = Math.max(tallest.get(width) ?? 0, vv.height);
     tallest.set(width, most);
-    if (vv.height < most * KEYBOARD_SHARE) root.dataset.keyboard = "open";
+    if (vv.height < most * KEYBOARD_SHARE && typingOnTouch(target)) root.dataset.keyboard = "open";
     else delete root.dataset.keyboard;
     if (vv.height < SHORT_PX) root.dataset.short = "";        // TZ-2: theme.css's short: variant, useShortScreen
     else delete root.dataset.short;
@@ -39,30 +50,32 @@ export function trackVisualViewport(target: Window = window): () => void {
   update();
   vv.addEventListener("resize", update);
   vv.addEventListener("scroll", update);
+  target.document.addEventListener("focusin", update);          // focus leaving the field: the keyboard is gone
+  target.document.addEventListener("focusout", update);
   return () => {
     vv.removeEventListener("resize", update);
     vv.removeEventListener("scroll", update);
+    target.document.removeEventListener("focusin", update);
+    target.document.removeEventListener("focusout", update);
   };
 }
 
 /**
  * Whether the visible height is short (TZ-2, #1089): for what a component renders differently there (the club header
  * steps aside in a chat, the Community room uses its one-row bar). Classes use theme.css's short: variant instead.
+ * F437-1: it reads <html data-short>, the one source trackVisualViewport keeps, so a pinch-zoom (which it ignores)
+ * never flips a layout mid-gesture.
  */
 export function useShortScreen(): boolean {
-  return useSyncExternalStore(subscribeToViewport, isShort, () => false);
+  return useSyncExternalStore(subscribeToShort, isShort, () => false);
 }
 
 function isShort(): boolean {
-  return (window.visualViewport?.height ?? window.innerHeight) < SHORT_PX;
+  return document.documentElement.dataset.short !== undefined;
 }
 
-function subscribeToViewport(onChange: () => void): () => void {
-  const vv = window.visualViewport;
-  vv?.addEventListener("resize", onChange);
-  window.addEventListener("resize", onChange);
-  return () => {
-    vv?.removeEventListener("resize", onChange);
-    window.removeEventListener("resize", onChange);
-  };
+function subscribeToShort(onChange: () => void): () => void {
+  const watch = new MutationObserver(onChange);
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-short"] });
+  return () => watch.disconnect();
 }
