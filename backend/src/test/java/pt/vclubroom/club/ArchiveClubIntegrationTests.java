@@ -348,10 +348,10 @@ class ArchiveClubIntegrationTests {
         // Back as it was: a revival waiting is closed, as an approved revival closes the others (BR-20).
         assertThat(jdbc.queryForList("select status || ':' || review_note from club.revival_requests where club_id = ?", String.class, clubId))
             .containsExactly("REJECTED:The club was restored.");
-        // The timeline keeps the archival, then the restore, by the admins.
+        // The timeline keeps the archival, then the restore, by the admins: who, never the console's reason (TL-4).
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForList(
-            "select type || ':' || (data->>'by') from history.timeline_entries where club_id = ? and type = 'RESTORED'", String.class, clubId)
-            .equals(List.of("RESTORED:ADMIN")));
+            "select data::text from history.timeline_entries where club_id = ? and type = 'RESTORED'", String.class, clubId)
+            .equals(List.of("{\"by\": \"ADMIN\"}")));
         assertThat(jdbc.queryForObject("select count(*) from history.timeline_entries where club_id = ? and type = 'ARCHIVED'",
             Long.class, clubId)).isOne();
         assertThat(events.stream(pt.vclubroom.club.events.ClubRestored.class).filter(e -> e.clubId().equals(clubId)))
