@@ -42,6 +42,8 @@ public class UserProvisioningService {
     public ProvisionedUser provisionFromFortyTwo(FortyTwoProfile profile) {
         Instant now = clock.instant();
         boolean home = profile.atHome(homeCampusId);
+        boolean known = profile.campusId() != null;                          // F401-1: no primary campus from 42
+        String ftLogin = profile.login();
         profile = profile.forCampus(homeCampusId);                           // #1323: staff and alumni at home only
         User user = users.findByFtId(profile.ftId()).orElse(null);
 
@@ -69,13 +71,17 @@ public class UserProvisioningService {
             names.nameNewAccount(user);                                  // U-15: while logins are hidden, a made-up name
             events.publishEvent(new UserRegistered(user.id(), user.login(), user.provider().name(), now));
         } else {
-            user.syncFromFortyTwo(profile, now);
+            user.syncFromFortyTwo(profile, now, known);
+        }
+        if (!known) {
+            audit.record(user.id(), "FORTY_TWO_NO_PRIMARY_CAMPUS", "USER", user.id().toString(), user.login(),
+                java.util.Map.of("summary", "42 sent no primary campus for @" + ftLogin + "; kept their groups and labels."));
         }
         user.recordLogin(now);
         users.save(user);
 
         events.publishEvent(new UserProfileSynced(user.id(), profile.login(), profile.poolYear(),
-            profile.poolMonth(), profile.campusNames(), profile.cursusSlugs(), profile.alumni(), home, now));
+            profile.poolMonth(), profile.campusNames(), profile.cursusSlugs(), profile.alumni(), home, now, known));
 
         return new ProvisionedUser(user.id(), user.login(), user.isAdmin(), user.isActive());
     }

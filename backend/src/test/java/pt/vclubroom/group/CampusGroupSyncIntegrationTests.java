@@ -52,9 +52,45 @@ class CampusGroupSyncIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 5);
         assertThat(groupsOf(id)).containsExactly("alumni", "campus-lisboa", "campus-porto", "cursus-42cursus", "pool-2025-september");
 
-        provisioning.provisionFromFortyTwo(profile(ftId, login, "september", List.of("Porto"), List.of(), true));   // moved campus
+        provisioning.provisionFromFortyTwo(new FortyTwoProfile(ftId, login, null, "A Student", null, 2025, "september", true,
+            false, List.of("Porto"), List.of(), null, 58L));                                // moved campus: a known one (F401-1)
         await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 1);
         assertThat(groupsOf(id)).containsExactly("campus-porto");                  // #1323: Lisboa's groups are Lisboa's
+    }
+
+    /**
+     * #1323 (F401-1): 42 sending no primary campus keeps the groups, Staff and Alumni facts as they were, and tells admins
+     * in the audit log; only a known campus outside 42 Lisboa takes them away.
+     */
+    @Test
+    void anUnknownCampusKeepsWhatTheyHadAndOnlyAKnownOtherCampusTakesItAway() throws Exception {
+        long ftId = System.nanoTime();
+        String login = "nocampus-" + TestRequests.suffix();
+        UUID id = provisioning.provisionFromFortyTwo(staffAndAlumni(ftId, login, 38L)).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 4);
+        List<String> before = groupsOf(id);
+        assertThat(before).containsExactly("alumni", "campus-lisboa", "cursus-42cursus", "pool-2025-september");
+
+        provisioning.provisionFromFortyTwo(staffAndAlumni(ftId, login, null));                // no is_primary entry
+        Thread.sleep(1000);
+        assertThat(groupsOf(id)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select ft_staff and ft_alumni and ft_campus_id = 38 from identity.users where id = ?",
+            Boolean.class, id)).isTrue();
+        assertThat(jdbc.queryForObject("""
+            select details ->> 'summary' from audit.entries where action = 'FORTY_TWO_NO_PRIMARY_CAMPUS' and target_id = ?""",
+            String.class, id.toString())).isEqualTo("42 sent no primary campus for @" + login + "; kept their groups and labels.");
+
+        provisioning.provisionFromFortyTwo(staffAndAlumni(ftId, login, 58L));                 // known, and not Lisboa
+        await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 1);
+        assertThat(groupsOf(id)).containsExactly("campus-porto");
+        assertThat(jdbc.queryForObject("select not ft_staff and not ft_alumni and ft_campus_id = 58 from identity.users where id = ?",
+            Boolean.class, id)).isTrue();
+    }
+
+    private static FortyTwoProfile staffAndAlumni(long ftId, String login, Long campusId) {
+        List<String> campus = campusId == null ? List.of("Lisboa", "Porto") : campusId == 38L ? List.of("Lisboa") : List.of("Porto");
+        return new FortyTwoProfile(ftId, login, null, "Sam Staff", null, 2025, "september", true, true, campus,
+            List.of("42cursus"), true, campusId);
     }
 
     /** #1323 (G-2, FD-13b): a student from another campus joins only their campus's group, and is neither staff nor alumni. */

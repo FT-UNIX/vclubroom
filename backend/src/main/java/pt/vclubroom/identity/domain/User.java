@@ -170,6 +170,14 @@ public class User {
     }
 
     public void syncFromFortyTwo(FortyTwoProfile p, Instant now) {
+        syncFromFortyTwo(p, now, true);
+    }
+
+    /**
+     * campusKnown false (#1323, F401-1): 42 sent no primary campus, so the campus, staff and alumni facts stay as they
+     * were; only a known campus changes them.
+     */
+    public void syncFromFortyTwo(FortyTwoProfile p, Instant now, boolean campusKnown) {
         this.ftLogin = p.login();
         this.email = p.email();
         this.displayName = p.displayName();
@@ -180,9 +188,11 @@ public class User {
         showChosenPicture();
         this.ftPoolYear = p.poolYear();
         this.ftPoolMonth = p.poolMonth();
-        this.ftAlumni = p.alumni();
-        this.ftStaff = p.staff();
-        this.ftCampusId = p.campusId();
+        if (campusKnown) {
+            this.ftAlumni = p.alumni();
+            this.ftStaff = p.staff();
+            this.ftCampusId = p.campusId();
+        }
         if (p.active() != null) {
             this.ftActive = p.active();
         }
