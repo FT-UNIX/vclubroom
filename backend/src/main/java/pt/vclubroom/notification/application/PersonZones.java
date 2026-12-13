@@ -16,6 +16,11 @@ import org.springframework.stereotype.Component;
 @Component
 class PersonZones {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PersonZones.class);
+
+    /** Zones already logged as unknown: once each, not on every reminder. */
+    private final Set<String> unknown = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private final NamedParameterJdbcTemplate jdbc;
 
     PersonZones(NamedParameterJdbcTemplate jdbc) {
@@ -31,10 +36,14 @@ class PersonZones {
         Map<UUID, ZoneId> chosen = new HashMap<>();
         jdbc.query("select user_id, time_zone from notification.settings where user_id in (:ids) and time_zone is not null",
             new MapSqlParameterSource("ids", people), rs -> {
+                String zone = rs.getString("time_zone");
                 try {
-                    chosen.put(rs.getObject("user_id", UUID.class), ZoneId.of(rs.getString("time_zone")));
+                    chosen.put(rs.getObject("user_id", UUID.class), ZoneId.of(zone));
                 } catch (java.time.DateTimeException e) {
                     // a zone this JVM doesn't know: Lisbon's, as for anyone who never chose
+                    if (unknown.add(zone)) {
+                        log.warn("Time zone {} is unknown here; people who chose it get Lisbon's time", zone);
+                    }
                 }
             });
         for (UUID person : people) {
