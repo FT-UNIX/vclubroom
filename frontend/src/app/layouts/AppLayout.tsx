@@ -16,6 +16,7 @@ import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
+import { UpdateBar } from "@/shared/ui/UpdateBar";
 
 /**
  * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
@@ -79,6 +80,7 @@ export function AppLayout() {
               )}
             </div>
           </div>
+          <UpdateBar />
           <NavigationProgress />
           <TroubleBar />
         </header>

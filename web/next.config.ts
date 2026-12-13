@@ -11,6 +11,9 @@ const config: NextConfig = {
   output: "standalone",                     // web/Dockerfile copies .next/standalone: no node_modules in the image
   outputFileTracingRoot: repo,
   poweredByHeader: false,
+  // UP-1 (#1359): the release this build is, in every page's <meta name="clubroom-version"> (app/layout.tsx), for the
+  // update bar to compare with the API's X-Clubroom-Version. A release build gets APP_VERSION from web/Dockerfile.
+  env: { CLUBROOM_VERSION: process.env.APP_VERSION || "local" },
   // E43-S04: the share preview images read the display font at run time (server/og.tsx); the logo is in public/
   outputFileTracingIncludes: {
     "/clubs/[slug]/about/opengraph-image": ["../node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff", "../node_modules/@fontsource/figtree/files/figtree-latin-400-normal.woff"],

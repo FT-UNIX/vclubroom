@@ -13,6 +13,8 @@ COPY web/ web/
 # web/public is a link to frontend/public: the same icons, manifest and theme script as the SPA
 RUN rm web/public && cp -r frontend/public web/public
 ENV NEXT_TELEMETRY_DISABLED=1
+# UP-1 (#1359): the release (the tag, from .github/workflows/release.yml) goes into every page for the update bar
+ARG APP_VERSION=local
 RUN npm run build -w web
 
 # Standalone output: the server and only the files it needs, no node_modules or sources.

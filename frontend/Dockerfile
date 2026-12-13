@@ -9,6 +9,8 @@ COPY frontend/package.json frontend/
 RUN --mount=type=cache,target=/root/.npm npm ci -w frontend
 COPY frontend/ frontend/
 # src/shared/api/schema.d.ts is committed (generated from the backend's OpenAPI during development).
+# UP-1 (#1359): the release (the tag, from .github/workflows/release.yml) goes into index.html for the update bar
+ARG APP_VERSION=local
 RUN npm run build -w frontend
 
 # One container serves the SPA and is the reverse proxy for the API, WebSocket and media (09-deployment §5).
@@ -23,4 +25,10 @@ COPY frontend/nginx/entrypoint/15-backend-rs.envsh /docker-entrypoint.d/
 COPY frontend/nginx/pages/ /etc/nginx/pages/
 COPY frontend/nginx/entrypoint/16-pages.envsh /docker-entrypoint.d/
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
+# UP-1 (#1359): every response says which release this proxy, and the SPA in it, is (X-Clubroom-Version, default.conf).
+# A tag-like value only; anything else is "local".
+ARG APP_VERSION=local
+RUN v=$(printf '%s' "$APP_VERSION" | grep -Ex '[A-Za-z0-9._-]{1,40}' || echo local) \
+ && sed -i "s/__APP_VERSION__/$v/" /etc/nginx/conf.d/default.conf \
+ && grep -q "X-Clubroom-Version \"$v\"" /etc/nginx/conf.d/default.conf
 EXPOSE 80

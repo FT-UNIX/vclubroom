@@ -69,7 +69,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // theme-init.js may still switch the class before React hydrates: not a mismatch to report
     <html lang="en" className={dark ? "dark" : undefined} suppressHydrationWarning>
       {/* Before the first paint. A file, not inline, so it needs no nonce. */}
-      <head><script src="/theme-init.js" /></head>
+      <head>
+        <script src="/theme-init.js" />
+        {/* UP-1 (#1359): the release this page is, for the update bar (next.config.ts) */}
+        <meta name="clubroom-version" content={process.env.CLUBROOM_VERSION} />
+      </head>
       <body>
         <Providers state={state}>
           <Shell>{children}</Shell>

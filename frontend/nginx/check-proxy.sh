@@ -71,6 +71,10 @@ policy() {   # policy <path> <expected Referrer-Policy>
 }
 policy "/reset-password?token=x" "no-referrer"
 
+# UP-1 (#1359): every API answer says the release, written in by the image build ("local" without APP_VERSION)
+got=$(curl -s -o /dev/null -D - "http://127.0.0.1/api/me" | tr -d '\r' | sed -n 's/^[Xx]-[Cc]lubroom-[Vv]ersion: //p')
+if [ "$got" = "${EXPECT_VERSION:-local}" ]; then echo "ok   /api/me X-Clubroom-Version: $got"; else fail "/api/me X-Clubroom-Version: \"$got\""; fi
+
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log
 curl -s -o /dev/null -X PUT -H "X-Vc-Original-Method: DELETE" -H "X-Vc-Original-Uri: /forged" "http://127.0.0.1/api/me/presence?x=1"

@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
 import { ApiError, type ProblemDetail } from "./errors";
+import { noteServerVersion, VERSION_HEADER } from "@/shared/lib/appUpdate";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -57,7 +58,12 @@ if (typeof window !== "undefined") {
 }
 
 async function send(request: Request): Promise<Response> {
-  if (!leaving) return fetch(request);
+  const response = leaving ? await sendKeepalive(request) : await fetch(request);
+  if (typeof window !== "undefined") noteServerVersion(response.headers.get(VERSION_HEADER));   // UP-1 (#1359)
+  return response;
+}
+
+async function sendKeepalive(request: Request): Promise<Response> {
   const body = request.body ? await request.text() : undefined;          // keepalive can't send a stream
   return fetch(request.url, { method: request.method, headers: request.headers, body, credentials: request.credentials, keepalive: true });
 }

@@ -2,15 +2,28 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 // Where the dev server sends API and media calls. Parallel local stacks set their own (e.g. VITE_STORAGE_PROXY=http://localhost:8433),
 // so one stack's uploads never land in another's storage.
 const backend = process.env.VITE_BACKEND_PROXY ?? "http://localhost:8080";
 const storage = process.env.VITE_STORAGE_PROXY ?? "http://localhost:8333";
 
+/**
+ * UP-1 (#1359): the release this build is, in index.html, for the update bar to compare with the API's
+ * X-Clubroom-Version. A release build gets APP_VERSION (the tag) from frontend/Dockerfile; anything else is "local",
+ * as nginx says without one.
+ */
+function clubroomVersion(): Plugin {
+  const version = process.env.APP_VERSION || "local";
+  return {
+    name: "clubroom-version",
+    transformIndexHtml: () => [{ tag: "meta", attrs: { name: "clubroom-version", content: version }, injectTo: "head" }],
+  };
+}
+
 export default defineConfig({
- plugins: [react(), tailwindcss()],
+ plugins: [react(), tailwindcss(), clubroomVersion()],
  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
  server: {
    port: 5173,
