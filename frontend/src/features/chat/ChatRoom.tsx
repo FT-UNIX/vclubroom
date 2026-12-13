@@ -103,6 +103,7 @@ export function ChatRoom({ channel, readFrom }: {
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
                   },
                 } : undefined}
+                closed={!viewingHistory && !channel.canWrite ? "This channel was archived." : undefined}
                 typing={{ names: typists.names }}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => current(m) && mine(m) && !!channel.canWrite, save: (m, body) => edit.mutateAsync({ messageId: m.id ?? 0, body }) }}

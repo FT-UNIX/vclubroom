@@ -1,12 +1,13 @@
 import { CornerUpLeftIcon, XIcon } from "lucide-react";
 import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ApiError } from "@/shared/api/errors";
 import { MediaGallery, type MediaItem } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
   ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
-  plainText, readReply, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
+  plainText, readDraft, readReply, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
 } from "@/shared/chat";
 import { TypingLine } from "@/shared/realtime/typing";
 import { Button } from "@/shared/ui/button";
@@ -42,6 +43,25 @@ export type ThreadMessage = {
 /** What I send: the reply travels with it, so the pending row shows its quote. */
 export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessage };
 
+
+/** #1168: someone deleted the message meanwhile: one plain sentence, not the server's code. */
+function unavailable(error: Error): string {
+  const gone = error instanceof ApiError && (error.status === 404 || error.status === 410
+    || ["CANNOT_REACT", "CANNOT_EDIT", "MESSAGE_NOT_FOUND", "ROOM_MESSAGE_NOT_FOUND"].includes(error.code ?? ""));
+  return gone ? "This message isn't available." : error.message;
+}
+
+/** WA-7: the place closed while I had a draft: the reason, that the draft is kept, and Copy. */
+function ClosedComposer({ reason, note, draft }: { reason?: string; note?: ReactNode; draft: string }) {
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+      <p className="mr-auto">{reason ?? note} Your draft is kept.</p>
+      <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(draft).then(
+        () => toast("Copied."), () => toast.error("Couldn't copy. Select the text in your draft instead."))}>Copy</Button>
+    </div>
+  );
+}
+
 /**
  * E58-S05 (AUDIT P-3): the one chat for club chat, Community rooms and DMs. Each place hands over its messages and what
  * it can do with them; the thread does the rest the same way everywhere: grouping, the "New" divider, sending at once
@@ -53,7 +73,7 @@ export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessa
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, empty,
+  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty,
   hideTabsOnPhone, scrollProps, announce,
 }: {
   label: string;
@@ -93,6 +113,11 @@ export function ChatThread<M extends ThreadMessage>({
   moderate?: { can: (message: M) => boolean; run: (message: M) => Promise<unknown> };
   report?: ReportTarget;
   typing?: { names: string[] };
+  /**
+   * Why writing stopped, when it stops while I have a draft or an unsent message (WA-7, #1168): "This channel was
+   * archived." The composer becomes that line, with "Your draft is kept." and Copy; failed messages lose Retry.
+   */
+  closed?: string;
   /** No messages yet. */
   empty: ReactNode;
   hideTabsOnPhone?: boolean;
@@ -108,7 +133,13 @@ export function ChatThread<M extends ThreadMessage>({
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
   const writing = write && "send" in write ? write : undefined;
-  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce), (nonce) => known.has(nonce), resetKey);
+  // #1168: the message being answered was deleted meanwhile: it goes as a plain message (same nonce: no second copy)
+  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce).catch((error: unknown) =>
+    item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error)),
+  (nonce) => known.has(nonce), resetKey);
+  // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
+  const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
+  const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
@@ -149,7 +180,7 @@ export function ChatThread<M extends ThreadMessage>({
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
                            <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                            <span className="min-w-0 flex-1 truncate">
-                             Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}
+                             {replyGone ? "Replying to a deleted message" : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
                            </span>
                            <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
                              <XIcon />
@@ -158,10 +189,12 @@ export function ChatThread<M extends ThreadMessage>({
                        )}
                        onSend={(body, mediaIds) => {
                          scroll.stickToBottom();
-                         outbox.send({ body, mediaIds, replyTo: replyingTo ?? undefined });
+                         outbox.send({ body, mediaIds, replyTo: replyGone ? undefined : replyingTo ?? undefined });
                          setReplyingTo(null);
                        }} />
     </>
+  ) : leftBehind ? (
+    <ClosedComposer reason={closed ?? (write && "note" in write ? undefined : "You can't write here anymore.")} note={write && "note" in write ? write.note : undefined} draft={leftBehind} />
   ) : write && "note" in write ? (
     <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{write.note}</p>
   ) : null;
@@ -195,7 +228,7 @@ export function ChatThread<M extends ThreadMessage>({
               return (
                 <MessageRow author={me} createdAt={item.createdAt} first={first} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
                             status={item.error === undefined ? { sending: true }
-                              : { error: item.error, onRetry: () => outbox.retry(item.nonce), onDiscard: () => outbox.discard(item.nonce) }}>
+                              : { error: item.error, onRetry: writing ? () => outbox.retry(item.nonce) : undefined, onDiscard: () => outbox.discard(item.nonce) }}>
                   {item.payload.body && <p className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
                   {item.payload.mediaIds.length > 0 && (
                     <p className="text-xs text-muted-foreground">{item.payload.mediaIds.length === 1 ? "1 attachment" : `${item.payload.mediaIds.length} attachments`}</p>
@@ -271,10 +304,10 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
     busy.current = true;
     setSaving(true);
     save(withTokens(body, message.mentions ?? []))
-      .then(() => setDraft(null), (error: Error) => toast.error(error.message))
+      .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error)))
       .finally(() => { busy.current = false; setSaving(false); });
   }
-  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(error.message)); });
+  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error))); });
 
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
