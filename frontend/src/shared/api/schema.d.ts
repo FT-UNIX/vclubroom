@@ -4985,6 +4985,8 @@ export interface components {
             description?: string;
             category: string;
             tags?: string[];
+            /** @enum {string} */
+            joinPolicy?: "OPEN" | "APPROVAL";
         };
         ClubEraResponse: {
             /** Format: int32 */
