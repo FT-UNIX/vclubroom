@@ -5,3 +5,4 @@ export { PreferencesForm } from "./PreferencesForm";
 export { PushBridge } from "./PushBridge";
 export { PushOffer } from "./LazyPushOffer";
 export { MessageTextSwitch, PushDevices, ThisDeviceCard } from "./PushSettings";
+export { QuietHoursCard } from "./QuietHours";

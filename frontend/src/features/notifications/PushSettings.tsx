@@ -13,12 +13,16 @@ import {
   deviceName, type PushDevice, type TurnOnOutcome, useOnline, usePushDevices, usePushSettings, usePushState, useRemoveDevice,
   useSavePushSettings, useSendTest, useTurnOffPush, useTurnOnPush,
 } from "./push";
+import { useQuietHoursOffer } from "./QuietHours";
 
 const BLOCKED = "Notifications are blocked in this browser. You can allow them in Settings.";
 
 /** After Turn on (PU-1): the browser's answer, said. Shared by Settings and the offer cards. */
-export function sayOutcome(outcome: TurnOnOutcome) {
-  if (outcome === "on") toast.success("Push is on for this device.");
+export function sayOutcome(outcome: TurnOnOutcome, offerQuietHours?: () => unknown) {
+  if (outcome === "on") {
+    toast.success("Push is on for this device.");
+    void offerQuietHours?.();                               // #1315: the one-time quiet hours offer
+  }
   else if (outcome === "denied") toast(BLOCKED, { action: { label: "Settings", onClick: () => window.location.assign("/settings/notifications") } });
 }
 
@@ -30,6 +34,7 @@ export function ThisDeviceCard() {
   const { data: state, isPending } = usePushState();
   const { data: devices } = usePushDevices(state === "on");
   const turnOn = useTurnOnPush();
+  const offerQuietHours = useQuietHoursOffer();
   const turnOff = useTurnOffPush();
   const test = useSendTest();
   const online = useOnline();
@@ -40,7 +45,7 @@ export function ThisDeviceCard() {
   const offline = !online && <p className="text-sm text-muted-foreground">You're offline.</p>;
 
   const on = () => turnOn.mutate(undefined, {
-    onSuccess: sayOutcome,
+    onSuccess: (outcome) => sayOutcome(outcome, offerQuietHours),
     onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Retry", onClick: on } }),
   });
 

@@ -132,23 +132,41 @@ export function useSendTest() {
 }
 
 /** U-39: "Show message text in push", for every device. */
+export type QuietHours = components["schemas"]["QuietHours"];
+/** U-127 A, #1315: off by default; when turned on, 23:00 to 08:00 until changed. */
+export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: false, from: "23:00", to: "08:00" };
+type Settings = { showMessageText: boolean; quietHours: QuietHours };
+const SETTINGS = ["push", "settings"] as const;
+
+/** The account's notification settings; also read on demand by the quiet hours offer. */
+export const pushSettingsQuery = {
+  queryKey: SETTINGS,
+  queryFn: async (): Promise<Settings> => {
+    const data = (await api.GET("/api/me/notification-settings")).data;
+    return { showMessageText: data?.showMessageText ?? true, quietHours: data?.quietHours ?? DEFAULT_QUIET_HOURS };
+  },
+};
+
 export function usePushSettings() {
-  return useQuery({
-    queryKey: ["push", "settings"],
-    queryFn: async () => (await api.GET("/api/me/notification-settings")).data ?? { showMessageText: true },
+  return useQuery(pushSettingsQuery);
+}
+
+/** Saves only what changed (the server keeps what a PUT leaves out), showing it at once. */
+function useSaveSettings<T>(toBody: (value: T) => Partial<Settings>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (value: T) => {
+      await api.PUT("/api/me/notification-settings", { body: toBody(value) });
+    },
+    onMutate: (value) => queryClient.setQueryData<Settings>(SETTINGS, (old) => ({
+      showMessageText: true, quietHours: DEFAULT_QUIET_HOURS, ...old, ...toBody(value),
+    })),
+    onError: () => queryClient.invalidateQueries({ queryKey: SETTINGS }),
   });
 }
 
-export function useSavePushSettings() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (showMessageText: boolean) => {
-      await api.PUT("/api/me/notification-settings", { body: { showMessageText } });
-    },
-    onMutate: (showMessageText) => queryClient.setQueryData(["push", "settings"], { showMessageText }),
-    onError: () => queryClient.invalidateQueries({ queryKey: ["push", "settings"] }),
-  });
-}
+export const useSavePushSettings = () => useSaveSettings((showMessageText: boolean) => ({ showMessageText }));
+export const useSaveQuietHours = () => useSaveSettings((quietHours: QuietHours) => ({ quietHours }));
 
 /** "Chrome on Android", "Safari on iPhone (Home Screen)", "Firefox on Linux": a device's name from its user agent. */
 export function deviceName(device: Pick<PushDevice, "userAgent" | "platform">): string {

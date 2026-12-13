@@ -5,6 +5,7 @@ import { useMyPresence } from "@/features/presence";
 import { Button } from "@/shared/ui/button";
 import { InstallGuide, sayOutcome } from "./PushSettings";
 import { useOnline, usePushState, useTurnOnPush } from "./push";
+import { useQuietHoursOffer } from "./QuietHours";
 import { markShown, mayOffer, notNow, type OfferMoment } from "./pushOffers";
 
 export { mayOffer, noteFirstVisit, notNow, type OfferMoment } from "./pushOffers";
@@ -20,6 +21,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
   const { state: presence } = useMyPresence();
   const online = useOnline();
   const turnOn = useTurnOnPush();
+  const offerQuietHours = useQuietHoursOffer();
   const [shown, setShown] = useState(false);
   const [closed, setClosed] = useState(false);
   const [guide, setGuide] = useState(false);
@@ -39,7 +41,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
     if (state === "install") { setGuide(true); setClosed(true); return; }     // iOS in the browser: the Home Screen first (PU-2)
     turnOn.mutate(undefined, {
       onSuccess: (outcome) => {
-        sayOutcome(outcome);
+        sayOutcome(outcome, offerQuietHours);
         if (outcome === "dismissed") later(); else setClosed(true);
       },
       onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Retry", onClick: on } }),   // the card stays

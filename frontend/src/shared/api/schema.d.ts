@@ -4234,7 +4234,16 @@ export interface components {
             };
         };
         PushSettings: {
-            showMessageText: boolean;
+            showMessageText?: boolean;
+            /** #1315 (hand-written until the backend's snapshot): off by default, 23:00 to 08:00, the person's time zone */
+            quietHours?: components["schemas"]["QuietHours"];
+        };
+        QuietHours: {
+            enabled: boolean;
+            /** "23:00" */
+            from: string;
+            /** "08:00" */
+            to: string;
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
