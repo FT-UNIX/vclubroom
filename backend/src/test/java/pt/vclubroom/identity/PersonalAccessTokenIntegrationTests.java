@@ -227,6 +227,26 @@ class PersonalAccessTokenIntegrationTests {
                 + "log out other devices, then change your 42 password on the intra.") == 1);
     }
 
+    /** #1331 on #396: wrong passwords in "Confirm it's you" count toward the same throttle as everywhere else. */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void wrongPasswordsWhenConfirmingCountTowardTheThrottle() throws Exception {
+        User me = account(PlatformRole.USER);
+        org.springframework.session.Session stale = sessionRepository.createSession();
+        stale.setAttribute("vclubroom.authTime", Instant.now().minus(Duration.ofDays(2)));
+        sessionRepository.save(stale);
+        jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie("SESSION", java.util.Base64.getEncoder()
+            .encodeToString(stale.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(post("/api/me/confirm-identity").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"wrong\"}"))
+                .andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        }
+        mvc.perform(post("/api/me/confirm-identity").with(user(me.id(), false)).cookie(cookie).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"secret\"}"))
+            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"));
+    }
+
     private User account(PlatformRole role) {
         String login = "pat-" + UUID.randomUUID().toString().substring(0, 8);
         return users.save(User.createLocal(login, "Token " + login, login + "@example.test", "{noop}secret", role, Instant.now()));

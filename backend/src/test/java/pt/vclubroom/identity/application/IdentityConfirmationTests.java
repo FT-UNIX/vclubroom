@@ -40,7 +40,13 @@ class IdentityConfirmationTests {
         when(passwords.matches(eq("right"), any())).thenReturn(true);
         doThrow(new InvalidRequestException("TWO_FACTOR_CODE_WRONG", "wrong")).when(twoFactor)
             .confirmIdentity(any(), eq("000000"));
-        confirmation = new IdentityConfirmation(users, passwords, twoFactor, Clock.fixed(NOW, ZoneOffset.UTC),
+        var redis = mock(org.springframework.data.redis.core.StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        var values = (org.springframework.data.redis.core.ValueOperations<String, String>) mock(
+            org.springframework.data.redis.core.ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.increment(any())).thenReturn(1L);
+        confirmation = new IdentityConfirmation(users, new PasswordCheck(redis, passwords), twoFactor, Clock.fixed(NOW, ZoneOffset.UTC),
             mock(ApplicationEventPublisher.class));
     }
 

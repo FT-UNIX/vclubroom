@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import pt.vclubroom.identity.domain.User;
 import pt.vclubroom.identity.persistence.UserRepository;
@@ -23,12 +22,12 @@ public class IdentityConfirmation {
     public static final Duration FRESH = Duration.ofMinutes(10);
 
     private final UserRepository users;
-    private final PasswordEncoder passwords;
+    private final PasswordCheck passwords;
     private final TwoFactorService twoFactor;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
 
-    IdentityConfirmation(UserRepository users, PasswordEncoder passwords, TwoFactorService twoFactor, Clock clock,
+    IdentityConfirmation(UserRepository users, PasswordCheck passwords, TwoFactorService twoFactor, Clock clock,
                          org.springframework.context.ApplicationEventPublisher events) {
         this.events = events;
         this.users = users;
@@ -67,7 +66,7 @@ public class IdentityConfirmation {
             if (password == null || password.isEmpty()) {
                 throw proofRequired(twoFactorOn ? "Enter your password and a two-factor code." : "Enter your password.");
             }
-            checkPassword(user, password);
+            passwords.check(user, password);               // #1331: counts toward the password throttle
             first = true;
         } else {
             first = fortyTwoAt != null && !fortyTwoAt.isBefore(clock.instant().minus(FRESH));
@@ -90,9 +89,4 @@ public class IdentityConfirmation {
     }
 
     /** #1331 (F369-7) makes a wrong one count toward the per-username throttle. */
-    private void checkPassword(User user, String password) {
-        if (!passwords.matches(password, user.passwordHash())) {
-            throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
-        }
-    }
 }
