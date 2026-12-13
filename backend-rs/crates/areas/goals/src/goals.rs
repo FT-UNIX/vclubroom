@@ -36,6 +36,8 @@ pub(crate) struct Goal {
     pub archived: bool,
     /// When a manager ended it (#1097: an ended challenge's board is as of that day).
     pub archived_at: Option<OffsetDateTime>,
+    /// #1375 (GO-2): its last club day, if it has one.
+    pub ends_on: Option<Date>,
     pub created_at: OffsetDateTime,
     pub cadence: Option<String>,
     pub leaderboard: bool,
@@ -79,7 +81,7 @@ pub async fn of_club(
     let goals = sqlx::query_as!(
         Goal,
         r#"SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,
-                  archived_at IS NOT NULL AS "archived!", archived_at, created_at, cadence, leaderboard, announce_finish
+                  archived_at IS NOT NULL AS "archived!", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish
            FROM goals.goals WHERE club_id = $1 AND (archived_at IS NULL) <> $2
            ORDER BY featured DESC, created_at DESC"#,
         club,
@@ -128,10 +130,11 @@ pub async fn create(
         return Err(Refusal::Items.into());
     }
     let description = optional(new.description.as_deref(), 1000)?;
+    let ends_on = end_date(challenge, new.ends_on, new.length_days, days::club_day(now))?;
     let id = Uuid::now_v7();
     sqlx::query!(
-        "INSERT INTO goals.goals (id, club_id, title, description, kind, progress, cadence, created_by, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO goals.goals (id, club_id, title, description, kind, progress, cadence, created_by, created_at, ends_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         id,
         club,
         title,
@@ -140,7 +143,8 @@ pub async fn create(
         progress,
         cadence,
         actor.user,
-        now
+        now,
+        ends_on
     )
     .execute(&mut *conn)
     .await?;
@@ -187,6 +191,11 @@ pub async fn change(
         None => goal.description.clone(),
     };
     let featured = if change.archived == Some(true) { false } else { change.featured.unwrap_or(goal.featured) };
+    let ends_on = match change.ends_on {
+        Some(Some(d)) if d < days::club_day(now) => return Err(Refusal::EndDate.into()),
+        Some(set) => set,
+        None => goal.ends_on,
+    };
     let leaderboard = match change.leaderboard {
         Some(true) if !goal.is_challenge() => return Err(Refusal::LeaderboardChallengesOnly.into()),
         Some(on) => on,
@@ -194,7 +203,8 @@ pub async fn change(
     };
     sqlx::query!(
         "UPDATE goals.goals SET title = $2, description = $3, featured = $4, thread_post_id = $5, leaderboard = $6,
-                announce_finish = $7, archived_at = CASE WHEN $8 THEN coalesce(archived_at, $9) ELSE NULL END
+                announce_finish = $7, archived_at = CASE WHEN $8 THEN coalesce(archived_at, $9) ELSE NULL END,
+                ends_on = $10
          WHERE id = $1",
         id,
         title,
@@ -204,7 +214,8 @@ pub async fn change(
         leaderboard,
         change.announce_finish.unwrap_or(goal.announce_finish),
         change.archived.unwrap_or(goal.archived),
-        now
+        now,
+        ends_on
     )
     .execute(&mut *conn)
     .await?;
@@ -229,7 +240,7 @@ pub async fn check_in(
 ) -> Result<GoalView, Error> {
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
-    require_writable(conn, &goal).await?;
+    require_writable(conn, &goal, now).await?;
     if !goal.is_challenge() {
         return Err(Refusal::NotAChallenge.into());
     }
@@ -272,7 +283,7 @@ pub async fn join(
 ) -> Result<GoalView, Error> {
     let goal = find(conn, id).await?;
     require_member(conn, actor, goal.club_id).await?;
-    require_writable(conn, &goal).await?;
+    require_writable(conn, &goal, now).await?;
     if join {
         join_quietly(conn, id, actor.user, now).await?;
     } else {
@@ -326,7 +337,7 @@ pub async fn tick(
     .ok_or(Refusal::ItemNotFound)?;
     let goal = find(conn, item.goal_id).await?;
     require_member(conn, actor, goal.club_id).await?;
-    require_writable(conn, &goal).await?;
+    require_writable(conn, &goal, now).await?;
     if goal.is_shared() {
         let joined = sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM goals.joins WHERE goal_id = $1 AND user_id = $2) AS "joined!""#,
@@ -416,7 +427,9 @@ pub async fn leaderboard(
     if !goal.is_challenge() || !goal.leaderboard {
         return Err(Refusal::LeaderboardOff.into());
     }
+    // An ended challenge keeps its board as of its last day: when a manager ended it, or its own end date (#1375).
     let today = days::club_day(goal.archived_at.unwrap_or(now));
+    let today = goal.ends_on.map_or(today, |last| today.min(last));
     let joins =
         sqlx::query!("SELECT user_id, joined_at, hide_from_leaderboard FROM goals.joins WHERE goal_id = $1", id)
             .fetch_all(&mut *conn)
@@ -728,7 +741,7 @@ async fn views(
             thread_post_id: g.thread_post_id,
             featured: g.featured,
             archived: g.archived,
-            ended: ended(g),
+            ended: ended(g, today),
             created_at: g.created_at,
             item_count: count(items.len()),
             my_done: count(items.iter().filter(|i| i.done_by_me).count()),
@@ -741,6 +754,7 @@ async fn views(
             leaderboard: g.leaderboard,
             announce_finish: g.announce_finish,
             announce_my_finishes: c.announcing.contains(&g.id),
+            ends_on: g.ends_on,
         });
     }
     Ok(views)
@@ -750,7 +764,7 @@ pub(crate) async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Goal, Erro
     let goal = sqlx::query_as!(
         Goal,
         r#"SELECT id, club_id, title, description, kind, progress, thread_post_id, featured,
-                  archived_at IS NOT NULL AS "archived!", archived_at, created_at, cadence, leaderboard, announce_finish
+                  archived_at IS NOT NULL AS "archived!", archived_at, ends_on, created_at, cadence, leaderboard, announce_finish
            FROM goals.goals WHERE id = $1"#,
         id
     )
@@ -786,8 +800,8 @@ async fn require_manager(conn: &mut PgConnection, actor: Actor, club: Uuid) -> R
     }
 }
 
-async fn require_writable(conn: &mut PgConnection, goal: &Goal) -> Result<(), Error> {
-    if ended(goal) {
+async fn require_writable(conn: &mut PgConnection, goal: &Goal, now: OffsetDateTime) -> Result<(), Error> {
+    if ended(goal, days::club_day(now)) {
         return Err(Refusal::Ended.into());
     }
     match clubs::find(&mut *conn, goal.club_id).await? {
@@ -797,10 +811,27 @@ async fn require_writable(conn: &mut PgConnection, goal: &Goal) -> Result<(), Er
     }
 }
 
-/// Ended by a manager's End goal only (#1097, CG-5): items' due dates are targets, so a late finisher can still tick
-/// them. GO-2's own end date (#1375) will end goals too.
-const fn ended(goal: &Goal) -> bool {
-    goal.archived
+/// Ended by a manager's End goal, or once its own end date's club day is over (#1375, GO-2). Items' due dates are
+/// targets (#1097, CG-5), so a late finisher can still tick them.
+fn ended(goal: &Goal, today: Date) -> bool {
+    goal.archived || goal.ends_on.is_some_and(|last| last < today)
+}
+
+/// #1375: the end date a new goal asks for, from a date or (challenges) a length; never in the past.
+fn end_date(
+    challenge: bool,
+    ends_on: Option<Date>,
+    length_days: Option<i32>,
+    today: Date,
+) -> Result<Option<Date>, Refusal> {
+    match (ends_on, length_days) {
+        (Some(_), Some(_)) => Err(Refusal::EndDate),
+        (Some(d), None) if d < today => Err(Refusal::EndDate),
+        (Some(d), None) => Ok(Some(d)),
+        (None, Some(n)) if !challenge || ![7, 30, 100].contains(&n) => Err(Refusal::LengthInvalid),
+        (None, Some(n)) => Ok(Some(today + time::Duration::days(i64::from(n) - 1))),
+        (None, None) => Ok(None),
+    }
 }
 
 /// Required text: stripped, 1 to `max` characters (as Java counts them).
@@ -823,7 +854,7 @@ fn optional(value: Option<&str>, max: usize) -> Result<Option<String>, Refusal> 
 
 #[cfg(test)]
 mod tests {
-    use time::macros::datetime;
+    use time::macros::{date, datetime};
 
     use super::*;
 
@@ -839,6 +870,7 @@ mod tests {
             featured: false,
             archived,
             archived_at: None,
+            ends_on: None,
             created_at: datetime!(2026-12-01 00:00 UTC),
             cadence: None,
             leaderboard: false,
@@ -862,9 +894,25 @@ mod tests {
     }
 
     #[test]
-    fn a_goal_ends_only_when_a_manager_ends_it() {
-        assert!(ended(&goal(true)));
-        assert!(!ended(&goal(false)), "#1097: past due dates are targets, they don't end it");
+    fn a_goal_ends_by_end_goal_or_after_its_end_date() {
+        let today = date!(2026 - 12 - 10);
+        assert!(ended(&goal(true), today));
+        assert!(!ended(&goal(false), today), "#1097: past due dates are targets, they don't end it");
+        let dated = |d| Goal { ends_on: Some(d), ..goal(false) };
+        assert!(!ended(&dated(date!(2026 - 12 - 10)), today), "#1375: its last day still counts");
+        assert!(ended(&dated(date!(2026 - 12 - 09)), today));
+    }
+
+    #[test]
+    fn an_end_date_comes_from_a_date_or_a_challenges_length() {
+        let today = date!(2026 - 12 - 10);
+        assert_eq!(end_date(true, None, Some(30), today), Ok(Some(date!(2027 - 01 - 08))), "30 days, today the first");
+        assert_eq!(end_date(false, Some(today), None, today), Ok(Some(today)));
+        assert_eq!(end_date(false, None, None, today), Ok(None));
+        assert_eq!(end_date(false, Some(date!(2026 - 12 - 09)), None, today), Err(Refusal::EndDate));
+        assert_eq!(end_date(true, Some(today), Some(7), today), Err(Refusal::EndDate));
+        assert_eq!(end_date(true, None, Some(14), today), Err(Refusal::LengthInvalid));
+        assert_eq!(end_date(false, None, Some(30), today), Err(Refusal::LengthInvalid), "lengths are for challenges");
     }
 
     #[test]

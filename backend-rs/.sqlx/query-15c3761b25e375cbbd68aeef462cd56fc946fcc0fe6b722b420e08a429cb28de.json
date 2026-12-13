@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE goals.goals SET title = $2, description = $3, featured = $4, thread_post_id = $5, leaderboard = $6,\n                announce_finish = $7, archived_at = CASE WHEN $8 THEN coalesce(archived_at, $9) ELSE NULL END,\n                ends_on = $10\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Timestamptz",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "15c3761b25e375cbbd68aeef462cd56fc946fcc0fe6b722b420e08a429cb28de"
+}

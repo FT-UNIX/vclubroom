@@ -33,6 +33,15 @@ pub mod date {
         s.serialize_str(&format(*d))
     }
 
+    /// A change's date: left out keeps it (`None`), null clears it (`Some(None)`), a date sets it.
+    pub mod change {
+        use super::{Date, Deserializer};
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Date>>, D::Error> {
+            super::option::deserialize(d).map(Some)
+        }
+    }
+
     pub mod option {
         use serde::de::Error as _;
 
@@ -110,6 +119,9 @@ pub struct GoalView {
     pub announce_finish: bool,
     /// #1097 (CG-6): I chose to announce my finishes of this goal (false when I haven't joined).
     pub announce_my_finishes: bool,
+    /// #1375 (GO-2): the last club day of the goal; ended once it's over. Null: until a manager ends it.
+    #[serde(with = "date::option")]
+    pub ends_on: Option<Date>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -147,6 +159,10 @@ pub struct NewGoal {
     /// A null item is Java's `item == null`: a missing title.
     pub items: Option<Vec<Option<NewItem>>>,
     pub cadence: Option<String>,
+    /// #1375 (GO-2): the club day it ends after; or, for a challenge, `length_days` (7, 30 or 100) from today.
+    #[serde(default, with = "date::option")]
+    pub ends_on: Option<Date>,
+    pub length_days: Option<i32>,
 }
 
 /// A change: every field may be left out (or null) to keep it.
@@ -160,6 +176,9 @@ pub struct GoalChange {
     pub thread_post_id: Option<Uuid>,
     pub leaderboard: Option<bool>,
     pub announce_finish: Option<bool>,
+    /// #1375: left out keeps the end date, null clears it.
+    #[serde(default, deserialize_with = "date::change::deserialize")]
+    pub ends_on: Option<Option<Date>>,
 }
 
 #[derive(Debug, Clone, Serialize)]

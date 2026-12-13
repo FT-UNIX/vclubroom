@@ -391,3 +391,42 @@ async fn leaderboard_ranks_ties_and_leaves_out_people_across_a_block() {
     assert!(theirs.top.iter().all(|e| e.person.as_ref().is_none_or(|p| p.id != w.ana.user)), "Ana isn't shown to Rui");
     assert_eq!(theirs.top.iter().map(|e| e.rank).collect::<Vec<_>>(), [Some(2), Some(2)], "rank 1 skipped, not reused");
 }
+
+/// #1375 (GO-2): a challenge's length sets its last day; once that day is over it's ended, read-only, and its board
+/// stays as it was on that day. A manager may move or clear the date, never into the past.
+#[tokio::test]
+async fn a_goal_ends_after_its_own_end_date() {
+    let Some(w) = world().await else { return };
+    let new = NewGoal {
+        title: Some("Week".into()),
+        kind: Some("CHALLENGE".into()),
+        length_days: Some(7),
+        ..NewGoal::default()
+    };
+    let mut c = w.conn().await;
+    let goal = g::create(&mut c, w.owner, w.club, new, NOW).await.unwrap();
+    assert_eq!(goal.ends_on, Some(date!(2026 - 12 - 16)), "seven days, today the first");
+    let last_day = NOW + time::Duration::days(6);
+    let after = NOW + time::Duration::days(7);
+    g::check_in(&mut c, w.ana, goal.id, true, last_day).await.unwrap();
+    assert!(!g::get(&mut c, w.ana, goal.id, last_day).await.unwrap().ended, "its last day still counts");
+    assert!(g::get(&mut c, w.ana, goal.id, after).await.unwrap().ended);
+    assert_eq!(refused(g::check_in(&mut c, w.rui, goal.id, true, after).await), Refusal::Ended);
+    let on = GoalChange { leaderboard: Some(true), ..GoalChange::default() };
+    g::change(&mut c, w.owner, goal.id, on, after).await.unwrap();
+    let board = g::leaderboard(&mut c, w.ana, goal.id, after + time::Duration::days(3)).await.unwrap();
+    assert_eq!(board.top.first().map(|e| e.current_streak), Some(1), "the board as of its last day");
+
+    let past = GoalChange { ends_on: Some(Some(date!(2026 - 12 - 01))), ..GoalChange::default() };
+    assert_eq!(refused(g::change(&mut c, w.owner, goal.id, past, NOW).await), Refusal::EndDate);
+    let clear = GoalChange { ends_on: Some(None), ..GoalChange::default() };
+    assert_eq!(g::change(&mut c, w.owner, goal.id, clear, after).await.unwrap().ends_on, None);
+    assert!(!g::get(&mut c, w.ana, goal.id, after).await.unwrap().ended, "no end date: only End goal ends it");
+    let wrong = NewGoal {
+        title: Some("Odd".into()),
+        kind: Some("CHALLENGE".into()),
+        length_days: Some(14),
+        ..NewGoal::default()
+    };
+    assert_eq!(refused(g::create(&mut c, w.owner, w.club, wrong, NOW).await), Refusal::LengthInvalid);
+}

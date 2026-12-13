@@ -28,7 +28,9 @@ public final class GoalViews {
                            UUID threadPostId, boolean featured, boolean archived, boolean ended, Instant createdAt, int itemCount, int myDone,
                            int joiners, boolean joined, boolean canManage, List<ItemView> items,
                            String cadence, Challenge challenge, boolean leaderboard, boolean announceFinish,
-                           boolean announceMyFinishes) { }   // #1097 (CG-6): my choice; Rust serves goals, Java says false
+                           boolean announceMyFinishes,       // #1097 (CG-6): my choice; Rust serves goals, Java says false
+                           @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, format = "date")
+                           java.time.LocalDate endsOn) { }    // #1375 (GO-2): its last club day; Rust serves it
 
     /** One row of a challenge's leaderboard (E36-S03). rank is null for me when I'm hidden. */
     public record LeaderboardEntry(Integer rank, UserSummary person, int currentStreak, int longestStreak, boolean me) { }
@@ -45,8 +47,13 @@ public final class GoalViews {
 
     public record NewItem(String title, LocalDate dueOn) { }
 
-    public record NewGoal(String title, String description, String kind, String progress, List<NewItem> items, String cadence) { }
+    /** endsOn or lengthDays (7, 30 or 100, challenges only): #1375 (GO-2), served by Rust. */
+    public record NewGoal(String title, String description, String kind, String progress, List<NewItem> items, String cadence,
+                          java.time.LocalDate endsOn, Integer lengthDays) { }
 
     public record GoalChange(String title, String description, Boolean featured, Boolean archived, UUID threadPostId,
-                             Boolean leaderboard, Boolean announceFinish) { }
+                             Boolean leaderboard, Boolean announceFinish,
+                             @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, format = "date",
+                                 description = "#1375: left out keeps it, null clears it")
+                             java.time.LocalDate endsOn) { }
 }

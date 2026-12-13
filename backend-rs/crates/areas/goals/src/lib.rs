@@ -45,6 +45,10 @@ pub enum Refusal {
     AnnounceOff,
     /// #1097: Share needs a finish to share.
     NotFinished,
+    /// #1375: an end date in the past, or both a date and a length.
+    EndDate,
+    /// #1375: a length other than 7, 30 or 100 days, or on a goal that isn't a challenge.
+    LengthInvalid,
 }
 
 impl Refusal {
@@ -74,6 +78,8 @@ impl Refusal {
             Self::NotJoined => (422, "GOAL_NOT_JOINED", "Join the challenge first."),
             Self::AnnounceOff => (422, "GOAL_ANNOUNCE_OFF", "This goal's finishes aren't shared in the club's chat."),
             Self::NotFinished => (422, "GOAL_NOT_FINISHED", "Finish the goal first."),
+            Self::EndDate => (400, "GOAL_END_DATE", "Pick an end date from today on."),
+            Self::LengthInvalid => (400, "GOAL_LENGTH_INVALID", "A challenge lasts 7, 30 or 100 days."),
         };
         Problem::new(status, code, detail)
     }

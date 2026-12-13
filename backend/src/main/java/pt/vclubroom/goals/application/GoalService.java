@@ -297,7 +297,7 @@ public class GoalService {
             views.add(new GoalView(g.id(), g.clubId(), g.title(), g.description(), g.kind(), g.progress(), g.threadPostId(), g.featured(),
                 g.archived(), ended(g, items.getOrDefault(g.id(), List.of())), g.createdAt(), itemViews.size(), myDone, joiners.getOrDefault(g.id(), 0), joined.contains(g.id()), canManage, itemViews,
                 g.cadence(), "CHALLENGE".equals(g.kind()) ? challenge(g, myCheckins.getOrDefault(g.id(), Set.of()), checkedInNow.getOrDefault(g.id(), 0), clubDay) : null,
-                g.leaderboard(), g.announceFinish(), false));
+                g.leaderboard(), g.announceFinish(), false, null));
         }
         return views;
     }
