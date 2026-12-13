@@ -7,6 +7,8 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   CLUB_REJECTED: { label: "A club I asked for is not approved" },
   CLUB_ARCHIVED: { label: "A club I'm in is archived" },
   CLUB_REVIVED: { label: "A club I was in is revived" },
+  CLUB_RESTORED: { label: "An archived club I'm in is restored" },
+  CLUB_ARCHIVED_CLOSED: { label: "My request or owner invitation closes because a club is archived" },
   CLUB_SETTINGS_CHANGED: { label: "Someone else changes a club's settings I manage" },
   CLUB_CREATION_SUBMITTED: { label: "Someone asks for a new club", adminOnly: true },
   CLUB_REVIVAL_REQUESTED: { label: "Someone asks to revive a club", adminOnly: true },
