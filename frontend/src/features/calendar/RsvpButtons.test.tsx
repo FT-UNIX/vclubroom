@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -19,6 +19,7 @@ function renderButtons(event: ClubEvent) {
 }
 
 afterEach(() => {
+  onlineManager.setOnline(true);                  // an "offline" event in one test would pause the next one's saves
   cleanup();
   vi.clearAllMocks();
 });
@@ -126,12 +127,13 @@ describe("RsvpButtons", () => {
     vi.mocked(api.PUT).mockReturnValue(new Promise(() => {}) as never);
     renderButtons(blitz);
     fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-busy")).toBe("true"));
-    for (const name of ["Going, 2", /^Interested/, /^Not going/]) {
+    // #1176: the count moves with the answer while it saves
+    await waitFor(() => expect(screen.getByRole("button", { name: "Going, 3" }).getAttribute("aria-busy")).toBe("true"));
+    for (const name of ["Going, 3", /^Maybe/, /^Can't go/]) {
       const button = screen.getByRole("button", { name });
       expect(button.hasAttribute("disabled")).toBe(false);
     }
-    expect(screen.getByRole("button", { name: /^Interested/ }).getAttribute("aria-busy")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Maybe/ }).getAttribute("aria-busy")).toBeNull();
   });
 
   it("says offline under the buttons while offline, and lets go once back (EA-3, Q393-1)", () => {
