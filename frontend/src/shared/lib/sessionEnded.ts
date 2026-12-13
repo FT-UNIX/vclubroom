@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /**
  * EF-1 (#1221): the session ended under a page someone is using (it expired, the password changed elsewhere, an admin
@@ -46,3 +46,13 @@ export function onSessionEnded(listener: () => void): () => void {
 export function useSessionEnded(): boolean {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => ended, () => false);
 }
+
+/** How many members' pages (RequireAuth) are on screen: the Next app's full load on the ended signal goes by it. */
+let membersPages = 0;
+export function useMembersPage() {
+  useEffect(() => {
+    membersPages += 1;
+    return () => { membersPages -= 1; };
+  }, []);
+}
+export const membersPageShown = () => membersPages > 0;

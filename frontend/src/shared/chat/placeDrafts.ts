@@ -50,13 +50,24 @@ function write(name: string, value: string | null) {
 export const readDraft = (place: string | undefined) => (place && read(DRAFT + place)) || "";
 export const writeDraft = (place: string | undefined, body: string) => { if (place) write(DRAFT + place, body); };
 
-export function readReply<M>(place: string | undefined): M | null {
+/**
+ * The message being replied to, by id only (the design lead's #1436 call): never its text or author, which would outlive
+ * the session in storage. The thread finds it again among its messages; gone or unreadable, it shows the usual words or
+ * no quote. (A draft from before kept the whole message as JSON: its id is read from it.)
+ */
+export function readReply(place: string | undefined): number | null {
   const saved = place ? read(REPLY + place) : null;
   if (!saved) return null;
-  try { return JSON.parse(saved) as M; } catch { return null; }
+  try {
+    const value: unknown = JSON.parse(saved);
+    const id = typeof value === "object" && value !== null ? (value as { id?: unknown }).id : value;
+    return typeof id === "number" && Number.isFinite(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
-export const writeReply = (place: string | undefined, message: unknown) => {
-  if (place) write(REPLY + place, message ? JSON.stringify(message) : null);
+export const writeReply = (place: string | undefined, messageId: number | null | undefined) => {
+  if (place) write(REPLY + place, typeof messageId === "number" ? String(messageId) : null);
 };
 
 /**

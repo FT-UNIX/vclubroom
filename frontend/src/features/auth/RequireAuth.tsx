@@ -1,6 +1,6 @@
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation } from "@/shared/navigation";
-import { focusWasInMainAtEnd, sessionEndReason, useSessionEnded } from "@/shared/lib/sessionEnded";
+import { focusWasInMainAtEnd, sessionEndReason, useMembersPage, useSessionEnded } from "@/shared/lib/sessionEnded";
 import { Button } from "@/shared/ui/button";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { ServerAway } from "./ServerAway";
@@ -20,6 +20,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { me, state } = useWhoAmI();
   const location = useLocation();
   const ended = useSessionEnded();
+  useMembersPage();
   // Sticky: a refetch of "me" (window focus, live reconnect) right after the setup must not take the recovery codes
   // off screen before they're saved. The gate closes when its panel says they are.
   const [setupOpen, setSetupOpen] = useState(false);
