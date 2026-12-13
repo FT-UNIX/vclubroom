@@ -146,10 +146,40 @@ class SignInMethodsIntegrationTests {
         send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
             .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"))
             .andExpect(jsonPath("$.detail").value("Too many tries. Wait 15 minutes and try again, or reset your password."))
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));;
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
         // F404-3: keyed by the account, so a new name neither resets nor hands on the pause.
         jdbc.update("UPDATE identity.users SET login = ?, handle = ? WHERE id = ?", login + "x", login + "x", me);
         send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
             .andExpect(status().isTooManyRequests());
     }
+
+    /** #1332 (SF-5): removing the password or unlinking 42 logs out the other browsers, as a password change does. */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void removingASignInMethodLogsOutTheOtherBrowsers() {
+        String login = "two-" + TestRequests.suffix();
+        User both = User.registerFromFortyTwo(profile(System.nanoTime(), login), Instant.now(), false);
+        both.changePasswordHash(passwords.encode("right-password-1"), Instant.now());
+        UUID me = users.save(both).id();
+        java.util.function.Supplier<String> signedIn = () -> {
+            org.springframework.session.Session s = sessions.createSession();
+            s.setAttribute(org.springframework.session.FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, me.toString());
+            sessions.save(s);
+            return s.getId();
+        };
+        String here = signedIn.get();
+        String there = signedIn.get();
+        methods.removePassword(me, "right-password-1", null, here);
+        org.assertj.core.api.Assertions.assertThat(sessions.findById(there)).isNull();
+        org.assertj.core.api.Assertions.assertThat(sessions.findById(here)).isNotNull();
+
+        tx.executeWithoutResult(t -> users.findById(me).orElseThrow().changePasswordHash(passwords.encode("right-password-1"), Instant.now()));
+        String elsewhere = signedIn.get();
+        methods.unlinkFortyTwo(me, "right-password-1", null, here);
+        org.assertj.core.api.Assertions.assertThat(sessions.findById(elsewhere)).isNull();
+        org.assertj.core.api.Assertions.assertThat(sessions.findById(here)).isNotNull();
+    }
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
 }

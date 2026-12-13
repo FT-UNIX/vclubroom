@@ -60,10 +60,14 @@ public class LocalAccountService {
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
 
+    private final RemainingAccess remaining;
+
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
                         AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
                         Clock clock,
-                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
+                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names,
+                        RemainingAccess remaining) {
+        this.remaining = remaining;
         this.names = names;
         this.events = events;
         this.users = users;
@@ -223,7 +227,9 @@ public class LocalAccountService {
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
-        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant()));   // E37-S01
+        RemainingAccess.AccessLeft left = remaining.of(userId);                                     // #1332 (SF-3)
+        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant(),
+            left.tokens(), left.apps()));   // E37-S01
     }
 
     private User load(UUID userId) {

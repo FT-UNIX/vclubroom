@@ -111,9 +111,30 @@ class IdentityNotificationListener {
             default -> "Your password was changed";
         };
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
-            "This happened on " + day.format(e.at()) + ". If this wasn't you, change your password and tell us.",
+            "This happened on " + day.format(e.at()) + ". If this wasn't you, change your password and tell us." + stillAllowed(e),
             AppLinks.securitySettings(), Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
+    }
+
+    /**
+     * #1332 (SF-3): a new password doesn't stop tokens or allowed apps, so say what can still use the account, and only
+     * when something can.
+     */
+    static String stillAllowed(pt.vclubroom.identity.events.SignInMethodChanged e) {
+        if (!"PASSWORD_CHANGED".equals(e.change()) || e.tokensLeft() + e.appsLeft() == 0) {
+            return "";
+        }
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        java.util.List<String> where = new java.util.ArrayList<>();
+        if (e.tokensLeft() > 0) {
+            parts.add(e.tokensLeft() + (e.tokensLeft() == 1 ? " token" : " tokens"));
+            where.add("Settings › Developer");
+        }
+        if (e.appsLeft() > 0) {
+            parts.add(e.appsLeft() + (e.appsLeft() == 1 ? " app" : " apps"));
+            where.add("Settings › Connected apps");
+        }
+        return " " + String.join(" and ", parts) + " can still use your account. Check them in " + String.join(" and ", where) + ".";
     }
 
     /** U-15: copy from the design lead. */

@@ -1,6 +1,19 @@
 {
   "components" : {
     "schemas" : {
+      "AccessLeft" : {
+        "properties" : {
+          "apps" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tokens" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ActivePerson" : {
         "properties" : {
           "person" : {
@@ -13964,8 +13977,15 @@
           "required" : true
         },
         "responses" : {
-          "204" : {
-            "description" : "No Content"
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccessLeft"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "password-reset-controller" ]

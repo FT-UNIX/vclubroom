@@ -67,7 +67,7 @@ class SignInMethodsController {
     @DeleteMapping("/forty-two")
     SignInMethods unlink(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                          HttpServletRequest http) {
-        return methods.unlinkFortyTwo(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        return methods.unlinkFortyTwo(me.userId(), proof == null ? null : proof.password(), signedInAt(http), sessionId(http));
     }
 
     /** A first password (after a recent sign-in), or a new one (with the current one). */
@@ -82,7 +82,13 @@ class SignInMethodsController {
     @DeleteMapping("/password")
     SignInMethods removePassword(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                                  HttpServletRequest http) {
-        return methods.removePassword(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
+        return methods.removePassword(me.userId(), proof == null ? null : proof.password(), signedInAt(http), sessionId(http));
+    }
+
+    /** This browser's session: the one that stays when the others are logged out. */
+    private static String sessionId(HttpServletRequest http) {
+        HttpSession session = http.getSession(false);
+        return session == null ? null : session.getId();
     }
 
     private static Instant signedInAt(HttpServletRequest http) {

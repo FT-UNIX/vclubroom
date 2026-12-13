@@ -83,12 +83,22 @@ class PasswordResetIntegrationTests {
         String token = links(me).getFirst().substring("/reset-password?token=".length());
         reset(token, "short").andExpect(jsonPath("$.code").value("WEAK_PASSWORD"));
         reset("not-a-token", "brand-new-pass-1").andExpect(jsonPath("$.code").value("RESET_LINK_INVALID"));
-        reset(token, "brand-new-pass-1").andExpect(status().isNoContent());
+        jdbc.update("""
+            insert into identity.personal_access_tokens (id, user_id, name, scopes, token_hash, last_four, created_at)
+            select ?, ?, 'ci', 'forum:read', ?, 'abcd', now()""", UUID.randomUUID(), me, "h" + UUID.randomUUID());
+        jdbc.update("""
+            insert into identity.personal_access_tokens (id, user_id, name, scopes, token_hash, last_four, created_at, expires_at)
+            select ?, ?, 'old', 'forum:read', ?, 'abcd', now(), now() - interval '1 day'""", UUID.randomUUID(), me, "h" + UUID.randomUUID());
+        reset(token, "brand-new-pass-1").andExpect(status().isOk())                             // #1332 (SF-3): what's left
+            .andExpect(jsonPath("$.tokens").value(1)).andExpect(jsonPath("$.apps").value(0));
         reset(token, "another-pass-12").andExpect(jsonPath("$.code").value("RESET_LINK_INVALID"));  // once
         login(login, "brand-new-pass-1").andExpect(status().is2xxSuccessful());
         login(login, "old-password-1").andExpect(status().isUnauthorized());
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
             "select count(*) from notification.notifications where recipient_id = ? and type = 'SIGN_IN_METHOD_CHANGED'", Integer.class, me) == 1);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select body from notification.notifications where recipient_id = ? and type = 'SIGN_IN_METHOD_CHANGED'", String.class, me))
+            .endsWith(" 1 token can still use your account. Check them in Settings › Developer.");
     }
 
     /** #1238 (PF-12): 3 links an hour and 6 a day per account, with the same answer as always. */

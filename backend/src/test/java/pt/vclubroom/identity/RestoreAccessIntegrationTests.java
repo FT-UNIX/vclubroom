@@ -52,6 +52,19 @@ class RestoreAccessIntegrationTests {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.FindByIndexNameSessionRepository sessions;
+
+    /** Someone signed in as who somewhere else: a stored session indexed under them. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private String sessionOf(UUID who) {
+        org.springframework.session.Session session = sessions.createSession();
+        session.setAttribute(org.springframework.session.FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, who.toString());
+        sessions.save(session);
+        return session.getId();
+    }
+
     private ResultActions restore(UUID who, String method) throws Exception {
         return mvc.perform(post("/api/admin/users/{id}/restore-access", who).with(user(ADMIN, true)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"" + method + "\",\"ticket\":\"T-42\"}"));
@@ -92,7 +105,9 @@ class RestoreAccessIntegrationTests {
             "select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'", String.class, student).isEmpty());
         String link = jdbc.queryForObject("select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'", String.class, student);
         String token = link.substring(link.indexOf("token=") + 6);
+        String before = sessionOf(student);
         mvc.perform(get("/api/public/sign-in-link").param("token", token)).andExpect(redirectedUrl("/settings/security?restored=1"));
+        org.assertj.core.api.Assertions.assertThat(sessions.findById(before)).isNull();          // #1332 (SF-2): whoever was in is out
         mvc.perform(get("/api/public/sign-in-link").param("token", token)).andExpect(redirectedUrl("/login?error=link"));   // once
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
             "select count(*) from notification.notifications where recipient_id = ? and type = 'ACCESS_RESTORED'", Integer.class, student) == 1);

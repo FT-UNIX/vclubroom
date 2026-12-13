@@ -29,9 +29,9 @@ class PasswordResetController {
         resets.request(request.loginOrEmail());
     }
 
+    /** #1332 (SF-3): what can still use the account (tokens, allowed apps), for the success page to point at. */
     @PostMapping("/confirm")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void reset(@RequestBody NewPassword request) {
-        resets.reset(request.token(), request.newPassword());
+    pt.vclubroom.identity.application.RemainingAccess.AccessLeft reset(@RequestBody NewPassword request) {
+        return resets.reset(request.token(), request.newPassword());
     }
 }

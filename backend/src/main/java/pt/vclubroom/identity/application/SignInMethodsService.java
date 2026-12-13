@@ -39,11 +39,13 @@ public class SignInMethodsService {
     private final Clock clock;
 
     private final PasswordCheck passwordCheck;
+    private final RemainingAccess remaining;
 
     SignInMethodsService(UserRepository users, PasswordEncoder passwords, LocalAccountService accounts,
                          SessionRevocationService sessions, ApplicationEventPublisher events, Clock clock,
-                         PasswordCheck passwordCheck) {
+                         PasswordCheck passwordCheck, RemainingAccess remaining) {
         this.passwordCheck = passwordCheck;
+        this.remaining = remaining;
         this.users = users;
         this.passwords = passwords;
         this.accounts = accounts;
@@ -87,7 +89,7 @@ public class SignInMethodsService {
     }
 
     @Transactional
-    public SignInMethods unlinkFortyTwo(UUID userId, String password, Instant signedInAt) {
+    public SignInMethods unlinkFortyTwo(UUID userId, String password, Instant signedInAt, String keptSessionId) {
         User user = load(userId);
         if (!user.fortyTwoLinked()) {
             throw new ConflictException("FORTY_TWO_NOT_LINKED", "This account isn't linked to 42.");
@@ -96,6 +98,7 @@ public class SignInMethodsService {
         String was = user.ftLogin();
         Instant now = clock.instant();
         user.unlinkFortyTwo(now);                                           // LAST_SIGN_IN_METHOD
+        sessions.revokeAllExcept(userId, keptSessionId);                    // #1332 (SF-5): as a password change does
         events.publishEvent(new SignInMethodChanged(userId, "FORTY_TWO_UNLINKED", was, now));
         return view(user);
     }
@@ -111,19 +114,23 @@ public class SignInMethodsService {
         prove(user, currentPassword, signedInAt);
         Instant now = clock.instant();
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);   // WEAK_PASSWORD, PASSWORD_TOO_LONG
-        if (!first) {
+        if (first) {
+            events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_SET", user.ftLogin(), now));
+        } else {
             sessions.revokeAllExcept(userId, keptSessionId);
+            RemainingAccess.AccessLeft left = remaining.of(userId);                 // #1332 (SF-3)
+            events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), now, left.tokens(), left.apps()));
         }
-        events.publishEvent(new SignInMethodChanged(userId, first ? "PASSWORD_SET" : "PASSWORD_CHANGED", user.ftLogin(), now));
         return view(user);
     }
 
     @Transactional
-    public SignInMethods removePassword(UUID userId, String password, Instant signedInAt) {
+    public SignInMethods removePassword(UUID userId, String password, Instant signedInAt, String keptSessionId) {
         User user = load(userId);
         prove(user, password, signedInAt);
         Instant now = clock.instant();
         user.removePassword(now);                                           // LAST_SIGN_IN_METHOD
+        sessions.revokeAllExcept(userId, keptSessionId);                    // #1332 (SF-5): as a password change does
         events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_REMOVED", user.ftLogin(), now));
         return view(user);
     }

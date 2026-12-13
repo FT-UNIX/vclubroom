@@ -44,9 +44,11 @@ public class PasswordResetService {
     private final SessionRevocationService sessions;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final RemainingAccess remaining;
 
     PasswordResetService(UserRepository users, JdbcTemplate jdbc, LocalAccountService accounts, SessionRevocationService sessions,
-                         ApplicationEventPublisher events, Clock clock) {
+                         ApplicationEventPublisher events, Clock clock, RemainingAccess remaining) {
+        this.remaining = remaining;
         this.users = users;
         this.jdbc = jdbc;
         this.accounts = accounts;
@@ -94,9 +96,12 @@ public class PasswordResetService {
             || ((Number) counts.get("day")).intValue() >= PER_DAY;
     }
 
-    /** Sets the new password with a link's token; RESET_LINK_INVALID when it's unknown, used or expired. */
+    /**
+     * Sets the new password with a link's token; RESET_LINK_INVALID when it's unknown, used or expired. Every browser is
+     * logged out; tokens and allowed apps keep working, and what's left is returned for the page to point at (SF-3).
+     */
     @Transactional
-    public void reset(String token, String newPassword) {
+    public RemainingAccess.AccessLeft reset(String token, String newPassword) {
         Instant now = clock.instant();
         List<UUID> found = token == null ? List.of() : jdbc.queryForList("""
             update identity.password_resets set used_at = ? where token_hash = ? and used_at is null and expires_at > ? and purpose = 'RESET'
@@ -110,7 +115,9 @@ public class PasswordResetService {
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);         // WEAK_PASSWORD, PASSWORD_TOO_LONG
         jdbc.update("update identity.password_resets set used_at = ? where user_id = ? and used_at is null", Timestamp.from(now), userId);
         sessions.revokeAll(userId);
-        events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), now));
+        RemainingAccess.AccessLeft left = remaining.of(userId);
+        events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), now, left.tokens(), left.apps()));
+        return left;
     }
 
     /** E37-S06: a one-time sign-in link for an admin's "Restore access"; returns the token for the email. */
@@ -125,13 +132,18 @@ public class PasswordResetService {
         return token;
     }
 
-    /** E37-S06: uses a sign-in link once; empty when unknown, used or expired. */
+    /**
+     * E37-S06: uses a sign-in link once; empty when unknown, used or expired. Using it ends every other session, as the
+     * temporary password does (#1332, SF-2): whoever got in before the restore is out.
+     */
     @Transactional
     public java.util.Optional<UUID> useSignInLink(String token) {
         Instant now = clock.instant();
-        return token == null ? java.util.Optional.empty() : jdbc.queryForList("""
+        java.util.Optional<UUID> used = token == null ? java.util.Optional.empty() : jdbc.queryForList("""
             update identity.password_resets set used_at = ? where token_hash = ? and used_at is null and expires_at > ? and purpose = 'SIGN_IN'
             returning user_id""", UUID.class, Timestamp.from(now), hash(token), Timestamp.from(now)).stream().findFirst();
+        used.ifPresent(sessions::revokeAll);
+        return used;
     }
 
     static String hash(String token) {
