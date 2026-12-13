@@ -27,10 +27,11 @@ export function WelcomeDialog({ me }: { me: Me }) {
     onSuccess: () => queryClient.setQueryData(["me"], { ...me, welcomePending: false }),
   });
   const [closed, setClosed] = useState(false);
-  // errors: seen.mutate() below may fail quietly: the welcome closes anyway (closed) and shows again next time
+  // errors: seen.mutate() may fail quietly: the welcome closes anyway (closed) and shows again next time
+  const dismiss = () => { setClosed(true); seen.mutate(); };
   const firstName = (me.displayName ?? me.login ?? "").split(" ")[0];
   return (
-    <Dialog open={!closed} onOpenChange={(open) => { if (!open) { setClosed(true); seen.mutate(); } /* errors: see above */ }}>
+    <Dialog open={!closed} onOpenChange={(open) => { if (!open) dismiss(); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Welcome, {firstName}</DialogTitle>
@@ -54,10 +55,10 @@ export function WelcomeDialog({ me }: { me: Me }) {
           </div>
         )}
         <p className="text-sm text-muted-foreground">
-          You can also <Link to="/settings/security" className="text-link underline underline-offset-4" onClick={() => seen.mutate() /* errors: see above */}>set a password</Link> to log in without 42. It's optional.
+          You can also <Link to="/settings/security" className="text-link underline underline-offset-4" onClick={dismiss}>set a password</Link> to log in without 42. It's optional.
         </p>
         <DialogFooter>
-          <Button onClick={() => seen.mutate() /* errors: see above */} disabled={seen.isPending}>Continue</Button>
+          <Button onClick={dismiss}>Continue</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
