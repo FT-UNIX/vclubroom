@@ -38,7 +38,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
                 title={isEmojiToken(emoji) ? emoji : undefined}
                 onClick={() => onToggle(emoji, !myEmoji.has(emoji))}
                 className={cn(
-                  HIT_AREA_44, "inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                  HIT_AREA_44, "inline-flex h-7 items-center justify-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-hidden enabled:hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
                   myEmoji.has(emoji) && "border-primary/50 bg-primary/10",
                 )}>
           {itemFor(emoji) ? <EmojiGlyph item={itemFor(emoji)!} className="size-4" />
@@ -48,7 +48,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
       {!readOnly && addButton && (
         <div className="relative">
           <button type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-                  className={cn(HIT_AREA_44, "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>
+                  className={cn(HIT_AREA_44, "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>
             <SmilePlusIcon aria-hidden="true" className="size-4" />
           </button>
           {open && (
@@ -162,7 +162,7 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
   const recentItems = q ? [] : recent.slice(0, 8);
   const matches = set.items.filter((e) => !q || e.name.includes(q));
   const itemFor = (emoji: string) => set.items.find((e) => `:${e.name}:` === emoji);
-  const cell = "flex size-9 items-center justify-center rounded-md outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
+  const cell = "flex size-9 items-center justify-center rounded-md outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
   const glyph = (item: CustomEmojiItem) => (
     <button key={item.id} type="button" aria-label={`${verb} :${item.name}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
       <EmojiGlyph item={item} className="size-6" />
@@ -171,7 +171,7 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
   return (
     <div role="tabpanel" aria-label={set.label} className="w-72 space-y-2 p-1">
       <input type="search" aria-label={`Search ${set.label} emoji`} placeholder="Search :name:" value={query} onChange={(e) => setQuery(e.target.value)}
-             className="h-8 w-full rounded-md border bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50" />
+             className="h-8 w-full rounded-md border bg-transparent px-2 text-sm outline-hidden placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring" />
       {recentItems.length > 0 && (
         <div>
           <p className="px-1 text-xs text-muted-foreground">Recently used</p>

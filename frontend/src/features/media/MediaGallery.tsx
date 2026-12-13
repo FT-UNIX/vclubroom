@@ -118,7 +118,7 @@ function label(item: MediaItem, index: number, count: number) {
   return `Open ${item.kind === "VIDEO" ? "video" : "picture"} ${index + 1} of ${count}: ${altFor(item)}`;
 }
 
-const tileButton = "relative block size-full cursor-zoom-in overflow-hidden bg-muted outline-none focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset";
+const tileButton = "relative block size-full cursor-zoom-in overflow-hidden bg-muted outline-hidden focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-inset";
 
 /** One tile of a gallery: cropped to fill (the viewer shows it whole), a play badge on videos, "+N" on the last. */
 function Tile({ item, index, count, more, onOpen }: { item: MediaItem; index: number; count: number; more: number; onOpen: () => void }) {

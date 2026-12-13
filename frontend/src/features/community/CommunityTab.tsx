@@ -116,12 +116,12 @@ function RoomBar({ topics, current, onTopic, onPosts, onPeople, everywhere = fal
   onTopic: (slug: string) => void; onPosts: () => void; onPeople: () => void; everywhere?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted";
+  const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-hidden hover:bg-muted focus-visible:bg-muted";
   const choose = (action: () => void) => () => { setOpen(false); action(); };
   return (
     <div className={cn("sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4", !everywhere && "sm:hidden")}>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
         <span className="truncate">{current.name}</span>
         <span className="sr-only">, change topic</span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

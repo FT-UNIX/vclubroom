@@ -84,7 +84,14 @@ export function useConversationsLive() {
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     }
     void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
-  }, { resync: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.list }) });   // E43-S06: once listening
+  }, {
+    // E43-S06: once listening, the list asks again; #1084 (LU-20): so does an open conversation's thread, for messages
+    // sent between its first load and the subscription (a deep link, a notification tap, a server-rendered page)
+    resync: () => {
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
+      void queryClient.invalidateQueries({ queryKey: ["conversations", "messages"] });
+    },
+  });
 }
 
 /**
