@@ -38,9 +38,10 @@ export function LoginPage() {
   const [params] = useSearchParams();
   // FD-2: back from a failed Log in with 42 (?error, no ?returnTo), the page they came for is still remembered
   const returnTo = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
-  const failure = params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
-  // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error
+  // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
+  // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
+  const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
@@ -68,7 +69,7 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {params.get("error") === "link" && (
+          {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
               This sign-in link has expired or was already used. Contact support for a new one.
             </p>

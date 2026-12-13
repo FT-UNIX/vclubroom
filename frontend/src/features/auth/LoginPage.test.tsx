@@ -49,6 +49,12 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("link", { name: "Can't log in?" })).toBeNull();
   });
 
+  it("shows only the Piscine notice, even with another reason in the address", () => {
+    renderLogin("/login?failure=piscine&error=unavailable");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
