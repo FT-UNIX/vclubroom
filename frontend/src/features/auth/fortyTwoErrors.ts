@@ -9,12 +9,19 @@ export type FortyTwoFailure = {
   retry?: "again" | "ready";
   /** Show Can't log in?, with this reason chosen. */
   help?: "OTHER" | "NEW_FORTY_TWO_LOGIN";
+  /** LG-2: the way in that still works is the password: focus it. */
+  focusPassword?: boolean;
 };
 
 const FAILURES: Record<string, FortyTwoFailure> = {
   cancelled: { line: "You cancelled at 42. Log in with 42 again when you're ready.", retry: "ready" },
   expired: { line: "That login attempt expired. Try again.", retry: "again" },
   unavailable: { line: "42 isn't answering right now. Try again in a few minutes. Passwords still work.", retry: "again" },
+  // LG-2 (#1363): 42 refused our app (its secret or registration): nothing the person can retry or fix
+  app_rejected: {
+    line: "Log in with 42 isn't working right now. The problem is on our side and we're fixing it. If you've set a password, you can use it.",
+    focusPassword: true,
+  },
   rate_limited: { line: "Lots of people are logging in right now. Try again in a minute.", retry: "again" },
   // another_campus: no line of its own while U-191 is open; it reads as the general failure
   disabled: { line: "This account is disabled. If you think that's a mistake, tell us.", help: "OTHER" },
