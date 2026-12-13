@@ -10,6 +10,7 @@ import {
 import { Input } from "@/shared/ui/input";
 import { useCalendarFeed, useNewCalendarFeed, useTurnOffCalendarFeed } from "./api";
 import { describeError } from "@/shared/api/errors";
+import { copyText } from "@/shared/lib/copyText";
 
 /**
  * My calendar feed (E11-S05, R-16): a secret link that calendar apps (Google, Apple, Outlook) subscribe to, showing
@@ -40,8 +41,8 @@ export function CalendarFeedPanel() {
         <div className="space-y-2">
           <p className="font-medium">Your link. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input aria-label="Calendar feed link" readOnly value={url} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
-            <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(url).then(() => toast.success("Copied."))}>
+            <Input id="calendar-feed-link" aria-label="Calendar feed link" readOnly value={url} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+            <Button variant="outline" onClick={() => void copyText(url, "Calendar link", { select: "calendar-feed-link" })}>
               <CopyIcon aria-hidden="true" /> Copy
             </Button>
           </div>
