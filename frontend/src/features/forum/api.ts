@@ -248,7 +248,7 @@ export function useChannelLive(channelId: string) {
         updateCachedItems<PostPage>(queryClient, key, payload.targetId, (post) => ({ ...post, reactionCounts: payload.counts ?? {} }));
       }
     });
-  });
+  }, { resync: () => void refreshPosts(queryClient, channelId) });   // #1084: what came before the subscription
 }
 
 /** An open thread listens to its post: new, edited and deleted comments reload it, comment reactions update their counts. */
@@ -262,7 +262,7 @@ export function usePostLive(postId: string) {
     if (type === "reactions.changed" && payload.targetId) {
       updateCachedItems<{ items?: Comment[] }>(queryClient, key, payload.targetId, (comment) => ({ ...comment, reactionCounts: payload.counts ?? {} }));
     }
-  });
+  }, { resync: () => void queryClient.invalidateQueries({ queryKey: forumKeys.comments(postId) }) });   // #1084
 }
 
 /** Unread posts per forum channel of a club (E24-S02); 100 means "99+". */

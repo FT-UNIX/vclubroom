@@ -16,6 +16,7 @@ const NEAR_BOTTOM_PX = 80;
  *
  * Give it the keys of the oldest and newest items shown (pending ones included) and the item count; spread
  * `scrollRef` and `onScroll` on the ChatView, put `topRef` on an element above the messages, and show `unseen`.
+ * `seeing`: the reader is at the bottom of a visible tab, so the newest messages are actually seen (#1084, LU-9).
  */
 export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOlder, loadOlder, resetKey, pendingKey = "" }: {
   oldestKey?: string | number;
@@ -34,6 +35,8 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
   const stick = useRef(false);
   const holding = useRef(false);                  // I sent something: keep the bottom until it settles
   const [unseen, setUnseen] = useState(0);
+  const [bottom, setBottom] = useState(true);       // atBottom, for rendering: what `seeing` is made of
+  const visible = useTabVisible();
   // Empty at first, so the first messages count as new and the chat opens at the newest.
   const previous = useRef<{ oldestKey?: string | number; newestKey?: string | number; count: number; height: number; resetKey?: string }>(
     { count: 0, height: 0, resetKey });
@@ -44,6 +47,7 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
     if (!el) return;
     if (last.resetKey !== resetKey) {
       atBottom.current = true;
+      setBottom(true);
       setUnseen(0);
       el.scrollTop = el.scrollHeight;
     } else if (oldestKey !== last.oldestKey && newestKey === last.newestKey && last.height > 0) {
@@ -93,6 +97,7 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
   const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    setBottom(atBottom.current);
     if (atBottom.current) setUnseen(0);
     else holding.current = false;                                            // the reader scrolled up: let them
   }, []);
@@ -102,16 +107,29 @@ export function useChatScroll({ oldestKey, newestKey, count, hasOlder, loadingOl
     onScroll,
     topRef,
     unseen,
+    seeing: bottom && visible,
     /** The pill: down to the newest, smoothly. */
     jumpToBottom: () => {
       const el = scroller.current;
       setUnseen(0);
       atBottom.current = true;
+      setBottom(true);
       el?.scrollTo?.({ top: el.scrollHeight, behavior: "smooth" });
     },
     /** I'm sending: whatever I was reading, my message comes into view. */
     stickToBottom: () => { stick.current = true; },
   };
+}
+
+/** Whether this tab is on screen (not in the background, not minimised). */
+function useTabVisible(): boolean {
+  const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
+  useEffect(() => {
+    const update = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return visible;
 }
 
 /** At most one announcement of the pill this often, however fast messages come. */

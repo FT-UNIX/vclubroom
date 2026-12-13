@@ -59,6 +59,9 @@ export function useChatLive(channelId: string, onCreated?: (message: ChatMessage
     } else {
       replaceMessage(queryClient, channelId, payload);
     }
+  }, {
+    // #1084 (LU-20): once listening, ask again, for what was sent between the first load and the subscription
+    resync: () => void queryClient.invalidateQueries({ queryKey: chatKeys.allMessages(channelId) }),
   });
 }
 
