@@ -150,8 +150,11 @@ else
   # Written without putting it on a command line (sed would): awk reads it from the environment.
   export NEW_TOKEN=$bot_token
   if grep -q '^TICKETS_FORGEJO_TOKEN=' .env; then
-    (umask 077; awk '/^TICKETS_FORGEJO_TOKEN=/ { print "TICKETS_FORGEJO_TOKEN=" ENVIRON["NEW_TOKEN"]; next } { print }' .env > .env.new)
-    cat .env.new > .env && rm -f .env.new                     # cat keeps .env's owner and mode
+    tmp=$(umask 077; mktemp .env.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    # cat keeps .env's owner and mode; a failure stops here rather than reporting the token written
+    awk '/^TICKETS_FORGEJO_TOKEN=/ { print "TICKETS_FORGEJO_TOKEN=" ENVIRON["NEW_TOKEN"]; next } { print }' .env > "$tmp" \
+      && cat "$tmp" > .env || { echo "✗ .env not rewritten" >&2; exit 1; }
   else
     printf '\nTICKETS_FORGEJO_TOKEN=%s\n' "$NEW_TOKEN" >> .env
   fi
