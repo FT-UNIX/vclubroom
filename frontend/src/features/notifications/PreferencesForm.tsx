@@ -80,7 +80,7 @@ export function PreferencesForm() {
     <div className="space-y-4">
       {/* SM-6 (N-2): what no switch here turns off */}
       <p className="text-sm text-muted-foreground">
-        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, admin actions on your account, and invitations to co-own a club.
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, and changes to how you log in.
       </p>
       {AREAS.map(({ group, title, about }) => {
         const rows = visible.filter((p) => areaOf(p) === group);
