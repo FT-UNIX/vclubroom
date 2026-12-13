@@ -161,13 +161,23 @@ class ConversationIntegrationTests {
         User bob = person("Bob");
         User cy = person("Cy");
         start(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_ALLOWED"));
-        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").value("FRIENDS_ONLY"));                         // #1351 (PV-5)
+        User dan = person("Dan Open");
+        as(dan, put("/api/me/messaging"), "{\"fromClubMembers\":true}").andExpect(status().isOk());
+        as(ada, get("/api/users/{id}/can-message", dan.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").value("NO_SHARED_CLUB"));                       // club members, but none shared
 
         sharedClub(cy, ada, bob);
         start(ada, bob).andExpect(status().isForbidden());                                          // bob hasn't opted in
         as(bob, get("/api/me/messaging")).andExpect(jsonPath("$.fromClubMembers").value(false));
         as(bob, put("/api/me/messaging"), "{\"fromClubMembers\":true}").andExpect(jsonPath("$.fromClubMembers").value(true));
-        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(true));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(true))
+            .andExpect(jsonPath("$.reason").doesNotExist());
+        as(bob, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());   // across a block: no reason shows
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").doesNotExist());
+        as(bob, delete("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
         String id = conversation(ada, bob);
         say(ada, id, "hello from the club");
 
@@ -479,6 +489,32 @@ class ConversationIntegrationTests {
             .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].excerpt", org.hamcrest.Matchers.contains("something abusive")))
             .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].clubId", org.hamcrest.Matchers.contains((Object) null)))
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("nothing to see"))));
+    }
+
+    /** #1334: typing in a club's chat goes to each reader's own queue, never across a block, never on the channel's topic. */
+    @Test
+    void clubChatTypingReachesEachReaderButNeverAcrossABlock() throws Exception {
+        User ada = person("Ada Typist");
+        User bob = person("Bob Reader");
+        User cy = person("Cy Blocker");
+        UUID founder = UUID.randomUUID();
+        UUID club = clubs.requestCreation(new Actor(founder, false),
+            new CreateClubCommand("Typing " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), club);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() -> authorization.isOwner(club, founder));
+        tx.executeWithoutResult(t -> clubRepository.findById(club).orElseThrow()
+            .changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        for (User u : List.of(ada, bob, cy)) {
+            as(u, post("/api/clubs/{id}/join", club), "{}").andExpect(status().isCreated());
+        }
+        String spaces = as(bob, get("/api/clubs/{id}/spaces", club)).andReturn().getResponse().getContentAsString();
+        String lounge = com.jayway.jsonpath.JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'CHAT')].id").getFirst();
+        as(cy, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
+
+        as(ada, post("/api/channels/{id}/typing", lounge), "{}").andExpect(status().isNoContent());
+        verify(realtime, times(1)).toSubscribersOf(eq("/topic/channels/" + lounge + "/messages"),
+            eq(java.util.Set.of(cy.id(), ada.id())), eq("/queue/chat"), eq("chat.typing"), any());
+        verify(realtime, never()).toTopic(eq("/topic/channels/" + lounge + "/messages"), eq("typing"), any());
     }
 
     /** E40-S01: typing reaches the others, at most every two seconds, and never from someone Invisible or with it off. */

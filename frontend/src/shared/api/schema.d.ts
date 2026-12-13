@@ -4,145 +4,17 @@
  */
 
 export interface paths {
-    "/api/admin/community-rules": {
+    "/api/users/{userId}/follow": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put: operations["publish"];
+        get: operations["followStats"];
+        put: operations["follow"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/community-rules/versions/{version}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["version"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/community-rules/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["history_1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/public/community-rules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["current"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/picture": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["myPicture"];
-        put: operations["choosePicture"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/picture/upload": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["uploadPicture"];
-        delete: operations["deleteUploadedPicture"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/clubroom-name": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["myClubroomName"];
-        put: operations["changeClubroomName"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/clubroom-name/forty-two-login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["showFortyTwoLogin"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/settings/forty-two-logins": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["fortyTwoLoginsSetting"];
-        put: operations["switchFortyTwoLogins"];
-        post?: never;
-        delete?: never;
+        delete: operations["unfollow"];
         options?: never;
         head?: never;
         patch?: never;
@@ -166,7 +38,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/profile": {
+    "/api/messages/{messageId}/reactions/{emoji}": {
         parameters: {
             query?: never;
             header?: never;
@@ -174,8 +46,25 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Token scope: `profile:write`. */
-        put: operations["changeProfile"];
+        /** @description Token scope: `chat:write`. */
+        put: operations["reactToChatMessage"];
+        post?: never;
+        /** @description Token scope: `chat:write`. */
+        delete: operations["unreactToChatMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/typing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["typing"];
+        put: operations["changeTyping"];
         post?: never;
         delete?: never;
         options?: never;
@@ -183,129 +72,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/sign-in-methods": {
+    "/api/me/status": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["mine_signInMethods"];
-        put?: never;
+        get: operations["myStatus"];
+        put: operations["changeMyStatus"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/sign-in-methods/forty-two": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["startLink"];
-        delete: operations["unlink"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/sign-in-methods/password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["setPassword"];
-        post?: never;
-        delete: operations["removePassword"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/join-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Token scope: `clubs:read`. */
-        get: operations["myJoinRequests"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/welcome-seen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["welcomeSeen"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/public/password-reset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["requestPasswordReset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/public/password-reset/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["confirmPasswordReset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/public/support/cant-log-in": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["cantLogIn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -328,36 +104,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/users/{userId}/merge": {
+    "/api/me/sign-in-methods/password": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                userId: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        get: operations["previewMerge"];
-        put?: never;
-        post: operations["mergeAccounts"];
+        get?: never;
+        put: operations["setPassword"];
+        post?: never;
+        delete: operations["removePassword"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `profile:write`. */
+        put: operations["changeProfile"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/admin/users/{userId}/restore-access": {
+    "/api/me/presence": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                userId: string;
-            };
+            path?: never;
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        post: operations["restoreAccess"];
+        put: operations["presenceHeartbeat"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/pinned-community-post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["pinCommunityPost"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mine"];
+        put: operations["choose"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -380,24 +201,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/notification-preferences/groups/{group}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                group: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["saveGroup"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/me/notification-preferences": {
         parameters: {
             query?: never;
@@ -406,7 +209,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description Token scope: `notifications:read`. */
-        get: operations["mine"];
+        get: operations["mine_1"];
         /** @description Token scope: `notifications:write`. */
         put: operations["save"];
         post?: never;
@@ -416,25 +219,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/community/topics/{slug}/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        get: operations["roomMessages"];
-        put?: never;
-        post: operations["sendRoomMessage"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/messages/{messageId}": {
+    "/api/me/notification-preferences/groups/{group}": {
         parameters: {
             query?: never;
             header?: never;
@@ -442,490 +227,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["deleteRoomMessage"];
-        options?: never;
-        head?: never;
-        patch: operations["editRoomMessage"];
-        trace?: never;
-    };
-    "/api/community/messages/{messageId}/reactions/{emoji}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["reactToRoomMessage"];
-        post?: never;
-        delete: operations["unreactToRoomMessage"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/moderation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["myCommunityModeration"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/posts/{postId}/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["removeCommunityPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/messages/{messageId}/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["removeRoomMessage"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["communityReports"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/community/moderators": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["communityModerators"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/community/moderators/{login}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                login: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["appointCommunityModerator"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/community/moderators/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["dismissCommunityModerator"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/posts/{postId}/reactions/{emoji}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["reactToCommunityPost"];
-        post?: never;
-        delete: operations["unreactToCommunityPost"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/posts/{postId}/repost": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["repostCommunityPost"];
-        post?: never;
-        delete: operations["unrepostCommunityPost"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/topics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["communityTopics"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/posts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["communityPosts"];
-        put?: never;
-        post: operations["publishCommunityPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/posts/{postId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["communityThread"];
-        put?: never;
-        post?: never;
-        delete: operations["deleteCommunityPost"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/community/topics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["adminCommunityTopics"];
-        put?: never;
-        post: operations["createCommunityTopic"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/community/topics/{topicId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                topicId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["updateCommunityTopic"];
-        trace?: never;
-    };
-    "/api/me/presence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["presenceHeartbeat"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/typing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["typing"];
-        put: operations["changeTyping"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channels/{channelId}/typing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["chatTyping"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/conversations/{conversationId}/picture": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["changeConversationPicture"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/conversations/{conversationId}/description": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["describeConversation"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/conversations/{conversationId}/typing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["conversationTyping"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/clubs/{clubId}/emoji": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["clubEmoji"];
-        put?: never;
-        post: operations["addClubEmoji"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/community/emoji": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["communityEmoji"];
-        put?: never;
-        post: operations["addCommunityEmoji"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/emoji/{emojiId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["removeEmoji"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["myStatus"];
-        put: operations["changeMyStatus"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/presence/active": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["activeNow"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/presence": {
-        parameters: {
-            query: {
-                userIds: string[];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["presenceOf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/activity-sharing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getActivitySharing"];
-        put: operations["changeActivitySharing"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/feed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["myFeed"];
-        put?: never;
+        /** @description Token scope: `notifications:write`. */
+        put: operations["saveGroup"];
         post?: never;
         delete?: never;
         options?: never;
@@ -949,6 +252,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeProfileLook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/follow-privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["visibility"];
+        put: operations["chooseVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clubroom-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mine_2"];
+        put: operations["change"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clubroom-name/forty-two-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["showFortyTwoLogin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/blocks/{userId}": {
         parameters: {
             query?: never;
@@ -960,6 +327,111 @@ export interface paths {
         put: operations["block"];
         post?: never;
         delete: operations["unblock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/badges/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `clubs:write`. */
+        put: operations["settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/activity-sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getActivitySharing"];
+        put: operations["changeActivitySharing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}/leaderboard/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `clubs:write`. */
+        put: operations["hide"];
+        post?: never;
+        /** @description Token scope: `clubs:write`. */
+        delete: operations["show"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `clubs:write`. */
+        put: operations["joinGoal"];
+        post?: never;
+        /** @description Token scope: `clubs:write`. */
+        delete: operations["leaveGoal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}/checkin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `clubs:write`. */
+        put: operations["checkIn"];
+        post?: never;
+        /** @description Token scope: `clubs:write`. */
+        delete: operations["undoCheckIn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goal-items/{itemId}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `clubs:write`. */
+        put: operations["tickGoalItem"];
+        post?: never;
+        /** @description Token scope: `clubs:write`. */
+        delete: operations["untickGoalItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -999,6 +471,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversationId}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changePicture"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversationId}/description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["describe"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversation-messages/{messageId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["react"];
+        post?: never;
+        delete: operations["unreact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts/{postId}/repost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["repostCommunityPost"];
+        post?: never;
+        delete: operations["unrepostCommunityPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts/{postId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reactToCommunityPost"];
+        post?: never;
+        delete: operations["unreactToCommunityPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/messages/{messageId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reactToRoomMessage"];
+        post?: never;
+        delete: operations["unreactToRoomMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/comments/{commentId}/reactions/{code}": {
         parameters: {
             query?: never;
@@ -1012,6 +580,23 @@ export interface paths {
         post?: never;
         /** @description Token scope: `forum:write`. */
         delete: operations["unreactToComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/slug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `clubs:write`. */
+        put: operations["changeSlug"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1086,6 +671,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings/forty-two-logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put: operations["change_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/moderators/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["appointCommunityModerator"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["publish"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/campus-groups/{groupId}/members/{userId}": {
         parameters: {
             query?: never;
@@ -1110,7 +743,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description Token scope: `support:read`. */
-        get: operations["mine_1"];
+        get: operations["mine_3"];
         put?: never;
         /** @description Token scope: `support:write`. */
         post: operations["submit"];
@@ -1188,6 +821,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/{reportId}/send-to-admins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Token scope: `clubs:write`. */
+        post: operations["sendToAdmins"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/{reportId}/handled": {
         parameters: {
             query?: never;
@@ -1216,6 +866,54 @@ export interface paths {
         put?: never;
         /** @description Token scope: `clubs:write`. */
         post: operations["dismissReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/support/cant-log-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submit_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1360,6 +1058,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/welcome-seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["welcomeSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/two-factor": {
         parameters: {
             query?: never;
@@ -1424,6 +1138,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/sign-in-methods/forty-two": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startLink"];
+        delete: operations["unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/picture/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["upload"];
+        delete: operations["deleteUpload"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/friend-requests": {
         parameters: {
             query?: never;
@@ -1480,7 +1226,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description Token scope: `events:read`. */
-        get: operations["mine_2"];
+        get: operations["mine_4"];
         put?: never;
         /** @description Token scope: `events:write`. */
         post: operations["rotate"];
@@ -1498,7 +1244,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["mine_3"];
+        get: operations["mine_5"];
         put?: never;
         post: operations["register"];
         delete?: never;
@@ -1573,6 +1319,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversationId}/typing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["typing_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{conversationId}/participants": {
         parameters: {
             query?: never;
@@ -1599,6 +1361,118 @@ export interface paths {
         get: operations["listDirectMessages"];
         put?: never;
         post: operations["sendDirectMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites/{inviteId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["joinGroupInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/invites/{inviteId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["declineGroupInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/topics/{slug}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["roomMessages"];
+        put?: never;
+        post: operations["sendRoomMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityPosts"];
+        put?: never;
+        post: operations["publishCommunityPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts/{postId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeCommunityPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/messages/{messageId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeRoomMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityEmoji"];
+        put?: never;
+        post: operations["addCommunityEmoji"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1668,7 +1542,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** @description Token scope: `clubs:write`. */
-        post: operations["request"];
+        post: operations["request_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1797,6 +1671,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["clubGoals"];
+        put?: never;
+        /** @description Token scope: `clubs:write`. */
+        post: operations["createGoal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/events": {
         parameters: {
             query?: never;
@@ -1809,6 +1701,40 @@ export interface paths {
         put?: never;
         /** @description Token scope: `events:write`. */
         post: operations["schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["clubEmoji"];
+        put?: never;
+        /** @description Token scope: `clubs:write`. */
+        post: operations["addClubEmoji"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channels/{channelId}/typing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["typing_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1916,6 +1842,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{userId}/restore-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{userId}/password": {
         parameters: {
             query?: never;
@@ -1926,6 +1868,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preview"];
+        put?: never;
+        post: operations["merge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1958,6 +1916,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["approveRevival"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reports/{reportId}/remove-picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeReportedPicture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adminCommunityTopics"];
+        put?: never;
+        post: operations["createCommunityTopic"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2044,40 +2034,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["archivedNotice"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/clubs/{clubId}/busy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["busy"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/spaces/{spaceId}": {
         parameters: {
             query?: never;
@@ -2104,7 +2060,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description Token scope: `forum:read`. */
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         /** @description Token scope: `forum:write`. */
@@ -2113,24 +2069,6 @@ export interface paths {
         head?: never;
         /** @description Token scope: `forum:write`. */
         patch: operations["edit"];
-        trace?: never;
-    };
-    "/api/messages/{messageId}/reactions/{emoji}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** @description Token scope: `chat:write`. */
-        put: operations["reactToChatMessage"];
-        post?: never;
-        /** @description Token scope: `chat:write`. */
-        delete: operations["unreactToChatMessage"];
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/messages/{messageId}": {
@@ -2167,6 +2105,25 @@ export interface paths {
         patch: operations["update_1"];
         trace?: never;
     };
+    "/api/goals/{goalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["goal"];
+        put?: never;
+        post?: never;
+        /** @description Token scope: `clubs:write`. */
+        delete: operations["deleteGoal"];
+        options?: never;
+        head?: never;
+        /** @description Token scope: `clubs:write`. */
+        patch: operations["changeGoal"];
+        trace?: never;
+    };
     "/api/events/{eventId}": {
         parameters: {
             query?: never;
@@ -2175,7 +2132,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description Token scope: `events:read`. */
-        get: operations["get_1"];
+        get: operations["get_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2201,22 +2158,6 @@ export interface paths {
         patch: operations["renameConversation"];
         trace?: never;
     };
-    "/api/conversation-messages/{messageId}/reactions/{emoji}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["reactToDirectMessage"];
-        post?: never;
-        delete: operations["unreactToDirectMessage"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/conversation-messages/{messageId}": {
         parameters: {
             query?: never;
@@ -2231,6 +2172,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["editDirectMessage"];
+        trace?: never;
+    };
+    "/api/community/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteRoomMessage"];
+        options?: never;
+        head?: never;
+        patch: operations["editRoomMessage"];
         trace?: never;
     };
     "/api/comments/{commentId}": {
@@ -2338,6 +2295,22 @@ export interface paths {
         patch: operations["update_6"];
         trace?: never;
     };
+    "/api/admin/community/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateCommunityTopic"];
+        trace?: never;
+    };
     "/api/admin/campus-groups/{groupId}": {
         parameters: {
             query?: never;
@@ -2352,6 +2325,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update_7"];
+        trace?: never;
+    };
+    "/api/admin/apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["trustApp"];
         trace?: never;
     };
     "/ical/feeds/{token}.ics": {
@@ -2404,117 +2393,11 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/users/{userId}/followers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["followersOf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/users/{userId}/following": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["followingOf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/followers/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["removeFollower"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/follow-privacy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["followPrivacy"];
-        put: operations["chooseFollowPrivacy"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/users/{userId}/look": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["profileLook"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/look": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["changeProfileLook"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/users/{userId}/pinned-community-post": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                userId: string;
-            };
+            path?: never;
             cookie?: never;
         };
         get: operations["pinnedCommunityPost"];
@@ -2526,35 +2409,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/pinned-community-post": {
+    "/api/users/{userId}/look": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put: operations["pinCommunityPost"];
+        get: operations["profileLook"];
+        put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/users/{userId}/follow": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["followStats"];
-        put: operations["follow"];
-        post?: never;
-        delete: operations["unfollow"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2576,6 +2441,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{userId}/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["following"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["followers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{userId}/can-message": {
         parameters: {
             query?: never;
@@ -2584,6 +2481,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["canMessage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/badges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `profile:read`. */
+        get: operations["badges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2617,7 +2531,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description Token scope: `support:read`. */
-        get: operations["get_2"];
+        get: operations["get_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2659,6 +2573,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/sign-in-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["signIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/landing": {
         parameters: {
             query?: never;
@@ -2667,6 +2597,54 @@ export interface paths {
             cookie?: never;
         };
         get: operations["landing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/invites/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["publicInvite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/invites/{token}/preview.html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preview_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/community-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["current"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2731,6 +2709,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["presenceOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/presence/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["activeNow"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2823,6 +2833,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mine_6"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/ownership-invitations": {
         parameters: {
             query?: never;
@@ -2857,6 +2883,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/join-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["myJoinRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/goals/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["myGoalsToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/goal-deadlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["myGoalDeadlines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/friends": {
         parameters: {
             query?: never;
@@ -2865,6 +2942,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listFriends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myFeed"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2922,35 +3015,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/public/invites/{token}": {
+    "/api/link-icons/{host}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description #1128: an invite link for anyone, logged out too (no session). */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    token: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "*/*": components["schemas"]["PublicInvite"];
-                    };
-                };
-            };
-        };
+        get: operations["icon"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2976,6 +3048,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/goals/{goalId}/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["leaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{eventId}/attendees": {
         parameters: {
             query?: never;
@@ -2993,15 +3082,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/clubs/{idOrSlug}": {
+    "/api/conversations/invites": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description Token scope: `clubs:read`. */
-        get: operations["get_3"];
+        get: operations["groupInvites"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3010,17 +3098,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/clubs/{clubId}/slug": {
+    "/api/community/topics": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                clubId: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        get?: never;
-        put: operations["changeSlug"];
+        get: operations["communityTopics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts/{postId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityThread"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteCommunityPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myCommunityModeration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{idOrSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["get_4"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3164,6 +3315,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/goal-deadlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["clubGoalDeadlines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/forum-unread": {
         parameters: {
             query?: never;
@@ -3176,216 +3344,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/clubs/{clubId}/goals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["clubGoals"];
-        put?: never;
-        post: operations["createGoal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/goals/{goalId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["goal"];
-        put?: never;
-        post?: never;
-        delete: operations["deleteGoal"];
-        options?: never;
-        head?: never;
-        patch: operations["changeGoal"];
-        trace?: never;
-    };
-    "/api/users/{userId}/badges": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["badges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/badges/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["badgeSettings"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/goals/{goalId}/leaderboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["leaderboard"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/goals/{goalId}/leaderboard/hidden": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["hide"];
-        post?: never;
-        delete: operations["show"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/goals/{goalId}/checkin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["checkIn"];
-        post?: never;
-        delete: operations["undoCheckIn"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/clubs/{clubId}/goal-deadlines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        get: operations["clubGoalDeadlines"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/goal-deadlines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["myGoalDeadlines"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/goals/today": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["myGoalsToday"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/goals/{goalId}/join": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["joinGoal"];
-        post?: never;
-        delete: operations["leaveGoal"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/goal-items/{itemId}/done": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                itemId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["tickGoalItem"];
-        post?: never;
-        delete: operations["untickGoalItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3425,6 +3383,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/busy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["busy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["archivedNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/channels/{channelId}/posts/pinned": {
         parameters: {
             query?: never;
@@ -3451,76 +3443,6 @@ export interface paths {
         };
         /** @description Token scope: `clubs:read`. */
         get: operations["list_9"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/calendar/next": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description #1180: the next scheduled events from `after` (default now), however far away, soonest first. */
-        get: {
-            parameters: {
-                query?: {
-                    after?: string;
-                    limit?: number;
-                    scope?: "all" | "mine";
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                200: {
-                    headers: { [name: string]: unknown };
-                    content: { "*/*": components["schemas"]["CalendarItem"][] };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/clubs/{clubId}/events/next": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description #1180: the next scheduled events from `after` (default now), however far away, soonest first. */
-        get: {
-            parameters: {
-                query?: {
-                    after?: string;
-                    limit?: number;
-                    scope?: "all" | "mine";
-                };
-                header?: never;
-                path: { clubId: string };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                200: {
-                    headers: { [name: string]: unknown };
-                    content: { "*/*": components["schemas"]["CalendarItem"][] };
-                };
-            };
-        };
         put?: never;
         post?: never;
         delete?: never;
@@ -3578,18 +3500,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/reports/{reportId}/remove-picture": {
+    "/api/admin/reports": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                reportId: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["adminReports"];
         put?: never;
-        post: operations["removeReportedPicture"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3612,22 +3532,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["adminReports"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/admin/ops": {
         parameters: {
             query?: never;
@@ -3636,6 +3540,86 @@ export interface paths {
             cookie?: never;
         };
         get: operations["report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/moderators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityModerators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community-rules/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["history_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community-rules/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/clubs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_10"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/campus-groups/{groupId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["members_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3700,56 +3684,6 @@ export interface paths {
             cookie?: never;
         };
         get: operations["adminApps"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/apps/{appId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["trustApp"];
-        trace?: never;
-    };
-    "/api/admin/clubs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["list_10"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/campus-groups/{groupId}/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["members_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3823,6 +3757,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/followers/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeFollower"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/authorized-apps/{appId}": {
         parameters: {
             query?: never;
@@ -3834,6 +3784,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revoke_3"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/emoji/{emojiId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Token scope: `clubs:write`. */
+        delete: operations["removeEmoji"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3955,6 +3922,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/community/moderators/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["dismissCommunityModerator"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/clubs/{clubId}/owners/{userId}": {
         parameters: {
             query?: never;
@@ -3975,111 +3958,90 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        MyJoinRequest: {
-            avatarUrl?: string | null;
+        FollowStats: {
+            /** Format: int64 */
+            followers?: number;
+            /** Format: int64 */
+            following?: number;
+            followedByMe?: boolean;
+            listsVisible?: boolean;
+        };
+        ReactionsResponse: {
+            counts?: {
+                [key: string]: number;
+            };
+            mine?: string[];
+        };
+        ChatMessageView: {
+            /** Format: int64 */
+            id?: number;
             /** Format: uuid */
-            clubId?: string;
-            name?: string;
+            channelId?: string;
+            /** Format: int32 */
+            era?: number;
+            author?: components["schemas"]["UserSummary"];
+            body?: string;
+            media?: components["schemas"]["MediaView"][];
             /** Format: uuid */
-            requestId?: string;
+            clientNonce?: string;
+            deleted?: boolean;
             /** Format: date-time */
-            requestedAt?: string;
-            slug?: string;
-        };
-        PublishRequest: {
-            /** Format: int32 */
-            baseVersion: number;
-            body?: string;
-            note?: string;
-            tellEveryone?: boolean;
-        };
-        Version: {
-            /** Format: int32 */
-            version?: number;
-            body?: string;
-            note?: string;
+            createdAt?: string;
             /** Format: date-time */
-            publishedAt?: string;
-            publishedBy?: components["schemas"]["UserSummary"];
+            editedAt?: string;
+            systemKind?: string;
+            replyTo?: components["schemas"]["ReplyPreview"];
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
         };
-        Current: {
-            /** Format: int32 */
-            version?: number;
-            body?: string;
-            note?: string;
-            /** Format: date-time */
-            publishedAt?: string;
-        };
-        VersionSummary: {
-            /** Format: int32 */
-            version?: number;
-            /** Format: date-time */
-            publishedAt?: string;
-            publishedBy?: components["schemas"]["UserSummary"];
-            note?: string;
-        };
-        CantLogIn: {
-            fortyTwoLogin?: string;
-            displayName?: string;
-            email?: string;
-            what?: string;
-            proof?: string;
-        };
-        TemporaryPasswordChange: {
-            newPassword?: string;
-        };
-        RestoreRequest: {
+        MediaView: {
+            /** Format: uuid */
+            id?: string;
             /** @enum {string} */
-            method?: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD";
-            ticket?: string;
-        };
-        MergeCount: {
-            key: string;
+            kind?: "IMAGE" | "VIDEO" | "AUDIO";
+            contentType?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
             /** Format: int32 */
-            count: number;
-            names: string[];
+            width?: number;
+            /** Format: int32 */
+            height?: number;
+            url?: string;
+            name?: string;
         };
-        MergeSide: {
+        ReplyPreview: {
+            /** Format: int64 */
+            id?: number;
+            author?: components["schemas"]["UserSummary"];
+            body?: string;
+            deleted?: boolean;
+        };
+        UserSummary: {
             /** Format: uuid */
-            id: string;
-            login: string;
-            handle: string;
+            id?: string;
+            login?: string;
             displayName?: string;
             avatarUrl?: string;
-            email?: string;
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             fortyTwoLogin?: string;
-            password: boolean;
-            twoFactor: boolean;
-            role: string;
-            /** ACTIVE, DISABLED or MERGED */
-            status: string;
-            owns: components["schemas"]["MergeCount"][];
         };
-        MergePreview: {
-            keep: components["schemas"]["MergeSide"];
-            mergeIn: components["schemas"]["MergeSide"];
-            moves: components["schemas"]["MergeCount"][];
-            blockers: string[];
+        Typing: {
+            show?: boolean;
         };
-        MergeRequest: {
-            /** Format: uuid */
-            mergeInId?: string;
-            confirmLogin?: string;
-            reason?: string;
-        };
-        MergeResult: {
-            moved?: components["schemas"]["MergeCount"][];
-        };
-        Restored: {
-            method?: string;
-            sentTo?: string;
-            temporaryPassword?: string;
-        };
-        ResetRequest: {
-            loginOrEmail?: string;
+        MyStatus: {
+            mode?: string;
+            text?: string;
+            emoji?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: date-time */
+            busyUntil?: string;
+            duration?: string;
         };
         NewPassword: {
-            token?: string;
             newPassword?: string;
         };
         SignInMethods: {
@@ -4089,45 +4051,28 @@ export interface components {
             canUnlinkFortyTwo?: boolean;
             canRemovePassword?: boolean;
         };
-        Proof: {
-            password?: string;
-        };
         PasswordChange: {
             currentPassword?: string;
             newPassword?: string;
         };
-        ArchivedChannelNotice: {
-            name?: string;
-            /** @enum {string} */
-            type?: "FORUM" | "CHAT";
-            spaceName?: string;
-            /** Format: date-time */
-            archivedAt?: string;
-        };
-        BusyChannel: {
-            /** Format: uuid */
-            channelId?: string;
-            /** Format: uuid */
-            spaceId?: string;
-            spaceSlug?: string;
-            spaceName?: string;
-            channelSlug?: string;
-            name?: string;
-            /** @enum {string} */
-            kind?: "FORUM" | "CHAT";
-            /** Format: int32 */
-            messagesLastHour?: number;
-            /** Format: int32 */
-            peopleLastHour?: number;
-        };
-        ReactionsResponse: {
-            counts?: {
-                [key: string]: number;
-            };
-            mine?: string[];
-        };
         ProfileRequest: {
             bio?: string;
+        };
+        Heartbeat: {
+            active?: boolean;
+        };
+        Pin: {
+            /** Format: uuid */
+            postId?: string;
+        };
+        SourceRequest: {
+            source?: string;
+        };
+        MyPicture: {
+            source?: string;
+            url?: string;
+            fortyTwoUrl?: string;
+            uploadedUrl?: string;
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -4135,13 +4080,13 @@ export interface components {
         };
         PreferenceRequest: {
             /** @enum {string} */
-            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
+            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "EVENT_HOST_CHANGED" | "GROUP_INVITED" | "GROUP_REMOVED";
             inApp?: boolean;
             email?: boolean;
         };
         PreferenceView: {
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "EVENT_HOST_CHANGED" | "GROUP_INVITED" | "GROUP_REMOVED";
             inApp?: boolean;
             email?: boolean;
             defaultInApp?: boolean;
@@ -4149,40 +4094,144 @@ export interface components {
             /** @enum {string} */
             group?: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
         };
-        PreferenceGroupRequest: {
+        GroupRequest: {
             inApp?: boolean;
             email?: boolean;
+        };
+        MessagingSettings: {
+            fromClubMembers?: boolean;
+        };
+        Link: {
+            label?: string;
+            url?: string;
+        };
+        ProfileLook: {
+            /** Format: uuid */
+            bannerMediaId?: string;
+            bannerUrl?: string;
+            accent?: string;
+            links?: components["schemas"]["Link"][];
+            linkStyle?: string;
+        };
+        VisibilityRequest: {
+            visibility?: string;
+        };
+        Visibility: {
+            visibility?: string;
+        };
+        NameRequest: {
+            handle?: string;
+        };
+        MyName: {
+            handle?: string;
+            /** Format: date-time */
+            changeableFrom?: string;
+            fortyTwoLogin?: string;
+            showFortyTwoLogin?: boolean;
+            platformMode?: string;
+            lockedBy?: string;
+        };
+        ShowRequest: {
+            show?: boolean;
+        };
+        BadgeSettings: {
+            shown?: boolean;
+        };
+        Badge: {
+            kind?: string;
+            /** Format: uuid */
+            clubId?: string | null;
+            clubSlug?: string | null;
+            clubName?: string | null;
+            /** Format: date-time */
+            earnedAt?: string;
+            goalTitle?: string | null;
+            cadence?: string | null;
+        };
+        Badges: {
+            shown?: boolean;
+            badges?: components["schemas"]["Badge"][];
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
             shareClosedClubJoins?: boolean;
         };
-        FeedItem: {
+        Leaderboard: {
+            top?: components["schemas"]["LeaderboardEntry"][];
+            me?: components["schemas"]["LeaderboardEntry"];
+            hidden?: boolean;
+        };
+        LeaderboardEntry: {
+            /** Format: int32 */
+            rank?: number;
+            person?: components["schemas"]["UserSummary"];
+            /** Format: int32 */
+            currentStreak?: number;
+            /** Format: int32 */
+            longestStreak?: number;
+            me?: boolean;
+        };
+        Challenge: {
+            checkedIn?: boolean;
+            /** Format: int32 */
+            checkedInCount?: number;
+            /** Format: int32 */
+            currentStreak?: number;
+            /** Format: int32 */
+            longestStreak?: number;
+            recent?: components["schemas"]["Day"][];
+        };
+        Day: {
+            /** Format: date */
+            period?: string;
+            /** @enum {string} */
+            mark?: "DONE" | "NAPPED" | "MISSED" | "OPEN";
+        };
+        GoalView: {
             /** Format: uuid */
             id?: string;
-            /** @enum {string} */
-            kind?: "JOINED_CLUB" | "POSTED" | "SCHEDULED_EVENT" | "NEW_CLUB";
-            actor?: components["schemas"]["UserSummary"];
             /** Format: uuid */
             clubId?: string;
-            clubSlug?: string;
-            clubName?: string;
-            /** Format: uuid */
-            targetId?: string;
             title?: string;
-            excerpt?: string;
-            link?: string;
+            description?: string;
+            kind?: string;
+            progress?: string;
+            /** Format: uuid */
+            threadPostId?: string;
+            featured?: boolean;
+            archived?: boolean;
+            ended?: boolean;
             /** Format: date-time */
-            at?: string;
-            friend?: boolean;
+            createdAt?: string;
+            /** Format: int32 */
+            itemCount?: number;
+            /** Format: int32 */
+            myDone?: number;
+            /** Format: int32 */
+            joiners?: number;
+            joined?: boolean;
+            canManage?: boolean;
+            items?: components["schemas"]["ItemView"][];
+            cadence?: string;
+            challenge?: components["schemas"]["Challenge"];
+            leaderboard?: boolean;
+            announceFinish?: boolean;
         };
-        FeedPage: {
-            items?: components["schemas"]["FeedItem"][];
+        ItemView: {
+            /** Format: uuid */
+            id?: string;
+            title?: string;
+            /** Format: date */
+            dueOn?: string;
+            /** Format: int32 */
+            position?: number;
+            doneByMe?: boolean;
+            /** Format: int32 */
+            doneCount?: number;
+            finishers?: components["schemas"]["UserSummary"][];
+            tickedBy?: components["schemas"]["UserSummary"];
             /** Format: date-time */
-            nextBefore?: string;
-        };
-        MessagingSettings: {
-            fromClubMembers?: boolean;
+            tickedAt?: string;
         };
         RsvpRequest: {
             /** @enum {string} */
@@ -4220,151 +4269,62 @@ export interface components {
             myRsvp?: "GOING" | "INTERESTED" | "NOT_GOING";
             canRsvp?: boolean;
         };
-        RoomMessageView: {
+        ReadUpTo: {
+            /** Format: int64 */
+            lastSeenMessageId?: number;
+        };
+        PictureRequest: {
+            /** Format: uuid */
+            mediaId?: string;
+        };
+        ConversationView: {
+            /** Format: uuid */
+            id?: string;
+            kind?: string;
+            title?: string;
+            people?: components["schemas"]["UserSummary"][];
+            lastMessage?: components["schemas"]["DirectMessageView"];
+            /** Format: int32 */
+            unread?: number;
+            /** Format: int64 */
+            lastReadMessageId?: number;
+            canWrite?: boolean;
+            /** Format: date-time */
+            lastMessageAt?: string;
+            /** Format: uuid */
+            createdBy?: string;
+            picture?: components["schemas"]["MediaView"];
+            description?: string;
+            hasBlockedParticipant?: boolean;
+            invited?: components["schemas"]["UserSummary"][];
+            mentionable?: string[];
+        };
+        DirectMessageView: {
             /** Format: int64 */
             id?: number;
             /** Format: uuid */
-            topicId?: string;
+            conversationId?: string;
             author?: components["schemas"]["UserSummary"];
             body?: string;
             /** Format: date-time */
             createdAt?: string;
-            deleted?: boolean;
-            hidden?: boolean;
-            /** Format: uuid */
-            clientNonce?: string;
             /** Format: date-time */
             editedAt?: string;
+            deleted?: boolean;
+            system?: boolean;
             replyTo?: components["schemas"]["ReplyPreview"];
             reactionCounts?: {
                 [key: string]: number;
             };
             myReactions?: string[];
             media?: components["schemas"]["MediaView"][];
-        };
-        RoomPage: {
-            items?: components["schemas"]["RoomMessageView"][];
-            /** Format: int64 */
-            nextBefore?: number;
-        };
-        NewRoomMessage: {
-            body?: string;
+            mentions?: components["schemas"]["UserSummary"][];
             /** Format: uuid */
             clientNonce?: string;
-            /** Format: int64 */
-            replyToId?: number;
-            mediaIds?: string[];
+            fromBlocked?: boolean;
         };
-        EditRoomMessage: {
-            body?: string;
-        };
-        ModeratorView: {
-            person?: components["schemas"]["UserSummary"];
-            /** Format: date-time */
-            appointedAt?: string;
-        };
-        Typing: {
-            show?: boolean;
-        };
-        Heartbeat: {
-            active?: boolean;
-        };
-        MyStatus: {
-            /**
-             * Format: date-time
-             * @description U-18: when Busy ends by itself; absent = until turned off
-             */
-            busyUntil?: string;
-            /**
-             * @description U-18: only read on a change
-             * @enum {string}
-             */
-            duration?: "UNTIL_4AM" | "1H" | "4H" | "UNTIL_TURNED_OFF";
-            /** @enum {string} */
-            mode?: "AUTO" | "BUSY" | "INVISIBLE";
-            text?: string;
-            emoji?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-        };
-        ActivePerson: {
-            person?: components["schemas"]["UserSummary"];
-            presence?: components["schemas"]["PresenceView"];
-        };
-        ProfileLink: {
-            label?: string;
-            url?: string;
-        };
-        ProfileLook: {
-            /** Format: uuid */
-            bannerMediaId?: string;
-            bannerUrl?: string;
-            accent?: string;
-            links?: components["schemas"]["ProfileLink"][];
-            /** @enum {string} */
-            linkStyle?: "ICON_AND_LABEL" | "ICONS" | "LABELS";
-        };
-        Pin: {
-            /** Format: uuid */
-            postId?: string | null;
-        };
-        FollowStats: {
-            /** Format: int64 */
-            followers?: number | null;
-            /** Format: int64 */
-            following?: number | null;
-            followedByMe?: boolean;
-            listsVisible?: boolean;
-        };
-        FollowList: {
-            items?: { person?: components["schemas"]["UserSummary"]; since?: string; followsMe?: boolean; followedByMe?: boolean }[];
-            nextBefore?: string | null;
-            /** Format: int32 */
-            total?: number;
-        };
-        PresenceView: {
-            /** Format: uuid */
-            userId?: string;
-            /** @enum {string} */
-            state?: "ONLINE" | "AWAY" | "BUSY" | "OFFLINE";
-            text?: string;
-            emoji?: string;
-            /** Format: date-time */
-            expiresAt?: string;
-        };
-        TopicView: {
-            /** Format: uuid */
-            id?: string;
-            slug?: string;
-            name?: string;
+        DescriptionRequest: {
             description?: string;
-        };
-        AdminTopicView: {
-            /** Format: uuid */
-            id?: string;
-            slug?: string;
-            name?: string;
-            description?: string;
-            /** Format: int32 */
-            position?: number;
-            archived?: boolean;
-        };
-        TopicRequest: {
-            name?: string;
-            description?: string;
-            /** Format: int32 */
-            position?: number;
-            archived?: boolean;
-        };
-        NewCommunityPost: {
-            /** Format: uuid */
-            topicId?: string;
-            body?: string;
-            mediaIds?: string[];
-            /** Format: uuid */
-            replyTo?: string;
-            /** Format: uuid */
-            quoteOf?: string;
         };
         CommunityPostView: {
             /** Format: uuid */
@@ -4394,215 +4354,69 @@ export interface components {
             repostCount?: number;
             repostedByMe?: boolean;
         };
-        CommunityPage: {
-            items?: components["schemas"]["CommunityPostView"][];
-            /** Format: date-time */
-            nextBefore?: string;
-        };
-        CommunityThread: {
-            post?: components["schemas"]["CommunityPostView"];
-            replies?: components["schemas"]["CommunityPostView"][];
-        };
-        AuditEntry: {
+        TopicView: {
             /** Format: uuid */
             id?: string;
-            /** Format: date-time */
-            at?: string;
-            /** Format: uuid */
-            actorId?: string;
-            action?: string;
-            targetType?: string;
-            targetId?: string;
-            targetLabel?: string;
-            details?: {
-                [key: string]: unknown;
-            };
-        };
-        AuditPage: {
-            items?: components["schemas"]["AuditEntry"][];
-            /** Format: date-time */
-            nextBefore?: string;
-        };
-        AdminAppView: {
-            app?: components["schemas"]["AppView"];
-            /** Format: uuid */
-            ownerId?: string;
-        };
-        TrustRequest: {
-            trusted?: boolean;
-        };
-        GoalItemView: {
-            /** Format: uuid */
-            id?: string;
-            title?: string;
-            /** Format: date */
-            dueOn?: string;
-            /** Format: int32 */
-            position?: number;
-            doneByMe?: boolean;
-            /** Format: int32 */
-            doneCount?: number;
-            finishers?: components["schemas"]["UserSummary"][];
-            tickedBy?: components["schemas"]["UserSummary"];
-            /** Format: date-time */
-            tickedAt?: string;
-        };
-        GoalView: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            clubId?: string;
-            title?: string;
+            slug?: string;
+            name?: string;
             description?: string;
-            /** @enum {string} */
-            kind?: "MILESTONES" | "CHECKLIST" | "CHALLENGE";
-            /** @enum {string} */
-            progress?: "PERSONAL" | "SHARED";
+        };
+        RoomMessageView: {
+            /** Format: int64 */
+            id?: number;
             /** Format: uuid */
-            threadPostId?: string;
-            featured?: boolean;
-            archived?: boolean;
-            ended?: boolean;
+            topicId?: string;
+            author?: components["schemas"]["UserSummary"];
+            body?: string;
             /** Format: date-time */
             createdAt?: string;
-            /** Format: int32 */
-            itemCount?: number;
-            /** Format: int32 */
-            myDone?: number;
-            /** Format: int32 */
-            joiners?: number;
-            joined?: boolean;
-            canManage?: boolean;
-            items?: components["schemas"]["GoalItemView"][];
-            /** @enum {string} */
-            cadence?: "DAILY" | "WEEKLY";
-            challenge?: components["schemas"]["GoalChallenge"];
-            leaderboard?: boolean;
-            announceFinish?: boolean;
-        };
-        GoalLeaderboardEntry: {
-            /** Format: int32 */
-            rank?: number;
-            person?: components["schemas"]["UserSummary"];
-            /** Format: int32 */
-            currentStreak?: number;
-            /** Format: int32 */
-            longestStreak?: number;
-            me?: boolean;
-        };
-        GoalBadge: {
-            /** @enum {string} */
-            kind?: "FIRST_FINISH" | "FINISHER" | "EARLY_BIRD" | "STREAK_7" | "STREAK_30" | "STREAK_100";
-            /**
-             * Format: uuid
-             * @description #1092: the club and the goal's title are null when the viewer may not know the club (by hand:
-             * the snapshot doesn't mark them nullable, as for InviteLinkPreview.clubName)
-             */
-            clubId?: string | null;
-            clubSlug?: string | null;
-            clubName?: string | null;
-            /** Format: date-time */
-            earnedAt?: string;
-            goalTitle?: string | null;
-            cadence?: string;
-        };
-        GoalBadges: {
-            /** @description Only to the person themselves: whether they show their badges */
-            shown?: boolean;
-            badges?: components["schemas"]["GoalBadge"][];
-        };
-        GoalLeaderboard: {
-            top?: components["schemas"]["GoalLeaderboardEntry"][];
-            me?: components["schemas"]["GoalLeaderboardEntry"];
+            deleted?: boolean;
             hidden?: boolean;
+            /** Format: uuid */
+            clientNonce?: string;
+            /** Format: date-time */
+            editedAt?: string;
+            replyTo?: components["schemas"]["ReplyPreview"];
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
+            media?: components["schemas"]["MediaView"][];
         };
-        GoalChallenge: {
-            checkedIn?: boolean;
+        SlugRequest: {
+            slug?: string;
+        };
+        ClubEraResponse: {
             /** Format: int32 */
-            checkedInCount?: number;
-            /** Format: int32 */
-            currentStreak?: number;
-            /** Format: int32 */
-            longestStreak?: number;
-            recent?: {
-                /** Format: date */
-                period?: string;
-                /** @enum {string} */
-                mark?: "DONE" | "NAPPED" | "MISSED" | "OPEN";
-            }[];
+            number?: number;
+            /** Format: date-time */
+            startedAt?: string;
+            startReason?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            endReason?: string;
         };
-        GoalDeadline: {
-            /** Format: uuid */
-            goalId?: string;
-            /** Format: uuid */
-            itemId?: string;
-            goalTitle?: string;
-            itemTitle?: string;
-            /** Format: date */
-            dueOn?: string;
-            /** Format: uuid */
-            clubId?: string;
-            clubSlug?: string;
-            clubName?: string;
-        };
-        GoalTodayEntry: {
-            /** Format: uuid */
-            goalId?: string;
-            goalTitle?: string;
-            /** Format: uuid */
-            clubId?: string;
-            clubSlug?: string;
-            clubName?: string;
-            kind?: string;
-            checkedIn?: boolean;
-            /** Format: int32 */
-            currentStreak?: number;
-            /** Format: uuid */
-            itemId?: string;
-            itemTitle?: string;
-            /** Format: date */
-            dueOn?: string;
-        };
-        NewGoal: {
-            title?: string;
-            description?: string;
-            kind?: string;
-            progress?: string;
-            items?: {
-                title?: string;
-                /** Format: date */
-                dueOn?: string;
-            }[];
-            cadence?: string;
-        };
-        GoalChange: {
-            title?: string;
-            description?: string;
-            featured?: boolean;
-            archived?: boolean;
-            /** Format: uuid */
-            threadPostId?: string;
-            leaderboard?: boolean;
-            announceFinish?: boolean;
-        };
-        MediaView: {
-            name?: string;
+        ClubResponse: {
             /** Format: uuid */
             id?: string;
-            /** @enum {string} */
-            kind?: "IMAGE" | "VIDEO" | "AUDIO";
-            contentType?: string;
-            /** Format: int64 */
-            sizeBytes?: number;
+            slug?: string;
+            name?: string;
+            tagline?: string;
+            description?: string;
+            category?: string;
+            tags?: string[];
+            avatarUrl?: string;
+            bannerUrl?: string;
+            status?: string;
+            joinPolicy?: string;
+            /** Format: uuid */
+            founderId?: string;
             /** Format: int32 */
-            width?: number;
-            /** Format: int32 */
-            height?: number;
-            url?: string;
-        };
-        ReadUpTo: {
-            /** Format: int64 */
-            lastSeenMessageId?: number;
+            currentEra?: number;
+            reviewNote?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            eras?: components["schemas"]["ClubEraResponse"][];
         };
         MemberRolesRequest: {
             roleIds: string[];
@@ -4611,9 +4425,38 @@ export interface components {
             /** Format: int64 */
             lastSeenMessageId?: number;
         };
+        SwitchRequest: {
+            mode?: string;
+            reason?: string;
+        };
+        Switched: {
+            mode?: string;
+            /** Format: int32 */
+            affected?: number;
+        };
+        ModeratorView: {
+            person?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            appointedAt?: string;
+        };
+        PublishRequest: {
+            /** Format: int32 */
+            baseVersion: number;
+            body?: string;
+            note?: string;
+            tellEveryone?: boolean;
+        };
+        Current: {
+            /** Format: int32 */
+            version?: number;
+            body?: string;
+            note?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+        };
         CreateTicketRequest: {
             /** @enum {string} */
-            type: "BUG" | "SUGGESTION" | "QUESTION" | "ACCOUNT" | "REPORT" | "ACCESSIBILITY" | "PRIVACY" | "OTHER";
+            type: "BUG" | "SUGGESTION" | "QUESTION" | "ACCOUNT" | "REPORT" | "ACCESSIBILITY" | "PRIVACY" | "CANT_LOG_IN" | "OTHER";
             title: string;
             description: string;
             pageUrl?: string;
@@ -4624,7 +4467,7 @@ export interface components {
             number?: number;
             ref?: string;
             /** @enum {string} */
-            type?: "BUG" | "SUGGESTION" | "QUESTION" | "ACCOUNT" | "REPORT" | "ACCESSIBILITY" | "PRIVACY" | "OTHER";
+            type?: "BUG" | "SUGGESTION" | "QUESTION" | "ACCOUNT" | "REPORT" | "ACCESSIBILITY" | "PRIVACY" | "CANT_LOG_IN" | "OTHER";
             title?: string;
             description?: string;
             pageUrl?: string;
@@ -4668,14 +4511,22 @@ export interface components {
             /** Format: uuid */
             id?: string;
         };
+        CantLogIn: {
+            fortyTwoLogin?: string;
+            displayName?: string;
+            email?: string;
+            what?: string;
+            proof?: string;
+        };
+        ResetRequest: {
+            loginOrEmail?: string;
+        };
         CreateCommentRequest: {
             body: string;
             /** Format: uuid */
             parentId?: string;
         };
         CommentResponse: {
-            /** @description E36-S03: a row the platform writes (GOAL_MILESTONE, GOAL_FINISHED) */
-            systemKind?: string;
             /** Format: uuid */
             id?: string;
             /** Format: uuid */
@@ -4696,16 +4547,7 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             editedAt?: string;
-        };
-        UserSummary: {
-            fortyTwoLogin?: string;
-            /** @enum {string} */
-            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
-            /** Format: uuid */
-            id?: string;
-            login?: string;
-            displayName?: string;
-            avatarUrl?: string;
+            systemKind?: string;
         };
         MediaResponse: {
             /** Format: uuid */
@@ -4720,7 +4562,7 @@ export interface components {
         };
         CreateUploadRequest: {
             /** @enum {string} */
-            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "GROUP_PICTURE" | "EMOJI" | "PROFILE_PICTURE";
+            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "PROFILE_PICTURE" | "GROUP_PICTURE" | "EMOJI";
             fileName: string;
             contentType: string;
             /** Format: int64 */
@@ -4774,6 +4616,13 @@ export interface components {
             lastUsedAt?: string;
             expired?: boolean;
         };
+        Proof: {
+            password?: string;
+        };
+        UploadRequest: {
+            /** Format: uuid */
+            mediaId?: string;
+        };
         FriendRequestBody: {
             /** Format: uuid */
             userId?: string;
@@ -4814,7 +4663,6 @@ export interface components {
         JoinedThroughLink: {
             /** Format: uuid */
             membershipId?: string;
-            /** #1128: where to land: the club's Lounge, else /c/{slug}. */
             landingPath?: string;
         };
         CancelEventRequest: {
@@ -4824,24 +4672,43 @@ export interface components {
             userIds?: string[];
             title?: string;
         };
-        ConversationView: {
+        AddPersonRequest: {
             /** Format: uuid */
-            id?: string;
-            kind?: string;
-            title?: string;
-            people?: components["schemas"]["UserSummary"][];
-            lastMessage?: components["schemas"]["DirectMessageView"];
-            /** Format: int32 */
-            unread?: number;
+            userId?: string;
+        };
+        DirectMessageRequest: {
+            body?: string;
             /** Format: int64 */
-            lastReadMessageId?: number;
-            canWrite?: boolean;
-            /** Format: date-time */
-            lastMessageAt?: string;
+            replyToId?: number;
+            mediaIds?: string[];
             /** Format: uuid */
-            createdBy?: string;
-            picture?: components["schemas"]["MediaView"];
-            description?: string;
+            clientNonce?: string;
+        };
+        NewRoomMessage: {
+            body?: string;
+            /** Format: uuid */
+            clientNonce?: string;
+            /** Format: int64 */
+            replyToId?: number;
+            mediaIds?: string[];
+        };
+        NewCommunityPost: {
+            /** Format: uuid */
+            topicId?: string;
+            body?: string;
+            mediaIds?: string[];
+            /** Format: uuid */
+            replyTo?: string;
+            /** Format: uuid */
+            quoteOf?: string;
+        };
+        NewEmoji: {
+            name?: string;
+            /** Format: uuid */
+            mediaId?: string;
+            /** Format: uuid */
+            posterId?: string;
+            animated?: boolean;
         };
         EmojiView: {
             /** Format: uuid */
@@ -4856,114 +4723,14 @@ export interface components {
             /** Format: date-time */
             addedAt?: string;
         };
-        EmojiSet: {
-            emoji?: components["schemas"]["EmojiView"][];
-            canManage?: boolean;
-            /** Format: int32 */
-            max?: number;
-        };
-        NewEmoji: {
-            name?: string;
-            /** Format: uuid */
-            mediaId?: string;
-            /** Format: uuid */
-            posterId?: string;
-            animated?: boolean;
-        };
-        PictureRequest: {
-            /** Format: uuid */
-            mediaId?: string | null;
-        };
-        DescriptionRequest: {
-            description?: string;
-        };
-        DirectMessageView: {
-            /** Format: int64 */
-            id?: number;
-            /** Format: uuid */
-            conversationId?: string;
-            author?: components["schemas"]["UserSummary"];
-            body?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            editedAt?: string;
-            deleted?: boolean;
-            system?: boolean;
-            replyTo?: components["schemas"]["ReplyPreview"];
-            reactionCounts?: {
-                [key: string]: number;
-            };
-            myReactions?: string[];
-            media?: components["schemas"]["MediaView"][];
-            mentions?: components["schemas"]["UserSummary"][];
-            /** Format: uuid */
-            clientNonce?: string;
-        };
-        ReplyPreview: {
-            /** Format: int64 */
-            id?: number;
-            author?: components["schemas"]["UserSummary"];
-            body?: string;
-            deleted?: boolean;
-        };
-        AddPersonRequest: {
-            /** Format: uuid */
-            userId?: string;
-        };
-        DirectMessageRequest: {
-            body?: string;
-            /** Format: int64 */
-            replyToId?: number;
-            mediaIds?: string[];
-            /** Format: uuid */
-            clientNonce?: string;
-        };
         CreateClubRequest: {
             name: string;
             tagline?: string;
             description?: string;
             category: string;
             tags?: string[];
-        };
-        ClubEraResponse: {
-            /** Format: int32 */
-            number?: number;
-            /** Format: date-time */
-            startedAt?: string;
-            startReason?: string;
-            /** Format: date-time */
-            endedAt?: string;
-            endReason?: string;
-        };
-        SlugRequest: {
-            slug?: string;
-        };
-        ClubResponse: {
-            /** Hand-written until #888: a hidden club, whose pages are for its members only */
-            hidden?: boolean;
-            /** @description Admin lists only (E34-S06): the club has no active owner */
-            ownerless?: boolean;
-            /** Format: uuid */
-            id?: string;
-            slug?: string;
-            name?: string;
-            tagline?: string;
-            description?: string;
-            category?: string;
-            tags?: string[];
-            avatarUrl?: string;
-            bannerUrl?: string;
-            status?: string;
-            joinPolicy?: string;
-            /** Format: uuid */
-            founderId?: string;
-            /** Format: int32 */
-            currentEra?: number;
-            reviewNote?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            eras?: components["schemas"]["ClubEraResponse"][];
+            /** @enum {string} */
+            joinPolicy?: "OPEN" | "APPROVAL";
         };
         CreateSpaceRequest: {
             name: string;
@@ -5056,10 +4823,6 @@ export interface components {
             /** @enum {string} */
             state?: "ACTIVE" | "EXPIRED" | "USED_UP" | "REVOKED";
         };
-        GroupRequest: {
-            name?: string;
-            description?: string;
-        };
         ClubGroupView: {
             /** Format: uuid */
             id?: string;
@@ -5068,6 +4831,20 @@ export interface components {
             description?: string;
             /** Format: int64 */
             memberCount?: number;
+            mine?: boolean;
+        };
+        NewGoal: {
+            title?: string;
+            description?: string;
+            kind?: string;
+            progress?: string;
+            items?: components["schemas"]["NewItem"][];
+            cadence?: string;
+        };
+        NewItem: {
+            title?: string;
+            /** Format: date */
+            dueOn?: string;
         };
         ScheduleEventRequest: {
             /** Format: uuid */
@@ -5127,39 +4904,11 @@ export interface components {
             /** Format: int64 */
             replyToId?: number;
         };
-        ChatMessageView: {
-            /** @description E36-S03: a row the platform writes (GOAL_MILESTONE, GOAL_FINISHED) */
-            systemKind?: string;
-            /** Format: int64 */
-            id?: number;
-            /** Format: uuid */
-            channelId?: string;
-            /** Format: int32 */
-            era?: number;
-            author?: components["schemas"]["UserSummary"];
-            body?: string;
-            media?: components["schemas"]["MediaView"][];
-            /** Format: uuid */
-            clientNonce?: string;
-            deleted?: boolean;
-            /** Format: date-time */
-            createdAt?: string;
-            /** Format: date-time */
-            editedAt?: string;
-            replyTo?: components["schemas"]["ReplyPreview"];
-            reactionCounts?: {
-                [key: string]: number;
-            };
-            myReactions?: string[];
-        };
         SecondFactorRequest: {
             code?: string;
             recoveryCode?: string;
         };
         MeResponse: {
-            passwordChangeRequired?: boolean;
-            welcomePending?: boolean;
-            fortyTwoLogin?: string;
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -5169,32 +4918,26 @@ export interface components {
             provider?: string;
             admin?: boolean;
             twoFactorSetupRequired?: boolean;
+            welcomePending?: boolean;
+            fortyTwoLogin?: string;
+            passwordChangeRequired?: boolean;
         };
         LoginRequest: {
             username: string;
             password: string;
         };
         CreateLocalAccountRequest: {
-            /** @enum {string} */
-            label?: "GUEST" | "PARTNER";
-            expectedFortyTwoLogin?: string;
             username: string;
             displayName: string;
             /** Format: email */
             email?: string;
             temporaryPassword: string;
             admin?: boolean;
-        };
-        AdminUserView: {
-            handle?: string;
-            /** @enum {string} */
-            fortyTwoLoginVisibility?: "SHOWN" | "HIDDEN";
+            expectedFortyTwoLogin?: string;
             /** @enum {string} */
             label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
-            labelOverride?: string;
-            fortyTwoLogin?: string;
-            expectedFortyTwoLogin?: string;
-            mergedIntoHandle?: string;
+        };
+        AdminUserView: {
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -5211,12 +4954,64 @@ export interface components {
             /** Format: date-time */
             lastLoginAt?: string;
             twoFactorEnabled?: boolean;
+            fortyTwoLogin?: string;
+            expectedFortyTwoLogin?: string;
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
+            labelOverride?: string;
+            handle?: string;
+            fortyTwoLoginVisibility?: string;
+            mergedIntoHandle?: string;
+        };
+        RestoreRequest: {
+            method?: string;
+            ticket?: string;
+        };
+        Restored: {
+            method?: string;
+            sentTo?: string;
+            temporaryPassword?: string;
         };
         PasswordRequest: {
             temporaryPassword: string;
         };
+        MergeRequest: {
+            /** Format: uuid */
+            mergeInId?: string;
+            confirmLogin?: string;
+            reason?: string;
+        };
+        MergeCount: {
+            key?: string;
+            /** Format: int32 */
+            count?: number;
+            names?: string[];
+        };
+        MergeResult: {
+            moved?: components["schemas"]["MergeCount"][];
+        };
         ReasonRequest: {
             reason: string;
+        };
+        RemovePictureRequest: {
+            reason?: string;
+        };
+        TopicRequest: {
+            name?: string;
+            description?: string;
+            /** Format: int32 */
+            position?: number;
+            archived?: boolean;
+        };
+        AdminTopicView: {
+            /** Format: uuid */
+            id?: string;
+            slug?: string;
+            name?: string;
+            description?: string;
+            /** Format: int32 */
+            position?: number;
+            archived?: boolean;
         };
         AssignOwnerRequest: {
             /** Format: uuid */
@@ -5247,6 +5042,16 @@ export interface components {
         EditMessageRequest: {
             body: string;
         };
+        GoalChange: {
+            title?: string;
+            description?: string;
+            featured?: boolean;
+            archived?: boolean;
+            /** Format: uuid */
+            threadPostId?: string;
+            leaderboard?: boolean;
+            announceFinish?: boolean;
+        };
         EditEventRequest: {
             title: string;
             description?: string;
@@ -5259,6 +5064,9 @@ export interface components {
         };
         RenameRequest: {
             title?: string;
+        };
+        EditRoomMessage: {
+            body?: string;
         };
         UpdateCommentRequest: {
             body: string;
@@ -5282,17 +5090,36 @@ export interface components {
             position?: number;
         };
         UpdateUserRequest: {
-            fortyTwoLoginVisibility?: string;
-            labelOverride?: string;
-            expectedFortyTwoLogin?: string;
-            reason?: string;
             /** @enum {string} */
             platformRole?: "USER" | "ADMIN";
             /** @enum {string} */
             status?: "ACTIVE" | "DISABLED";
+            expectedFortyTwoLogin?: string;
+            reason?: string;
+            labelOverride?: string;
+            fortyTwoLoginVisibility?: string;
+            removePosts?: string;
+        };
+        TrustRequest: {
+            trusted?: boolean;
+        };
+        Entry: {
+            person?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            since?: string;
+            followsMe?: boolean;
+            followedByMe?: boolean;
+        };
+        FollowList: {
+            items?: components["schemas"]["Entry"][];
+            nextBefore?: string;
+            /** Format: int32 */
+            total?: number;
         };
         MayMessage: {
             allowed?: boolean;
+            /** @enum {string|null} */
+            reason?: "FRIENDS_ONLY" | "NO_SHARED_CLUB" | null;
         };
         Profile: {
             person?: components["schemas"]["UserProfile"];
@@ -5308,9 +5135,6 @@ export interface components {
             avatarUrl?: string;
         };
         UserProfile: {
-            fortyTwoLogin?: string;
-            /** @enum {string} */
-            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -5320,6 +5144,9 @@ export interface components {
             /** Format: date-time */
             joinedAt?: string;
             active?: boolean;
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
+            fortyTwoLogin?: string;
         };
         LinkedWorkView: {
             ref?: string;
@@ -5334,7 +5161,7 @@ export interface components {
             number?: number;
             ref?: string;
             /** @enum {string} */
-            type?: "BUG" | "SUGGESTION" | "QUESTION" | "ACCOUNT" | "REPORT" | "ACCESSIBILITY" | "PRIVACY" | "OTHER";
+            type?: "BUG" | "SUGGESTION" | "QUESTION" | "ACCOUNT" | "REPORT" | "ACCESSIBILITY" | "PRIVACY" | "CANT_LOG_IN" | "OTHER";
             title?: string;
             description?: string;
             pageUrl?: string;
@@ -5398,14 +5225,14 @@ export interface components {
             checkedAt?: string;
         };
         ServiceStatus: {
-            /** Format: date-time */
-            checkedAt?: string;
-            group?: string;
             id?: string;
             name?: string;
-            reason?: string;
+            group?: string;
             /** @enum {string} */
             status?: "OPERATIONAL" | "UPDATING" | "DEGRADED" | "DOWN";
+            reason?: string;
+            /** Format: date-time */
+            checkedAt?: string;
         };
         CategoryCount: {
             name?: string;
@@ -5442,6 +5269,18 @@ export interface components {
             archivedClubs?: number;
             /** Format: int64 */
             memberships?: number;
+        };
+        Club: {
+            name?: string;
+            slug?: string;
+            pictureUrl?: string;
+            tagline?: string;
+            /** Format: int64 */
+            memberCount?: number;
+        };
+        PublicInvite: {
+            state?: string;
+            club?: components["schemas"]["Club"];
         };
         PageResponseClubCardResponse: {
             items?: components["schemas"]["ClubCardResponse"][];
@@ -5493,6 +5332,19 @@ export interface components {
             title?: string;
             changes?: components["schemas"]["Change"][];
         };
+        PresenceView: {
+            /** Format: uuid */
+            userId?: string;
+            state?: string;
+            text?: string;
+            emoji?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        ActivePerson: {
+            person?: components["schemas"]["UserSummary"];
+            presence?: components["schemas"]["PresenceView"];
+        };
         CursorPageCommentResponse: {
             items?: components["schemas"]["CommentResponse"][];
             nextCursor?: string;
@@ -5504,8 +5356,6 @@ export interface components {
             description?: string;
         };
         ConsentRequestView: {
-            verified?: boolean;
-            fortyTwoLogin?: string;
             clientId?: string;
             name?: string;
             description?: string;
@@ -5513,6 +5363,8 @@ export interface components {
             ownerName?: string;
             scopes?: string[];
             granted?: string[];
+            verified?: boolean;
+            fortyTwoLogin?: string;
         };
         CursorPageNotificationView: {
             items?: components["schemas"]["NotificationView"][];
@@ -5522,7 +5374,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "EVENT_HOST_CHANGED" | "GROUP_INVITED" | "GROUP_REMOVED";
             title?: string;
             body?: string;
             link?: string;
@@ -5571,6 +5423,49 @@ export interface components {
             color?: string;
             system?: boolean;
         };
+        MyJoinRequest: {
+            /** Format: uuid */
+            requestId?: string;
+            /** Format: uuid */
+            clubId?: string;
+            slug?: string;
+            name?: string;
+            avatarUrl?: string | null;
+            /** Format: date-time */
+            requestedAt?: string;
+        };
+        TodayEntry: {
+            /** Format: uuid */
+            goalId?: string;
+            goalTitle?: string;
+            /** Format: uuid */
+            clubId?: string;
+            clubSlug?: string;
+            clubName?: string;
+            kind?: string;
+            checkedIn?: boolean;
+            /** Format: int32 */
+            currentStreak?: number;
+            /** Format: uuid */
+            itemId?: string;
+            itemTitle?: string;
+            /** Format: date */
+            dueOn?: string;
+        };
+        Deadline: {
+            /** Format: uuid */
+            goalId?: string;
+            /** Format: uuid */
+            itemId?: string;
+            goalTitle?: string;
+            itemTitle?: string;
+            /** Format: date */
+            dueOn?: string;
+            /** Format: uuid */
+            clubId?: string;
+            clubSlug?: string;
+            clubName?: string;
+        };
         FriendView: {
             person?: components["schemas"]["UserSummary"];
             /** Format: date-time */
@@ -5587,52 +5482,55 @@ export interface components {
             received?: components["schemas"]["FriendRequestView"][];
             sent?: components["schemas"]["FriendRequestView"][];
         };
+        FeedItem: {
+            /** Format: uuid */
+            id?: string;
+            kind?: string;
+            actor?: components["schemas"]["UserSummary"];
+            /** Format: uuid */
+            clubId?: string;
+            clubSlug?: string;
+            clubName?: string;
+            /** Format: uuid */
+            targetId?: string;
+            title?: string;
+            excerpt?: string;
+            link?: string;
+            /** Format: date-time */
+            at?: string;
+            friend?: boolean;
+        };
+        FeedPage: {
+            items?: components["schemas"]["FeedItem"][];
+            /** Format: date-time */
+            nextBefore?: string;
+        };
         BlockedPerson: {
             person?: components["schemas"]["UserSummary"];
             /** Format: date-time */
             blockedAt?: string;
         };
         AuthorizedAppView: {
-            verified?: boolean;
             appId?: string;
             name?: string;
             homepageUrl?: string;
             scopes?: string[];
-        };
-        /** #1128: what anyone sees of an invite link, logged out. */
-        PublicInvite: {
-            /** @enum {string} */
-            state: "ACTIVE" | "PENDING" | "ARCHIVED" | "UNAVAILABLE";
-            club: components["schemas"]["PublicInviteClub"] | null;
-        };
-        PublicInviteClub: {
-            name: string;
-            slug: string;
-            pictureUrl?: string | null;
-            tagline?: string | null;
-            /**
-             * Format: int32
-             * @description DV2-10: null under 10 members
-             */
-            memberCount?: number | null;
+            verified?: boolean;
         };
         InviteLinkPreview: {
             /** Format: uuid */
             clubId?: string;
             clubSlug?: string;
-            /** #1128: null for EXPIRED, USED_UP and REVOKED (H4). */
-            clubName?: string | null;
-            /** ACTIVE, EXPIRED, USED_UP, REVOKED, PENDING, ARCHIVED, REMOVED, BLOCKED, CLUB_NOT_ACTIVE (a rejected club). */
+            clubName?: string;
             state?: string;
-            /** #1128: the link's creator, only while they're still an active member. */
-            inviterName?: string | null;
-            pictureUrl?: string | null;
-            tagline?: string | null;
-            /** Format: int32 */
-            memberCount?: number;
             /** Format: date-time */
             expiresAt?: string;
             alreadyMember?: boolean;
+            inviterName?: string;
+            pictureUrl?: string;
+            tagline?: string;
+            /** Format: int64 */
+            memberCount?: number;
         };
         AttendeeView: {
             user?: components["schemas"]["UserSummary"];
@@ -5640,6 +5538,62 @@ export interface components {
             status?: "GOING" | "INTERESTED" | "NOT_GOING";
             /** Format: date-time */
             answeredAt?: string;
+        };
+        GroupInviteView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            conversationId?: string;
+            title?: string;
+            invitedBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            invitedAt?: string;
+        };
+        RoomPage: {
+            items?: components["schemas"]["RoomMessageView"][];
+            /** Format: int64 */
+            nextBefore?: number;
+        };
+        ReportView: {
+            /** Format: uuid */
+            id?: string;
+            targetType?: string;
+            targetId?: string;
+            /** Format: uuid */
+            clubId?: string;
+            targetAuthor?: components["schemas"]["UserSummary"];
+            reason?: string;
+            details?: string;
+            excerpt?: string;
+            link?: string;
+            deleted?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            pictureUrl?: string;
+            sentToAdmins?: boolean;
+            snapshot?: components["schemas"]["Snapshot"];
+        };
+        Snapshot: {
+            text?: string;
+            pictures?: components["schemas"]["MediaView"][];
+            /** Format: date-time */
+            at?: string;
+            changed?: string;
+        };
+        CommunityPage: {
+            items?: components["schemas"]["CommunityPostView"][];
+            /** Format: date-time */
+            nextBefore?: string;
+        };
+        CommunityThread: {
+            post?: components["schemas"]["CommunityPostView"];
+            replies?: components["schemas"]["CommunityPostView"][];
+        };
+        EmojiSet: {
+            emoji?: components["schemas"]["EmojiView"][];
+            canManage?: boolean;
+            /** Format: int32 */
+            max?: number;
         };
         CursorPageTimelineEntryView: {
             items?: components["schemas"]["TimelineEntryView"][];
@@ -5659,42 +5613,6 @@ export interface components {
             };
             /** Format: date-time */
             occurredAt?: string;
-        };
-        AdminClubReport: {
-            report?: components["schemas"]["ReportView"];
-            clubSlug?: string;
-            clubName?: string;
-            /** Format: int32 */
-            reporters?: number;
-            /** Format: date-time */
-            firstReportedAt?: string;
-            reportIds?: string[];
-        };
-        PageResponseAdminClubReport: {
-            items?: components["schemas"]["AdminClubReport"][];
-            /** Format: int32 */
-            page?: number;
-            /** Format: int32 */
-            size?: number;
-            /** Format: int64 */
-            totalElements?: number;
-        };
-        ReportView: {
-            /** Format: uuid */
-            id?: string;
-            targetType?: string;
-            targetId?: string;
-            /** Format: uuid */
-            clubId?: string;
-            targetAuthor?: components["schemas"]["UserSummary"];
-            reason?: string;
-            details?: string;
-            excerpt?: string;
-            link?: string;
-            deleted?: boolean;
-            /** Format: date-time */
-            createdAt?: string;
-            pictureUrl?: string | null;
         };
         MembershipView: {
             member?: boolean;
@@ -5718,8 +5636,6 @@ export interface components {
             createdAt?: string;
         };
         MemberResponse: {
-            /** @enum {string} */
-            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             userId?: string;
             login?: string;
@@ -5729,6 +5645,8 @@ export interface components {
             roles?: components["schemas"]["RoleView"][];
             /** Format: date-time */
             joinedAt?: string;
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
         };
         PageResponseMemberResponse: {
             items?: components["schemas"]["MemberResponse"][];
@@ -5743,6 +5661,13 @@ export interface components {
             /** Format: int64 */
             memberCount?: number;
             owners?: components["schemas"]["UserSummary"][];
+            ownerSince?: components["schemas"]["OwnerSince"][];
+        };
+        OwnerSince: {
+            /** Format: uuid */
+            userId?: string;
+            /** Format: date-time */
+            since?: string | null;
         };
         JoinRequestView: {
             /** Format: uuid */
@@ -5800,6 +5725,30 @@ export interface components {
             /** Format: int64 */
             lastReadMessageId?: number;
         };
+        BusyChannel: {
+            /** Format: uuid */
+            channelId?: string;
+            /** Format: uuid */
+            spaceId?: string;
+            spaceSlug?: string;
+            spaceName?: string;
+            channelSlug?: string;
+            name?: string;
+            /** @enum {string} */
+            kind?: "FORUM" | "CHAT";
+            /** Format: int32 */
+            messagesLastHour?: number;
+            /** Format: int32 */
+            peopleLastHour?: number;
+        };
+        ArchivedChannelNotice: {
+            name?: string;
+            /** @enum {string} */
+            type?: "FORUM" | "CHAT";
+            spaceName?: string;
+            /** Format: date-time */
+            archivedAt?: string;
+        };
         ChatPage: {
             items?: components["schemas"]["ChatMessageView"][];
             /** Format: int64 */
@@ -5817,8 +5766,53 @@ export interface components {
             /** Format: int64 */
             totalElements?: number;
         };
+        Preview: {
+            keep?: components["schemas"]["Side"];
+            mergeIn?: components["schemas"]["Side"];
+            moves?: components["schemas"]["MergeCount"][];
+            blockers?: string[];
+        };
+        Side: {
+            /** Format: uuid */
+            id?: string;
+            login?: string;
+            handle?: string;
+            displayName?: string;
+            avatarUrl?: string;
+            email?: string;
+            fortyTwoLogin?: string;
+            password?: boolean;
+            twoFactor?: boolean;
+            role?: string;
+            status?: string;
+            owns?: components["schemas"]["MergeCount"][];
+        };
+        FortyTwoLogins: {
+            mode?: string;
+            /** Format: int32 */
+            toRename?: number;
+        };
         PageResponseRevivalRequestResponse: {
             items?: components["schemas"]["RevivalRequestResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+        };
+        AdminClubReport: {
+            report?: components["schemas"]["ReportView"];
+            clubSlug?: string;
+            clubName?: string;
+            /** Format: int32 */
+            reporters?: number;
+            /** Format: date-time */
+            firstReportedAt?: string;
+            reportIds?: string[];
+        };
+        PageResponseAdminClubReport: {
+            items?: components["schemas"]["AdminClubReport"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -5866,14 +5860,79 @@ export interface components {
             lastError?: string;
             trackerUrl?: string;
         };
-        PageResponseClubResponse: {
-            items?: components["schemas"]["ClubResponse"][];
+        VersionSummary: {
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            publishedAt?: string;
+            publishedBy?: components["schemas"]["UserSummary"];
+            note?: string;
+        };
+        Version: {
+            /** Format: int32 */
+            version?: number;
+            body?: string;
+            note?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            publishedBy?: components["schemas"]["UserSummary"];
+        };
+        AdminClubResponse: {
+            /** Format: uuid */
+            id?: string;
+            slug?: string;
+            name?: string;
+            tagline?: string;
+            description?: string;
+            category?: string;
+            tags?: string[];
+            avatarUrl?: string;
+            bannerUrl?: string;
+            status?: string;
+            joinPolicy?: string;
+            /** Format: uuid */
+            founderId?: string;
+            /** Format: int32 */
+            currentEra?: number;
+            reviewNote?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            eras?: components["schemas"]["ClubEraResponse"][];
+            ownerless?: boolean;
+        };
+        PageResponseAdminClubResponse: {
+            items?: components["schemas"]["AdminClubResponse"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
             size?: number;
             /** Format: int64 */
             totalElements?: number;
+        };
+        AuditEntry: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            at?: string;
+            /** Format: uuid */
+            actorId?: string;
+            action?: string;
+            targetType?: string;
+            targetId?: string;
+            targetLabel?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        AuditPage: {
+            items?: components["schemas"]["AuditEntry"][];
+            /** Format: date-time */
+            nextBefore?: string;
+        };
+        AdminAppView: {
+            app?: components["schemas"]["AppView"];
+            /** Format: uuid */
+            ownerId?: string;
         };
     };
     responses: never;
@@ -5884,1865 +5943,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    myJoinRequests: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MyJoinRequest"][];
-                };
-            };
-        };
-    };
-    publish: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PublishRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Current"];
-                };
-            };
-        };
-    };
-    version: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Version"];
-                };
-            };
-        };
-    };
-    history_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["VersionSummary"][];
-                };
-            };
-        };
-    };
-    current: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Current"];
-                };
-            };
-        };
-    };
-    myClubroomName: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
-                };
-            };
-        };
-    };
-    myPicture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
-                };
-            };
-        };
-    };
-    choosePicture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS" };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
-                };
-            };
-        };
-    };
-    uploadPicture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": { mediaId?: string };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
-                };
-            };
-        };
-    };
-    deleteUploadedPicture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { source?: "FORTY_TWO" | "UPLOAD" | "INITIALS"; url?: string; fortyTwoUrl?: string; uploadedUrl?: string };
-                };
-            };
-        };
-    };
-    followersOf: {
-        parameters: {
-            query?: {
-                before?: string;
-                q?: string;
-            };
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["FollowList"];
-                };
-            };
-        };
-    };
-    followingOf: {
-        parameters: {
-            query?: {
-                before?: string;
-                q?: string;
-            };
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["FollowList"];
-                };
-            };
-        };
-    };
-    removeFollower: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    followPrivacy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { visibility?: "EVERYONE" | "FOLLOWED" | "ONLY_ME" };
-                };
-            };
-        };
-    };
-    chooseFollowPrivacy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": { visibility?: "EVERYONE" | "FOLLOWED" | "ONLY_ME" };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { visibility?: "EVERYONE" | "FOLLOWED" | "ONLY_ME" };
-                };
-            };
-        };
-    };
-    removeReportedPicture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reportId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": { reason?: string };
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    changeClubroomName: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": { handle?: string };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
-                };
-            };
-        };
-    };
-    showFortyTwoLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": { show?: boolean };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
-                };
-            };
-        };
-    };
-    fortyTwoLoginsSetting: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { mode?: string; toRename?: number };
-                };
-            };
-        };
-    };
-    switchFortyTwoLogins: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": { mode?: string; reason?: string };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { mode?: string; affected?: number };
-                };
-            };
-        };
-    };
-    cantLogIn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CantLogIn"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { [key: string]: string };
-                };
-            };
-        };
-    };
-    replaceTemporaryPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TemporaryPasswordChange"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SignInMethods"];
-                };
-            };
-        };
-    };
-    previewMerge: {
-        parameters: {
-            query: {
-                mergeIn: string;
-            };
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MergePreview"];
-                };
-            };
-        };
-    };
-    mergeAccounts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MergeRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MergeResult"];
-                };
-            };
-        };
-    };
-    restoreAccess: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RestoreRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Restored"];
-                };
-            };
-        };
-    };
-    requestPasswordReset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResetRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    confirmPasswordReset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewPassword"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    welcomeSeen: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    mine_signInMethods: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SignInMethods"];
-                };
-            };
-        };
-    };
-    startLink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["Proof"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": { [key: string]: string };
-                };
-            };
-        };
-    };
-    unlink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["Proof"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SignInMethods"];
-                };
-            };
-        };
-    };
-    setPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PasswordChange"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SignInMethods"];
-                };
-            };
-        };
-    };
-    removePassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["Proof"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["SignInMethods"];
-                };
-            };
-        };
-    };
-    auditActors: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string[];
-                };
-            };
-        };
-    };
-    badges: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalBadges"];
-                };
-            };
-        };
-    };
-    badgeSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    shown: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalBadges"];
-                };
-            };
-        };
-    };
-    adminClubReports: {
-        parameters: {
-            query?: {
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PageResponseAdminClubReport"];
-                };
-            };
-        };
-    };
-    saveGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                group: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PreferenceGroupRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PreferenceView"][];
-                };
-            };
-        };
-    };
-    archivedNotice: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-                spaceSlug: string;
-                channelSlug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ArchivedChannelNotice"];
-                };
-            };
-        };
-    };
-    busy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["BusyChannel"][];
-                };
-            };
-        };
-    };
-    reactToPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-                code: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ReactionsResponse"];
-                };
-            };
-        };
-    };
-    unreactToPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-                code: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ReactionsResponse"];
-                };
-            };
-        };
-    };
-    changeProfile: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfileRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    changePassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangePasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    mine: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PreferenceView"][];
-                };
-            };
-        };
-    };
-    save: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PreferenceRequest"][];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PreferenceView"][];
-                };
-            };
-        };
-    };
-    roomMessages: {
-        parameters: {
-            query?: {
-                before?: number;
-            };
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RoomPage"];
-                };
-            };
-        };
-    };
-    sendRoomMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewRoomMessage"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RoomMessageView"];
-                };
-            };
-        };
-    };
-    deleteRoomMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    editRoomMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EditRoomMessage"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RoomMessageView"];
-                };
-            };
-        };
-    };
-    reactToRoomMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RoomMessageView"];
-                };
-            };
-        };
-    };
-    unreactToRoomMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RoomMessageView"];
-                };
-            };
-        };
-    };
-    myCommunityModeration: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": {
-                        [key: string]: boolean;
-                    };
-                };
-            };
-        };
-    };
-    removeCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    removeRoomMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    communityReports: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ReportView"][];
-                };
-            };
-        };
-    };
-    communityModerators: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ModeratorView"][];
-                };
-            };
-        };
-    };
-    appointCommunityModerator: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                login: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ModeratorView"];
-                };
-            };
-        };
-    };
-    dismissCommunityModerator: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    reactToCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityPostView"];
-                };
-            };
-        };
-    };
-    unreactToCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityPostView"];
-                };
-            };
-        };
-    };
-    repostCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityPostView"];
-                };
-            };
-        };
-    };
-    unrepostCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityPostView"];
-                };
-            };
-        };
-    };
-    communityTopics: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["TopicView"][];
-                };
-            };
-        };
-    };
-    communityPosts: {
-        parameters: {
-            query?: {
-                topic?: string;
-                before?: string;
-                following?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityPage"];
-                };
-            };
-        };
-    };
-    publishCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewCommunityPost"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityPostView"];
-                };
-            };
-        };
-    };
-    communityThread: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityThread"];
-                };
-            };
-        };
-    };
-    deleteCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    adminCommunityTopics: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AdminTopicView"][];
-                };
-            };
-        };
-    };
-    createCommunityTopic: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TopicRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AdminTopicView"];
-                };
-            };
-        };
-    };
-    updateCommunityTopic: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                topicId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TopicRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AdminTopicView"];
-                };
-            };
-        };
-    };
-    typing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Typing"];
-                };
-            };
-        };
-    };
-    changeTyping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Typing"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Typing"];
-                };
-            };
-        };
-    };
-    chatTyping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channelId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    conversationTyping: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    presenceHeartbeat: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Heartbeat"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    myStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MyStatus"];
-                };
-            };
-        };
-    };
-    changeMyStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MyStatus"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MyStatus"];
-                };
-            };
-        };
-    };
-    activeNow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ActivePerson"][];
-                };
-            };
-        };
-    };
-    profileLook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ProfileLook"];
-                };
-            };
-        };
-    };
-    changeProfileLook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfileLook"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ProfileLook"];
-                };
-            };
-        };
-    };
-    pinnedCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommunityPostView"];
-                };
-            };
-        };
-    };
-    pinCommunityPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Pin"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     followStats: {
         parameters: {
             query?: never;
@@ -7809,11 +6009,101 @@ export interface operations {
             };
         };
     };
-    presenceOf: {
+    reactToPost: {
         parameters: {
-            query: {
-                userIds: string[];
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                code: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReactionsResponse"];
+                };
+            };
+        };
+    };
+    unreactToPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReactionsResponse"];
+                };
+            };
+        };
+    };
+    reactToChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
+                };
+            };
+        };
+    };
+    unreactToChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
+                };
+            };
+        };
+    };
+    typing: {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -7826,7 +6116,593 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PresenceView"][];
+                    "*/*": components["schemas"]["Typing"];
+                };
+            };
+        };
+    };
+    changeTyping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Typing"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Typing"];
+                };
+            };
+        };
+    };
+    myStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyStatus"];
+                };
+            };
+        };
+    };
+    changeMyStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyStatus"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyStatus"];
+                };
+            };
+        };
+    };
+    replaceTemporaryPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPassword"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    setPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    removePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Proof"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    changeProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    presenceHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Heartbeat"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pinCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Pin"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyPicture"];
+                };
+            };
+        };
+    };
+    choose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyPicture"];
+                };
+            };
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mine_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceRequest"][];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
+    saveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
+    getMessagingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MessagingSettings"];
+                };
+            };
+        };
+    };
+    changeMessagingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessagingSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MessagingSettings"];
+                };
+            };
+        };
+    };
+    changeProfileLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileLook"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProfileLook"];
+                };
+            };
+        };
+    };
+    visibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Visibility"];
+                };
+            };
+        };
+    };
+    chooseVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Visibility"];
+                };
+            };
+        };
+    };
+    mine_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyName"];
+                };
+            };
+        };
+    };
+    change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyName"];
+                };
+            };
+        };
+    };
+    showFortyTwoLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShowRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyName"];
+                };
+            };
+        };
+    };
+    block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unblock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BadgeSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Badges"];
                 };
             };
         };
@@ -7875,261 +6751,6 @@ export interface operations {
             };
         };
     };
-    myFeed: {
-        parameters: {
-            query?: {
-                before?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["FeedPage"];
-                };
-            };
-        };
-    };
-    auditLog: {
-        parameters: {
-            query?: {
-                target?: string;
-                action?: string;
-                actor?: string;
-                from?: string;
-                to?: string;
-                before?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AuditPage"];
-                };
-            };
-        };
-    };
-    auditActions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string[];
-                };
-            };
-        };
-    };
-    adminApps: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AdminAppView"][];
-                };
-            };
-        };
-    };
-    trustApp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                appId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrustRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AppView"];
-                };
-            };
-        };
-    };
-    clubGoals: {
-        parameters: {
-            query?: {
-                archived?: boolean;
-            };
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalView"][];
-                };
-            };
-        };
-    };
-    createGoal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewGoal"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalView"];
-                };
-            };
-        };
-    };
-    goal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalView"];
-                };
-            };
-        };
-    };
-    changeGoal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GoalChange"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalView"];
-                };
-            };
-        };
-    };
-    deleteGoal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    leaderboard: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalLeaderboard"];
-                };
-            };
-        };
-    };
     hide: {
         parameters: {
             query?: never;
@@ -8147,7 +6768,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GoalLeaderboard"];
+                    "*/*": components["schemas"]["Leaderboard"];
                 };
             };
         };
@@ -8169,119 +6790,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GoalLeaderboard"];
-                };
-            };
-        };
-    };
-    checkIn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalView"];
-                };
-            };
-        };
-    };
-    undoCheckIn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                goalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalView"];
-                };
-            };
-        };
-    };
-    clubGoalDeadlines: {
-        parameters: {
-            query: {
-                from: string;
-                to: string;
-            };
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalDeadline"][];
-                };
-            };
-        };
-    };
-    myGoalDeadlines: {
-        parameters: {
-            query: {
-                from: string;
-                to: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalDeadline"][];
-                };
-            };
-        };
-    };
-    myGoalsToday: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GoalTodayEntry"][];
+                    "*/*": components["schemas"]["Leaderboard"];
                 };
             };
         };
@@ -8309,6 +6818,50 @@ export interface operations {
         };
     };
     leaveGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    checkIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    undoCheckIn: {
         parameters: {
             query?: never;
             header?: never;
@@ -8371,90 +6924,6 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["GoalView"];
                 };
-            };
-        };
-    };
-    getMessagingSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MessagingSettings"];
-                };
-            };
-        };
-    };
-    changeMessagingSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MessagingSettings"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MessagingSettings"];
-                };
-            };
-        };
-    };
-    block: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    unblock: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -8530,6 +6999,240 @@ export interface operations {
             };
         };
     };
+    changePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    describe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    react: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectMessageView"];
+                };
+            };
+        };
+    };
+    unreact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectMessageView"];
+                };
+            };
+        };
+    };
+    repostCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    unrepostCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    reactToCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    unreactToCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    reactToRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
+    unreactToRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
     reactToComment: {
         parameters: {
             query?: never;
@@ -8572,6 +7275,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ReactionsResponse"];
+                };
+            };
+        };
+    };
+    changeSlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlugRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClubResponse"];
                 };
             };
         };
@@ -8691,6 +7420,96 @@ export interface operations {
             };
         };
     };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FortyTwoLogins"];
+                };
+            };
+        };
+    };
+    change_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Switched"];
+                };
+            };
+        };
+    };
+    appointCommunityModerator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ModeratorView"];
+                };
+            };
+        };
+    };
+    publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Current"];
+                };
+            };
+        };
+    };
     add: {
         parameters: {
             query?: never;
@@ -8733,7 +7552,7 @@ export interface operations {
             };
         };
     };
-    mine_1: {
+    mine_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -8873,6 +7692,26 @@ export interface operations {
             };
         };
     };
+    sendToAdmins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     reportHandled: {
         parameters: {
             query?: never;
@@ -8903,6 +7742,76 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    submit_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CantLogIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPassword"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -9128,6 +8037,24 @@ export interface operations {
             };
         };
     };
+    welcomeSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     twoFactorStatus: {
         parameters: {
             query?: never;
@@ -9286,6 +8213,100 @@ export interface operations {
             };
         };
     };
+    startLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Proof"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    unlink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Proof"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyPicture"];
+                };
+            };
+        };
+    };
+    deleteUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyPicture"];
+                };
+            };
+        };
+    };
     listFriendRequests: {
         parameters: {
             query?: never;
@@ -9370,7 +8391,7 @@ export interface operations {
             };
         };
     };
-    mine_2: {
+    mine_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -9428,7 +8449,7 @@ export interface operations {
             };
         };
     };
-    mine_3: {
+    mine_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -9586,6 +8607,26 @@ export interface operations {
             };
         };
     };
+    typing_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     addConversationParticipant: {
         parameters: {
             query?: never;
@@ -9658,6 +8699,230 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DirectMessageView"];
+                };
+            };
+        };
+    };
+    joinGroupInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inviteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    declineGroupInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inviteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    roomMessages: {
+        parameters: {
+            query?: {
+                before?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomPage"];
+                };
+            };
+        };
+    };
+    sendRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoomMessage"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
+    communityPosts: {
+        parameters: {
+            query?: {
+                topic?: string;
+                before?: string;
+                following?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPage"];
+                };
+            };
+        };
+    };
+    publishCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCommunityPost"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    removeCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    communityEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiSet"];
+                };
+            };
+        };
+    };
+    addCommunityEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEmoji"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiView"];
                 };
             };
         };
@@ -9784,7 +9049,7 @@ export interface operations {
             };
         };
     };
-    request: {
+    request_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -10042,6 +9307,56 @@ export interface operations {
             };
         };
     };
+    clubGoals: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+            };
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"][];
+                };
+            };
+        };
+    };
+    createGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGoal"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
     club: {
         parameters: {
             query: {
@@ -10090,6 +9405,74 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["EventView"];
                 };
+            };
+        };
+    };
+    clubEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiSet"];
+                };
+            };
+        };
+    };
+    addClubEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEmoji"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiView"];
+                };
+            };
+        };
+    };
+    typing_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10333,6 +9716,32 @@ export interface operations {
             };
         };
     };
+    restoreAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Restored"];
+                };
+            };
+        };
+    };
     resetPassword: {
         parameters: {
             query?: never;
@@ -10354,6 +9763,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query: {
+                mergeIn: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Preview"];
+                };
+            };
+        };
+    };
+    merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MergeResult"];
+                };
             };
         };
     };
@@ -10401,6 +9860,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ClubResponse"];
+                };
+            };
+        };
+    };
+    removeReportedPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePictureRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminCommunityTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminTopicView"][];
+                };
+            };
+        };
+    };
+    createCommunityTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminTopicView"];
                 };
             };
         };
@@ -10573,7 +10100,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -10637,52 +10164,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PostResponse"];
-                };
-            };
-        };
-    };
-    reactToChatMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ChatMessageView"];
-                };
-            };
-        };
-    };
-    unreactToChatMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ChatMessageView"];
                 };
             };
         };
@@ -10781,7 +10262,75 @@ export interface operations {
             };
         };
     };
-    get_1: {
+    goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    deleteGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changeGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    get_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -10851,165 +10400,6 @@ export interface operations {
             };
         };
     };
-    changeConversationPicture: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PictureRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ConversationView"];
-                };
-            };
-        };
-    };
-    describeConversation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DescriptionRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ConversationView"];
-                };
-            };
-        };
-    };
-    clubEmoji: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmojiSet"];
-                };
-            };
-        };
-    };
-    addClubEmoji: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clubId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewEmoji"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmojiView"];
-                };
-            };
-        };
-    };
-    communityEmoji: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmojiSet"];
-                };
-            };
-        };
-    };
-    addCommunityEmoji: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewEmoji"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["EmojiView"];
-                };
-            };
-        };
-    };
-    removeEmoji: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                emojiId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     renameConversation: {
         parameters: {
             query?: never;
@@ -11056,52 +10446,6 @@ export interface operations {
             };
         };
     };
-    reactToDirectMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DirectMessageView"];
-                };
-            };
-        };
-    };
-    unreactToDirectMessage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                messageId: number;
-                emoji: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["DirectMessageView"];
-                };
-            };
-        };
-    };
     editDirectMessage: {
         parameters: {
             query?: never;
@@ -11124,6 +10468,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DirectMessageView"];
+                };
+            };
+        };
+    };
+    deleteRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    editRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditRoomMessage"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
                 };
             };
         };
@@ -11368,6 +10758,32 @@ export interface operations {
             };
         };
     };
+    updateCommunityTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminTopicView"];
+                };
+            };
+        };
+    };
     delete_6: {
         parameters: {
             query?: never;
@@ -11410,6 +10826,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CampusGroupView"];
+                };
+            };
+        };
+    };
+    trustApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AppView"];
                 };
             };
         };
@@ -11481,6 +10923,50 @@ export interface operations {
             };
         };
     };
+    pinnedCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    profileLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProfileLook"];
+                };
+            };
+        };
+    };
     friendshipWith: {
         parameters: {
             query?: never;
@@ -11499,6 +10985,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FriendshipView"];
+                };
+            };
+        };
+    };
+    following: {
+        parameters: {
+            query?: {
+                before?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowList"];
+                };
+            };
+        };
+    };
+    followers: {
+        parameters: {
+            query?: {
+                before?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowList"];
                 };
             };
         };
@@ -11525,6 +11061,28 @@ export interface operations {
             };
         };
     };
+    badges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Badges"];
+                };
+            };
+        };
+    };
     profileByLogin: {
         parameters: {
             query?: never;
@@ -11547,7 +11105,7 @@ export interface operations {
             };
         };
     };
-    get_2: {
+    get_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -11609,6 +11167,26 @@ export interface operations {
             };
         };
     };
+    signIn: {
+        parameters: {
+            query?: {
+                token?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     landing: {
         parameters: {
             query?: never;
@@ -11625,6 +11203,70 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["LandingResponse"];
+                };
+            };
+        };
+    };
+    publicInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PublicInvite"];
+                };
+            };
+        };
+    };
+    preview_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Current"];
                 };
             };
         };
@@ -11715,6 +11357,48 @@ export interface operations {
                 };
                 content: {
                     "*/*": string[];
+                };
+            };
+        };
+    };
+    presenceOf: {
+        parameters: {
+            query: {
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PresenceView"][];
+                };
+            };
+        };
+    };
+    activeNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivePerson"][];
                 };
             };
         };
@@ -11828,6 +11512,26 @@ export interface operations {
             };
         };
     };
+    mine_6: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
     myInvitations: {
         parameters: {
             query?: never;
@@ -11868,6 +11572,69 @@ export interface operations {
             };
         };
     };
+    myJoinRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyJoinRequest"][];
+                };
+            };
+        };
+    };
+    myGoalsToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TodayEntry"][];
+                };
+            };
+        };
+    };
+    myGoalDeadlines: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Deadline"][];
+                };
+            };
+        };
+    };
     listFriends: {
         parameters: {
             query?: never;
@@ -11884,6 +11651,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FriendView"][];
+                };
+            };
+        };
+    };
+    myFeed: {
+        parameters: {
+            query?: {
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FeedPage"];
                 };
             };
         };
@@ -11948,6 +11737,30 @@ export interface operations {
             };
         };
     };
+    icon: {
+        parameters: {
+            query?: {
+                size?: number;
+            };
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     previewInviteLink: {
         parameters: {
             query?: never;
@@ -11966,6 +11779,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["InviteLinkPreview"];
+                };
+            };
+        };
+    };
+    leaderboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Leaderboard"];
                 };
             };
         };
@@ -11994,12 +11829,72 @@ export interface operations {
             };
         };
     };
-    get_3: {
+    groupInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GroupInviteView"][];
+                };
+            };
+        };
+    };
+    communityTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TopicView"][];
+                };
+            };
+        };
+    };
+    communityReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportView"][];
+                };
+            };
+        };
+    };
+    communityThread: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                idOrSlug: string;
+                postId: string;
             };
             cookie?: never;
         };
@@ -12011,25 +11906,63 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ClubResponse"];
+                    "*/*": components["schemas"]["CommunityThread"];
                 };
             };
         };
     };
-    changeSlug: {
+    deleteCommunityPost: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                clubId: string;
+                postId: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SlugRequest"];
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
+    };
+    myCommunityModeration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+        };
+    };
+    get_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idOrSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -12140,6 +12073,7 @@ export interface operations {
                 roleId?: string;
                 page?: number;
                 size?: number;
+                excludeBlocked?: boolean;
             };
             header?: never;
             path: {
@@ -12229,6 +12163,31 @@ export interface operations {
             };
         };
     };
+    clubGoalDeadlines: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Deadline"][];
+                };
+            };
+        };
+    };
     forumUnread: {
         parameters: {
             query?: never;
@@ -12295,6 +12254,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ChatChannelUnread"][];
+                };
+            };
+        };
+    };
+    busy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusyChannel"][];
+                };
+            };
+        };
+    };
+    archivedNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+                spaceSlug: string;
+                channelSlug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ArchivedChannelNotice"];
                 };
             };
         };
@@ -12427,6 +12432,29 @@ export interface operations {
             };
         };
     };
+    adminClubReports: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseAdminClubReport"];
+                };
+            };
+        };
+    };
     report: {
         parameters: {
             query?: never;
@@ -12447,11 +12475,72 @@ export interface operations {
             };
         };
     };
+    communityModerators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ModeratorView"][];
+                };
+            };
+        };
+    };
+    history_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VersionSummary"][];
+                };
+            };
+        };
+    };
+    version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Version"];
+                };
+            };
+        };
+    };
     list_10: {
         parameters: {
             query?: {
                 status?: "PENDING_APPROVAL" | "ACTIVE" | "REJECTED" | "ARCHIVED";
-                /** @description E34-S06: orphaned clubs only */
                 ownerless?: boolean;
                 page?: number;
                 size?: number;
@@ -12468,7 +12557,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PageResponseClubResponse"];
+                    "*/*": components["schemas"]["PageResponseAdminClubResponse"];
                 };
             };
         };
@@ -12491,6 +12580,93 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GroupMemberView"][];
+                };
+            };
+        };
+    };
+    auditLog: {
+        parameters: {
+            query?: {
+                action?: string;
+                actor?: string;
+                target?: string;
+                from?: string;
+                to?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AuditPage"];
+                };
+            };
+        };
+    };
+    auditActors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
+                };
+            };
+        };
+    };
+    auditActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
+                };
+            };
+        };
+    };
+    adminApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminAppView"][];
                 };
             };
         };
@@ -12575,12 +12751,52 @@ export interface operations {
             };
         };
     };
+    removeFollower: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     revoke_3: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                emojiId: string;
             };
             cookie?: never;
         };
@@ -12725,6 +12941,26 @@ export interface operations {
             query?: {
                 reason?: string;
             };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dismissCommunityModerator: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 userId: string;

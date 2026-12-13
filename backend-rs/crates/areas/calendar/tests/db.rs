@@ -407,3 +407,26 @@ async fn the_meeting_link_and_who_can_t_go_are_for_those_going_and_the_hosts() {
     let after = rsvps::attendees(&mut conn, w.member, event, &all).await.map_or(0, |a| a.len());
     assert_eq!(after, 0, "nor the can't-go list");
 }
+
+/// #1334 (VS-1): the attendee list leaves out anyone across a block from the reader, either way; the counts don't move.
+#[tokio::test]
+async fn attendees_across_a_block_are_left_out_but_still_counted() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let event = schedule(&w, "Go", now + Duration::hours(3), now).await;
+    let mut tx = w.pool.begin().await.unwrap();
+    rsvps::answer(&mut tx, w.member, event, Some(Answer::Going), now).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut conn = w.pool.acquire().await.unwrap();
+    let going = [Answer::Going];
+    assert_eq!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().len(), 1);
+
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(w.member.user)
+        .bind(w.owner.user)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    assert!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().is_empty(), "they blocked me");
+    assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().going, 1, "the count stays");
+}

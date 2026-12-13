@@ -53,7 +53,8 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
       <CardContent className="space-y-3">
         {post.deleted ? (
           <p className="text-sm text-muted-foreground italic">
-            {post.deletedByModerator ? "This post was removed by a moderator." : "This post was deleted."}
+            {/* PT-20 (#1185): the one neutral line, whoever took it down */}
+            This post isn't available.
           </p>
         ) : (
           <>
