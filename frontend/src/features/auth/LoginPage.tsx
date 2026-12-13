@@ -71,9 +71,10 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {loggedOutElsewhere && (
-            <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">You logged out in another tab.</p>
-          )}
+          {/* F408-3: the region is there, empty, from the first render; its text arrives after, so it's announced */}
+          <p role="status" className={loggedOutElsewhere ? "rounded-lg bg-muted px-3 py-2 text-sm" : "sr-only"}>
+            {loggedOutElsewhere ? "You logged out in another tab." : ""}
+          </p>
           {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
               This sign-in link has expired or was already used. Contact support for a new one.

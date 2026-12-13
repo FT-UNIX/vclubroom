@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -36,10 +36,11 @@ describe("LoginPage", () => {
   it("says once that this tab followed a logout in another (F408-3)", async () => {
     sessionStorage.setItem("clubroom:logged-out-elsewhere", "1");
     renderLogin();
-    expect((await screen.findByRole("status")).textContent).toBe("You logged out in another tab.");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("You logged out in another tab."));
     expect(sessionStorage.getItem("clubroom:logged-out-elsewhere")).toBeNull();
     cleanup();
     renderLogin();
+    expect(screen.getByRole("status").textContent).toBe("");                 // there, and empty: ready to announce
     expect(screen.queryByText("You logged out in another tab.")).toBeNull();
   });
 
