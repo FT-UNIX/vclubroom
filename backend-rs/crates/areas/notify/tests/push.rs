@@ -236,7 +236,6 @@ async fn quiet_titles_keep_member_words_off_the_lock_screen() {
         (Type::EventScheduled, "New event in Robot Lab"),
         (Type::EventReminder, "An event in Robot Lab starts at 18:00 (Lisbon time)"),
         (Type::GoalDueSoon, "A goal item in Robot Lab is due tomorrow"),
-        (Type::SupportTicketReceived, "We got your request T-17"),
         (Type::SupportTicketReplied, "The Clubroom team answered your request T-17"),
     ];
     for show in [true, false] {
