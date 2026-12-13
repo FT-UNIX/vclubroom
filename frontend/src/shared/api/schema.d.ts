@@ -5100,9 +5100,9 @@ export interface components {
             eras?: components["schemas"]["ClubEraResponse"][];
             /**
              * Format: date-time
-             * @description #1206 (AD-1): until when admins can restore this archived club; absent when they can't. Hand-typed until the snapshot has it.
+             * @description #1206 (AD-1): until when this archived club can be restored, by its owners or admins; absent when it can't. Hand-typed until the snapshot has it.
              */
-            restorableUntil?: string | null;
+            restoreUntil?: string | null;
         };
         CreateSpaceRequest: {
             name: string;

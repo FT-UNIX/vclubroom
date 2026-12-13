@@ -66,11 +66,11 @@ export function useApproveClub() {
 /** Archiving changes the club page and the directory too, so their queries are refreshed with the console's. */
 /**
  * CM2-7 (#1206): until when an archived club can be restored, null when it can't. AD-1: only the server says
- * (restorableUntil), never worked out here from the era's end; no field, no Restore.
+ * (restoreUntil), never worked out here from the era's end; no field, no Restore.
  */
 export function restoreUntil(club: AdminClub, now = Date.now()): Date | null {
-  if (club.status !== "ARCHIVED" || !club.restorableUntil) return null;
-  const until = new Date(club.restorableUntil);
+  if (club.status !== "ARCHIVED" || !club.restoreUntil) return null;
+  const until = new Date(club.restoreUntil);
   return until.getTime() > now ? until : null;
 }
 

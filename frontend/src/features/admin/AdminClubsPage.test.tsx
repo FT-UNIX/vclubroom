@@ -42,10 +42,10 @@ describe("AdminClubsPage", () => {
   });
 
   it("restores a club the server says can still be restored, and only then (CM2-7, AD-1, #1206)", async () => {
-    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", restorableUntil: new Date(Date.now() + 28 * 86_400_000).toISOString(),
+    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", restoreUntil: new Date(Date.now() + 28 * 86_400_000).toISOString(),
       eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
     const old = { ...chess, id: "c3", name: "Go Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: "2026-01-01T10:00:00Z" }] };
-    // AD-1: a recent era end alone isn't enough; without the server's restorableUntil there is no Restore
+    // AD-1: a recent era end alone isn't enough; without the server's restoreUntil there is no Restore
     const unsaid = { ...chess, id: "c4", name: "Art Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: new Date(Date.now() - 86_400_000).toISOString() }] };
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [recent, old, unsaid], page: 0, size: 100, totalElements: 3 } } as never);
     vi.mocked(api.POST).mockResolvedValue({ data: { ...recent, status: "ACTIVE" } } as never);
