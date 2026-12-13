@@ -205,6 +205,10 @@ class AdminUserIntegrationTests {
             .andExpect(jsonPath("$.items.length()").value(1))
             .andExpect(jsonPath("$.totalElements").value(2));
         mvc.perform(get("/api/admin/users").with(user(UUID.randomUUID(), false))).andExpect(status().isForbidden());
+        // #1174: out of range is brought in, not a 500
+        mvc.perform(get("/api/admin/users").param("page", "-1").param("size", "0").with(user(ADMIN, true)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(1));
+        mvc.perform(get("/api/admin/users").param("size", "100000").with(user(ADMIN, true))).andExpect(jsonPath("$.size").value(100));
     }
 
     /** U-16: Guests by default, Partners by choice, Staff and Alumni from 42, an admin's override; shown with the person. */
