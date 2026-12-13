@@ -78,9 +78,7 @@ public class AccountMergeService {
      * {@code reason} goes in the audit log.
      */
     public List<MergeCount> merge(UUID actorId, UUID keepId, UUID mergeInId, String confirmLogin, String reason) {
-        if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
-        }
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reason);         // F384-7: 500 at most
         List<MergeCount> result = transactions.execute(status -> {
             User keep = find(keepId);
             User mergeIn = find(mergeInId);
@@ -94,7 +92,7 @@ public class AccountMergeService {
             List<MergeCount> moves = withAccountLines(keep, mergeIn, runSteps(mergeInId, keepId));
             closeAndCarryOver(keep, mergeIn);
             Map<String, Object> details = new LinkedHashMap<>();
-            details.put("reason", reason.strip());
+            details.put("reason", why);
             details.put("mergedLogin", mergeIn.login());
             details.put("mergedId", mergeInId.toString());
             moves.stream().filter(c -> c.count() > 0).forEach(c -> details.put(c.key(), c.count()));

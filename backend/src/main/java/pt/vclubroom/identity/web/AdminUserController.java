@@ -60,18 +60,15 @@ class AdminUserController {
     @ResponseStatus(HttpStatus.CREATED)
     @org.springframework.transaction.annotation.Transactional
     AdminUserView create(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody CreateLocalAccountRequest request) {
+        String reason = request.admin() ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;   // R9A-1
         AdminUserView created = accounts.create(request.toAccount());
-        audit.record(me.userId(), "USER_CREATED", "USER", created.id(), created.login());              // E35
-        return created;
-    }
-
-    /** U-21: these actions say why, for the audit log. */
-    private static String reason(String reason) {
-        if (reason == null || reason.isBlank()) {
-            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+        java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+        details.put("role", String.valueOf(created.role()));
+        if (reason != null) {
+            details.put("reason", reason);
         }
-        String r = reason.strip();
-        return r.length() > 300 ? r.substring(0, 300) : r;
+        audit.record(me.userId(), "USER_CREATED", "USER", created.id().toString(), created.login(), details);   // E35
+        return created;
     }
 
     private String login(UUID userId) {
@@ -82,21 +79,22 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     AdminUserView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestBody UpdateUserRequest request) {
-        boolean needsReason = request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
-            || request.platformRole() == pt.vclubroom.identity.api.PlatformRole.USER;           // U-21: disable, remove admin
-        String reason = needsReason ? reason(request.reason()) : null;
+        // U-21, #1251 (R9A-10/11): Make admin, Remove admin, Disable and Enable each say why, and each is its own entry
+        boolean changes = request.platformRole() != null || request.status() != null;
+        String reason = changes ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status(), request.removePosts());
-        if (request.platformRole() != null || request.status() != null) {
+        if (request.platformRole() != null) {
+            audit.record(me.userId(), request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
+                "USER", userId.toString(), updated.login(), java.util.Map.of("reason", reason));
+        }
+        if (request.status() != null) {
             java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
-            details.put("role", String.valueOf(updated.role()));
-            details.put("status", String.valueOf(updated.status()));
-            if (reason != null) {
-                details.put("reason", reason);
-            }
+            details.put("reason", reason);
             if (request.removePosts() != null && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED) {
                 details.put("removePosts", request.removePosts());                      // #1215 (MO-4)
             }
-            audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
+            audit.record(me.userId(), request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED ? "USER_DISABLED" : "USER_ENABLED",
+                "USER", userId.toString(), updated.login(), details);
         }
         if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
             updated = accounts.overrideLabel(userId, request.labelOverride());
@@ -145,7 +143,7 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                       @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
-        String why = reason(reason);                                                          // U-21
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reason);                  // U-21, F384-7
         tokens.revokeAll(userId);
         audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }
@@ -156,7 +154,7 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                         @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
-        String why = reason(reason);                                                          // U-21
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reason);                  // U-21, F384-7
         twoFactor.resetByAdmin(me.actor(), userId);
         audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }

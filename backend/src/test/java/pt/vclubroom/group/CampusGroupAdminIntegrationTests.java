@@ -1,5 +1,6 @@
 package pt.vclubroom.group;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
@@ -86,7 +87,17 @@ class CampusGroupAdminIntegrationTests {
             .andExpect(status().isForbidden());
 
         admin(delete("/api/admin/campus-groups/{id}/members/{userId}", id, ana), null).andExpect(status().isNoContent());
-        admin(delete("/api/admin/campus-groups/{id}", id), null).andExpect(status().isNoContent());
+        UUID bea = person("Bea");
+        admin(put("/api/admin/campus-groups/{id}/members/{userId}", id, bea), null).andExpect(status().isNoContent());
+        // #1251 (F384-6, R9A-7): the reason comes in the body, and the log keeps the group's name and who was in it
+        admin(delete("/api/admin/campus-groups/{id}", id), "{\"reason\":\"" + "x".repeat(501) + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
+        admin(delete("/api/admin/campus-groups/{id}", id), "{\"reason\":\"Merged into Mentors\"}").andExpect(status().isNoContent());
+        assertThat(jdbc.queryForMap("""
+                select target_label, details->>'reason' as reason, details->'members'->>0 as member from audit.entries
+                 where action = 'CAMPUS_GROUP_DELETED' and target_id = ?""", id))
+            .containsEntry("target_label", name + " (2026)").containsEntry("reason", "Merged into Mentors")
+            .containsEntry("member", jdbc.queryForObject("select login from identity.users where id = ?", String.class, bea));
         mvc.perform(get("/api/campus-groups").with(user(ana, false))).andExpect(jsonPath("$[*].id", not(hasItem(id))));
     }
 

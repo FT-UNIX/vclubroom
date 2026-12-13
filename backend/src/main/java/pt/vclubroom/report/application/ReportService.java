@@ -268,10 +268,7 @@ public class ReportService {
         if (!actor.admin()) {
             throw new ForbiddenException("PERMISSION_DENIED", "Only admins remove pictures.");
         }
-        if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
-        }
-        String why = reason.strip().length() > 300 ? reason.strip().substring(0, 300) : reason.strip();
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reason);         // F384-7: refused past 500, never cut
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
             .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
         if (actor.userId().equals(row.get("target_author_id"))) {                  // #1215 (MO-9)

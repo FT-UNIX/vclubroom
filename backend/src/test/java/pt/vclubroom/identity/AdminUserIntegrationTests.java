@@ -1,5 +1,6 @@
 package pt.vclubroom.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -43,6 +44,9 @@ class AdminUserIntegrationTests {
 
     @Autowired
     UserProvisioningService provisioning;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private ResultActions create(String json) throws Exception {
         return mvc.perform(post("/api/admin/users").with(user(ADMIN, true)).with(xsrf(mvc))
@@ -88,7 +92,11 @@ class AdminUserIntegrationTests {
     @Test
     void adminsCreateLocalAccountsThatCanLogIn() throws Exception {
         String login = "nina-" + TestRequests.suffix();
-        create("{\"username\":\"" + login.toUpperCase() + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true}")
+        // #1251 (R9A-1): an admin from the start says why
+        create("{\"username\":\"" + login + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        create("{\"username\":\"" + login.toUpperCase() + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true,"
+                + "\"reason\":\"Runs the club fair\"}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.login").value(login))                                // stored in lowercase
             .andExpect(jsonPath("$.provider").value("LOCAL"))
@@ -121,9 +129,19 @@ class AdminUserIntegrationTests {
             .andExpect(jsonPath("$.detail").value("This account is disabled. If you think that's a mistake, tell us."));
         login(login, "wrong-password-1").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
 
-        change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isOk());
+        // #1251 (R9A-10/11): Enable and Make admin say why too
+        change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        change(id, "{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}").andExpect(status().isOk());
         Cookie again = session(login, "temporary-123");
-        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"" + "x".repeat(501) + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
+        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"" + "x".repeat(500) + "\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        // Each change is its own entry, with its reason
+        assertThat(jdbc.queryForList("select action || ':' || coalesce(details->>'reason', 'null') from audit.entries where target_id = ? order by at",
+            String.class, id)).containsExactly("USER_CREATED:null", "USER_DISABLED:Left the school", "USER_ENABLED:Came back",
+            "ADMIN_GRANTED:" + "x".repeat(500));
         me(again).andExpect(status().isUnauthorized());                                 // the session held the old role
         login(login, "temporary-123").andExpect(jsonPath("$.admin").value(true));
 

@@ -1489,6 +1489,9 @@
             "enum" : [ "STAFF", "ALUMNI", "GUEST", "PARTNER" ],
             "type" : "string"
           },
+          "reason" : {
+            "type" : "string"
+          },
           "temporaryPassword" : {
             "maxLength" : 128,
             "minLength" : 0,
@@ -1776,6 +1779,14 @@
             "type" : "string"
           },
           "itemTitle" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DeleteRequest" : {
+        "properties" : {
+          "reason" : {
             "type" : "string"
           }
         },
@@ -5612,6 +5623,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"

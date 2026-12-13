@@ -60,10 +60,20 @@ class AdminCampusGroupController {
     @DeleteMapping("/{groupId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
 @org.springframework.transaction.annotation.Transactional
-    void delete(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("groupId") UUID groupId) {
-        groups.delete(groupId);
-        audit.record(me.userId(), "CAMPUS_GROUP_DELETED", "CAMPUS_GROUP", groupId, null);
+    void delete(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("groupId") UUID groupId,
+                @org.springframework.web.bind.annotation.RequestBody(required = false) DeleteRequest request) {
+        // #1251 (F384-6, R9A-7): a reason in the body, never the URL; optional until the apps ask for it
+        String reason = pt.vclubroom.shared.error.AuditReasons.optional(request == null ? null : request.reason());
+        CampusGroupService.Deleted deleted = groups.delete(groupId);
+        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("members", deleted.members());
+        if (reason != null) {
+            details.put("reason", reason);
+        }
+        audit.record(me.userId(), "CAMPUS_GROUP_DELETED", "CAMPUS_GROUP", groupId.toString(), deleted.name(), details);
     }
+
+    record DeleteRequest(String reason) { }
 
     @GetMapping("/{groupId}/members")
     List<GroupMemberView> members(@PathVariable("groupId") UUID groupId) {
