@@ -163,10 +163,12 @@ class ClubroomNameIntegrationTests {
             "{\"username\":\"%s\",\"displayName\":\"Lo Cal\",\"temporaryPassword\":\"temporary-pass-1\"}".formatted(login))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
         String renamed = "lo.cal" + TestRequests.suffix().replaceAll("[^a-z0-9]", "");
+        send(put("/api/me/password"), UUID.fromString(id), false,                       // #1081: their own password first
+            "{\"currentPassword\":\"temporary-pass-1\",\"newPassword\":\"own-pass-123\"}").andExpect(status().isNoContent());
         send(put("/api/me/clubroom-name"), UUID.fromString(id), false, "{\"handle\":\"" + renamed + "\"}").andExpect(status().isOk());
         String token = mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
         mvc.perform(post("/api/auth/login").cookie(new Cookie("XSRF-TOKEN", token)).header("X-XSRF-TOKEN", token)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"%s\",\"password\":\"temporary-pass-1\"}".formatted(renamed)))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"%s\",\"password\":\"own-pass-123\"}".formatted(renamed)))
             .andExpect(status().isOk());
     }
 }
