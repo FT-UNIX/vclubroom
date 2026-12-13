@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
+import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
 import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
@@ -103,6 +103,7 @@ function useRouteAnnouncement(pathname: string) {
   const [announcement, setAnnouncement] = useState("");
   const first = useRef(true);
   useEffect(() => {
+    if (routerAnnounces) return;                 // Next.js says it itself: one announcement per page (#1183)
     if (first.current) {
       first.current = false;
       return;

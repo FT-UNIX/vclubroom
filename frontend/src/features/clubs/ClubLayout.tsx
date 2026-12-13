@@ -48,7 +48,8 @@ export function ClubLayout() {
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
   const missing = error instanceof ApiError && error.status === 404;
-  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name);
+  // a fallback: a channel names itself more precisely ("#random · Chess Club")
+  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
