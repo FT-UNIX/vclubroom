@@ -24,11 +24,18 @@ import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } fr
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ProfileLinks } from "./ProfileLinks";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
  * member list is for its members, so a profile never tells me more.
  */
+/** R7F-21: the tab and the screen reader say whose profile: "Rui Costa (@rui) · Clubroom". Only once it's loaded. */
+function ProfileTitle({ name, login }: { name?: string; login: string }) {
+  usePageTitle(name && name !== login ? `${name} (@${login})` : `@${login}`);
+  return null;
+}
+
 export function ProfilePage() {
   const { login = "" } = useParams();
   const { data: profile, isPending, error } = useProfile(login);
@@ -58,6 +65,7 @@ export function ProfilePage() {
 
   return (
     <div className="max-w-2xl space-y-8">
+      <ProfileTitle name={person.displayName} login={person.login ?? login} />
       {person.active && (
         <div aria-hidden="true" className={cn("h-28 overflow-hidden rounded-xl sm:h-36", !look?.accent && !look?.bannerUrl && "border bg-card")}
              style={look?.accent ? { backgroundColor: accentOf(look.accent).fill } : undefined}>

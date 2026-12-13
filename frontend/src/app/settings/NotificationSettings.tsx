@@ -5,7 +5,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 export function NotificationSettings() {
   return (
     <>
-      <PageHeader title="Notifications" description="Where each kind of news reaches you. Saved as you go." />
+      <PageHeader section="Settings" title="Notifications" description="Where each kind of news reaches you. Saved as you go." />
       <BusyBanner />
       <PreferencesForm />
     </>

@@ -14,7 +14,7 @@ function PasswordPart() {
 export function SecuritySettings() {
   return (
     <>
-      <PageHeader title="Account and security" />
+      <PageHeader section="Settings" title="Account and security" />
       <div className="space-y-10">
         <Part id="sign-in-methods" title="Sign-in methods"><SignInMethodsCard /></Part>
         <Part id="two-factor" title="Two-factor sign-in"><TwoFactorPanel /></Part>
