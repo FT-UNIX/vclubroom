@@ -20,6 +20,7 @@ function Chat({ items, loadOlder = () => {}, pendingKey = "", extra = 0 }: { ite
       </div>
       <NewMessagesPill count={scroll.unseen} onClick={scroll.jumpToBottom} />
       <button onClick={scroll.stickToBottom}>I send</button>
+      <output aria-label="seeing">{String(scroll.seeing)}</output>
     </div>
   );
 }
@@ -97,5 +98,20 @@ describe("NewMessagesPill (E58-S02 design review)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("counts the newest as seen only at the bottom of a visible tab (#1084)", () => {
+    const seeing = () => screen.getByRole("status", { name: "seeing" }).textContent;
+    render(<Chat items={[1, 2, 3, 4, 5, 6]} />);
+    expect(seeing()).toBe("true");
+    scrollTo(0);                                                                // reading further up, behind the pill
+    expect(seeing()).toBe("false");
+    scrollTo(300);
+    expect(seeing()).toBe("true");
+
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(seeing()).toBe("false");
+    visibility.mockRestore();
   });
 });

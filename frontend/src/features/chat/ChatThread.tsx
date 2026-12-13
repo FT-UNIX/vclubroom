@@ -18,6 +18,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
+import { copyText } from "@/shared/lib/copyText";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -59,8 +60,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
       <p className="mr-auto">{reason ?? note} Your draft is kept.</p>
-      <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(draft).then(
-        () => toast("Copied."), () => toast.error("Couldn't copy. Select the text in your draft instead."))}>Copy</Button>
+      <Button variant="outline" size="sm" onClick={() => void copyText(draft, "Draft")}>Copy</Button>
     </div>
   );
 }
@@ -76,7 +76,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty,
+  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
   hideTabsOnPhone, scrollProps, announce,
 }: {
   label: string;
@@ -129,6 +129,11 @@ export function ChatThread<M extends ThreadMessage>({
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
   /** For screen readers, other people's new messages (a live region). */
   announce?: string;
+  /**
+   * #1084 (LU-9): the newest message, each time it's actually seen: the reader is at the bottom of a visible tab (not
+   * scrolled up behind the "new messages" pill). What marks a chat read.
+   */
+  onSeen?: (newestId: number) => void;
 }) {
   const undo = useUndoable();
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
@@ -158,6 +163,12 @@ export function ChatThread<M extends ThreadMessage>({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
     hasOlder: older.has, loadingOlder: older.loading, loadOlder: older.load, resetKey, pendingKey: outbox.settlingKey,
   });
+  const newestId = messages.at(-1)?.id;
+  const seen = useRef(onSeen);
+  useEffect(() => { seen.current = onSeen; });
+  useEffect(() => {
+    if (scroll.seeing && !loading && typeof newestId === "number") seen.current?.(newestId);
+  }, [scroll.seeing, loading, newestId]);
   const placed = placeMessages(rows, (row) => row.kind === "message"
     ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: !!system?.(row.message), reply: !!row.message.replyTo }
     : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt, reply: !!row.item.payload.replyTo },
