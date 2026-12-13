@@ -101,7 +101,8 @@ export function AdminClubsPage() {
 /** "Until Sat 9 Jan" ("Until today" on the last day). */
 function untilText(at: Date): string {
   const day = formatDayLabel(at);
-  return `Until ${day === "Today" ? "today" : day}`;
+  // F371-1: mid-sentence, "today" and "tomorrow" are lower case; a weekday or a date keeps its capital
+  return `Until ${day === "Today" || day === "Tomorrow" ? day.toLowerCase() : day}`;
 }
 
 /** CM2-7 (#1206): an archive done by mistake, undone within 30 days. */

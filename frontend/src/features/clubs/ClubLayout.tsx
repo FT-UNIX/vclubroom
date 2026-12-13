@@ -84,7 +84,8 @@ export function ClubLayout() {
       )}
       {/* CM2-7 (#1206): on phones a channel hides the club's banner, so it says why it's read-only */}
       {inChannel && club.status === "ARCHIVED" && (
-        <p role="status" className="-mt-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm md:hidden">
+        // F371-2: static, so a plain note (role=status would be read on some channel opens and never on others)
+        <p className="-mt-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm md:hidden">
           <span className="font-medium">This club is archived.</span> Everything stays readable, but nothing new can be posted.
         </p>
       )}

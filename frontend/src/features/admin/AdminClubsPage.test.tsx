@@ -51,7 +51,7 @@ describe("AdminClubsPage", () => {
     const buttons = await screen.findAllByRole("button", { name: "Restore…" });
     expect(buttons).toHaveLength(1);                                             // Go Club is past the 30 days
     expect(buttons[0]!.getAttribute("aria-describedby")).toBe("restore-until-c2");
-    expect(document.getElementById("restore-until-c2")!.textContent).toMatch(/^Until (today|\w{3} \d{1,2} \w{3}( \d{4})?)$/);   // WQ-14, shown
+    expect(document.getElementById("restore-until-c2")!.textContent).toMatch(/^Until (today|tomorrow|\w{3} \d{1,2} \w{3}( \d{4})?)$/);   // WQ-14, shown
     fireEvent.click(buttons[0]!);
     expect(screen.getByRole("dialog").textContent).toContain("Events cancelled by the archive stay cancelled.");
     fireEvent.click(screen.getByRole("button", { name: "Restore club" }));
