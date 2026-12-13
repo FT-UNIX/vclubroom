@@ -70,8 +70,8 @@ export function AppLayout() {
                 <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
                 <span aria-hidden="true" data-nav-divider className="mx-2 h-5 w-px shrink-0 bg-border" />
                 <NavLink to="/community" className={navLinkClass}>Community</NavLink>
-                <MessagesNavLink className={navLinkClass} />
-                <PeopleNavLink className={navLinkClass} />
+                <MessagesNavLink className={navLinkClass} live={live} />
+                <PeopleNavLink className={navLinkClass} live={live} />
               </nav>
             ) : (
               <nav className="flex items-center" aria-label="Main">
@@ -108,7 +108,7 @@ export function AppLayout() {
         </main>
         {!chat && <SiteFooter />}
         {/* Phones, in a conversation: it takes the whole screen (the mockup), so no tab bar, and toasts sit at the bottom */}
-        {tabs && <BottomTabs />}
+        {tabs && <BottomTabs live={live} />}
       </div>
       );
       }}</ChatLayoutProvider>

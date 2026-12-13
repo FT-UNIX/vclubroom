@@ -1,6 +1,6 @@
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
-import { markSessionEnded, onSessionEnded } from "@/shared/lib/sessionEnded";
+import { isSessionEnded, markSessionEnded, onSessionEnded } from "@/shared/lib/sessionEnded";
 import { forgetKeptMe } from "@/shared/lib/sessionTabs";
 
 /**
@@ -24,17 +24,37 @@ export function createQueryClient(): QueryClient {
   // U-293 A (#1436): on a shared campus computer, or after the owner ended every session in a recovery, nothing of
   // theirs (messages, who they blocked, notifications) stays readable until someone presses Log in
   onSessionEnded(() => forgetPrivateQueries(client));
+  refuseWritesWhileEnded(client);
   return client;
 }
 
+const isMe = (queryKey: QueryKey) => queryKey.length === 1 && queryKey[0] === "me";
 /** Only ["me"] stays: drafts are kept per person (U-190 B), and the shell still knows whose they are. */
-const keep = (query: { queryKey: readonly unknown[] }) => query.queryKey.length === 1 && query.queryKey[0] === "me";
+const keep = (query: { queryKey: QueryKey }) => isMe(query.queryKey);
+
+/**
+ * #1436 review: while the session is ended, a request that answers late (a mutation's onSuccess, a live event already
+ * on its way) can't put anything of theirs back: direct writes to anything but ["me"] are dropped. Fetches still land,
+ * so a public page that asks again shows what anyone sees.
+ */
+function refuseWritesWhileEnded(client: QueryClient) {
+  const setQueryData = client.setQueryData.bind(client);
+  const setQueriesData = client.setQueriesData.bind(client);
+  client.setQueryData = ((queryKey: QueryKey, ...rest: unknown[]) =>
+    isSessionEnded() && !isMe(queryKey) ? undefined : (setQueryData as (...args: unknown[]) => unknown)(queryKey, ...rest)) as typeof client.setQueryData;
+  client.setQueriesData = ((filters: { queryKey?: QueryKey }, ...rest: unknown[]) =>
+    isSessionEnded() ? [] : (setQueriesData as (...args: unknown[]) => unknown)(filters, ...rest)) as typeof client.setQueriesData;
+}
 
 /**
  * Everything else goes: what no screen shows is removed, and what a screen still shows starts over, so a public page
  * asks again (and gets what anyone sees) instead of showing what the person saw.
  */
 export function forgetPrivateQueries(client: QueryClient) {
+  client.getMutationCache().clear();                    // what they were sending, and its variables, goes too
+  // ["me"] keeps only who it is (whose drafts these are, the name in the bar), nothing else about the account
+  const me = client.getQueryData<{ id?: string; login?: string; displayName?: string; avatarUrl?: string } | null>(["me"]);
+  if (me) client.setQueryData(["me"], { id: me.id, login: me.login, displayName: me.displayName, avatarUrl: me.avatarUrl });
   client.removeQueries({ predicate: (query) => !keep(query), type: "inactive" });
   void client.resetQueries({ predicate: (query) => !keep(query), type: "active" });
 }
