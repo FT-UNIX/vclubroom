@@ -60,7 +60,7 @@ describe("CampusGroupsPage", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}/members/{userId}",
       { params: { path: { groupId: "t1", userId: "u1" } } }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete group" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}", { params: { path: { groupId: "t1" } } }));
   });

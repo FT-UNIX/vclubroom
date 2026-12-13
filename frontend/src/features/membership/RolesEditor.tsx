@@ -68,7 +68,7 @@ export function RolesEditor() {
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
                       {role.system ? "Edit permissions" : "Edit"}
                     </Button>
-                    {!role.system && <Button variant="ghost" size="sm" onClick={() => setDeleting(role)}>Delete</Button>}
+                    {!role.system && <Button variant="outline" size="sm" onClick={() => setDeleting(role)}>Delete…</Button>}
                   </div>
                 )}
               </CardHeader>

@@ -83,7 +83,7 @@ function GroupCard({ clubId, group, onDelete }: { clubId: string; group: ClubGro
           <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? "Hide members" : "Members"}
           </Button>
-          <Button variant="ghost" size="sm" onClick={onDelete}>Delete</Button>
+          <Button variant="outline" size="sm" onClick={onDelete}>Delete…</Button>
         </div>
       </CardHeader>
       {open && <CardContent><GroupMembers clubId={clubId} group={group} /></CardContent>}
