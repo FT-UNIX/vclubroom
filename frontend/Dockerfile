@@ -17,18 +17,15 @@ RUN npm run build -w frontend
 FROM nginx:1.31-alpine
 COPY frontend/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY frontend/nginx/snippets/ /etc/nginx/snippets/
-# E61-S02: templates/ gets BACKEND_RS_PROXY_SECRET filled in at start-up, and nothing else (the config's own $vars).
+# E61-S02: templates/ gets BACKEND_RS_PROXY_SECRET and APP_VERSION filled in at start-up, and nothing else (the
+# config's own $vars).
 COPY frontend/nginx/templates/ /etc/nginx/templates/
-ENV NGINX_ENVSUBST_FILTER=^BACKEND_RS_
+ENV NGINX_ENVSUBST_FILTER=^(BACKEND_RS_|APP_VERSION$)
 COPY frontend/nginx/entrypoint/15-backend-rs.envsh /docker-entrypoint.d/
+# The release in X-Clubroom-Version on API answers ("local" without one)
+COPY frontend/nginx/entrypoint/17-version.envsh /docker-entrypoint.d/
 # E43: pages from the SPA below, or from the Next.js app with NEXT_PAGES=1 (16-pages.envsh picks the snippets)
 COPY frontend/nginx/pages/ /etc/nginx/pages/
 COPY frontend/nginx/entrypoint/16-pages.envsh /docker-entrypoint.d/
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
-# UP-1 (#1359): every response says which release this proxy, and the SPA in it, is (X-Clubroom-Version, default.conf).
-# A tag-like value only; anything else is "local".
-ARG APP_VERSION=local
-RUN v=$(printf '%s' "$APP_VERSION" | grep -Ex '[A-Za-z0-9._-]{1,40}' || echo local) \
- && sed -i "s/__APP_VERSION__/$v/" /etc/nginx/conf.d/default.conf \
- && grep -q "X-Clubroom-Version \"$v\"" /etc/nginx/conf.d/default.conf
 EXPOSE 80

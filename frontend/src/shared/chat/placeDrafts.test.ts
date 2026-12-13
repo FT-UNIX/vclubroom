@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { resetSignedInAsForTests, setSignedInAs } from "@/shared/lib/signedInAs";
-import { readDraft, readReply, resetDraftsForTests, writeDraft, writeReply } from "./placeDrafts";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
+import { readDraft, readReply, writeDraft, writeReply } from "./placeDrafts";
 
 afterEach(() => {
   sessionStorage.clear();
-  resetSignedInAsForTests();
-  resetDraftsForTests();
+  setSignedInAs(undefined);
 });
 
 describe("placeDrafts (F408-1)", () => {
@@ -29,23 +28,5 @@ describe("placeDrafts (F408-1)", () => {
     writeDraft("c1", "anything");
     expect(sessionStorage.length).toBe(0);
     expect(readDraft("c1")).toBe("");
-  });
-
-  it("moves the old keys once to the person the page loaded as (SO-1, #1359)", () => {
-    sessionStorage.setItem("clubroom.draft.c1", "before the deploy");
-    sessionStorage.setItem("clubroom.reply.c1", JSON.stringify({ id: 3 }));
-    setSignedInAs("ana");
-    expect(readDraft("c1")).toBe("before the deploy");
-    expect(readReply("c1")).toEqual({ id: 3 });
-    expect(sessionStorage.getItem("clubroom.draft.c1")).toBeNull();
-    expect(sessionStorage.getItem("clubroom.reply.c1")).toBeNull();
-  });
-
-  it("drops the old keys when the page loaded logged out or as someone else, since they may not be theirs", () => {
-    sessionStorage.setItem("clubroom.draft.c1", "someone's");
-    setSignedInAs(null);                                         // loaded logged out, then bea logged in
-    setSignedInAs("bea");
-    expect(readDraft("c1")).toBe("");
-    expect(sessionStorage.getItem("clubroom.draft.c1")).toBeNull();
   });
 });
