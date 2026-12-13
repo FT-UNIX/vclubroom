@@ -3338,7 +3338,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/goals/{goalId}/me/announce": {
+    "/api/goals/{goalId}/announce-finishes": {
         parameters: {
             query?: never;
             header?: never;
@@ -3346,9 +3346,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["setMyGoalAnnounce"];
+        put: operations["announceFinishesOn"];
         post?: never;
-        delete?: never;
+        delete: operations["announceFinishesOff"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4573,10 +4573,8 @@ export interface components {
             challenge?: components["schemas"]["GoalChallenge"];
             leaderboard?: boolean;
             announceFinish?: boolean;
-            /** @description Mine: whether my finish is announced in the club's chat; null until asked (#1097) */
-            myAnnounceFinish?: boolean | null;
-            /** @description Every item's due date has passed: managers are nudged to end the goal (#1097) */
-            allPastDue?: boolean;
+            /** @description #1097 (CG-6, hand-typed from #457 until the snapshot): I chose to announce my finishes of this goal */
+            announceMyFinishes?: boolean;
         };
         GoalLeaderboardEntry: {
             /** Format: int32 */
@@ -4613,8 +4611,6 @@ export interface components {
             top?: components["schemas"]["GoalLeaderboardEntry"][];
             me?: components["schemas"]["GoalLeaderboardEntry"];
             hidden?: boolean;
-            /** Format: int32 */
-            notStartedCount?: number;
         };
         GoalChallenge: {
             checkedIn?: boolean;
@@ -8373,7 +8369,7 @@ export interface operations {
             };
         };
     };
-    setMyGoalAnnounce: {
+    announceFinishesOn: {
         parameters: {
             query?: never;
             header?: never;
@@ -8382,13 +8378,29 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": {
-                    on: boolean;
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
                 };
             };
         };
+    };
+    announceFinishesOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

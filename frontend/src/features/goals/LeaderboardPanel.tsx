@@ -33,7 +33,6 @@ export function LeaderboardPanel({ goal }: { goal: Goal }) {
   const empty = !board.top?.length && !board.me;
   const rows = [...(board.top ?? []), ...(board.me ? [board.me] : [])];
   const tied = (entry: Entry) => entry.rank != null && rows.filter((other) => other.rank === entry.rank).length > 1;
-  const waiting = board.notStartedCount ?? 0;
   return (
     <section aria-labelledby="leaderboard-heading" className="space-y-2 rounded-xl border p-3">
       <div className="flex items-center justify-between gap-2">
@@ -50,12 +49,6 @@ export function LeaderboardPanel({ goal }: { goal: Goal }) {
           {(board.top ?? []).map((e) => <Row key={e.person?.id} entry={e} tied={tied(e)} />)}
           {board.me && <Row entry={board.me} tied={tied(board.me)} />}
         </ol>
-      )}
-      {/* CG-7: people at 0 aren't ranked or named, only counted */}
-      {waiting > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {waiting === 1 ? "1 person hasn't checked in yet." : `${waiting} people haven't checked in yet.`}
-        </p>
       )}
       {board.hidden && <p className="text-xs text-muted-foreground">You're hidden: others don't see you here.</p>}
     </section>

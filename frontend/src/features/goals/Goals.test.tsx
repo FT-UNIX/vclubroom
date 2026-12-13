@@ -9,7 +9,8 @@ import { GoalPage } from "./GoalPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 const toastSuccess = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() } }));
+const toastPlain = vi.fn();
+vi.mock("sonner", () => ({ toast: Object.assign((...a: unknown[]) => toastPlain(...a), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }));
 
 const ana = { id: "u1", login: "ana", displayName: "Ana" };
 const dune = { id: "g1", clubId: "c1", title: "Read Dune", kind: "MILESTONES", progress: "PERSONAL", featured: true, archived: false,
@@ -57,12 +58,13 @@ describe("Club goals (E36-S01)", () => {
     expect(within(items).getByLabelText("Finished by Ana and 2 more")).toBeTruthy();
     expect(within(items).getByText("3 of 4")).toBeTruthy();
 
-    // R2CG-29: Leave asks first, and says the progress is kept for 30 days (U-125 A)
-    fireEvent.click(screen.getByRole("button", { name: "Leave goal…" }));
-    const confirm = await screen.findByRole("dialog");
-    expect(confirm.textContent).toContain("Your progress is kept for 30 days");
+    // R2CG-29 (#1097): Leave goes at once with 10 s of Undo; the call waits for the toast to go
+    fireEvent.click(screen.getByRole("button", { name: "Leave goal" }));
+    expect(toastPlain).toHaveBeenCalledWith("You left Read Dune.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
+    expect(screen.getByRole("button", { name: "Join this goal" })).toBeTruthy();
     expect(api.DELETE).not.toHaveBeenCalled();
-    fireEvent.click(within(confirm).getByRole("button", { name: "Leave" }));
+    const left = toastPlain.mock.calls.at(-1)![1] as { onAutoClose: () => void };
+    left.onAutoClose();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/goals/{goalId}/join", { params: { path: { goalId: "g1" } } }));
   });
 

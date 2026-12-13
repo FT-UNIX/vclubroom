@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import { BackLink } from "@/shared/ui/BackLink";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
@@ -10,7 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
+import { useAnnounceMyFinishes, useChangeGoal, useDeleteGoal, useGoal, useJoinGoal, useShareFinish } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
 import { readOnlyLine } from "./FeaturedGoalStrip";
@@ -19,6 +19,8 @@ import { FinishedCard } from "./FinishedCard";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
+import { useUndoable } from "@/shared/ui/useUndoable";
+import { Switch } from "@/shared/ui/switch";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -29,8 +31,10 @@ export function GoalPage() {
   const { data: goal, isPending, isError, error } = useGoal(goalId);
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const join = useJoinGoal(goalId);
+  const announceMine = useAnnounceMyFinishes(goalId);
+  const share = useShareFinish(goalId, club.name);
+  const undo = useUndoable();
   const change = useChangeGoal(goalId);
   const remove = useDeleteGoal(goalId);
   const tick = useTickWithUndo();
@@ -45,6 +49,13 @@ export function GoalPage() {
   const writable = !goal.ended && clubOpen;
   const canTick = writable && (personal || goal.joined || goal.canManage);
   const onError = (e: Error) => toast.error(e.message);
+  // #1097 (R2CG-29): leaving goes at once with Undo; progress is kept 30 days anyway (U-125 A)
+  const joined = !!goal.joined && !undo.isHidden("leave");
+  const leave = () => undo.run("leave", { message: `You left ${goal.title}.`, commit: () => join.mutateAsync(false) });
+  const shareFinish = () => share.mutate(undefined, { onSuccess: () => toast.success(`Shared in ${club.name ?? "the club"}'s chat.`), onError });
+  // the tick that finishes my own goal: "You finished …!", with Share in chat when that's mine to do (F457-1)
+  const finishing = (doneByMe?: boolean) => personal && !goal.challenge && joined && !doneByMe && done + 1 >= total
+    ? { goal: goal.title, share: goal.announceFinish && !goal.announceMyFinishes ? shareFinish : undefined } : undefined;
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -74,8 +85,8 @@ export function GoalPage() {
         </div>
         )}
         <div className="flex flex-wrap gap-2">
-          {writable && (goal.joined
-            ? <Button variant="outline" size="sm" onClick={() => setLeaving(true)}>Leave goal…</Button>
+          {writable && (joined
+            ? <Button variant="outline" size="sm" onClick={leave}>Leave goal</Button>
             : <Button size="sm" onClick={() => join.mutate(true, { onError })}>Join this goal</Button>)}
           {personal && !goal.challenge && (
             <div role="group" aria-label="Show" className="inline-flex rounded-lg border p-0.5">
@@ -94,7 +105,7 @@ export function GoalPage() {
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
             <button type="button" disabled={!canTick} aria-pressed={!!item.doneByMe}
                     aria-label={item.doneByMe ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
-                    onClick={() => tick(item.id ?? "", !item.doneByMe, item.title)}
+                    onClick={() => tick(item.id ?? "", !item.doneByMe, item.title, finishing(item.doneByMe))}
                     className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg border-2 transition-colors disabled:opacity-50",
                       item.doneByMe ? "border-duck bg-duck text-on-duck" : "border-border hover:bg-muted")}>
               {item.doneByMe && <CheckIcon aria-hidden="true" className="size-5" />}
@@ -115,26 +126,28 @@ export function GoalPage() {
           </li>
         ))}
       </ol>}
-      {personal && !goal.challenge && goal.joined && total > 0 && done >= total && <FinishedCard goal={goal} />}
+      {/* CG-6 (F457-1): mine to choose, only where the goal's managers allow sharing; off until I turn it on */}
+      {writable && joined && goal.announceFinish && (
+        <SwitchRow label="Announce my finishes" hint={`When you finish, a short message goes to ${club.name ?? "the club"}'s chat.`}
+                   checked={!!goal.announceMyFinishes} busy={announceMine.isPending}
+                   onChange={(on) => announceMine.mutate(on, { onError })} />
+      )}
+      {personal && !goal.challenge && joined && total > 0 && done >= total && <FinishedCard goal={goal} clubName={club.name} />}
       {goal.challenge && <LeaderboardPanel goal={goal} />}
       {goal.canManage && clubOpen && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
-          {/* CG-5 (#1097): goals no longer end by themselves; managers are nudged when every date has passed */}
-          {writable && goal.allPastDue && (
-            <p role="status" className="basis-full rounded-lg bg-muted px-3 py-2 text-sm">All items are past their dates. End goal or add an end date.</p>
-          )}
-          {writable && goal.challenge && (
-            <Button variant="outline" size="sm" aria-pressed={!!goal.leaderboard}
-                    onClick={() => change.mutate({ leaderboard: !goal.leaderboard }, { onError })}>
-              {goal.leaderboard ? "Turn off the leaderboard" : "Turn on a leaderboard"}
-            </Button>
-          )}
+          {/* F457-2: switches with a fixed label, not pressed buttons whose words change */}
           {writable && (
-            <Button variant="outline" size="sm" aria-pressed={!!goal.announceFinish}
-                    onClick={() => change.mutate({ announceFinish: !goal.announceFinish }, { onError })}>
+            <div className="basis-full space-y-3">
+              {goal.challenge && (
+                <SwitchRow label="Leaderboard" checked={!!goal.leaderboard} busy={change.isPending}
+                           onChange={(on) => change.mutate({ leaderboard: on }, { onError })} />
+              )}
               {/* CG-6: the goal's switch only allows sharing; each member chooses for themselves */}
-              {goal.announceFinish ? "Don't let members share finishes in chat" : "Let members share finishes in chat"}
-            </Button>
+              <SwitchRow label="Members can share their finishes in chat" hint="Each member chooses for themselves."
+                         checked={!!goal.announceFinish} busy={change.isPending}
+                         onChange={(on) => change.mutate({ announceFinish: on }, { onError })} />
+            </div>
           )}
           {writable && (
             <Button variant="outline" size="sm" onClick={() => change.mutate({ featured: !goal.featured }, { onError })}>
@@ -147,14 +160,26 @@ export function GoalPage() {
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
-      {/* R2CG-29 (#1097): leaving used to drop your progress in one tap. It's kept 30 days now (U-125 A) */}
-      <ConfirmDialog open={leaving} title={`Leave ${goal.title}?`} tone="default" confirmLabel="Leave" busyLabel="Leaving…"
-                     description="Your progress is kept for 30 days: join again in that time to pick up where you left off."
-                     onClose={() => setLeaving(false)}
-                     onConfirm={() => join.mutateAsync(false).then(() => toast(`You left ${goal.title}.`))} />
       <ConfirmDialog open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
                      confirmLabel="Delete" onClose={() => setDeleting(false)}
                      onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />
+    </div>
+  );
+}
+
+/** A labelled switch with an optional hint under it (F457-2); while saving it stays focusable (aria-disabled). */
+function SwitchRow({ label, hint, checked, busy, onChange }: {
+  label: string; hint?: string; checked: boolean; busy: boolean; onChange: (on: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start justify-between gap-4 text-sm">
+      <div>
+        <label htmlFor={id} className="font-medium">{label}</label>
+        {hint && <p id={`${id}-hint`} className="text-muted-foreground">{hint}</p>}
+      </div>
+      <Switch id={id} checked={checked} aria-describedby={hint ? `${id}-hint` : undefined} aria-disabled={busy || undefined}
+              onCheckedChange={(on) => { if (!busy) onChange(on); }} />
     </div>
   );
 }

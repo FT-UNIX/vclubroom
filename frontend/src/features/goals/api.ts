@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { goalKeys } from "./keys";
+import { ApiError } from "@/shared/api/errors";
 
 export type Goal = components["schemas"]["GoalView"];
 export type GoalItem = components["schemas"]["GoalItemView"];
@@ -164,18 +165,29 @@ export function useShowBadges(userId: string) {
 
 export { goalKeys } from "./keys";
 
-/** #1097: my own "announce my finishes" answer for this goal (asked once, on the first finish). */
-export function useMyAnnounce(goalId: string) {
-  return useGoalAction((on: boolean) => api.PUT("/api/goals/{goalId}/me/announce", { params: { path: { goalId } }, body: { on } }),
-    "Couldn't change that.");
+/** #1097 (CG-6): my own "Announce my finishes" switch for this goal, off until I turn it on. */
+export function useAnnounceMyFinishes(goalId: string) {
+  return useGoalAction((on: boolean) => on
+    ? api.PUT("/api/goals/{goalId}/announce-finishes", { params: { path: { goalId } } })
+    : api.DELETE("/api/goals/{goalId}/announce-finishes", { params: { path: { goalId } } }),
+  "Couldn't change that. Try again.");
 }
 
-/** #1097 (CG-6): share my finish in the club's chat, once; sharing again does nothing. */
-export function useShareFinish(goalId: string) {
+/**
+ * #1097 (CG-6): share my finish in the club's chat, once; sharing again does nothing. GOAL_ANNOUNCE_OFF: the goal's
+ * managers stopped sharing since the page loaded.
+ */
+export function useShareFinish(goalId: string, clubName?: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { error } = await api.POST("/api/goals/{goalId}/finish/share", { params: { path: { goalId } } });
-      if (error) throw problem(error, "Couldn't share that.");
+      try {
+        await api.POST("/api/goals/{goalId}/finish/share", { params: { path: { goalId } } });
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.problem?.code !== "GOAL_ANNOUNCE_OFF") throw error;
+        void queryClient.invalidateQueries({ queryKey: goalKeys.all });
+        throw new Error(`${clubName ?? "This club"} doesn't share finishes in chat any more.`);
+      }
     },
   });
 }
