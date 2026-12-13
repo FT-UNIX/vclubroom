@@ -93,7 +93,7 @@ class ClubAdminController {
             throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG",
                 "Use " + RESTORE_REASON + " characters or fewer for the reason.");
         }
-        ClubResponse club = ClubResponse.from(clubs.restore(me.actor(), clubId));
+        ClubResponse club = ClubResponse.from(clubs.restore(me.actor(), clubId, true));
         audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(),
             java.util.Map.of("by", "ADMIN", "reason", reason));
         return club;

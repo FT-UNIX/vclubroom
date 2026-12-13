@@ -39,10 +39,13 @@ public class ClubService {
     private final ClubProperties properties;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.club.persistence.RevivalRequestRepository revivals;
 
     public ClubService(ClubRepository clubs, ClubManagementGuard managementGuard, MediaCatalog mediaCatalog,
                        ClubDetailsAssembler assembler, ClubProperties properties, ApplicationEventPublisher events,
-                       Clock clock, org.springframework.jdbc.core.JdbcTemplate aliases) {
+                       Clock clock, org.springframework.jdbc.core.JdbcTemplate aliases,
+                       pt.vclubroom.club.persistence.RevivalRequestRepository revivals) {
+        this.revivals = revivals;
         this.aliases = aliases;
         this.clubs = clubs;
         this.managementGuard = managementGuard;
@@ -165,9 +168,14 @@ public class ClubService {
      * themselves. The same era goes on, with the same owners.
      */
     @Transactional
-    public ClubDetails restore(Actor actor, UUID clubId) {
+    /**
+     * asAdmin: through the admin console (ClubAdminController), where an admin restores any archival. Anywhere else,
+     * even an admin restores only as an owner, and only what the owners archived.
+     */
+    public ClubDetails restore(Actor actor, UUID clubId, boolean asAdmin) {
         Club club = load(clubId);
-        if (!actor.admin()) {
+        boolean admin = asAdmin && actor.admin();
+        if (!admin) {
             requireOwner(actor, club);
             if (club.archivedBy() == ArchivedBy.ADMIN) {
                 throw new ForbiddenException("CLUB_ARCHIVED_BY_ADMIN",
@@ -176,7 +184,11 @@ public class ClubService {
         }
         Instant now = clock.instant();
         club.restore(now);                                                 // CLUB_NOT_ARCHIVED; CLUB_RESTORE_EXPIRED
-        events.publishEvent(new ClubRestored(club.id(), club.name(), club.currentEra(), actor.userId(), now));
+        // Back as it was: nobody needs to revive it any more.
+        revivals.findByClubIdAndStatus(club.id(), pt.vclubroom.club.domain.RevivalStatus.PENDING)
+            .forEach(r -> r.reject(actor.userId(), "The club was restored.", now));
+        events.publishEvent(new ClubRestored(club.id(), club.name(), club.currentEra(), actor.userId(), now,
+            admin ? "ADMIN" : "OWNERS"));
         events.publishEvent(profileUpdated(club, now));                    // discovery: the badge goes
         return assembler.toDetails(club);
     }

@@ -52,7 +52,14 @@ class TimelineProjector {
     void on(ClubArchived e) {
         record(e.clubId(), e.endedEra(), TimelineEntryType.ARCHIVED, e.archivedBy(), null,
             Map.of("reason", e.reason() == null ? "" : e.reason()), e.occurredAt(),
-            "ARCHIVED:" + e.clubId() + ":" + e.endedEra());
+            "ARCHIVED:" + e.clubId() + ":" + e.endedEra() + ":" + e.occurredAt());   // #1206: one per archival, restored or not
+    }
+
+    /** #1206: the era goes on; who restored it (owners, or "admin"). */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.club.events.ClubRestored e) {
+        record(e.clubId(), e.era(), TimelineEntryType.RESTORED, e.restoredBy(), null, Map.of("by", e.by()), e.occurredAt(),
+            "RESTORED:" + e.clubId() + ":" + e.era() + ":" + e.occurredAt());
     }
 
     /** The first line of the new era: approved by the admin, about the new owner. */

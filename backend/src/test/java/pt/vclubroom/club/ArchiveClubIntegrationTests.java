@@ -185,7 +185,7 @@ class ArchiveClubIntegrationTests {
     }
 
     @Test
-    void onlyAdminsArchiveAndAReasonIsRequired() throws Exception {
+    void theAdminConsoleArchivesForAdminsOnlyAndAsksWhy() throws Exception {
         send(post("/api/admin/clubs/{id}/archive", clubId), founder, "{\"reason\":\"Mine\"}")
             .andExpect(status().isForbidden());
         send(post("/api/admin/clubs/{id}/archive", clubId), admin, "{\"reason\":\"  \"}")
@@ -338,7 +338,23 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
         send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"" + "x".repeat(501) + "\"}")
             .andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
+        // L-M: the owners' route is the owners' only, admin or not; the console is the admins' way.
+        send(post("/api/clubs/{id}/restore", clubId), admin, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_CLUB_OWNER"));
+        send(post("/api/clubs/{id}/revival-requests", clubId), member, "{\"motivation\":\"We'd like to run it\"}")
+            .andExpect(status().is2xxSuccessful());
         send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"Asked by the owner\"}")
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        // Back as it was: a revival waiting is closed, as an approved revival closes the others (BR-20).
+        assertThat(jdbc.queryForList("select status || ':' || review_note from club.revival_requests where club_id = ?", String.class, clubId))
+            .containsExactly("REJECTED:The club was restored.");
+        // The timeline keeps the archival, then the restore, by the admins.
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForList(
+            "select type || ':' || (data->>'by') from history.timeline_entries where club_id = ? and type = 'RESTORED'", String.class, clubId)
+            .equals(List.of("RESTORED:ADMIN")));
+        assertThat(jdbc.queryForObject("select count(*) from history.timeline_entries where club_id = ? and type = 'ARCHIVED'",
+            Long.class, clubId)).isOne();
+        assertThat(events.stream(pt.vclubroom.club.events.ClubRestored.class).filter(e -> e.clubId().equals(clubId)))
+            .singleElement().satisfies(e -> assertThat(e.byOwners()).isFalse());
     }
 }

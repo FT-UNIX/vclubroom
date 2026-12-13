@@ -72,7 +72,7 @@ class ClubController {
     @PostMapping("/api/clubs/{clubId}/restore")
     @org.springframework.transaction.annotation.Transactional
     ClubResponse restoreAsOwner(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
-        ClubResponse club = shown(clubs.restore(me.actor(), clubId), me);
+        ClubResponse club = shown(clubs.restore(me.actor(), clubId, false), me);
         audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("by", "OWNERS"));
         return club;
     }

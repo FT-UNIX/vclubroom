@@ -8,5 +8,10 @@ import java.util.UUID;
  * the members; what the archival closed (requests, invitations, invite links, events, goals) stays closed.
  * Discovery follows ClubProfileUpdated.
  */
-public record ClubRestored(UUID clubId, String name, int era, UUID restoredBy, Instant occurredAt) {
+public record ClubRestored(UUID clubId, String name, int era, UUID restoredBy, Instant occurredAt, String by) {
+
+    /** by (#1206): OWNERS, or ADMIN when Clubroom's admins restored it (their console only). */
+    public boolean byOwners() {
+        return "OWNERS".equals(by);
+    }
 }
