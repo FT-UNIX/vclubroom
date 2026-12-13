@@ -16,9 +16,9 @@ export const AREAS = [
  */
 const FIRST_PARTY: Record<string, { area: string; description: string; access: string }> = {
   openid: {
-    area: "Login",
+    area: "Log in with Clubroom",
     access: "know who you are",
-    description: "Your account id, username and name, and how you logged in. Nothing in your clubs or messages.",
+    description: "Your account ID, Clubroom name and name, and how you logged in. Nothing in your clubs or messages.",
   },
   "clubs:roles": {
     area: "Your clubs",
@@ -31,7 +31,7 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
     description: "Whether your account is linked to 42 and active there, your 42 login (even if it's hidden on your profile) and your account status.",
   },
   "uc-os:connect": {
-    area: "Login",
+    area: "Log in with Clubroom",
     access: "know who you are",
     description: "Your account id, login and status, whether it's linked to 42, and how you logged in. Nothing in your clubs or messages.",
   },
