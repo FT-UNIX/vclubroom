@@ -60,6 +60,23 @@ describe("one chat thread (E58-S05)", () => {
     expect(screen.queryByText(/Replying to/)).toBeNull();
   });
 
+  it("cancels a reply with Escape or the ×, keeping the text and focus in the field (KA-2, KA-3)", async () => {
+    render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send: vi.fn(), replies: true }} />);
+    const box = () => screen.getByRole("textbox", { name: "Write a message" });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.change(box(), { target: { value: "half a thought" } });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.queryByText(/Replying to/)).toBeNull();
+    expect((box() as HTMLTextAreaElement).value).toBe("half a thought");
+    expect(document.activeElement).toBe(box());
+    await waitFor(() => expect(document.querySelector("[data-announcer]")?.textContent).toBe("Reply cancelled."));   // polite
+
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel reply" }));
+    expect(screen.queryByText(/Replying to/)).toBeNull();
+    expect(document.activeElement).toBe(box());
+  });
+
   it("offers reactions only where the place has them, and a paperclip only where it takes files", () => {
     const react = vi.fn(() => Promise.resolve());
     const message = { id: 1, author: carol, body: "pizza?", createdAt: at(1), reactionCounts: { "🍕": 2 }, myReactions: [] };

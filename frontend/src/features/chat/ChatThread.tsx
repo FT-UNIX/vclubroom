@@ -171,6 +171,14 @@ export function ChatThread<M extends ThreadMessage>({
                 gone={!!m.replyTo.deleted || messages.some((x) => x.id === m.replyTo?.id && (x.deleted || x.hidden || undo.isHidden(String(x.id))))} />
   );
 
+  // KA-2, KA-3: cancelling a reply (Escape in the field, or the ×) keeps the text, puts focus in the field and says so
+  const composerField = useRef<HTMLTextAreaElement | null>(null);
+  function cancelReply() {
+    setReplyingTo(null);
+    composerField.current?.focus();
+    say("Reply cancelled.");
+  }
+
   const footer = writing ? (
     <>
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
@@ -182,14 +190,15 @@ export function ChatThread<M extends ThreadMessage>({
       <TypingLine names={typing?.names ?? []} />
       <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
-                       describedBy={replyingTo ? "replying-to" : undefined} autoFocus={focusComposer}
+                       describedBy={replyingTo ? "replying-to" : undefined} autoFocus={focusComposer} fieldRef={composerField}
+                       onEscape={replyingTo ? cancelReply : undefined}
                        above={replyingTo && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
                            <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                            <span id="replying-to" className="min-w-0 flex-1 truncate">
                              {replyGone ? "Replying to a deleted message" : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
                            </span>
-                           <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
+                           <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={cancelReply}>
                              <XIcon />
                            </Button>
                          </div>

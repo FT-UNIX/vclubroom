@@ -27,7 +27,7 @@ describe("reports (E25-S02)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/moderators will look at it/)).toBeTruthy();
     const send = within(dialog).getByRole("button", { name: "Send report" });
-    expect(send.hasAttribute("disabled")).toBe(true);
+    expect(send.hasAttribute("disabled")).toBe(false);                            // KA-5: it says what is missing instead
 
     fireEvent.click(within(dialog).getByRole("radio", { name: "Harassment or bullying" }));
     fireEvent.change(within(dialog).getByLabelText(/Anything else/), { target: { value: " third time " } });

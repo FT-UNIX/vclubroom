@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { ExternalLinkIcon } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
@@ -22,12 +23,19 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
+  const [noReason, setNoReason] = useState(false);
+  const reasons = useRef<HTMLDivElement>(null);
   const file = useFileReport();
   const what = WHAT[targetType];
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!reason) return;
+    // KA-5: Send report stays enabled; without a reason it says why under the question and goes to the first choice
+    if (!reason) {
+      setNoReason(true);
+      reasons.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+      return;
+    }
     file.mutate({ targetType, targetId, reason, details: details.trim() || undefined }, {
       onSuccess: () => { setOpen(false); toast.success("Thanks for telling us. The people who look after this will review it."); },
       onError: (error) => {
@@ -48,11 +56,16 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
                 won't tell anyone who reported it.
               </DialogDescription>
             </DialogHeader>
-            <RadioFieldset legend="Why?" value={reason} onValueChange={(next) => setReason(next as typeof reason)}>
-              {REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
-            </RadioFieldset>
-            <a href="/rules" target="_blank" rel="noopener" className="text-link block text-xs underline underline-offset-4">
-              Read the community rules
+            <div ref={reasons}>
+              <RadioFieldset legend="Why?" value={reason} onValueChange={(next) => { setReason(next as typeof reason); setNoReason(false); }}
+                             aria-describedby={noReason ? "report-why-error" : undefined} aria-invalid={noReason || undefined}>
+                {REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
+              </RadioFieldset>
+              {noReason && <p id="report-why-error" role="alert" className="mt-1 text-sm text-destructive">Choose why.</p>}
+            </div>
+            {/* KA-6: says it opens a new tab, so the report isn't lost */}
+            <a href="/rules" target="_blank" rel="noopener" className="text-link inline-flex items-center gap-1 text-xs underline underline-offset-4">
+              Read the community rules<ExternalLinkIcon aria-hidden="true" className="size-3" /><span className="sr-only"> (opens in a new tab)</span>
             </a>
             <Field>
               <FieldLabel htmlFor="report-details">Anything else they should know? (optional)</FieldLabel>
@@ -60,7 +73,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
             </Field>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={!reason || file.isPending}>Send report</Button>
+              <Button type="submit" disabled={file.isPending}>Send report</Button>
             </DialogFooter>
           </form>
         </DialogContent>
