@@ -121,7 +121,7 @@ export function NewDivider() {
     <li data-divider="new"
         className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-accent-duck/55 after:h-px after:flex-1 after:bg-accent-duck/55">
       {/* F1347-2 (AX-8): a heading, so H jumps to where the unread messages start */}
-      <h3 className="text-xs font-semibold">New<span className="sr-only"> messages</span></h3>
+      <h3 className="text-xs font-semibold"><span aria-hidden="true">New</span><span className="sr-only">New messages</span></h3>
     </li>
   );
 }
