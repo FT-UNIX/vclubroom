@@ -30,8 +30,9 @@ export function SignInLinkPage() {
     mutationFn: async () => (await api.POST("/api/public/sign-in-link", { body: { token } })).data,
     onSuccess: (answer) => window.location.assign(answer?.next || "/"),
   });
-  const failed = !token || (preview.error instanceof ApiError && preview.error.status === 404)
-    || (use.error instanceof ApiError && use.error.status === 404);
+  // F351-2: unknown (404), used or expired (410) or malformed (400) all read the same: this link is spent
+  const spent = (error: unknown) => error instanceof ApiError && [400, 404, 410].includes(error.status);
+  const failed = !token || spent(preview.error) || spent(use.error);
 
   return (
     <div className="mx-auto max-w-md py-10">

@@ -48,4 +48,13 @@ describe("an admin's sign-in link (R7E-3, #1221)", () => {
     renderPage();
     await waitFor(() => expect(isSessionEnded()).toBe(false));
   });
+
+  it("reads a used, expired or malformed link the same as an unknown one (F351-2)", async () => {
+    for (const status of [400, 410]) {
+      vi.mocked(api.GET).mockRejectedValue(new ApiError(status, { status } as never));
+      renderPage();
+      expect(await screen.findByText("This login link has expired or was already used. Ask an admin for a new one.")).toBeTruthy();
+      cleanup();
+    }
+  });
 });
