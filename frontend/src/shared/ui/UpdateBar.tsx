@@ -13,9 +13,8 @@ export function UpdateBar() {
   const shown = behind && !hidden;
   // FUB-4: the status region is always there (mounted with the shell), so screen readers hear the sentence when it
   // comes; the visible bar with its buttons comes and goes
-  // TO REVIEW: the line when drafts can't be kept (sessionStorage off or full)
   const sentence = shown ? ["Clubroom was updated. Reload to get the new version.",
-    !draftsKept() ? "Text you haven't sent will be lost." : files ? "Files you haven't sent will need adding again." : ""].join(" ").trim() : "";
+    !draftsKept() ? "Anything you haven't sent will be lost." : files ? "Files you haven't sent will need adding again." : ""].join(" ").trim() : "";
   return (
     <>
       <p role="status" className="sr-only">{sentence}</p>

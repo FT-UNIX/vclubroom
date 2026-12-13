@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorView } from "@/app/ErrorView";
 import { TestRouter } from "@/shared/navigation/testing";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
-import { isStaleCodeError, noteServerVersion, noteStaleCode, resetAppUpdate, useHoldsUnsentFiles } from "./appUpdate";
+import { isStaleCodeError, noteServerVersion, RELOADED_FOR_MS, noteStaleCode, resetAppUpdate, useHoldsUnsentFiles } from "./appUpdate";
 
 afterEach(() => {
   cleanup();
@@ -27,7 +27,7 @@ describe("the update bar (UP-1, EF-4)", () => {
   });
 
   it("isn't offered again for a release this tab already reloaded for (an old cached file can't keep it up)", () => {
-    sessionStorage.setItem("clubroom:reloaded-for", "1.5.1");
+    sessionStorage.setItem("clubroom:reloaded-for", JSON.stringify({ version: "1.5.1", at: Date.now() }));
     render(<UpdateBar />);
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
     expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
@@ -36,11 +36,19 @@ describe("the update bar (UP-1, EF-4)", () => {
     sessionStorage.clear();
   });
 
+  it("offers it again once that Reload is a while back, so one in the middle of a deploy can't silence the bar", () => {
+    sessionStorage.setItem("clubroom:reloaded-for", JSON.stringify({ version: "1.5.1", at: Date.now() - RELOADED_FOR_MS }));
+    render(<UpdateBar />);
+    act(() => noteServerVersion("v1.5.1", "v1.5.0"));
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(sessionStorage.getItem("clubroom:reloaded-for")).toBeNull();
+  });
+
   it("says unsent text will be lost when drafts can't be kept", () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("off"); });
     render(<UpdateBar />);
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
-    expect(screen.getByRole("status").textContent).toBe("Clubroom was updated. Reload to get the new version. Text you haven't sent will be lost.");
+    expect(screen.getByRole("status").textContent).toBe("Clubroom was updated. Reload to get the new version. Anything you haven't sent will be lost.");
     setItem.mockRestore();
   });
 
