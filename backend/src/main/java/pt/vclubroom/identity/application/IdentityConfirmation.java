@@ -51,20 +51,48 @@ public class IdentityConfirmation {
         events.publishEvent(new pt.vclubroom.identity.events.SecurityActionTaken(userId, action, name, clock.instant(), hasPassword));
     }
 
-    /** The password, or a code from the app (or a recovery code) when two-factor login is on. */
-    public void confirm(UUID userId, String password, String code) {
+    /**
+     * F369-6 (SD-2b): the same proof a login takes. With two-factor login on: the password (or, for an account without
+     * one, a 42 login from the last 10 minutes) and a code. Off: the password. An account with neither a password nor
+     * two-factor login can only log in with 42 again (PROOF_REQUIRED), which makes the session fresh by itself.
+     *
+     * @param fortyTwoAt when this session logged in with 42, or null when it didn't
+     */
+    public void confirm(UUID userId, String password, String code, Instant fortyTwoAt) {
         User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
-        if (password != null && !password.isEmpty()) {
-            if (user.passwordHash() == null || !passwords.matches(password, user.passwordHash())) {
-                throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
+        boolean hasPassword = user.passwordHash() != null;
+        boolean twoFactorOn = twoFactor.isOn(userId);
+        boolean first;
+        if (hasPassword) {
+            if (password == null || password.isEmpty()) {
+                throw proofRequired(twoFactorOn ? "Enter your password and a two-factor code." : "Enter your password.");
             }
-            return;
+            checkPassword(user, password);
+            first = true;
+        } else {
+            first = fortyTwoAt != null && !fortyTwoAt.isBefore(clock.instant().minus(FRESH));
         }
-        if (code != null && !code.isBlank() && twoFactor.isOn(userId)) {
-            twoFactor.confirmIdentity(userId, code);                       // CODE_WRONG, counted like a sign-in's
-            return;
+        if (!twoFactorOn || !first) {
+            if (first) {
+                return;
+            }
+            throw proofRequired(twoFactorOn
+                ? "Log in with 42 again, then enter a two-factor code." : "Log in with 42 again to confirm it's you.");
         }
-        throw new InvalidRequestException("PROOF_REQUIRED", user.passwordHash() == null && !twoFactor.isOn(userId)
-            ? "Log in with 42 again to confirm it's you." : "Enter your password or a two-factor code.");
+        if (code == null || code.isBlank()) {
+            throw proofRequired(hasPassword ? "Enter a two-factor code too." : "Enter a two-factor code.");
+        }
+        twoFactor.confirmIdentity(userId, code);                           // CODE_WRONG, counted like a login's
+    }
+
+    private static InvalidRequestException proofRequired(String detail) {
+        return new InvalidRequestException("PROOF_REQUIRED", detail);
+    }
+
+    /** #1331 (F369-7) makes a wrong one count toward the per-username throttle. */
+    private void checkPassword(User user, String password) {
+        if (!passwords.matches(password, user.passwordHash())) {
+            throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
+        }
     }
 }

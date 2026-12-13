@@ -43,7 +43,10 @@ class IdentityConfirmationController {
     @PostMapping("/api/me/confirm-identity")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void confirm(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody Proof proof, HttpServletRequest http) {
-        confirmation.confirm(me.userId(), proof == null ? null : proof.password(), proof == null ? null : proof.code());
+        HttpSession session = http.getSession(false);
+        Instant fortyTwoAt = session != null && session.getAttribute(SecondFactorSessions.AMR) instanceof String amr
+            && amr.startsWith("ext") && session.getAttribute(SecondFactorSessions.AUTH_TIME) instanceof Instant at ? at : null;
+        confirmation.confirm(me.userId(), proof == null ? null : proof.password(), proof == null ? null : proof.code(), fortyTwoAt);
         http.getSession().setAttribute(SecondFactorSessions.CONFIRMED_AT, clock.instant());
     }
 
