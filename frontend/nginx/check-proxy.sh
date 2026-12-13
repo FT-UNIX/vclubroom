@@ -4,7 +4,8 @@
 #   images are up to 10 MiB (media.limits.image), private video up to 90 MiB; the server-wide 1 MB applies elsewhere;
 # - tokens never reach the access log (#376, #1164): invite and calendar feed paths, and ?token=, in the request and
 #   in the Referer;
-# - the reset page sends no Referer (#1164).
+# - the reset page sends no Referer (#1164);
+# - login attempts are counted per IPv4 address and per IPv6 /64 (#1165).
 set -eu
 cat > /etc/nginx/conf.d/zz-storage-stub.conf <<'CONF'
 server {
@@ -55,4 +56,27 @@ policy() {   # policy <path> <expected Referrer-Policy>
 }
 policy "/reset-password?token=x" "no-referrer"
 policy "/" "strict-origin-when-cross-origin"
+
+# Login attempts per IPv4 address and per IPv6 /64 (#1165): 1 + a burst of 5 pass, the 7th is refused (503, or 429
+# once the login limit answers RATE_LIMITED, #1136). Sent to
+# this container's own address, a trusted private one, so nginx takes the client from CF-Connecting-IP as in production.
+self=$(hostname -i | cut -d' ' -f1)
+login() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "CF-Connecting-IP: $1" "http://$self/api/auth/login"; }
+refused() { case $(login "$1") in 503|429) return 0 ;; *) return 1 ;; esac; }
+limited() {  # limited <label> <address for the 7th> <six addresses…>
+    label=$1 seventh=$2; shift 2
+    for a in "$@"; do ! refused "$a" || { fail "$label: $a refused within the burst"; return; }; done
+    if refused "$seventh"; then echo "ok   $label: the 7th ($seventh) is refused"; else fail "$label: the 7th ($seventh) got through"; fi
+}
+passes() {   # passes <label> <address>
+    if ! refused "$2"; then echo "ok   $1: $2 has its own count"; else fail "$1: $2 was refused"; fi
+}
+limited "IPv6 /64, short forms" 2001:db8:1:2:aaaa:bbbb:cccc:dddd \
+    2001:db8:1:2::a1 2001:db8:1:2::a2 2001:db8:1:2::a3 2001:db8:1:2::a4 2001:db8:1:2:1::5 2001:db8:1:2:9:8:7:6
+passes  "IPv6, the next /64" 2001:db8:1:3::1
+limited "IPv6 /64 with zeros in it" 2001::5:1:2:3:4 \
+    2001:0:0:5::1 2001:0:0:5::2 2001:0:0:5::3 2001:0:0:5:1::9 2001:0:0:5::4 2001:0:0:5::5
+passes  "IPv6, a /64 of zeros next to it" 2001::6:1:2:3:4
+limited "IPv4" 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7
+passes  "IPv4, the next address" 198.51.100.8
 exit $failed

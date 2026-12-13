@@ -290,7 +290,7 @@ jobs:
               vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -T 2>/dev/null' \
               | awk -f frontend/nginx/check-connect-timeouts.awk
           done
-      - name: The proxy's upload limits, token masking in its log and the reset page's Referrer-Policy, with SPA or Next pages (#1152, #1164)
+      - name: The proxy's upload limits, token masking, Referrer-Policy and login limit, with SPA or Next pages (#1152, #1164, #1165)
         if: matrix.pass == 'routed'
         env:
           PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
