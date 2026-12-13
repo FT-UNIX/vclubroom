@@ -67,9 +67,13 @@ describe("EventPage", () => {
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
-  it("says when the event is in a space you cannot read", async () => {
+  it("answers the same for an event you can't read and one that doesn't exist (WQ-4)", async () => {
     renderPage(new ApiError(403, { status: 403, code: "SPACE_READ_DENIED" }));
-    expect(await screen.findByText("You can't see this event")).toBeTruthy();
+    expect(await screen.findByText("This event isn't available.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+    cleanup();
+    renderPage(new ApiError(404, { status: 404, code: "NOT_FOUND" }));
+    expect(await screen.findByText("This event isn't available.")).toBeTruthy();
   });
 });
 

@@ -69,7 +69,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
         // errors: caught below and shown on the form
         await edit.mutateAsync(toEditRequest(values));
         const moved = (values.location ?? "").trim() !== (event.location ?? "").trim();
-        toast.success("Event updated.", moved && firstPlaceChange() ? {
+        toast.success("Saved.", moved && firstPlaceChange() ? {
           // ED-1: once, so hosts know why someone might still see the old place
           description: `People who added ${event.title} to Google or Outlook see the change within a few hours. Those who subscribed by link may see the old place until their calendar refreshes.`,
           duration: 12_000,

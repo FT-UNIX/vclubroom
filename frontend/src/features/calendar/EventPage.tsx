@@ -1,4 +1,4 @@
-import { CalendarClockIcon, LinkIcon, LockIcon, MapPinIcon, SearchXIcon } from "lucide-react";
+import { CalendarClockIcon, LinkIcon, MapPinIcon, SearchXIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -29,16 +29,18 @@ function when(event: ClubEvent): string {
 export function EventPage() {
   const { eventId = "" } = useParams();
   const { data: event, error, isPending } = useEvent(eventId);
-  usePageTitle(error instanceof ApiError && error.status === 404 ? "Event not found" : event?.title);
+  const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
+  usePageTitle(unavailable ? "Event not available" : event?.title);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
-    if (error instanceof ApiError && error.status === 403) {
-      return <EmptyState icon={LockIcon} title="You can't see this event" description="It belongs to a space you can't read." />;
+    // WQ-4: one answer for missing and not allowed, so the page never confirms that an event exists
+    if (unavailable) {
+      return <EmptyState icon={SearchXIcon} title="This event isn't available."
+                         action={<Button variant="outline" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.assign("/calendar"))}>Back</Button>} />;
     }
-    if (error instanceof ApiError && error.status === 404) return <EmptyState icon={SearchXIcon} title="Event not found" />;
     throw error;
   }
 
