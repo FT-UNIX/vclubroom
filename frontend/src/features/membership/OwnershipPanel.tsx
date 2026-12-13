@@ -35,7 +35,7 @@ export function OwnershipPanel() {
   const owners = summary.owners ?? [];
   return (
     <section className="space-y-4">
-      <Owners owners={owners} />
+      <Owners owners={owners} since={summary.ownerSince ?? []} />
       <InviteOwner clubId={clubId} />
       <PendingInvitations clubId={clubId} />
       <StepDown club={{ id: clubId, slug: club.slug ?? "", name: club.name ?? "" }} lastOwner={owners.length <= 1} />
@@ -43,8 +43,10 @@ export function OwnershipPanel() {
   );
 }
 
-function Owners({ owners }: { owners: UserSummary[] }) {
+function Owners({ owners, since }: { owners: UserSummary[]; since: { userId?: string; since?: string | null }[] }) {
   const { data: me } = useMe();
+  // R2C-38 (ownerSince from #418): null for owners from before the date was kept, who show none
+  const sinceOf = (id?: string) => since.find((s) => s.userId === id)?.since ?? null;
   return (
     <Card>
       <CardHeader>
@@ -59,6 +61,7 @@ function Owners({ owners }: { owners: UserSummary[] }) {
               <PersonLink login={owner.login} name={owner.displayName} className="font-medium" />
               <span className="text-muted-foreground">@{owner.login}</span>
               {owner.id === me?.id && <Badge variant="secondary">You</Badge>}
+              {sinceOf(owner.id) && <span className="text-muted-foreground">Owner since {formatDate(sinceOf(owner.id)!)}</span>}
             </li>
           ))}
         </ul>

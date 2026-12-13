@@ -7,14 +7,14 @@ import { GroupPicker } from "./GroupPicker";
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
 /** The club's groups and the campus groups, each from its own endpoint. */
-function backend(club: unknown[], campus: unknown[]) {
+function backend(club: unknown[], campus: unknown[], permissions = ["GROUP_MANAGE"]) {
   vi.mocked(api.GET).mockImplementation(((path: string) =>
     Promise.resolve({ data: path === "/api/campus-groups" ? campus
-      : path === "/api/clubs/{clubId}/membership/me" ? { member: true, permissions: ["GROUP_MANAGE"], roles: [] } : club })) as never);
+      : path === "/api/clubs/{clubId}/membership/me" ? { member: true, permissions, roles: [] } : club })) as never);
 }
 
-function renderPicker(value: string[], onChange: (ids: string[]) => void = () => {}) {
-  render(<QueryClientProvider client={new QueryClient()}><GroupPicker clubId="c1" value={value} onChange={onChange} /></QueryClientProvider>);
+function renderPicker(value: string[], onChange: (ids: string[]) => void = () => {}, readers = false) {
+  render(<QueryClientProvider client={new QueryClient()}><GroupPicker clubId="c1" value={value} onChange={onChange} readers={readers} /></QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -34,6 +34,22 @@ describe("GroupPicker", () => {
     expect(onChange).toHaveBeenLastCalledWith(["g1", "g2"]);
     fireEvent.click(boardBox);
     expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("tells a manager choosing readers when they'd shut themselves out (R2C-21)", async () => {
+    const SHUT = "You aren't in these groups: you'll still manage the space but can't read it.";
+    backend([{ id: "g1", name: "Board", memberCount: 3, mine: false }, { id: "g2", name: "Crew", memberCount: 8, mine: true }], [], ["SPACE_MANAGE"]);
+    renderPicker(["g1"], undefined, true);
+    expect(await screen.findByText(SHUT, {}, { timeout: 3000 })).toBeTruthy();
+    cleanup();
+    renderPicker(["g1", "g2"], undefined, true);
+    await screen.findByRole("checkbox", { name: /Crew/ }, { timeout: 3000 });
+    expect(screen.queryByText(SHUT)).toBeNull();                              // one of them has me
+    cleanup();
+    backend([{ id: "g1", name: "Board", memberCount: 3, mine: false }], [], ["SPACE_MANAGE", "SPACE_ACCESS_ALL"]);
+    renderPicker(["g1"], undefined, true);
+    await screen.findByRole("checkbox", { name: /Board/ }, { timeout: 3000 });
+    expect(screen.queryByText(SHUT)).toBeNull();                              // I see every space anyway
   });
 
   it("says where groups are made when there are none", async () => {

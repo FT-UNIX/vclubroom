@@ -9,11 +9,13 @@ import { can, useMyMembership } from "@/features/membership";
  * can be many (every pool and cursus synced from 42): a filter narrows them, and those already picked always show.
  * value and onChange are group ids.
  */
-export function GroupPicker({ clubId, value, onChange, label = "Groups" }: {
+export function GroupPicker({ clubId, value, onChange, label = "Groups", readers = false }: {
   clubId: string;
   value: string[];
   onChange: (groupIds: string[]) => void;
   label?: string;
+  /** R2C-21: these groups decide who reads the space, so a manager is told before shutting themselves out. */
+  readers?: boolean;
 }) {
   const { data: clubGroups } = useClubGroups(clubId);
   const { data: membership } = useMyMembership(clubId);
@@ -21,6 +23,11 @@ export function GroupPicker({ clubId, value, onChange, label = "Groups" }: {
   const [filter, setFilter] = useState("");
   if (!clubGroups) return null;
   const query = filter.trim().toLowerCase();
+  // R2C-21 (mine from #418): only club groups were chosen, I'm in none of them, and I don't see every space anyway.
+  // A campus group might hold me (its membership isn't known here), so choosing one says nothing.
+  const chosenClub = clubGroups.filter((g) => value.includes(g.id ?? ""));
+  const shutOut = readers && !!membership && chosenClub.length > 0 && chosenClub.length === value.length && chosenClub.every((g) => g.mine === false)
+    && !can(membership, "SPACE_ACCESS_ALL");
   const campusShown = campusGroups.filter((g) => value.includes(g.id ?? "") || !query || (g.name ?? "").toLowerCase().includes(query));
 
   function toggle(groupId: string, on: boolean) {
@@ -49,6 +56,7 @@ export function GroupPicker({ clubId, value, onChange, label = "Groups" }: {
           {campusShown.map((group) => <GroupBox key={group.id} group={group} checked={value.includes(group.id ?? "")} onToggle={toggle} />)}
         </div>
       )}
+      {shutOut && <p className="text-sm text-muted-foreground">You aren't in these groups: you'll still manage the space but can't read it.</p>}
     </fieldset>
   );
 }

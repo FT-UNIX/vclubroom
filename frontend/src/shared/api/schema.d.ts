@@ -5128,6 +5128,7 @@ export interface components {
             description?: string;
             /** Format: int64 */
             memberCount?: number;
+            mine?: boolean;
         };
         ScheduleEventRequest: {
             /** Format: uuid */
@@ -5808,6 +5809,13 @@ export interface components {
             /** Format: int64 */
             memberCount?: number;
             owners?: components["schemas"]["UserSummary"][];
+            ownerSince?: components["schemas"]["OwnerSince"][];
+        };
+        OwnerSince: {
+            /** Format: uuid */
+            userId?: string;
+            /** Format: date-time */
+            since?: string | null;
         };
         JoinRequestView: {
             /** Format: uuid */

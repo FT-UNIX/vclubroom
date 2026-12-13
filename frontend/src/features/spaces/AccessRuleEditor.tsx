@@ -65,7 +65,7 @@ function RuleField({ legend, name, clubId, rule, onChange }: {
       </RadioFieldset>
       {rule.level === "GROUPS" && (
         <div className="ml-6">
-          <GroupPicker clubId={clubId} label={`${legend}: groups`} value={rule.groupIds ?? []}
+          <GroupPicker clubId={clubId} label={`${legend}: groups`} value={rule.groupIds ?? []} readers={name === "read"}
                        onChange={(groupIds) => onChange({ level: "GROUPS", groupIds })} />
         </div>
       )}

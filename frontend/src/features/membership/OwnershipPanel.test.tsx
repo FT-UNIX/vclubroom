@@ -14,10 +14,10 @@ const ada = { id: "u1", login: "ada", displayName: "Ada Founder" };
 const sam = { id: "u2", login: "sam", displayName: "Sam Student" };
 const owner = { member: true, owner: true, roles: [], permissions: [] };
 
-function backend({ owners = [ada], invitations = [] as object[] } = {}) {
+function backend({ owners = [ada], invitations = [] as object[], ownerSince = [] as object[] } = {}) {
   vi.mocked(api.GET).mockImplementation(((path: string) => {
     if (path === "/api/clubs/{clubId}/membership/me") return Promise.resolve({ data: owner });
-    if (path === "/api/clubs/{clubId}/member-summary") return Promise.resolve({ data: { memberCount: 3, owners } });
+    if (path === "/api/clubs/{clubId}/member-summary") return Promise.resolve({ data: { memberCount: 3, owners, ownerSince } });
     if (path === "/api/clubs/{clubId}/ownership-invitations") return Promise.resolve({ data: invitations });
     if (path === "/api/clubs/{clubId}/members") {                              // the picker searches members (E07-S04)
       return Promise.resolve({ data: { items: [{ userId: ada.id, login: "ada", displayName: "Ada Founder", owner: true },
@@ -43,6 +43,13 @@ afterEach(() => {
 });
 
 describe("OwnershipPanel", () => {
+  it("says since when each owner has been one, where it's known (R2C-38)", async () => {
+    backend({ owners: [ada, sam], ownerSince: [{ userId: "u1", since: "2026-12-03T10:00:00Z" }, { userId: "u2", since: null }] });
+    renderPanel();
+    expect(await screen.findByText("Owner since 3 Dec 2026")).toBeTruthy();
+    expect(screen.getAllByText(/Owner since/)).toHaveLength(1);              // none for an owner from before the date was kept
+  });
+
   it("transfers ownership to a member found by search", async () => {
     backend();
     renderPanel();
