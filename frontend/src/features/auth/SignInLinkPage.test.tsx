@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { TestRouter } from "@/shared/navigation/testing";
+import { isSessionEnded, markSessionEnded } from "@/shared/lib/sessionEnded";
 import { SignInLinkPage } from "./SignInLinkPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -32,5 +33,19 @@ describe("an admin's sign-in link (R7E-3, #1221)", () => {
     renderPage();
     expect(await screen.findByText("This login link has expired or was already used. Ask an admin for a new one.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
+  });
+
+  it("warns that continuing logs out whoever is logged in now (F351-4)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: { login: path === "/api/me" ? "ana" : "rui" } })) as never);
+    renderPage();
+    expect(await screen.findByText("You're logged in as @ana. Continuing logs you out of that account.")).toBeTruthy();
+    expect(screen.getByText("Log in as @rui?")).toBeTruthy();
+  });
+
+  it("clears an ended session's banner once /me answers again (F351-5)", async () => {
+    markSessionEnded();
+    vi.mocked(api.GET).mockResolvedValue({ data: { login: "rui" } } as never);
+    renderPage();
+    await waitFor(() => expect(isSessionEnded()).toBe(false));
   });
 });

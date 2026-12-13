@@ -41,7 +41,7 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
           <DialogDescription>Tell people what you're up to. It shows on your profile and next to your name.</DialogDescription>
         </DialogHeader>
         {status ? <StatusForm status={status} onClose={onClose} />
-          : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>Retry</Button></p>
+          : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>Try again</Button></p>
           : <div aria-busy="true" className="h-32 animate-pulse rounded-md bg-muted" />}
       </DialogContent>
     </Dialog>

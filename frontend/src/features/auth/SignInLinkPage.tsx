@@ -6,6 +6,7 @@ import { Link, useSearchParams } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { useMe } from "./useMe";
 
 const USED = "This login link has expired or was already used. Ask an admin for a new one.";
 
@@ -24,6 +25,7 @@ export function SignInLinkPage() {
     enabled: !!token,
     retry: false,
   });
+  const { data: me } = useMe();
   const use = useMutation({
     mutationFn: async () => (await api.POST("/api/public/sign-in-link", { body: { token } })).data,
     onSuccess: (answer) => window.location.assign(answer?.next || "/"),
@@ -37,6 +39,10 @@ export function SignInLinkPage() {
         <CardHeader>
           <CardTitle className="text-xl">{failed ? "This link doesn't work" : preview.data?.login ? `Log in as @${preview.data.login}?` : "Log in with a link"}</CardTitle>
           {!failed && <CardDescription>This link logs you in to Clubroom once. If you didn't ask for it, close this page.</CardDescription>}
+          {/* F351-4: someone else is logged in in this browser; continuing ends that */}
+          {!failed && me?.login && preview.data?.login && me.login !== preview.data.login && (
+            <p className="text-sm font-medium">You're logged in as @{me.login}. Continuing logs you out of that account.</p>
+          )}
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           {failed ? (

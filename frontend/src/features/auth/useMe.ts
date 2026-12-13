@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { markSessionEnded } from "@/shared/lib/sessionEnded";
+import { clearSessionEnded, markSessionEnded } from "@/shared/lib/sessionEnded";
 import type { components } from "@/shared/api/schema";
 
 export type Me = components["schemas"]["MeResponse"];
@@ -14,6 +14,8 @@ export function useMe() {
     queryFn: async (): Promise<Me | null> => {
       try {
         const { data } = await api.GET("/api/me");
+        // F351-5: logged in again (here or in another tab, which shares the cookie): this tab's banner goes
+        if (data) clearSessionEnded();
         return data ?? null;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {

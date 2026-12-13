@@ -14,7 +14,7 @@ export function SessionEndedBanner() {
   if (!ended) return null;
   const logIn = () => {
     toast.dismiss();
-    const back = encodeURIComponent(location.pathname + location.search);
+    const back = encodeURIComponent(location.pathname + location.search + location.hash);   // F351-3: the place on the page too
     window.location.assign(`/login?ended=1&returnTo=${back}`);
   };
   return (
