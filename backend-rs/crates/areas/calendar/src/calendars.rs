@@ -54,6 +54,47 @@ pub async fn club(
     readable(conn, actor, candidates).await
 }
 
+/// How many events a "next" lookup gives at most, and how many it looks through to find them.
+pub const MAX_NEXT: i64 = 10;
+const NEXT_CANDIDATES: i64 = 200;
+
+/// #1180 (QS-1, R4E-22): the next planned events starting at or after `after`, however far ahead, that the viewer can
+/// read: of one club, of the viewer's clubs (`mine`), or of every club. Cancelled ones are left out.
+pub async fn next(
+    conn: &mut PgConnection,
+    actor: Actor,
+    club: Option<Uuid>,
+    mine: bool,
+    after: OffsetDateTime,
+    limit: i64,
+) -> Result<Vec<CalendarItem>, Error> {
+    let clubs: Option<Vec<Uuid>> = match (club, mine) {
+        (Some(club), _) => Some(vec![club]),
+        (None, true) => Some(clubs::club_ids_of(&mut *conn, actor.user).await?.into_iter().collect()),
+        (None, false) => None,
+    };
+    if clubs.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(Vec::new());
+    }
+    let candidates = sqlx::query_as!(
+        Event,
+        r#"SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,
+                  cover_media_id, cancel_reason
+           FROM calendar.events
+           WHERE ($1::uuid[] IS NULL OR club_id = ANY($1)) AND starts_at >= $2 AND status = 'SCHEDULED'
+           ORDER BY starts_at, id
+           LIMIT $3"#,
+        clubs.as_deref(),
+        after,
+        NEXT_CANDIDATES
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut items = readable(conn, actor, candidates).await?;
+    items.truncate(usize::try_from(limit.clamp(1, MAX_NEXT)).unwrap_or(1));
+    Ok(items)
+}
+
 /// Events overlapping `[from, to)`, of these clubs or every club, by start.
 pub(crate) async fn in_range(
     conn: &mut PgConnection,

@@ -345,6 +345,8 @@ async fn every_api_route_declares_its_access() {
             // calendar (E61-S07): the events area for tokens
             ("GET", "/api/calendar", events_read),
             ("GET", "/api/clubs/{clubId}/events", events_read),
+            ("GET", "/api/calendar/next", events_read), // #1180: next events however far ahead
+            ("GET", "/api/clubs/{clubId}/events/next", events_read),
             ("POST", "/api/clubs/{clubId}/events", events_write),
             ("GET", "/api/events/{eventId}", events_read),
             ("PATCH", "/api/events/{eventId}", events_write),

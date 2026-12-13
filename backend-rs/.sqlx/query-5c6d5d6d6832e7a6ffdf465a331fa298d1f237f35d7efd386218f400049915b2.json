@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH latest AS (\n               SELECT club_id, created_at AS at FROM forum.posts WHERE created_at > $1 AND status = 'PUBLISHED'\n               UNION ALL\n               SELECT club_id, created_at FROM chat.messages WHERE created_at > $1 AND system_kind IS NULL\n               UNION ALL\n               SELECT club_id, created_at FROM calendar.events WHERE created_at > $1\n               UNION ALL\n               SELECT e.club_id, r.updated_at FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id\n                WHERE r.updated_at > $1\n               UNION ALL\n               SELECT g.club_id, c.at FROM goals.checkins c JOIN goals.goals g ON g.id = c.goal_id WHERE c.at > $1\n               UNION ALL\n               SELECT g.club_id, m.at FROM goals.milestone_marks m JOIN goals.items i ON i.id = m.item_id\n                 JOIN goals.goals g ON g.id = i.goal_id WHERE m.at > $1\n           ), per_club AS (SELECT club_id, max(at) AS at FROM latest GROUP BY club_id)\n           UPDATE discovery.club_cards c SET last_activity_at = p.at\n           FROM per_club p\n           WHERE c.club_id = p.club_id AND (c.last_activity_at IS NULL OR c.last_activity_at < p.at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c6d5d6d6832e7a6ffdf465a331fa298d1f237f35d7efd386218f400049915b2"
+}

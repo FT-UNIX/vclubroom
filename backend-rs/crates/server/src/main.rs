@@ -148,6 +148,7 @@ async fn run(roles: Roles) -> Result<(), String> {
         ));
         tasks.spawn(platform::outbox::clean_up_periodically(pool.clone(), outbox, stopped(stopping.clone())));
         tasks.spawn(social::status::end_expired_busy_periodically(pool.clone(), stopped(stopping.clone())));
+        tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");

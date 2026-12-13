@@ -332,3 +332,23 @@ async fn a_sole_owners_events_stay_put() {
     assert_eq!(moved, 0);
     assert_eq!(host_of(&w.pool, event).await, w.owner.user);
 }
+
+/// #1180 (QS-1): a club's next event shows however far ahead it is, and only to people who can read its space.
+#[tokio::test]
+async fn the_next_events_show_however_far_ahead() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let september = schedule(&w, "Back to school", now + Duration::days(200), now).await;
+    let soon = schedule(&w, "Board games", now + Duration::days(20), now).await;
+    schedule(&w, "Last week", now - Duration::days(7), now - Duration::days(30)).await;
+    let mut conn = w.pool.acquire().await.unwrap();
+    let next = calendars::next(&mut conn, w.member, Some(w.club), false, now, 3).await.unwrap();
+    assert_eq!(next.iter().map(|e| e.id).collect::<Vec<_>>(), [soon, september]);
+    let one = calendars::next(&mut conn, w.member, None, true, now + Duration::days(21), 1).await.unwrap();
+    assert_eq!(one.iter().map(|e| e.id).collect::<Vec<_>>(), [september], "my clubs, after a date");
+    let stranger = Actor { user: identity::test_person(&w.pool, "stranger", None).await, admin: false };
+    assert!(
+        calendars::next(&mut conn, stranger, Some(w.club), false, now, 3).await.unwrap().is_empty(),
+        "members only"
+    );
+}
