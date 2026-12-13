@@ -149,6 +149,7 @@ function listed(names: string[]) {
 function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: ClubGroup | null; onClose: () => void }) {
   const remove = useDeleteGroup(clubId);
   const shown = useLastNonNull(group);                         // keeps its name while the dialog fades out
+  // load-state: an optional line in the confirm (the spaces it closes); without it the dialog still deletes
   const { data: spaces = [] } = useSpacesOfClub(clubId, group !== null);
   // R2C-20: which spaces it closes (those open to this group only, among the ones I can see), and for how many people
   const closing = spaces.filter((space) => !space.archived
