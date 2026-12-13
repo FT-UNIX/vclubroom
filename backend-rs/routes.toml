@@ -292,6 +292,8 @@ route = [
   { method = "POST", path = "/api/public/password-reset",                                served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "POST", path = "/api/public/password-reset/confirm",                        served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "GET", path = "/api/public/sign-in-link",                                   served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
+  { method = "POST", path = "/api/public/sign-in-link",                                  served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
+  { method = "GET", path = "/api/public/sign-in-link/preview",                           served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
   { method = "GET", path = "/api/public/status",                                         served = "rust", crate = "ops", role = "public", java = "ops/PublicStatusController", note = "Rust since S14: per-row health; the entries app, database, sessions, storage and email are deprecated (group null), and removing them needs the owner" },
   { method = "POST", path = "/api/public/support/cant-log-in",                           served = "java", crate = "admin", role = "api", java = "support/CantLogInController" },
   { method = "GET", path = "/api/reactions",                                             served = "rust", crate = "posts", role = "api", java = "forum/ReactionController" },
