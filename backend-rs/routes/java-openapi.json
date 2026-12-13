@@ -4047,6 +4047,9 @@
           "sentToAdmins" : {
             "type" : "boolean"
           },
+          "snapshot" : {
+            "$ref" : "#/components/schemas/Snapshot"
+          },
           "targetAuthor" : {
             "$ref" : "#/components/schemas/UserSummary"
           },
@@ -4492,6 +4495,27 @@
       "SlugRequest" : {
         "properties" : {
           "slug" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Snapshot" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "changed" : {
+            "type" : "string"
+          },
+          "pictures" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MediaView"
+            },
+            "type" : "array"
+          },
+          "text" : {
             "type" : "string"
           }
         },
