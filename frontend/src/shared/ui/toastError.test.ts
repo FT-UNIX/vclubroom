@@ -28,4 +28,14 @@ describe("toastError (FC2-2)", () => {
     toastError(new ApiError(404, { status: 404 }), "save your answer", { refresh: { client: { invalidateQueries } as never, keys: [["event", "e1"]] } });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["event", "e1"] });
   });
+
+  it("offers a failure's link as the toast's action", () => {
+    const go = vi.fn();
+    toastError(new ApiError(409, { status: 409, code: "TOO_MANY_FRIEND_REQUESTS", detail: "You have 50 friend requests waiting." }), "send the request", { go });
+    const action = (vi.mocked(toast.error).mock.calls[0]![1] as { action: { label: string; onClick: () => void } }).action;
+    expect(action.label).toBe("Requests");
+    action.onClick();
+    expect(go).toHaveBeenCalledWith("/people/requests");
+  });
 });
+

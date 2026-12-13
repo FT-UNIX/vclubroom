@@ -55,4 +55,29 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     expect(failureText(paused(900), { action: "save" }).text).toBe("Too many tries. Wait 15 minutes and try again, or reset your password.");
     expect(passwordPausedMinutes(api(429))).toBeNull();
   });
+
+  it("words the limits with the number the server names, and points to Requests (limits pass)", () => {
+    const limited = (code: string, detail: string) => failureText(api(409, { code, detail }), { action: "send" });
+    expect(limited("TOO_MANY_PENDING_REQUESTS", "You already have 3 club requests waiting for review.").text)
+      .toBe("You already have 3 clubs waiting for approval. You can ask for another once one is decided.");
+    const friends = limited("TOO_MANY_FRIEND_REQUESTS", "You have 50 friend requests waiting. Cancel some before sending more.");
+    expect(friends.text).toBe("You have 50 friend requests waiting for an answer. Cancel some in People › Requests to send more.");
+    expect(friends.link).toEqual({ label: "Requests", to: "/people/requests" });
+    expect(limited("TOO_MANY_ATTACHMENTS", "Up to 10 attachments per message.").text).toBe("You can attach up to 10 files to one message.");
+    expect(limited("PROFILE_TOO_MANY_LINKS", "Up to 5 links.").text).toBe("You can add up to 5 links.");
+    expect(limited("COMMUNITY_TOO_MANY_IMAGES", "A post can have up to 4 images.").text).toBe("A post can have up to 4 pictures.");
+    expect(limited("COMMUNITY_TOO_MANY_IMAGES", "").text).not.toMatch(/images/);
+  });
+
+  it("says how long to wait from Retry-After, in seconds or whole minutes from 60 up (RATE_LIMITED)", () => {
+    const wait = (retryAfter?: number) => failureText(api(429, { code: "RATE_LIMITED", retryAfter }), { action: "send" }).text;
+    expect(wait(1)).toBe("That's a lot at once. Try again in 1 second.");
+    expect(wait(30)).toBe("That's a lot at once. Try again in 30 seconds.");
+    expect(wait(60)).toBe("That's a lot at once. Try again in 1 minute.");
+    expect(wait(125)).toBe("That's a lot at once. Try again in 3 minutes.");
+    expect(wait()).toBe("That's a lot at once. Try again in a minute.");
+    // the developer API's own limits keep the server's words
+    expect(failureText(api(429, { code: "RATE_LIMIT_PUBLIC_BURST", detail: "Slow down: 10 a second." }), { action: "send" }).text).toBe("Slow down: 10 a second.");
+  });
 });
+

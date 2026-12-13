@@ -49,7 +49,39 @@ export interface Failure {
   errorId?: string;
   /** A 400's field errors, for the form to show under each field (FC2-4). */
   fields?: { field: string; message: string }[];
+  /** Where the words point: "People › Requests" for too many friend requests. A toast offers it as its action. */
+  link?: { label: string; to: string };
 }
+
+/** The first whole number in the server's own text: the limit it names ("Up to 10 links."). */
+function limitIn(error: ApiError): number | null {
+  const found = /\d+/.exec(error.problem?.detail ?? "");
+  return found ? Number(found[0]) : null;
+}
+
+/** "Try again in 30 seconds." / "in 2 minutes." from Retry-After: 60 or more in whole minutes, rounded up. */
+export function waitWords(seconds: number | undefined): string {
+  if (!seconds || seconds <= 0) return "That's a lot at once. Try again in a minute.";
+  if (seconds < 60) { const s = Math.ceil(seconds); return `That's a lot at once. Try again in ${s} ${s === 1 ? "second" : "seconds"}.`; }
+  const minutes = Math.ceil(seconds / 60);
+  return `That's a lot at once. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+}
+
+/**
+ * The limits pass (failure-copy.md, 2026-12-13): the client's words, with the number the server names. The pickers and
+ * buttons stop at the limit first, so most of these are only fallbacks.
+ */
+const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">> = {
+  TOO_MANY_PENDING_REQUESTS: (e) => { const n = limitIn(e); return { text: n === null
+    ? "You already have clubs waiting for approval. You can ask for another once one is decided."
+    : `You already have ${n} ${n === 1 ? "club" : "clubs"} waiting for approval. You can ask for another once one is decided.` }; },
+  TOO_MANY_FRIEND_REQUESTS: (e) => { const n = limitIn(e); return {
+    text: `You have ${n === null ? "too many" : n} friend requests waiting for an answer. Cancel some in People › Requests to send more.`,
+    link: { label: "Requests", to: "/people/requests" } }; },
+  TOO_MANY_ATTACHMENTS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many files for one message." : `You can attach up to ${n} files to one message.` }; },
+  PROFILE_TOO_MANY_LINKS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many links." : `You can add up to ${n} links.` }; },
+  COMMUNITY_TOO_MANY_IMAGES: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many pictures for one post." : `A post can have up to ${n} pictures.` }; },
+};
 
 export const OFFLINE_TEXT = "You're offline. We'll try again when you're back.";
 
@@ -123,6 +155,8 @@ export const APPROVED_CODES: Record<string, string | null> = {
   PUSH_ENDPOINT_NOT_ALLOWED: "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.",
   RULES_UNCHANGED: null,
   BUSY_DURATION_INVALID: "Choose how long to be Busy.",
+  RATE_LIMIT_PUBLIC_BURST: null,                // developer API only: the server's text stays (limits pass)
+  RATE_LIMIT_PUBLIC_PER_HOUR: null,
 };
 
 /** A request that never reached the server, or never came back: fetch's TypeError, an abort or a timeout, or offline. */
@@ -151,6 +185,9 @@ export function failureText(error: unknown, { action, known = {} }: {
   if (paused !== null) return { text: `Too many tries. Wait ${paused === 1 ? "1 minute" : `${paused} minutes`} and try again, or reset your password.`, retry: false, refresh: false };
   const own = code ? known[code] : undefined;
   if (own !== undefined) return { text: typeof own === "function" ? own(error) : own, retry: false, refresh: status === 404 || status === 409 || status === 410 };
+  const limit = code ? LIMITS[code] : undefined;
+  if (limit) return { ...limit(error), retry: false, refresh: false };
+  if (code === "RATE_LIMITED" || (status === 429 && !code)) return { text: waitWords(error.problem?.retryAfter), retry: true, refresh: false };
   if (code && code in APPROVED_CODES) {
     const text = APPROVED_CODES[code] ?? error.problem?.detail ?? "";
     if (text) return { text, retry: false, refresh: status === 404 || status === 409 || status === 410 };
@@ -162,9 +199,7 @@ export function failureText(error: unknown, { action, known = {} }: {
   if (status === 404 || status === 410) return { text: "This was deleted or archived.", retry: false, refresh: true };
   if (status === 409) return { text: "Someone changed this. Here's the latest.", retry: false, refresh: true };
   if (status === 413) return { text: APPROVED_CODES.MEDIA_TOO_LARGE!, retry: false, refresh: false };
-  // TO REVIEW: the client already words a 429 from Retry-After ("Try again in 30 seconds.", E25-S03), kept over FC2-1's
-  // fixed "in a minute" since it says the real wait
-  if (status === 429) return { text: error.problem?.detail || "That's a lot at once. Try again in a minute.", retry: true, refresh: false };
+  if (status === 429) return { text: error.problem?.detail || waitWords(error.problem?.retryAfter), retry: true, refresh: false };
   if (status >= 500) return { text: "Something went wrong on our side. Try again.", retry: true, refresh: false, errorId };
   return { text: `Couldn't ${action}. Try again.`, retry: true, refresh: false };
 }
