@@ -38,11 +38,14 @@ class ClubLifecycleListener {
     private final MembershipAdmission admission;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
 
     ClubLifecycleListener(ClubRoleRepository roles, MembershipRepository memberships, JoinRequestRepository joinRequests,
                           OwnershipInvitationRepository invitations, MembershipAdmission admission,
                           ApplicationEventPublisher events, Clock clock,
-                          pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks) {
+                          pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks,
+                          pt.vclubroom.club.api.ClubCatalog clubs) {
+        this.clubs = clubs;
         this.inviteLinks = inviteLinks;
         this.roles = roles;
         this.memberships = memberships;
@@ -75,12 +78,17 @@ class ClubLifecycleListener {
      */
     @ApplicationModuleListener
     void on(ClubArchived event) {
+        // #1206: a late delivery (the club restored meanwhile) closes nothing, and never what came after the archival.
+        if (clubs.findById(event.clubId()).map(c -> c.status() != ClubStatus.ARCHIVED).orElse(true)) {
+            return;
+        }
         Instant now = clock.instant();
-        var requesters = joinRequests.pendingRequesters(event.clubId());
-        var invitees = invitations.pendingInvitees(event.clubId());
-        joinRequests.cancelAllPending(event.clubId(), now);
-        invitations.expireAllPending(event.clubId(), now);
-        inviteLinks.revokeAll(event.clubId(), now);
+        Instant before = event.occurredAt();
+        var requesters = joinRequests.pendingRequesters(event.clubId(), before);
+        var invitees = invitations.pendingInvitees(event.clubId(), before);
+        joinRequests.cancelAllPending(event.clubId(), before, now);
+        invitations.expireAllPending(event.clubId(), before, now);
+        inviteLinks.revokeAll(event.clubId(), before, now);
         if (!requesters.isEmpty() || !invitees.isEmpty()) {
             events.publishEvent(new PendingClosedByArchive(event.clubId(), event.name(), requesters, invitees, now));
         }

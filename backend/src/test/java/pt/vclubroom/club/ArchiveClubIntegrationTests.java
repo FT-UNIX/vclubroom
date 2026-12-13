@@ -281,6 +281,35 @@ class ArchiveClubIntegrationTests {
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CLUB_NOT_ARCHIVED"));
     }
 
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher publisher;
+
+    /** #1206: the archival delivered again after a restore closes nothing: not what waits now, nor what came since. */
+    @Test
+    void aLateArchivalAfterARestoreClosesNothing() throws Exception {
+        send(post("/api/clubs/{id}/archive", clubId), founder, "{}").andExpect(status().isOk());
+        ClubArchived archived = events.stream(ClubArchived.class).filter(e -> e.clubId().equals(clubId)).findFirst().orElseThrow();
+        await().atMost(Duration.ofSeconds(10)).until(() -> completedArchivals() == 1);
+        send(post("/api/clubs/{id}/restore", clubId), founder, "").andExpect(status().isOk());
+        UUID later = UUID.randomUUID();
+        send(post("/api/clubs/{id}/join", clubId), later, "{}").andExpect(status().isAccepted());
+        String token = inviteLink();
+
+        tx.executeWithoutResult(s -> publisher.publishEvent(archived));                  // delivered again, late
+        await().atMost(Duration.ofSeconds(20)).until(() -> completedArchivals() == 2);
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(later, false)))
+            .andExpect(jsonPath("$.pendingRequest").exists());
+        mvc.perform(get("/api/public/invites/{token}", token)).andExpect(jsonPath("$.state").value("ACTIVE"));   // not revoked
+    }
+
+    /** How many times membership finished handling this club's archival. */
+    private int completedArchivals() {
+        return jdbc.queryForObject("""
+            select count(*) from public.event_publication
+            where listener_id like '%ClubLifecycleListener%' and event_type like '%ClubArchived' and serialized_event like ?
+              and completion_date is not null""", Integer.class, "%" + clubId + "%");
+    }
+
     /** #1206: after 30 days only a revival brings it back; an admin's archival is the admins' to restore. */
     @Test
     void restoringEndsAfterThirtyDaysAndAdminsArchivalsAreTheirs() throws Exception {
