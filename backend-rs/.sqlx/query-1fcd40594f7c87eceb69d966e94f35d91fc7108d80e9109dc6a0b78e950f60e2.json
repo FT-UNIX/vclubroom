@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (\n                   SELECT id FROM forum.comments WHERE deleted_at < $1 AND body <> ''\n                     AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'COMMENT' AND r.target_id = comments.id::text)\n                   ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),\n               blanked AS (UPDATE forum.comments c SET body = '' FROM gone WHERE c.id = gone.id RETURNING c.id)\n               SELECT count(*) AS \"rows!\" FROM blanked",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1fcd40594f7c87eceb69d966e94f35d91fc7108d80e9109dc6a0b78e950f60e2"
+}
