@@ -1,6 +1,6 @@
 import { type ComponentProps, type ComponentType, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { lazyPart, partFailedText } from "@/shared/lib/lazyPart";
+import { lazyPart, partFailedText, StaleCode } from "@/shared/lib/lazyPart";
 import type { RemoveWithReasonDialog as Eager } from "./RemoveWithReasonDialog";
 
 type Props = ComponentProps<typeof Eager>;
@@ -14,7 +14,8 @@ export const preloadRemoveWithReasonDialog = part.preload;
 
 /**
  * RemoveWithReasonDialog, loaded on first open and then kept mounted, so closing still animates (like ReportDialog).
- * F465-2: if its code doesn't come, the page stays, a toast says why, and the next press tries again.
+ * F465-2: if its code doesn't come, the page stays and the next press tries again. After a deploy the update bar says
+ * it (F481-2), so the dialog just closes; otherwise a toast says why.
  */
 export function RemoveWithReasonDialog(props: Props) {
   const [Dialog, setDialog] = useState<ComponentType<Props> | undefined>(() => part.loaded());
@@ -22,9 +23,9 @@ export function RemoveWithReasonDialog(props: Props) {
   useEffect(() => {
     if (!open || Dialog) return;
     let live = true;
-    part.load().then((loaded) => { if (live) setDialog(() => loaded); }, () => {
+    part.load().then((loaded) => { if (live) setDialog(() => loaded); }, (error: unknown) => {
       if (!live) return;
-      toast.error(partFailedText());
+      if (!(error instanceof StaleCode)) toast.error(partFailedText());
       onClose();                                                  // so the next press opens it (and loads) again
     });
     return () => { live = false; };
