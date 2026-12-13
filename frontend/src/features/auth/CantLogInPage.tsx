@@ -24,7 +24,8 @@ export function CantLogInPage() {
   const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";
   const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: chosen as string, proof: "" });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
-  const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
+  // HS-2 (#1200): the answer's reference ("T-214") is what the person quotes, and what the confirmation email repeats
+  const send = useMutation({ mutationFn: async () => (await api.POST("/api/public/support/cant-log-in", { body: form })).data?.ticket });
   return (
     <div className="mx-auto max-w-md py-10">
       <Card>
@@ -35,7 +36,8 @@ export function CantLogInPage() {
         <CardContent>
           {send.isSuccess ? (
             <div className="space-y-3 text-sm">
-              <p>Thanks. We've got your ticket and will email {form.email} when someone has looked at it. You don't need to send it again.</p>
+              <p role="status" className="font-semibold">{send.data ? `Request ${send.data} sent.` : "Request sent."} We'll email you at {form.email}.</p>
+              <p className="text-muted-foreground">You don't need to send it again. The email has a link to answer on the request's page.</p>
               <Link to="/login" className="text-link underline underline-offset-4">Back to log in</Link>
             </div>
           ) : (

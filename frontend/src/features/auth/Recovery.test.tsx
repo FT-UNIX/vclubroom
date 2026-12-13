@@ -28,7 +28,8 @@ describe("Recovery through support (E37-S06)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/public/support/cant-log-in",
       { body: expect.objectContaining({ fortyTwoLogin: "alogin", email: "ana@example.test", what: "FORGOT_PASSWORD" }) }));
-    expect(await screen.findByText(/will email ana@example.test/)).toBeTruthy();
+    // HS-2 (#1200): the reference to quote
+    expect((await screen.findByRole("status")).textContent).toBe("Request T-9 sent. We'll email you at ana@example.test.");
   });
 
   it("after a temporary password, the person picks their own before anything else", async () => {
