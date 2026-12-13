@@ -1,5 +1,7 @@
 package pt.vclubroom.identity.infrastructure.security;
 
+import java.time.Clock;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
@@ -19,16 +21,27 @@ import pt.vclubroom.shared.error.ConflictException;
 @Component
 public class FortyTwoOAuth2UserService implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {
 
-    private final DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
+    private final OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate;
     private final FortyTwoProfileMapper mapper;
     private final UserProvisioningService provisioning;
     private final pt.vclubroom.identity.application.SignInMethodsService signInMethods;
+    private final Clock clock;
 
+    @Autowired
     public FortyTwoOAuth2UserService(FortyTwoProfileMapper mapper, UserProvisioningService provisioning,
-                                     pt.vclubroom.identity.application.SignInMethodsService signInMethods) {
+                                     pt.vclubroom.identity.application.SignInMethodsService signInMethods, Clock clock) {
+        this(new DefaultOAuth2UserService(), mapper, provisioning, signInMethods, clock);
+    }
+
+    /** With another way of reading 42's /v2/me: for tests. */
+    FortyTwoOAuth2UserService(OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate, FortyTwoProfileMapper mapper,
+                              UserProvisioningService provisioning,
+                              pt.vclubroom.identity.application.SignInMethodsService signInMethods, Clock clock) {
+        this.delegate = delegate;
         this.signInMethods = signInMethods;
         this.mapper = mapper;
         this.provisioning = provisioning;
+        this.clock = clock;
     }
 
     @Override
@@ -37,8 +50,18 @@ public class FortyTwoOAuth2UserService implements OAuth2UserService<OAuth2UserRe
         FortyTwoProfile profile = mapper.map(raw.getAttributes());
         ProvisionedUser user;
         try {
-            java.util.Optional<java.util.UUID> linking = FortyTwoLinkIntent.current();     // E37-S01: from Settings
-            user = linking.isPresent() ? signInMethods.completeLink(linking.get(), profile) : provisioning.provisionFromFortyTwo(profile);
+            // E37-S01: a link from Settings. #1414: while one is going, this never signs anyone in; an expired one fails.
+            java.util.Optional<FortyTwoLinkIntent.Pending> linking = FortyTwoLinkIntent.current(clock.instant());
+            if (linking.isPresent() && linking.get().expired()) {
+                throw new OAuth2AuthenticationException(new OAuth2Error("link_expired"),
+                    "Linking 42 took more than five minutes. Start again from Settings.");
+            }
+            if (linking.isPresent()) {
+                user = signInMethods.completeLink(linking.get().userId(), profile);
+                FortyTwoLinkIntent.markLinked();
+            } else {
+                user = provisioning.provisionFromFortyTwo(profile);
+            }
         } catch (ConflictException e) {
             throw new OAuth2AuthenticationException(new OAuth2Error("login_conflict"), e.getMessage());
         }
