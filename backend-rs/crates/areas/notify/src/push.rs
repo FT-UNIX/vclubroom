@@ -318,8 +318,8 @@ pub async fn queue(
     if devices.is_empty() {
         return Ok(0);
     }
-    let quotes = matches!(draft.kind, Type::NewComment | Type::NewReply);
-    let hidden: Vec<Uuid> = if quotes {
+    // #541: with "Show message text in push" off, only a body in Clubroom's own words reaches the lock screen
+    let hidden: Vec<Uuid> = if draft.body.is_some() && !draft.kind.body_is_ours() {
         sqlx::query_scalar!(
             "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
             &recipients

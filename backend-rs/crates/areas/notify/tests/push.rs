@@ -220,7 +220,21 @@ async fn message_text_can_stay_off_the_lock_screen() {
     dispatch::handle(&pool, &tell(Type::NewComment, &key, &[ana]), NOW).await.unwrap();
     let payload = &queued(&pool, phone).await[0];
     assert_eq!(payload["title"], "Carol commented on your post");
-    assert_ne!(payload["body"], "Nice photo!");
+    assert_eq!(payload["body"], "Open Clubroom to read it.");
+
+    // #541: not only comments: any body someone wrote stays off; Clubroom's own words (a reminder's when and where) stay
+    let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
+    preferences::save(&mut c, ana, &[on(Type::NewPost), on(Type::SupportTicketReplied), on(Type::EventReminder)])
+        .await
+        .unwrap();
+    for (i, kind) in [Type::NewPost, Type::SupportTicketReplied, Type::EventReminder].into_iter().enumerate() {
+        dispatch::handle(&pool, &tell(kind, &format!("{key}-{i}"), &[ana]), NOW).await.unwrap();
+    }
+    let bodies: Vec<Value> = queued(&pool, phone).await.iter().skip(1).map(|p| p["body"].clone()).collect();
+    assert_eq!(bodies, [json!("Open Clubroom to read it."), json!("Open Clubroom to read it."), json!("Nice photo!")]);
+    assert!(
+        !Type::NewPost.body_is_ours() && !Type::ClubArchived.body_is_ours() && !Type::ReportReceived.body_is_ours()
+    );
 }
 
 #[tokio::test]

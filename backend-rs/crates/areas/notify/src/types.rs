@@ -224,6 +224,31 @@ impl Type {
         !matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived)
     }
 
+    /// #541: whether its push body is only Clubroom's own words (when and where, what to do next), so it stays on
+    /// the lock screen with "Show message text in push" off. Every other body can carry what someone wrote (a post's
+    /// excerpt, a reply, a reason) and is replaced then.
+    #[must_use]
+    pub const fn body_is_ours(self) -> bool {
+        matches!(
+            self,
+            Self::EventReminder
+                | Self::GoalDueSoon
+                | Self::AccessTokenExpiring
+                | Self::TwoFactorReset
+                | Self::SignInMethodChanged
+                | Self::PasswordResetLink
+                | Self::SignInLink
+                | Self::AccessRestored
+                | Self::AccountMerged
+                | Self::ClubroomNameAssigned
+                | Self::FtLoginShownAgain
+                | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ProfilePictureRemoved
+                | Self::TwoFactorLockouts
+        )
+    }
+
     /// Push when nobody chose otherwise (PU-3's "On by default"). Locked types push whatever was stored.
     #[must_use]
     pub const fn push_default(self) -> bool {
