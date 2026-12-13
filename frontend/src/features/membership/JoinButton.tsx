@@ -123,11 +123,15 @@ function LeaveDialog({ club, owner, open, onClose }: { club: JoinableClub; owner
                      onConfirm={() => { if (ownership) navigate(ownership); return Promise.resolve(); }} />
     );
   }
-  const comeBack = club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again.";
+  const { data: me } = useMe();
+  const comeBack = club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again.";
+  // F1079-3: the owner who stays, named (this dialog only opens for a non-last owner)
+  const other = summary?.owners?.find((person) => person.id !== me?.id);
+  const otherName = other?.displayName || other?.login || "another owner";
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    // R2C-12: an owner leaving stops being an owner too; stepping down keeps them a member
-                   description={owner ? `You also stop being an owner. Step down in Settings › Ownership instead to stay a member. ${comeBack}` : comeBack}
+                   description={owner ? `You'll stop being an owner; ${otherName} stays as owner. To stay a member, step down in Settings › Ownership instead. ${comeBack}` : comeBack}
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
                    onConfirm={() => leave.mutateAsync(undefined).then(() => {

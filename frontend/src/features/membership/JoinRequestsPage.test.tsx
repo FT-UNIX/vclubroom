@@ -73,7 +73,7 @@ describe("JoinRequestsPage", () => {
     backend({ member: true, owner: false, roles: [], permissions: [] }, []);
     renderPage();
 
-    expect(await screen.findByText("Only approvers see join requests")).toBeTruthy();
+    expect(await screen.findByText("This page isn't available.")).toBeTruthy();
     expect(api.GET).not.toHaveBeenCalledWith("/api/clubs/{clubId}/join-requests", expect.anything());
   });
 });

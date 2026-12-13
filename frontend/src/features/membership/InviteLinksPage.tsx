@@ -13,6 +13,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useMyMembership, useRevokeInviteLink } from "./api";
 import { can } from "./can";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
 const EXPIRIES = [
@@ -57,7 +58,8 @@ export function InviteLinksPage() {
 
   // R2C-5: opened by its address without the permission, the page says so like the other settings tabs
   if (membership && !allowed) {
-    return <EmptyState icon={LockIcon} title="Only approvers see invite links" description="Ask an owner for a role with the Approve members permission." />;
+    // F1079-4 (as F368-4, NX-3): club settings pages someone can't use read as not available
+    return <NotFoundState pageTitle="Page isn't available" icon={LockIcon} title="This page isn't available." />;
   }
   return (
     <div className="space-y-6">

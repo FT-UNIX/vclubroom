@@ -10,6 +10,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembership } from "./api";
 import { can } from "./can";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
@@ -28,7 +29,8 @@ export function JoinRequestsPage() {
 
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
-    return <EmptyState icon={LockIcon} title="Only approvers see join requests" description="Ask an owner for a role with the Approve members permission." />;
+    // F1079-4 (as F368-4, NX-3): club settings pages someone can't use read as not available
+    return <NotFoundState pageTitle="Page isn't available" icon={LockIcon} title="This page isn't available." />;
   }
   if (!requests) return <FullPageSpinner />;
   const waiting = requests.filter((request) => !undo.isHidden(request.id ?? ""));

@@ -215,10 +215,10 @@ function AssignRolesDialog({ clubId, member, held, roles: clubRoles, onClose }: 
             </fieldset>
           )}
         {warned && locksMeOut && (
-          <p role="alert" className="text-sm text-destructive-ink">You'll lose Manage roles and leave this page.</p>
+          <p role="alert" className="text-sm text-destructive-ink">You'll lose Manage roles and won't be able to undo this yourself.</p>
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={onClose}>{warned && locksMeOut ? "Keep it" : "Cancel"}</Button>
           <Button disabled={assign.isPending || custom.length === 0} onClick={onSave}>
             {warned && locksMeOut ? "Save anyway" : "Save roles"}
           </Button>

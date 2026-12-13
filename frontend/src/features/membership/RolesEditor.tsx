@@ -139,9 +139,9 @@ function RoleDialog({ clubId, role, catalogue, held, locksMeOut, everyone, onClo
     // R2C-17 and R2C-18: say what saving does before it happens, once; the second Save goes ahead
     const added = [...permissions].filter((p) => !(role?.permissions ?? []).includes(p));
     const next = locksMeOut(permissions)
-      ? "You'll lose Manage roles and leave this page."
+      ? "You'll lose Manage roles and won't be able to undo this yourself."
       : system && added.length
-        ? `All ${everyone} ${everyone === 1 ? "member" : "members"} will be able to ${added.map((p) => (catalogue.find((c) => c.code === p)?.label ?? p).toLowerCase()).join(", ")}, and so will everyone who joins.`
+        ? `All ${everyone} ${everyone === 1 ? "member" : "members"} will be able to ${listed(added.map((p) => (catalogue.find((c) => c.code === p)?.label ?? p).toLowerCase()))}, and so will everyone who joins.`
         : null;
     if (next && warning !== next) { setWarning(next); return; }
     const body = system ? { permissions: [...permissions] } : { name: name.trim(), color, permissions: [...permissions] };
@@ -196,7 +196,8 @@ function RoleDialog({ clubId, role, catalogue, held, locksMeOut, everyone, onClo
         </fieldset>
         {warning && <p role="alert" className="text-sm text-destructive-ink">{warning}</p>}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          {/* F1079-1: after a warning, the way back says what it does */}
+          <Button variant="ghost" onClick={onClose}>{warning ? "Keep it" : "Cancel"}</Button>
           <Button disabled={(!system && !name.trim()) || save.isPending} onClick={onSave}>
             {warning ? "Save anyway" : role ? "Save" : "Create role"}
           </Button>
@@ -224,7 +225,7 @@ function DeleteRoleDialog({ clubId, role, locksMeOut, onClose }: {
     : count <= 3 ? listed(names.slice(0, count))
       : `${names.slice(0, 3).join(", ")} and ${count - 3} more`;
   const description = count
-    ? `${who} ${count === 1 ? "loses" : "lose"} it, and what it allowed.${locksMeOut ? " You'll lose Manage roles and leave this page." : ""}`
+    ? `${who} ${count === 1 ? "loses" : "lose"} it, and what it allowed.${locksMeOut ? " You'll lose Manage roles and won't be able to undo this yourself." : ""}`
     : "Nobody holds it.";
   return (
     <ConfirmDialog open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
