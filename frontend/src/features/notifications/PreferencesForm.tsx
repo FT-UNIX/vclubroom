@@ -39,8 +39,8 @@ const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined>
   EVENT_REMINDER: { label: "Reminders before events I'm going to" },
   NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
   DIRECT_MESSAGE_MENTION: { label: "Someone mentions me in a group conversation" },
-  GROUP_INVITED: { label: "Someone asks me back into a group I left" },     // #1203, copy to review
-  GROUP_REMOVED: { label: "I'm removed from a group" },
+  GROUP_INVITED: { label: "Someone invites me back into a group I left" },     // #1203, the design lead's words
+  GROUP_REMOVED: { label: "Someone removes me from a group" },
   FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
   FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
   COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
