@@ -9,7 +9,8 @@ export { ForbiddenView } from "./ForbiddenView";
 export { RequireAdmin } from "./RequireAdmin";
 export { RequireAuth } from "./RequireAuth";
 
-export { useMe, type Me } from "./useMe";
+export { useMe, useWhoAmI, type Me } from "./useMe";
+export { ServerAway, TroubleBar } from "./ServerAway";
 export { UserMenu } from "./UserMenu";
 export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";
