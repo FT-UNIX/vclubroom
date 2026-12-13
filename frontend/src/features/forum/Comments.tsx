@@ -118,7 +118,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
         </p>
         {comment.deleted ? (
           // PT-20 (#1185): the same neutral line whoever took it down
-          <p className="text-muted-foreground italic">Deleted.</p>
+          <p className="text-muted-foreground italic">This comment isn't available.</p>
         ) : editing ? (
           <CommentBox label="Edit your comment" initial={comment.body ?? ""} submitLabel="Save" busy={edit.isPending} autoFocus
                       onCancel={() => setEditing(false)}
@@ -141,12 +141,12 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
       </div>
       {comment.canEdit ? (
         <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete your comment?" confirmLabel="Delete comment"
-                       busyLabel="Deleting…" description="Its replies stay, under a note that it was deleted." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
+                       busyLabel="Deleting…" description="Its replies stay." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
       ) : (
         // #1185: someone else's, by a moderator: a reason, and the author is told
         <RemoveWithReasonDialog open={deleting} onClose={() => setDeleting(false)} title={`Remove ${author}'s comment?`} confirmLabel="Remove comment"
                                 description="It disappears for members. They're told the reason and your note, never who removed it."
-                                onConfirm={(removal) => remove.mutateAsync({ commentId: comment.id ?? "", removal }).then(() => { toast.success("Comment removed. They've been told."); })} />
+                                onConfirm={(removal) => remove.mutateAsync({ commentId: comment.id ?? "", removal }).then(() => { toast.success("Comment removed. The author is told."); })} />
       )}
     </div>
     </BlockedContent>

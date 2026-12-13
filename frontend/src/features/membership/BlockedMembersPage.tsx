@@ -1,11 +1,11 @@
 import { BanIcon, LockIcon } from "lucide-react";
-import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { useOutletContext } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { useUndoable } from "@/shared/ui/useUndoable";
 import { type BlockedMember, useBlockedMembers, useMyMembership, useUnblockMember } from "./api";
 import { can } from "./can";
 
@@ -20,17 +20,20 @@ export function BlockedMembersPage() {
   const allowed = can(membership, "MEMBER_REMOVE");
   const { data: blocked } = useBlockedMembers(clubId, allowed);
   const unblock = useUnblockMember(clubId);
+  const undo = useUndoable();
 
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
-    return <EmptyState icon={LockIcon} title="Only people who remove members see this" description="Ask an owner for a role with the Remove members permission." />;
+    return <EmptyState icon={LockIcon} title="Only people who can remove members see this list." description="Ask an owner for a role with the Remove members permission." />;
   }
   if (!blocked) return <FullPageSpinner />;
 
-  const onUnblock = (person: BlockedMember) => unblock.mutate(person.userId ?? "", {
-    onSuccess: () => toast.success(`${person.displayName} can join again.`),
-    onError: (error) => toast.error(error.message || "Couldn't unblock. Try again."),
+  // WQ-2 (PT-1): Undo for 10 s, since blocking again needs the member menu, which they're no longer in
+  const onUnblock = (person: BlockedMember) => undo.run(person.userId ?? "", {
+    message: `${person.displayName} can join again.`,
+    commit: () => unblock.mutateAsync(person.userId ?? ""),
   });
+  const shown = blocked.filter((person) => !undo.isHidden(person.userId ?? ""));
 
   return (
     <section className="space-y-4">
@@ -38,19 +41,19 @@ export function BlockedMembersPage() {
         <h2 className="text-lg font-semibold">Blocked from {club.name ?? "this club"}</h2>
         <p className="text-sm text-muted-foreground">They can't join or ask to join. Unblocking lets them join again like anyone else.</p>
       </div>
-      {blocked.length === 0
+      {shown.length === 0
         ? <EmptyState icon={BanIcon} title="Nobody is blocked" description="People you remove and block show up here." />
         : (
           <ul aria-label={`Blocked from ${club.name ?? "this club"}`} className="divide-y rounded-xl border">
-            {blocked.map((person) => (
+            {shown.map((person) => (
               <li key={person.userId} className="flex flex-wrap items-center gap-3 p-3">
                 <ClubAvatar name={person.displayName ?? ""} url={person.avatarUrl} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm"><span className="font-medium">{person.displayName}</span> <span className="text-muted-foreground">@{person.login}</span></p>
                   {person.blockedAt && <p className="text-xs text-muted-foreground">Blocked {formatRelative(person.blockedAt)}</p>}
                 </div>
-                <Button variant="outline" size="sm" aria-label={`Unblock ${person.displayName}`}
-                        disabled={unblock.isPending && unblock.variables === person.userId} onClick={() => onUnblock(person)}>
+                <Button variant="outline" size="sm" aria-label={`Unblock ${person.displayName}`} className="pointer-coarse:min-h-11"
+                        onClick={() => onUnblock(person)}>
                   Unblock
                 </Button>
               </li>

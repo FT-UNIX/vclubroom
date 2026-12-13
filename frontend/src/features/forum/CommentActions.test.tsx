@@ -80,7 +80,7 @@ describe("Comment actions", () => {
 
     thread = [thread[0]!, { ...thread[1]!, body: undefined, deleted: true, canDelete: false }];
     act(() => live.handlers.get("/topic/posts/p1")?.({ type: "comment.deleted", payload: { postId: "p1", commentId: "c2" } }));
-    expect(await screen.findByText("Deleted.")).toBeTruthy();
+    expect(await screen.findByText("This comment isn't available.")).toBeTruthy();
     thread = saved;
   });
 });

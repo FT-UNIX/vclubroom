@@ -73,7 +73,7 @@ describe("reports (E25-S02)", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/posts/{postId}",
       { params: { path: { postId: "p1" } }, body: { reason: "Rule 9: No spam, scams or piracy" } }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Post removed. They've been told."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Post removed. The author is told."));
   });
 
   it("shows a reported picture as it was, and removes it only with a reason (E42-S02)", async () => {

@@ -4,10 +4,11 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TestRouter } from "@/shared/navigation/testing";
+import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { BlockedMembersPage } from "./BlockedMembersPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), DELETE: vi.fn() } }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 afterEach(() => {
   cleanup();
@@ -28,12 +29,16 @@ function renderPage() {
 }
 
 describe("Blocked from {club} (#1185)", () => {
-  it("lists who is blocked, and unblocks", async () => {
+  it("lists who is blocked, and unblocks with Undo for 10 s (WQ-2)", async () => {
     backend(["MEMBER_REMOVE"], [{ userId: "u2", login: "bob", displayName: "Bob Martins", blockedAt: "2026-12-12T10:00:00Z" }]);
     renderPage();
     expect(await screen.findByRole("heading", { name: "Blocked from Chess Club" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unblock Bob Martins" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bob Martins can join again."));
+    const shown = lastUndoToast(toast);
+    expect(shown.message).toBe("Bob Martins can join again.");
+    expect(api.DELETE).not.toHaveBeenCalled();
+    shown.expire();
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalled());
     expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId: "c1", userId: "u2" } } });
   });
 
@@ -46,7 +51,7 @@ describe("Blocked from {club} (#1185)", () => {
   it("stays closed without the permission", async () => {
     backend([], []);
     renderPage();
-    expect(await screen.findByText("Only people who remove members see this")).toBeTruthy();
+    expect(await screen.findByText("Only people who can remove members see this list.")).toBeTruthy();
     expect(api.GET).not.toHaveBeenCalledWith("/api/clubs/{clubId}/blocked-members", expect.anything());
   });
 });

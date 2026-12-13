@@ -60,14 +60,14 @@ export function PostActions({ post, onDeleteOwn }: {
       {mine ? (
         <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
                        title="Delete your post?"
-                       description={`${comments === 1 ? "Its comment stays" : `Its ${comments} comments stay`}, under a “Post deleted” line.`}
+                       description={comments === 1 ? "Its comment stays." : `Its ${comments} comments stay.`}
                        onConfirm={() => remove.mutateAsync(postId)} />
       ) : (
         // OM-4, PT-20 (#1185): it disappears for members, no "removed by a moderator" line; the author is told why
         <RemoveWithReasonDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Remove post"
                                 title={`Remove ${post.author?.displayName ?? "this"}'s post?`}
                                 description="It disappears for members. They're told the reason and your note, never who removed it."
-                                onConfirm={(removal) => remove.mutateAsync({ postId, removal }).then(() => { toast.success("Post removed. They've been told."); })} />
+                                onConfirm={(removal) => remove.mutateAsync({ postId, removal }).then(() => { toast.success("Post removed. The author is told."); })} />
       )}
     </>
   );

@@ -54,7 +54,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         {post.deleted ? (
           <p className="text-sm text-muted-foreground italic">
             {/* PT-20 (#1185): the one neutral line, whoever took it down */}
-            This post was deleted.
+            This post isn't available.
           </p>
         ) : (
           <>
