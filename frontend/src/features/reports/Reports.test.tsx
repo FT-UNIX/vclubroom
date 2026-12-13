@@ -4,11 +4,16 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { ReportButton } from "./ReportButton";
+import type { Report } from "./api";
 import { ReportQueue } from "./ReportQueue";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+/** A loaded query, as the report pages pass it (#1137). */
+const loaded = (data: Report[]) => ({ data, isPending: false, isError: false, isRefetching: false, refetch: () => undefined });
 
 function renderWith(ui: React.ReactNode) {
   vi.mocked(api.POST).mockResolvedValue({ data: { id: "r1" } } as never);
@@ -43,10 +48,10 @@ describe("reports (E25-S02)", () => {
   });
 
   it("lists open reports without the reporter, and dismisses or marks one handled", async () => {
-    renderWith(<ReportQueue isPending={false} reports={[
+    renderWith(<ReportQueue query={loaded([
       { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" }, details: "again" },
       { id: "r2", targetType: "COMMENT", reason: "OTHER", deleted: true, link: "/posts/p2", targetAuthor: { displayName: "Cy" } },
-    ]} />);
+    ])} />);
 
     const [first, second] = within(screen.getByRole("list", { name: "Reports" })).getAllByRole("listitem");
     expect(within(first).getByText("Buy now")).toBeTruthy();
@@ -54,17 +59,49 @@ describe("reports (E25-S02)", () => {
     expect(within(second).getByText("Already deleted.")).toBeTruthy();
     fireEvent.click(within(first).getByRole("button", { name: "Handled" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Marked handled. The reporter is told it was dealt with."));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. The reporter is told we didn't find a rule broken."));
   });
 
+  it("says when someone else already decided a report, or it's about me, and reads the queue again (RQ-1, #1448)", async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const report: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } };
+    render(<QueryClientProvider client={client}><TestRouter><ReportQueue query={loaded([report])} /></TestRouter></QueryClientProvider>);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "REPORT_ALREADY_HANDLED", detail: "Someone already handled this report." }));
+    fireEvent.click(screen.getByRole("button", { name: "Handled" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Someone already handled this report.", expect.objectContaining({ action: undefined })));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
+
+    invalidate.mockClear();
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "REPORT_ABOUT_YOU", detail: "This report is about you, so someone else will decide it." }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This report is about you, so someone else will decide it.", expect.anything()));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
+  });
+
+  it("keeps the general words, with Try again, when the server fails, and Dismiss and Handled stay focusable while it works", async () => {
+    let fail: (error: unknown) => void = () => {};
+    renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);
+    vi.mocked(api.POST).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Handled" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Dismiss" }).getAttribute("aria-disabled")).toBe("true"));
+    expect(screen.getByRole("button", { name: "Handled" }).hasAttribute("disabled")).toBe(false);   // FC2-5: focus stays
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));                              // ignored while it works
+    expect(api.POST).toHaveBeenCalledTimes(1);
+    fail(new ApiError(500, { status: 500 }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong on our side. Try again.",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
+  });
+
   it("removes a reported post from the club queue in one step, with a reason, and marks it handled (OM-4, #1185)", async () => {
     vi.mocked(api.POST).mockResolvedValue({} as never);
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
-    renderWith(<ReportQueue isPending={false} reports={[
+    renderWith(<ReportQueue query={loaded([
       { id: "r1", targetType: "POST", targetId: "p1", clubId: "c1", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" } },
-    ]} />);
+    ])} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Remove Mo's post?")).toBeTruthy();
@@ -78,16 +115,16 @@ describe("reports (E25-S02)", () => {
 
   it("shows a reported picture as it was, and removes it only with a reason (E42-S02)", async () => {
     vi.mocked(api.POST).mockResolvedValue({} as never);
-    render(<QueryClientProvider client={new QueryClient()}><TestRouter><ReportQueue isPending={false} reports={[
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><ReportQueue query={loaded([
       { id: "r9", targetType: "PROFILE_PICTURE", reason: "INAPPROPRIATE", pictureUrl: "https://media/p.png", link: "/u/mo", targetAuthor: { displayName: "Mo" } },
-    ]} /></TestRouter></QueryClientProvider>);
+    ])} /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("img", { name: "Reported picture of Mo" }).getAttribute("src")).toBe("https://media/p.png");
     expect(screen.queryByRole("button", { name: "Handled" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Remove picture" }) as HTMLButtonElement;
     fireEvent.click(confirm);                                                                    // a reason first
-    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason.")).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "Graphic" } });
     fireEvent.click(confirm);
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/reports/{reportId}/remove-picture",
