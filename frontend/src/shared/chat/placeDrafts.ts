@@ -77,3 +77,10 @@ export function draftsKept(): boolean {
     return false;
   }
 }
+
+/** A send's variables without the draft it came from (the hooks clear that draft; the server never sees it). */
+export function withoutDraft<T extends { draft?: string }>(variables: T): Omit<T, "draft"> {
+  const copy: Partial<T> = { ...variables };
+  delete copy.draft;
+  return copy as Omit<T, "draft">;
+}

@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { communityKeys as keys } from "./keys";
-import { writeDraft } from "@/shared/chat/placeDrafts";
+import { withoutDraft, writeDraft } from "@/shared/chat/placeDrafts";
 
 export type Topic = components["schemas"]["TopicView"];
 export type AdminTopic = components["schemas"]["AdminTopicView"];
@@ -48,8 +48,8 @@ export type NewPost = { topicId?: string; body: string; mediaIds: string[]; repl
 export function usePublish() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ draft: _draft, ...post }: NewPost & { draft?: string }) => {
-      const { data, error } = await api.POST("/api/community/posts", { body: post });
+    mutationFn: async (variables: NewPost & { draft?: string }) => {
+      const { data, error } = await api.POST("/api/community/posts", { body: withoutDraft(variables) });
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't post.");
       return data as CommunityPost;
     },
