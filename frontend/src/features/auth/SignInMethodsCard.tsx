@@ -154,7 +154,7 @@ export function SignInMethodsCard() {
           <Input id="new-sign-in-password-again" type="password" autoComplete="new-password" placeholder="New password again" aria-label="New password again"
                  value={again} onChange={(e) => setAgain(e.target.value)} />
           {tooShort && <p className="text-xs text-destructive">At least {MIN} characters.</p>}
-          {mismatch && <p className="text-xs text-destructive">The two passwords differ.</p>}
+          {mismatch && <p className="text-xs text-destructive">The two passwords don't match.</p>}
           <Button type="submit" size="sm" disabled={next.length < MIN || again !== next || run.isPending}>Set password</Button>
         </form>
       )}

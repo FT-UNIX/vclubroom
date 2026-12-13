@@ -81,7 +81,7 @@ export function ResetPasswordPage() {
           <FieldLabel htmlFor="reset-again">New password again</FieldLabel>
           <Input id="reset-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         </Field>
-        {again.length > 0 && again !== next && <p className="text-xs text-destructive">The two passwords differ.</p>}
+        {again.length > 0 && again !== next && <p className="text-xs text-destructive">The two passwords don't match.</p>}
         {reset.isError && (
           <p role="alert" className="text-sm text-destructive">
             {reset.error.message} {invalid && <Link to="/forgot-password" className="text-link underline underline-offset-4">Ask for a new link</Link>}

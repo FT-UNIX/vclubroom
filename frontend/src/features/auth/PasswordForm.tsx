@@ -82,7 +82,7 @@ export function PasswordForm() {
         <Input ref={againRef} id="new-password-again" type="password" autoComplete="new-password" value={again}
                aria-invalid={mismatch || undefined} aria-describedby={mismatch ? "new-password-again-error" : undefined}
                onChange={(e) => setAgain(e.target.value)} />
-        {mismatch && <p id="new-password-again-error" className="text-xs font-medium text-destructive-ink">The two don't match.</p>}
+        {mismatch && <p id="new-password-again-error" className="text-xs font-medium text-destructive-ink">The two passwords don't match.</p>}
       </Field>
       <Button type="submit" busy={change.isPending}>Change password</Button>
     </form>
