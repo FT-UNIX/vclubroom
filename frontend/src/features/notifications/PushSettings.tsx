@@ -1,7 +1,7 @@
 import { BellIcon, BellOffIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Link } from "@/shared/navigation";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { formatDate, formatRelative } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -15,7 +15,7 @@ import {
 } from "./push";
 import { useQuietHoursOffer } from "./QuietHours";
 
-const BLOCKED = "Notifications are blocked in this browser. You can allow them in Settings.";
+const BLOCKED = "Notifications are blocked in this browser. Allow them in the browser's site settings.";
 
 /** After Turn on (PU-1): the browser's answer, said. Shared by Settings and the offer cards. */
 export function sayOutcome(outcome: TurnOnOutcome, offerQuietHours?: () => unknown) {
@@ -23,7 +23,8 @@ export function sayOutcome(outcome: TurnOnOutcome, offerQuietHours?: () => unkno
     toast.success("Push is on for this device.");
     void offerQuietHours?.();                               // #1315: the one-time quiet hours offer
   }
-  else if (outcome === "denied") toast(BLOCKED, { action: { label: "Settings", onClick: () => window.location.assign("/settings/notifications") } });
+  // F1315-4: the action opens the steps for this browser (Settings › Notifications' How to allow…)
+  else if (outcome === "denied") toast(BLOCKED, { action: { label: "How to allow…", onClick: () => window.location.assign(`${PUSH_SETTINGS}?help=blocked`) } });
 }
 
 /**
@@ -38,7 +39,8 @@ export function ThisDeviceCard() {
   const turnOff = useTurnOffPush();
   const test = useSendTest();
   const online = useOnline();
-  const [help, setHelp] = useState<"blocked" | "install" | null>(null);
+  const [params] = useSearchParams();
+  const [help, setHelp] = useState<"blocked" | "install" | null>(params.get("help") === "blocked" ? "blocked" : null);
   const mine = devices?.find((d) => d.thisDevice);
 
   if (isPending) return <Skeleton className="h-20" />;
@@ -46,7 +48,7 @@ export function ThisDeviceCard() {
 
   const on = () => turnOn.mutate(undefined, {
     onSuccess: (outcome) => sayOutcome(outcome, offerQuietHours),
-    onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Retry", onClick: on } }),
+    onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Try again", onClick: on } }),
   });
 
   return (
@@ -57,7 +59,7 @@ export function ThisDeviceCard() {
           <p className="mr-auto flex items-center gap-2 text-sm"><BellIcon aria-hidden="true" className="size-4" /> Push on this device: On</p>
           {mine && (
             <Button variant="ghost" size="sm" disabled={!online || test.isPending}
-                    onClick={() => test.mutate(mine.id, { onError: (e) => toast.error(e.message || "Couldn't send a test. Try again.") })}>
+                    onClick={() => test.mutate(mine.id, { onError: () => toast.error("Couldn't send a test. Try again.") })}>
               Send a test
             </Button>
           )}

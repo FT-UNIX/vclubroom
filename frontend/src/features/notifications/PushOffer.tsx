@@ -44,7 +44,7 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
         sayOutcome(outcome, offerQuietHours);
         if (outcome === "dismissed") later(); else setClosed(true);
       },
-      onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Retry", onClick: on } }),   // the card stays
+      onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Try again", onClick: on } }),   // the card stays
     });
   };
 
