@@ -1,7 +1,7 @@
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { formatDayLabel } from "@/shared/lib/dates";
 import { busyUntilText, useMyStatus, useSaveStatus } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * While I'm Busy, where notifications live (Notifications, Settings › Notifications): what Busy holds back, what
@@ -19,7 +19,7 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
         A few things still come through: security alerts, changes and reminders for events you're going to, things waiting
         on your decision{admin ? ", health alerts" : ""}, and Help &amp; feedback replies.</p>
       <Button variant="outline" size="sm" disabled={save.isPending}
-              onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toast.error(e.message) })}>
+              onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toastError(e, "change your status") })}>
         Turn off Busy
       </Button>
     </div>

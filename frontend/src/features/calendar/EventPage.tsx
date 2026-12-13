@@ -1,4 +1,4 @@
-import { CalendarClockIcon, LinkIcon, LockIcon, MapPinIcon, SearchXIcon } from "lucide-react";
+import { CalendarClockIcon, LinkIcon, MapPinIcon, SearchXIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { formatDate, formatDateTime, formatTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
@@ -17,6 +17,7 @@ import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
@@ -29,18 +30,23 @@ function when(event: ClubEvent): string {
 /** /events/:eventId (08-frontend §4): an event for whoever can read its space, with the answers and who is coming. */
 export function EventPage() {
   const { eventId = "" } = useParams();
-  const { data: event, error, isPending } = useEvent(eventId);
-  usePageTitle(error instanceof ApiError && error.status === 404 ? "Event not found" : event?.title);
+  const { data: event, error, isPending, fetchStatus, refetch, isRefetching } = useEvent(eventId);
+  const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
+  usePageTitle(unavailable ? "Event isn't available" : event?.title);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
+  // F370-3: a load waiting offline, or a failure other than not-there, couldn't load (with Try again), never the crash page
+  if (isPending && fetchStatus === "paused") return <ErrorState what="this event" onRetry={() => void refetch()} retrying={isRefetching} />;
   if (isPending) return <FullPageSpinner />;
   if (error) {
-    if (error instanceof ApiError && error.status === 403) {
-      return <EmptyState icon={LockIcon} title="You cannot see this event" description="It belongs to a space you cannot read." />;
+    // WQ-4: one answer for missing and not allowed, so the page never confirms that an event exists
+    if (unavailable) {
+      return <EmptyState icon={SearchXIcon} title="This event isn't available."
+                         // a router link, never history: opened from Discord, "back" would leave Clubroom
+                         action={<Link to="/calendar" className={buttonVariants({ variant: "outline" })}>← Calendar</Link>} />;
     }
-    if (error instanceof ApiError && error.status === 404) return <EmptyState icon={SearchXIcon} title="Event not found" />;
-    throw error;
+    return <ErrorState what="this event" onRetry={() => void refetch()} retrying={isRefetching} />;
   }
 
   const cancelled = event.status === "CANCELLED";
@@ -73,7 +79,9 @@ export function EventPage() {
         {event.onlineUrl ? (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
-            <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">{event.onlineUrl}</a></dd>
+            {/* PW-B (#1074): "Join online · meet.google.com", not the whole URL pushing the page sideways */}
+            <dd className="min-w-0 wrap-anywhere"><a href={event.onlineUrl} target="_blank" rel="noreferrer" title={event.onlineUrl}
+                   className="text-link hover:underline">Join online · {hostOf(event.onlineUrl)}</a></dd>
           </div>
         ) : event.hasOnlineUrl && (
           // #1119: the link is only for people going (and the host and managers). F352-1: say so only while answering
@@ -104,8 +112,8 @@ export function EventPage() {
 function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolean; onClose: () => void }) {
   const cancel = useCancelEvent(event.id ?? "");
   return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Cancel ${event.title}?`}
-                   description="The event stays visible, marked as cancelled. This cannot be undone."
+    <ConfirmDialog action="cancel the event" open={open} onClose={onClose} title={`Cancel ${event.title}?`}
+                   description={told(event)}
                    reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
                    confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"
                    onConfirm={(reason) => cancel.mutateAsync(reason ?? "").then(() => { toast.success("Event cancelled."); })} />
@@ -142,4 +150,22 @@ function PlaceActions({ place }: { place: string }) {
               className="pointer-coarse:min-h-11">Copy</Button>
     </span>
   );
+}
+
+/** The address's host ("meet.google.com"), or the address itself when it isn't a URL. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
+/** ED-2: who hears about a cancellation, said before it's confirmed. */
+export function told(event: ClubEvent): string {
+  const going = event.going ?? 0;
+  const interested = event.interested ?? 0;
+  const who = [going ? `${going} going` : "", interested ? `${interested} who said Maybe` : ""].filter(Boolean).join(" and ");
+  const tell = who ? `${who} ${going + interested === 1 ? "is" : "are"} told now by notification and email. ` : "";
+  return `${tell}The event stays visible, marked as cancelled. This can't be undone.`;
 }

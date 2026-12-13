@@ -30,6 +30,7 @@
 /admin/revivals
 /admin/reports
 /admin/people/:id
+/admin/settings
 /settings/profile
 /settings/notifications
 /rules
