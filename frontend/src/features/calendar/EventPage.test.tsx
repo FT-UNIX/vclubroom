@@ -69,7 +69,7 @@ describe("EventPage", () => {
 
   it("says when the event is in a space you cannot read", async () => {
     renderPage(new ApiError(403, { status: 403, code: "SPACE_READ_DENIED" }));
-    expect(await screen.findByText("You cannot see this event")).toBeTruthy();
+    expect(await screen.findByText("You can't see this event")).toBeTruthy();
   });
 });
 

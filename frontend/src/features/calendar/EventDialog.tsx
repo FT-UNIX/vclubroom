@@ -66,6 +66,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
   const submit = form.handleSubmit(async (values) => {
     try {
       if (event) {
+        // errors: caught below and shown on the form
         await edit.mutateAsync(toEditRequest(values));
         const moved = (values.location ?? "").trim() !== (event.location ?? "").trim();
         toast.success("Event updated.", moved && firstPlaceChange() ? {
@@ -75,6 +76,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
         } : undefined);
         onDone();
       } else {
+        // errors: caught below and shown on the form
         const created = await schedule.mutateAsync(toEventRequest(values, cover.ids[0]));
         toast.success("Event scheduled.");
         onDone();
