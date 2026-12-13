@@ -4,7 +4,8 @@
 
 use clubs::Actor;
 use moderation::rules::{self, PublishRequest};
-use moderation::{Error, Refusal, moderators};
+use moderation::{Error, Refusal, moderators, removals};
+use uuid::Uuid;
 use platform::db::PgPool;
 use time::OffsetDateTime;
 
@@ -129,4 +130,84 @@ async fn admins_appoint_moderators_by_name_and_dismiss_them() {
         actions,
         ["COMMUNITY_MODERATOR_APPOINTED", "COMMUNITY_MODERATOR_APPOINTED", "COMMUNITY_MODERATOR_DISMISSED"]
     );
+}
+
+#[tokio::test]
+async fn moderators_remove_posts_and_the_author_hears_why() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let ana = identity::test_person(&pool, "rmana", None).await;
+    let mia = Actor { user: identity::test_person(&pool, "rmmia", None).await, admin: false };
+    let boss = identity::test_person(&pool, "rmboss", None).await;
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1").bind(boss).execute(&pool).await.unwrap();
+    let post = |author: Uuid, body: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO community.posts (id, topic_id, author_id, body, created_at)
+                 SELECT $1, id, $2, $3, now() FROM community.topics WHERE slug = 'general'",
+            )
+            .bind(id)
+            .bind(author)
+            .bind(body)
+            .execute(&pool)
+            .await
+            .unwrap();
+            id
+        }
+    };
+    let spam = post(ana, "buy now").await;
+    let admins = post(boss, "rules").await;
+    let why = notify::removal::Why { reason: Some("Spam".into()), note: Some("keeps posting links".into()) };
+    let now = OffsetDateTime::now_utc();
+
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(refused(removals::post(&mut tx, mia, spam, &why, now).await), Refusal::NotAModerator);
+    sqlx::query("INSERT INTO community.moderators (user_id, appointed_by, appointed_at) VALUES ($1, $1, now())")
+        .bind(mia.user)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(refused(removals::post(&mut tx, mia, Uuid::now_v7(), &why, now).await), Refusal::PostNotFound);
+    assert_eq!(refused(removals::post(&mut tx, mia, admins, &why, now).await), Refusal::AdminsContent);
+    removals::post(&mut tx, mia, spam, &why, now).await.unwrap();
+    removals::post(&mut tx, mia, spam, &why, now).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let hidden_by: Option<Uuid> = sqlx::query_scalar("SELECT hidden_by FROM community.posts WHERE id = $1")
+        .bind(spam)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hidden_by, Some(mia.user));
+    let told: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox.messages WHERE kind = 'notify.requested' AND payload->'draft'->'data'->>'contentId' = $1",
+    )
+    .bind(spam.to_string())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(told.len(), 1, "once, however often it's removed");
+    let draft = &told[0]["draft"];
+    assert_eq!(draft["title"], "A moderator removed your Community post in General");
+    assert_eq!(
+        draft["body"],
+        format!(
+            "Reason: Spam.\nTheir note: “keeps posting links”\nWhat you posted: buy now\n{}",
+            notify::removal::RECOURSE
+        )
+    );
+    assert_eq!(told[0]["recipients"], serde_json::json!([ana]));
+    let details: serde_json::Value =
+        sqlx::query_scalar("SELECT details FROM audit.entries WHERE action = 'COMMUNITY_POST_REMOVED' AND target_id = $1")
+            .bind(spam.to_string())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(details, serde_json::json!({"reason": "Spam", "note": "keeps posting links", "authorId": ana}));
+
+    // An admin removes an admin's post.
+    let mut tx = pool.begin().await.unwrap();
+    removals::post(&mut tx, Actor { user: boss, admin: true }, admins, &notify::removal::Why::default(), now).await.unwrap();
+    tx.commit().await.unwrap();
 }

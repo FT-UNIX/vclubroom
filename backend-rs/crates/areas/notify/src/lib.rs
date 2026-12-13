@@ -14,6 +14,7 @@ pub mod email;
 pub mod inbox;
 pub mod preferences;
 pub mod push;
+pub mod removal;
 pub mod types;
 pub mod webpush;
 

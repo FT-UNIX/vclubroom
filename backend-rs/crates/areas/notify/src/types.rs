@@ -143,9 +143,9 @@ impl Type {
             Self::GoalDueSoon => Group::Goals,
             Self::FriendRequestReceived
             | Self::FriendRequestAccepted
-            | Self::CommunityContentRemoved
             | Self::CommunityRulesUpdated => Group::People,
-            Self::ReportReceived | Self::ReportHandled => Group::Moderation,
+            // NS-1: what moderators did to my content is Moderation's.
+            Self::ReportReceived | Self::ReportHandled | Self::CommunityContentRemoved => Group::Moderation,
             Self::SupportTicketReceived
             | Self::SupportTicketReplied
             | Self::SupportTicketUpdated
@@ -292,6 +292,8 @@ mod tests {
         assert_eq!(Type::AccountMerged.group(), Group::Account);
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
+        assert_eq!(Type::CommunityContentRemoved.group(), Group::Moderation);
+        assert!(Type::CommunityContentRemoved.shown_to(false, false), "everyone can have content removed");
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
         assert!(!Type::TwoFactorLockouts.shown_to(false, true) && Type::TwoFactorLockouts.shown_to(true, false));
         assert!(Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));
