@@ -45,10 +45,12 @@ describe("usePendingSends (E58-S02)", () => {
   });
 
   it("a failure stays as Not sent; Retry sends the same nonce again, Delete drops it", async () => {
-    const send = vi.fn().mockRejectedValueOnce(new Error("You can't message Carol.")).mockReturnValue(new Promise(() => {}));
+    const send = vi.fn().mockRejectedValueOnce(new Error("Failed to fetch, raw")).mockReturnValue(new Promise(() => {}));
     render(<Outbox send={send} />);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText(/failed: You can't message Carol\./)).toBeTruthy();
+    // MG-1: failureText's words, never the error's own text
+    expect(await screen.findByText(/failed: Couldn't send this\. Try again\./)).toBeTruthy();
+    expect(screen.queryByText(/raw/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText(/hello sending/)).toBeTruthy();

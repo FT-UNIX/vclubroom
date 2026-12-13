@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { failureText } from "@/shared/api/errors";
 import { newNonce } from "@/shared/lib/nonce";
 
 /** A message I sent that the server hasn't confirmed yet, shown at once (E58-S02). */
@@ -60,7 +61,7 @@ function pump(place: string) {
     update(place, (list) => list.filter((p) => p.nonce !== next.nonce));
   }, (e: unknown) => {
     if (mine !== generation) return;
-    const error = (e as Error)?.message ?? "";
+    const error = failureText(e, { action: "send this" }).text;           // MG-1: words, never the raw error
     let after = false;
     update(place, (list) => list.map((p) => {
       if (p.nonce === next.nonce) { after = true; return { ...p, error }; }
