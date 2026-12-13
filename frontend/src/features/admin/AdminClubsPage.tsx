@@ -18,7 +18,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import {
-  type AdminClub, type ClubStatusFilter, restoreUntil, useAdminClubs, useArchiveClub, useAssignOwner, useOwnerlessClubs, useRestoreClub,
+  type AdminClub, type ClubStatusFilter, archiveConsequences, restoreUntil, useAdminClubs, useArchiveClub, useArchivePreview, useAssignOwner, useOwnerlessClubs, useRestoreClub,
 } from "./api";
 
 type UserSummary = components["schemas"]["UserSummary"];
@@ -108,11 +108,12 @@ function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
 
 function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () => void }) {
   const archive = useArchiveClub();
+  const { data: preview } = useArchivePreview(club?.id);
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
     <ConfirmDialog open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
-                   // CM2-7 (#1206): who hears about it. (The count of cancelled events waits on the backend.)
-                   description="Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. Members are told by email. Upcoming events are cancelled and the people going are told. Pending join requests and ownership invitations are closed."
+                   // CM2-7 (#1206): who hears about it, with the server's counts once they're in
+                   description={`Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. ${archiveConsequences(preview)}`}
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
                    confirmLabel="Archive club" busyLabel="Archiving…"
                    onConfirm={(reason) => archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })

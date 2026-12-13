@@ -2010,6 +2010,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/clubs/{clubId}/archive-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1206: what archiving ends or closes, as of now (admins only). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ArchivePreview"] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/clubs/{clubId}/archive": {
         parameters: {
             query?: never;
@@ -3989,6 +4020,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ArchivePreview: {
+            members?: number;
+            futureEvents?: number;
+            runningGoals?: number;
+            pendingRequests?: number;
+            pendingInvitations?: number;
+            activeInviteLinks?: number;
+        };
         PublishRequest: {
             /** Format: int32 */
             baseVersion: number;
