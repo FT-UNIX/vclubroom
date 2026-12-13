@@ -8,6 +8,7 @@ import { PeopleNavLink } from "@/features/people";
 import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
+import { useSessionEnded } from "@/shared/lib/sessionEnded";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 // its own module, not the barrel: the chat views and the composer load with their routes (size budget)
 import { ChatLayoutProvider } from "@/shared/chat/chatLayout";
@@ -23,6 +24,9 @@ import { recordPath } from "@/shared/lib/previousPath";
  */
 export function AppLayout() {
   const { data: me } = useMe();
+  // U-293 A (#1436): once the session ended, nothing live: the socket closes, and no private count or prompt asks again
+  const ended = useSessionEnded();
+  const live = !!me && !ended;
   const location = useLocation();
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
@@ -31,7 +35,7 @@ export function AppLayout() {
   const announcement = useRouteAnnouncement(location.pathname);
 
   return (
-    <RealtimeProvider enabled={!!me}>
+    <RealtimeProvider enabled={live}>
       <ChatLayoutProvider>{(chat) => {
       const tabs = !!me && !chat?.hideTabsOnPhone;
       return (
@@ -42,7 +46,7 @@ export function AppLayout() {
           Skip to content
         </a>
         <PostLoginRedirect />
-        {me && <><PresenceHeartbeat /><MyStatusLive /></>}
+        {live && <><PresenceHeartbeat /><MyStatusLive /></>}
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2">
@@ -70,7 +74,7 @@ export function AppLayout() {
             <div className="ml-auto flex items-center gap-1">
               {me ? (
                 <>
-                  <NotificationBell />
+                  {live && <NotificationBell />}
                   <UserMenu me={me} />
                 </>
               ) : (
@@ -85,7 +89,7 @@ export function AppLayout() {
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
         <main id="main" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
           <SessionEndedBanner />
-          {me && <OwnershipInvitations />}
+          {live && <OwnershipInvitations />}
           <Outlet />
         </main>
         {!chat && <SiteFooter />}

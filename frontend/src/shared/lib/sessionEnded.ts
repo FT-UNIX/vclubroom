@@ -2,8 +2,9 @@ import { useSyncExternalStore } from "react";
 
 /**
  * EF-1 (#1221): the session ended under a page someone is using (it expired, the password changed elsewhere, an admin
- * logged them out). Instead of jumping to Log in, which would lose what they typed, the page stays and the shell says
- * so; Log in is their move. Nothing else toasts meanwhile.
+ * logged them out). Instead of jumping to Log in, the URL and the drafts stay and the shell says so; Log in is their
+ * move. Nothing else toasts meanwhile. U-293 A (#1436): what was cached of theirs goes at once (the query client), the
+ * live connection closes, and a members' page shows only "Log in again to see this page." (RequireAuth).
  */
 let ended = false;
 const listeners = new Set<() => void>();
@@ -21,6 +22,13 @@ export function clearSessionEnded() {
 }
 
 export const isSessionEnded = () => ended;
+
+/** Runs `listener` each time the session is marked ended (not when it's cleared). Returns the way to stop. */
+export function onSessionEnded(listener: () => void): () => void {
+  const heard = () => { if (ended) listener(); };
+  listeners.add(heard);
+  return () => { listeners.delete(heard); };
+}
 
 export function useSessionEnded(): boolean {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => listeners.delete(listener); }, () => ended, () => false);

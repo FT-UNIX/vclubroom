@@ -1,6 +1,9 @@
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { Navigate, useLocation } from "@/shared/navigation";
+import { useSessionEnded } from "@/shared/lib/sessionEnded";
+import { Button } from "@/shared/ui/button";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { logInAgain } from "./logInAgain";
 import { useMe } from "./useMe";
 
 // E21-S02: shown once or never (a first login, a reset password, an admin's two-factor setup), so they load when needed
@@ -15,6 +18,7 @@ const ChooseNewPasswordGate = lazy(() => import("./ChooseNewPasswordGate").then(
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { data: me, isPending } = useMe();
   const location = useLocation();
+  const ended = useSessionEnded();
   // Sticky: a refetch of "me" (window focus, live reconnect) right after the setup must not take the recovery codes
   // off screen before they're saved. The gate closes when its panel says they are.
   const [setupOpen, setSetupOpen] = useState(false);
@@ -26,6 +30,16 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (!me) {
     const returnTo = encodeURIComponent(location.pathname + location.search + location.hash);   // F351-3: the #hash too
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
+  }
+  // U-293 A (#1436): the session ended under a members' page: none of it stays on screen (its data is gone too), the
+  // URL stays, and the banner above says the same. Public pages aren't behind this, so they keep rendering.
+  if (ended) {
+    return (
+      <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
+        <p>Log in again to see this page. Your drafts are kept, and you'll come back here.</p>
+        <Button onClick={() => logInAgain(location)}>Log in</Button>
+      </div>
+    );
   }
   if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06
   if (setupOpen) {
