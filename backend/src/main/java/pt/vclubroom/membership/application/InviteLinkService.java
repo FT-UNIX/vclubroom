@@ -147,6 +147,35 @@ public class InviteLinkService {
             .map(status -> status == pt.vclubroom.membership.domain.MembershipStatus.REMOVED).orElse(false);
     }
 
+    /**
+     * #1128 (DV2-4, DV2-9): what a link-preview bot shows for /invite/{token}, without logging in. A link that's
+     * unknown, expired, used up or revoked, and a club that was rejected, reveal nothing: the generic card.
+     */
+    @Transactional(readOnly = true)
+    public InviteCard card(String token) {
+        InviteLink link = links.findByTokenHash(InviteLink.hash(token == null ? "" : token)).orElse(null);
+        if (link == null || link.stateAt(clock.instant()) != InviteLink.State.ACTIVE) {
+            return InviteCard.GENERIC;
+        }
+        ClubSnapshot club = clubs.findById(link.clubId()).orElse(null);
+        if (club == null) {
+            return InviteCard.GENERIC;
+        }
+        String picture = clubs.avatarUrls(List.of(club.id())).get(club.id());
+        return switch (club.status()) {
+            case ACTIVE -> new InviteCard("You're invited to " + club.name(),
+                clubs.tagline(club.id()).orElseGet(() -> members(memberships.countActive(club.id())) + " on Clubroom."), picture);
+            case PENDING_APPROVAL -> new InviteCard(club.name() + " on Clubroom", club.name() + " is moving to Clubroom. Opens soon.", picture);
+            case ARCHIVED -> new InviteCard(club.name() + " on Clubroom", club.name() + " was archived, so it isn't taking members.", picture);
+            // Hidden clubs (HC-5) and suspended ones (#1141) get the generic card once those states exist.
+            case REJECTED -> InviteCard.GENERIC;
+        };
+    }
+
+    private static String members(long n) {
+        return n == 1 ? "1 member" : n + " members";
+    }
+
     private InviteLink find(String token, boolean forUpdate) {
         String hash = InviteLink.hash(token == null ? "" : token);
         return (forUpdate ? links.findByTokenHashForUpdate(hash) : links.findByTokenHash(hash))

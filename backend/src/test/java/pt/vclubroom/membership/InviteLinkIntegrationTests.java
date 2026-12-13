@@ -178,4 +178,46 @@ class InviteLinkIntegrationTests {
         send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());
         assertThat(authorization.isActiveMember(clubId, ada)).isTrue();
     }
+
+    private String previewOf(String token) throws Exception {
+        return mvc.perform(get("/api/public/invites/{token}/preview.html", token))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .contentTypeCompatibleWith(MediaType.TEXT_HTML))
+            .andReturn().getResponse().getContentAsString();
+    }
+
+    /** #1128 (DV2-4, DV2-9): link previews for bots, by state, without logging in; nothing revealed when it shouldn't be. */
+    @Test
+    void linkPreviewsNameTheClubOnlyWhileTheLinkWorks() throws Exception {
+        String token = create("{\"expiresInHours\":24,\"maxUses\":null}");
+        String clubName = jdbc.queryForObject("select name from club.clubs where id = ?", String.class, clubId);
+        String open = previewOf(token);
+        org.assertj.core.api.Assertions.assertThat(open)
+            .contains("<meta property=\"og:title\" content=\"You&#39;re invited to " + clubName + "\">")
+            .contains("og:description\" content=\"1 member on Clubroom.\"")
+            .contains("/icons/icon-512.png")
+            .contains("/invite/" + token)
+            .contains("twitter:card");
+
+        jdbc.update("update club.clubs set tagline = ? where id = ?", "Robots & <friends>", clubId);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token))
+            .contains("content=\"Robots &amp; &lt;friends&gt;\"").doesNotContain("<friends>");
+
+        jdbc.update("update club.clubs set status = 'PENDING_APPROVAL' where id = ?", clubId);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains(clubName + " on Clubroom")
+            .contains(clubName + " is moving to Clubroom. Opens soon.");
+        jdbc.update("update club.clubs set status = 'ARCHIVED' where id = ?", clubId);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains(clubName + " was archived, so it isn&#39;t taking members.");
+        jdbc.update("update club.clubs set status = 'REJECTED' where id = ?", clubId);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("Clubroom invite").doesNotContain(clubName);
+        jdbc.update("update club.clubs set status = 'ACTIVE' where id = ?", clubId);
+
+        jdbc.update("update membership.invite_links set expires_at = now() - interval '1 minute' where club_id = ?", clubId);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("Clubroom invite").doesNotContain(clubName);
+        jdbc.update("update membership.invite_links set expires_at = now() + interval '1 day', revoked_at = now() where club_id = ?", clubId);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("Clubroom invite").doesNotContain(clubName);
+        org.assertj.core.api.Assertions.assertThat(previewOf("no-such-token\"><script>")).contains("Clubroom invite")
+            .contains("Clubroom is for the 42 Lisboa community.").doesNotContain("<script>");
+    }
 }
