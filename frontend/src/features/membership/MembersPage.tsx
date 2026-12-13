@@ -121,7 +121,7 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   const club = clubName ?? "the club";
   return (
     <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
-                   description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked from ${club}. What they posted stays.`}
+                   description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal }).then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); })} />
   );

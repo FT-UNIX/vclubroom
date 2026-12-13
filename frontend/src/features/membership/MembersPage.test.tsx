@@ -71,7 +71,7 @@ describe("MembersPage", () => {
     expect(screen.queryByRole("button", { name: "Remove and block Ada Founder" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Remove and block Bob Martins" }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("until someone unblocks them in Club settings › Blocked from Chess Club");
+    expect(dialog.textContent).toContain("until someone unblocks them in Club settings › Blocked. What they posted stays.");
     fireEvent.click(within(dialog).getByRole("radio", { name: "9. No spam, scams or piracy" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove and block" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bob Martins was removed and blocked."));
