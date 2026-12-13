@@ -51,7 +51,7 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
       </div>
       {/* SA-2: in a conversation that hides the tab bar, the composer sits above the home indicator */}
       {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
-                                                   layout.hideTabsOnPhone && "max-sm:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
+                                                   layout.hideTabsOnPhone && "max-lg:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
     </section>
   );
 }
