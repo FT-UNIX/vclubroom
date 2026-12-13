@@ -1,6 +1,6 @@
 // Settings (E34-S05): loaded lazily by the router as one chunk.
 export {
-  AppearanceSettings, CalendarSettings, ConnectedAppsSettings, DeveloperSettings, NotificationSettings, PrivacySettings,
+  AboutSettings, AppearanceSettings, CalendarSettings, ConnectedAppsSettings, DeveloperSettings, NotificationSettings, PrivacySettings,
   ProfileSettings, SecuritySettings,
 } from "./pages";
 export { SettingsIndex } from "./SettingsIndex";

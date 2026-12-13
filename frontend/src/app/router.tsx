@@ -108,6 +108,7 @@ export const routes: RouteObject[] = [
                   { path: "calendar", lazy: () => import("./settings").then((m) => ({ Component: m.CalendarSettings })) },
                   { path: "apps", lazy: () => import("./settings").then((m) => ({ Component: m.ConnectedAppsSettings })) },
                   { path: "developer", lazy: () => import("./settings").then((m) => ({ Component: m.DeveloperSettings })) },
+                  { path: "about", lazy: () => import("./settings").then((m) => ({ Component: m.AboutSettings })) },
                 ],
               },
               { path: "oauth/consent", lazy: () => import("@/features/developer/pages").then((m) => ({ Component: m.ConsentPage })) },
