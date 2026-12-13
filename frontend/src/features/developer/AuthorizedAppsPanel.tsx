@@ -15,7 +15,7 @@ export function AuthorizedAppsPanel() {
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted-foreground">Apps you signed in to with Clubroom, and what each may do as you.</p>
+      <p className="text-muted-foreground">Apps you logged in to with Clubroom, and what each may do as you.</p>
       {apps?.length === 0 && <p>You haven't let any app in.</p>}
       <ul aria-label="Authorized apps" className="space-y-2">
         {apps?.map((app) => (

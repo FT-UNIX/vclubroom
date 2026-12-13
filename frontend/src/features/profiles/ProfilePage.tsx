@@ -52,7 +52,7 @@ export function ProfilePage() {
   // EO-24, IV2-2: a failure that isn't a 404 says so with Try again, never "not found"
   const failed = failedLoad(profileQuery, "this profile");
   if (failed) return failed;
-  if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
+  if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Try again." />;
   const person = profile.person;
   if (person.login && person.login.toLowerCase() !== login.toLowerCase()) {
     return <Navigate to={`/u/${person.login}`} replace />;                // E37-S04: a merged account's old link

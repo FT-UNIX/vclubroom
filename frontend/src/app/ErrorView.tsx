@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { TellUsLink } from "@/shared/ui/TellUsLink";
 
 /**
  * A page that failed on our side (release-1-5-gaps.md NX-3), in both apps: the SPA's route errors (ErrorPage) and
@@ -22,6 +23,7 @@ export function ErrorView({ errorId, onRetry }: { errorId?: string; onRetry: () 
             <Link to="/status" className={buttonVariants({ variant: "outline" })}>Status</Link>
           </div>
           {errorId && <ErrorId id={errorId} />}
+          <TellUsLink errorId={errorId} />{/* HR-6: the crash page always offers it */}
         </div>
       }
     />
