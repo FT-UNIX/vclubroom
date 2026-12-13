@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "@/shared/navigation";
 import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
@@ -77,6 +77,7 @@ describe("JoinButton", () => {
   });
 
   it("lets a member leave after confirming", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });                         // F392-5: the arrival wait, without waiting
     backend(member, visitor);
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
     renderButton(open);
@@ -89,8 +90,26 @@ describe("JoinButton", () => {
 
     await waitFor(() => expect(vi.mocked(api.DELETE).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/members/me"));
     expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."), { timeout: 4000 });   // no h1 here: after the wait
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });     // no h1 here: said after the wait
+    expect(toast.success).toHaveBeenCalledWith("You left Chess Club.");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    vi.useRealTimers();
+  });
+
+  it("leaving a hidden club lands on Clubs, not its members-only home (F392-2)", async () => {
+    backend(member, visitor);
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/c/chess-club/s/general/lounge" path="*"><><JoinButton club={{ ...open, slug: "chess-club", hidden: true }} /><Location /></></TestRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/clubs"));
   });
 
   it("leaving from inside a channel lands on the club's home, focused on its heading (#1288)", async () => {

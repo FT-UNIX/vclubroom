@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
+import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 
 export interface JoinableClub {
   id: string;
@@ -15,24 +16,8 @@ export interface JoinableClub {
   joinPolicy: string;
   /** For the landing after leaving (#1288); without it the page stays where it is. */
   slug?: string;
-}
-
-/**
- * PT-35: focus the page's h1 once the dialog has gone, so a screen reader starts on where leaving landed, then say what
- * happened, heard after the h1 (as #1224's afterArrival does for "Joined …"). Polls briefly: the club header swaps
- * between its compact and full forms on the way to the club home.
- */
-function arriveThenSay(say: () => void, tries = 40) {
-  const heading = document.querySelector<HTMLElement>("#main h1");
-  if ((heading && !document.querySelector("[role=dialog], [role=alertdialog]")) || tries === 0) {
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus();
-    }
-    setTimeout(say, 700);
-  } else {
-    setTimeout(() => arriveThenSay(say, tries - 1), 50);
-  }
+  /** A hidden club's home is for members only (#888): leaving lands on Clubs instead (F392-2). */
+  hidden?: boolean;
 }
 
 /**
@@ -126,7 +111,7 @@ function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolea
   const leave = useLeaveClub(club.id);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const home = club.slug ? `/c/${club.slug}` : null;
+  const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}

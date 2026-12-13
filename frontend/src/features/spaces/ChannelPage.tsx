@@ -13,6 +13,7 @@ import { ChannelIcon } from "./ChannelIcon";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL } from "@/shared/chat";
 import { cn } from "@/shared/lib/utils";
+import { ApiError } from "@/shared/api/errors";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -36,8 +37,12 @@ export function ChannelPage() {
   const { data: chatUnread } = useChatUnread(club.id ?? "");
 
   if (isError && !spaces) return <ErrorState what="this channel" onRetry={refetch} retrying={isRefetching} />;
-  // #1288: someone who isn't (or is no longer) a member gets no managed list and no notice; that's "isn't available",
-  // never an endless spinner
+  // #1288: someone who isn't (or is no longer) a member gets no managed list and no notice (403/404); that's "isn't
+  // available", never an endless spinner. F392-1: any other failure, or a load waiting while offline, couldn't load
+  const lookups = !inSidebar ? [managed, ...(!listed ? [notice] : [])] : [];
+  const refused = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404);
+  const broken = lookups.find((q) => (q.isError && !refused(q.error)) || (q.isPending && q.fetchStatus === "paused"));
+  if (spaces && broken) return <ErrorState what="this channel" onRetry={() => void broken.refetch()} retrying={broken.isRefetching} />;
   const unreachable = !inSidebar && (managed.isError || (!listed && notice.isError));
   if (spaces && unreachable) return <ChannelUnavailable clubSlug={club.slug} />;
   if (!spaces || (!inSidebar && !withArchived) || (!listed && notice.isPending)) return <FullPageSpinner />;

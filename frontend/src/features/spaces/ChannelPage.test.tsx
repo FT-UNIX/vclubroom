@@ -17,6 +17,7 @@ function backend() {
     if (path === "/api/channels/{channelId}") return Promise.resolve({ data: init.params.path.channelId === "c1" ? posts : lounge });
     if (path === "/api/channels/{channelId}/posts") return Promise.resolve({ data: { items: [], nextCursor: null } });
     if (path === "/api/channels/{channelId}/messages") return Promise.resolve({ data: { items: [], nextBefore: null } });
+    if (path === "/api/clubs/{clubId}/archived-channels/{spaceSlug}/{channelSlug}") return Promise.reject(new ApiError(404, { status: 404 }));
     return Promise.reject(new Error(`unexpected GET ${path}`));
   }) as never);
 }
@@ -105,5 +106,19 @@ describe("ChannelPage", () => {
     renderChannel("/c/chess/s/general/lounge");
 
     expect(await screen.findByRole("heading", { name: "This channel isn't available." })).toBeTruthy();
+  });
+
+  it("says it couldn't load, with Try again, when the lookup fails for another reason (F392-1)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string, init: { params: { query?: { includeArchived?: boolean } } }) => {
+      if (path === "/api/clubs/{clubId}/spaces" && !init.params.query?.includeArchived) {
+        return Promise.resolve({ data: [{ id: "s1", name: "General", slug: "general", channels: [posts] }] });
+      }
+      return Promise.reject(new ApiError(500, { status: 500 }));
+    }) as never);
+    renderChannel("/c/chess/s/general/lounge");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load this channel");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText("This channel isn't available.")).toBeNull();
   });
 });
