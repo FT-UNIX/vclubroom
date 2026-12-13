@@ -42,9 +42,13 @@ public class MemberQueryService {
     private final ClubCatalog clubs;
     private final UserDirectory users;
 
+    private final pt.vclubroom.identity.api.Blocks blocks;
+
     public MemberQueryService(MembershipRepository memberships, ClubRoleRepository roles,
                               JoinRequestRepository joinRequests, OwnershipInvitationRepository invitations,
-                              ClubAuthorization authorization, ClubCatalog clubs, UserDirectory users) {
+                              ClubAuthorization authorization, ClubCatalog clubs, UserDirectory users,
+                              pt.vclubroom.identity.api.Blocks blocks) {
+        this.blocks = blocks;
         this.memberships = memberships;
         this.roles = roles;
         this.joinRequests = joinRequests;
@@ -70,6 +74,12 @@ public class MemberQueryService {
      * search and the paging run in memory, which suits clubs of a few hundred people.
      */
     public PageResponse<MemberView> members(UUID clubId, Actor actor, String query, UUID roleId, int page, int size) {
+        return members(clubId, actor, query, roleId, page, size, false);
+    }
+
+    /** excludeBlocked (#1212): for pickers, nobody with a block with me, either way (the list itself shows everyone). */
+    public PageResponse<MemberView> members(UUID clubId, Actor actor, String query, UUID roleId, int page, int size,
+                                            boolean excludeBlocked) {
         if (!actor.admin() && !memberships.existsActive(clubId, actor.userId())) {
             throw new ForbiddenException("MEMBERS_ONLY", "Only members can see who is in the club.");
         }
@@ -77,8 +87,13 @@ public class MemberQueryService {
         Map<UUID, ClubRole> roleById = byId(roles.findByClubIdOrderByPositionAsc(clubId));
         Map<UUID, UserSummary> people = users.findByIds(active.stream().map(Membership::userId).toList());
         String needle = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.Set<UUID> hidden = new java.util.HashSet<>();
+        if (excludeBlocked) {
+            hidden.addAll(blocks.blockedBy(actor.userId()));
+            hidden.addAll(blocks.blockersOf(actor.userId()));
+        }
         List<MemberView> matching = active.stream()
-            .filter(m -> people.containsKey(m.userId()))
+            .filter(m -> people.containsKey(m.userId()) && !hidden.contains(m.userId()))
             .filter(m -> roleId == null || m.holds(roleId))
             .map(m -> {
                 UserSummary user = people.get(m.userId());
