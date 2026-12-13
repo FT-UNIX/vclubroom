@@ -1,5 +1,5 @@
 import { EyeIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMe } from "@/features/auth";
 import { can, JoinButton, useMyMembership } from "@/features/membership";
 import { Link } from "@/shared/navigation";
@@ -21,8 +21,10 @@ export function PublicSpaceNote({ club, spaceId, readLevel, channelName }: {
 }) {
   const { data: me } = useMe();
   const { data: membership } = useMyMembership(club.id ?? "", !!club.id);
-  const [hidden, setHidden] = useState(() => dismissed(me?.id, spaceId));
-  if (readLevel !== "PUBLIC" || !me || !membership || hidden || dismissed(me.id, spaceId)) return null;
+  // F1341-1 (HY-1): read after hydration, so the server's HTML and the first render agree
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => setHidden(dismissed(me?.id, spaceId)), [me?.id, spaceId]);
+  if (readLevel !== "PUBLIC" || !me || !membership || hidden) return null;
   const manager = membership.owner || can(membership, "SPACE_MANAGE");
   const visitor = !membership.member;
   if (!manager && !visitor) return null;
@@ -36,7 +38,7 @@ export function PublicSpaceNote({ club, spaceId, readLevel, channelName }: {
       {manager ? (
         <>
           <span>Anyone logged in to Clubroom can read {channelName}.</span>
-          {club.slug && <Link to={`/c/${club.slug}/settings/spaces`} className="font-medium text-link underline underline-offset-4">Change who can read</Link>}
+          {club.slug && <Link to={`/c/${club.slug}/settings/spaces?edit=${spaceId}&focus=read`} className="font-medium text-link underline underline-offset-4">Change who can read</Link>}
         </>
       ) : (
         <>
