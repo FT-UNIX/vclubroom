@@ -16,6 +16,7 @@ import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
+import { ReconnectingStrip } from "@/shared/realtime/ReconnectingStrip";
 
 /**
  * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
@@ -81,6 +82,7 @@ export function AppLayout() {
           </div>
           <NavigationProgress />
           <TroubleBar />
+          {me && <ReconnectingStrip />}
         </header>
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>

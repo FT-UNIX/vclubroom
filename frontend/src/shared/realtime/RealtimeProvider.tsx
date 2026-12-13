@@ -20,6 +20,11 @@ const RealtimeContext = createContext<RealtimeState>({ client: null, connected: 
 const RETRY_DELAYS = [2_000, 8_000, 30_000];
 
 /** How long a subscription waits for the server's RECEIPT before resyncing anyway (E43-S06, #753). */
+/** PD-1 (#1358): whether the live connection is up, for the reconnecting strip. `client` is null while it's off. */
+export function useRealtimeConnection(): RealtimeState {
+  return useContext(RealtimeContext);
+}
+
 export const RECEIPT_WAIT_MS = 3_000;
 let receipts = 0;
 
