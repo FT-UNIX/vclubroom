@@ -290,6 +290,18 @@ jobs:
               vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -T 2>/dev/null' \
               | awk -f frontend/nginx/check-connect-timeouts.awk
           done
+      - name: Uploads through the proxy get each path's size limit, with SPA or Next pages (#1152)
+        if: matrix.pass == 'routed'
+        env:
+          PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
+        run: |
+          for pages in "" 1; do
+            docker run --rm -e BACKEND_RS_PROXY_SECRET="$PROXY_SECRET" -e NEXT_PAGES="$pages" \
+              --add-host backend:127.0.0.1 --add-host backend-rs-api:127.0.0.1 --add-host backend-rs-public:127.0.0.1 \
+              --add-host seaweedfs:127.0.0.1 --add-host frontend:127.0.0.1 \
+              --mount type=bind,src="$PWD/frontend/nginx/check-upload-limits.sh",dst=/check.sh,readonly \
+              vclubroom-proxy:ci sh /check.sh
+          done
       - name: Validate the compose files with the example environment
         if: matrix.pass == 'routed'
         run: |

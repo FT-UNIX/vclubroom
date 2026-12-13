@@ -3,6 +3,14 @@ import type { components } from "@/shared/api/schema";
 
 export type MediaPurpose = components["schemas"]["CreateUploadRequest"]["purpose"];
 
+/** The proxy refused the bytes as too big (413, #1152): said plainly, so the person tries a smaller file. */
+export class UploadTooLarge extends Error {
+  constructor() {
+    super("This file is too big to upload. Try a smaller one: images up to 10 MB.");
+    this.name = "UploadTooLarge";
+  }
+}
+
 /** 1) ask for a slot  2) PUT the bytes to storage (presigned, through the proxy)  3) confirm. Returns the mediaId. */
 export async function uploadMedia(file: File, purpose: MediaPurpose,
                                   onProgress?: (percent: number) => void): Promise<string> {
@@ -26,7 +34,10 @@ function putWithProgress(url: string, file: File, signedHeaders: Record<string, 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
     };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`)));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(xhr.status === 413 ? new UploadTooLarge() : new Error(`Upload failed (${xhr.status})`));
+    };
     xhr.onerror = () => reject(new Error("Upload failed"));
     xhr.send(file);
   });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
-import { uploadMedia } from "./uploadMedia";
+import { uploadMedia, UploadTooLarge } from "./uploadMedia";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 
@@ -63,5 +63,15 @@ describe("uploadMedia", () => {
 
     await expect(uploadMedia(new File(["x"], "cat.png", { type: "image/png" }), "POST_ATTACHMENT")).rejects.toThrow("Upload failed (403)");
     expect(api.POST).toHaveBeenCalledTimes(1);                                   // no completion
+  });
+
+  it("says plainly when the proxy refuses a file as too big (#1152)", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    FakeXhr.status = 413;
+    vi.mocked(api.POST).mockResolvedValueOnce({ data: slot } as never);
+
+    const upload = uploadMedia(new File(["x"], "photo.jpg", { type: "image/jpeg" }), "CLUB_BANNER");
+    await expect(upload).rejects.toBeInstanceOf(UploadTooLarge);
+    await expect(upload).rejects.toThrow("This file is too big to upload. Try a smaller one: images up to 10 MB.");
   });
 });
