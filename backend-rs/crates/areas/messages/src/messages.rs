@@ -367,7 +367,7 @@ pub async fn read(
     Ok(())
 }
 
-fn channel() -> &'static str {
+pub(crate) fn channel() -> &'static str {
     static CHANNEL: OnceLock<String> = OnceLock::new();
     CHANNEL.get_or_init(|| platform::realtime::channel_from_vars(|k| std::env::var(k).ok()))
 }
