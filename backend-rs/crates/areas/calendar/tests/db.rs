@@ -77,7 +77,7 @@ async fn reminders_go_out_once_with_two_backends_claiming() {
     assert_eq!(planned, 2);
 
     // Two backends' rounds at once, when the first is due: one sends it, the other finds nothing to claim.
-    let due = now + Duration::hours(7);
+    let due = now + Duration::hours(6) + Duration::minutes(5);
     let (a, b) = tokio::join!(reminders::send_due(&w.pool, due), reminders::send_due(&w.pool, due));
     assert_eq!(a.unwrap() + b.unwrap(), 1, "exactly one reminder");
     assert_eq!(reminders::send_due(&w.pool, due).await.unwrap(), 0, "sent once, never again");
@@ -97,6 +97,25 @@ async fn reminders_go_out_once_with_two_backends_claiming() {
     events::cancel(&mut tx, &files(), w.owner, event, None, due).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(reminders::send_due(&w.pool, now + Duration::hours(30)).await.unwrap(), 0);
+}
+
+/// #1257 (R9E): a reminder whose moment passed while nothing ran is skipped (marked sent, no word), not sent late.
+#[tokio::test]
+async fn a_reminder_missed_during_downtime_is_skipped_not_sent_late() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let event = schedule(&w, "Late night", now + Duration::hours(30), now).await;
+    // Back up 20 minutes after the day-before reminder's moment: too late to say "tomorrow" usefully.
+    assert_eq!(reminders::send_due(&w.pool, now + Duration::hours(6) + Duration::minutes(20)).await.unwrap(), 0);
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM calendar.event_reminders WHERE event_id = $1 AND sent_at IS NULL")
+            .bind(event)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(left, 1, "the late one is done with; the hour-before one still waits");
+    // The hour-before one, on time, goes out.
+    assert_eq!(reminders::send_due(&w.pool, now + Duration::hours(29) + Duration::minutes(1)).await.unwrap(), 1);
 }
 
 #[tokio::test]

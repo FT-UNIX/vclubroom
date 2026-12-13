@@ -20,7 +20,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const { data: blocks } = useBlocks();
   const blocked = useMemo(() => new Set((blocks ?? []).map((b) => b.person?.id)), [blocks]);
   const history = useRoomHistory(slug);
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = history;
+  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage, refetch } = history;
   const [live, setLive] = useState<RoomMessage[]>([]);
   const send = useSendRoomMessage(slug);
   const edit = useEditRoomMessage();
@@ -35,7 +35,9 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const keep = (message: RoomMessage | undefined) => {
     if (message) setLive((current) => [...current.filter((m) => m.id !== message.id), message]);
   };
-  useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload));
+  // #1084 (LU-20): once listening, the history asks again, for what was said before the subscription
+  useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload),
+    { resync: () => void refetch() });
 
   // History pages come newest page first; each page is oldest first. Live copies replace their history copies.
   const messages = useMemo(() => {
