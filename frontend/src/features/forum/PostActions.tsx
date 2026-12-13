@@ -13,6 +13,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { Textarea } from "@/shared/ui/textarea";
+import { RemoveWithReasonDialog } from "@/features/reports";
 import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
 import { describeError } from "@/shared/api/errors";
 
@@ -50,17 +51,25 @@ export function PostActions({ post, onDeleteOwn }: {
           )}
           {post.canDelete && (
             <DropdownMenuItem variant="destructive" onClick={() => (mine && comments === 0 ? onDeleteOwn() : setDeleting(true))}>
-              <Trash2Icon /> Delete
+              {/* "Delete" for your own, "Remove…" for someone else's, with a reason (#1185) */}
+              <Trash2Icon /> {mine ? "Delete" : "Remove…"}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
       {editing && <EditPostDialog post={post} onClose={() => setEditing(false)} />}
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
-                     title={mine ? "Delete your post?" : "Delete this post?"}
-                     description={mine ? `${comments === 1 ? "Its comment stays" : `Its ${comments} comments stay`}, under a “Post deleted” line.`
-                       : "It is replaced by “This post was removed by a moderator.” Its comments stay."}
-                     onConfirm={() => remove.mutateAsync(postId)} />
+      {mine ? (
+        <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
+                       title="Delete your post?"
+                       description={comments === 1 ? "Its comment stays." : `Its ${comments} comments stay.`}
+                       onConfirm={() => remove.mutateAsync(postId)} />
+      ) : (
+        // OM-4, PT-20 (#1185): it disappears for members, no "removed by a moderator" line; the author is told why
+        <RemoveWithReasonDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Remove post"
+                                title={`Remove ${post.author?.displayName ?? "this"}'s post?`}
+                                description="It disappears for members. They're told the reason and your note, never who removed it."
+                                onConfirm={(removal) => remove.mutateAsync({ postId, removal }).then(() => { toast.success("Post removed. The author is told."); })} />
+      )}
     </>
   );
 }

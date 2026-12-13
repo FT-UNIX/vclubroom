@@ -8,7 +8,7 @@ import java.util.UUID;
 public interface ConversationContent {
 
     /** excerpt: the start of its text, null once deleted. */
-    record DirectMessageRef(UUID conversationId, UUID authorId, String excerpt, boolean deleted) { }
+    record DirectMessageRef(UUID conversationId, UUID authorId, String excerpt, boolean deleted, String text, java.util.List<UUID> mediaIds, java.time.Instant editedAt) { }
 
     /** Where someone stopped reading a conversation, and when they last did. */
     record ReadState(Long lastReadMessageId, Instant lastReadAt) { }

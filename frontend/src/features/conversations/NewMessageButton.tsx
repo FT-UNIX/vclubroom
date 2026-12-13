@@ -49,7 +49,7 @@ export function NewMessageButton() {
                 const id = f.person?.id ?? "";
                 return (
                   <li key={id}>
-                    <label className="flex cursor-pointer items-center gap-3 p-3 text-sm hover:bg-accent">
+                    <label className="flex items-center gap-3 p-3 text-sm hover:bg-accent">
                       <Checkbox checked={chosen.includes(id)} onCheckedChange={() => toggle(id)} />
                       {f.person?.displayName ?? f.person?.login}
                     </label>
