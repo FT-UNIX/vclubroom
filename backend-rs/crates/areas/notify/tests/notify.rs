@@ -421,7 +421,11 @@ async fn a_claimed_email_waits_for_its_lease() {
 async fn admin_rows_for_admins_and_reports_to_review_for_moderators() {
     let Some(pool) = db().await else { return };
     let eva = someone(&pool, "pref-admin-eva").await;
-    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1").bind(eva).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(eva)
+        .execute(&pool)
+        .await
+        .unwrap();
     let mo = someone(&pool, "pref-mod-mo").await;
     sqlx::query("INSERT INTO community.moderators (user_id, appointed_by, appointed_at) VALUES ($1, $1, now())")
         .bind(mo)

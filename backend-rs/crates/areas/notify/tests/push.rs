@@ -102,7 +102,10 @@ fn one_rule_for_email_and_push() {
     assert_eq!(decide(Type::EventCancelled, all, true, true), all);
     assert_eq!(decide(Type::SupportTicketReplied, all, true, false), all);
     // #407: locked but quiet: the bell and email, never a push, even when a push was stored.
-    assert_eq!(decide(Type::FtLoginHiddenByAdmin, all, true, false), Channels { in_app: true, email: true, push: false });
+    assert_eq!(
+        decide(Type::FtLoginHiddenByAdmin, all, true, false),
+        Channels { in_app: true, email: true, push: false }
+    );
     let quiet = Channels::defaults(Type::ClubroomNameAssigned);
     assert!(!decide(Type::ClubroomNameAssigned, quiet, false, false).push);
     assert!(decide(Type::SignInMethodChanged, all, true, false).push);

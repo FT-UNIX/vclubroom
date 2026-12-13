@@ -318,8 +318,14 @@ mod tests {
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");
-        assert!(Type::ALL.iter().filter(|t| t.quiet()).all(|t| t.locked() && !t.push_default()), "quiet ones are locked, unpushed");
-        assert!(Type::ALL.iter().filter(|t| t.locked()).all(|t| t.defaults().1), "#407: locked ones are always emailed");
+        assert!(
+            Type::ALL.iter().filter(|t| t.quiet()).all(|t| t.locked() && !t.push_default()),
+            "quiet ones are locked, unpushed"
+        );
+        assert!(
+            Type::ALL.iter().filter(|t| t.locked()).all(|t| t.defaults().1),
+            "#407: locked ones are always emailed"
+        );
         assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());
         assert!(!Type::NewPost.push_default() && !Type::GoalDueSoon.push_default());
     }
