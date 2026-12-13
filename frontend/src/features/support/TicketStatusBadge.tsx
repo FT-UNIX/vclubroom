@@ -6,7 +6,7 @@ import type { Tone } from "./requestStatus";
 // rest neutral; the word is always there, so colour is never the only signal
 const TONE: Record<Tone, string> = {
   warning: "",
-  success: "border-transparent bg-live/15 text-live-ink",
+  success: "border-live-ink/50 text-live-ink",               // no fill: live-ink stays above 4.5:1 on the page and on hover
   neutral: "",
 };
 

@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "@/shared/api/errors";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +42,7 @@ describe("TicketPage", () => {
 
     expect(await screen.findByRole("heading", { name: "The Join button does nothing" })).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith("/api/support/tickets/{number}", { params: { path: { number: 17 } } });
-    expect(screen.getByText(/#17 · Something doesn't work/)).toBeTruthy();
+    expect(screen.getByText(/T-17 · Something doesn't work/)).toBeTruthy();
     expect(screen.getAllByText("Waiting for you")).toHaveLength(1);
     expect(screen.getByRole("status").textContent).toBe("We need your answer to carry on.");
     expect(screen.getByText("Clubroom team")).toBeTruthy();
@@ -109,8 +110,46 @@ describe("TicketPage", () => {
   });
 
   it("says when the ticket isn't there", async () => {
-    vi.mocked(api.GET).mockRejectedValue(new Error("No such ticket."));
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404, code: "NOT_FOUND" }));
     renderPage();
-    expect(await screen.findByText("Ticket not found")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "This request isn't available." })).toBeTruthy();
+  });
+
+  it("says it was sent, and moves focus there, when the form opens it (HR-3)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...ticket, number: 214, status: "RECEIVED" } } as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TestRouter url="/support/214?sent=1" path="/support/:number"><TicketPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    const line = await screen.findByText("Request T-214 sent. We'll answer here and by email.");
+    await waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
+  it("reads a 403 as not available too", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(403, { status: 403 }));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "This request isn't available." })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Your requests/ }).getAttribute("href")).toBe("/support");
+  });
+
+  it("says it couldn't load, with Try again, on any other failure (Q399-7)", async () => {
+    vi.mocked(api.GET).mockRejectedValueOnce(new ApiError(500, { status: 500 })).mockResolvedValue({ data: ticket } as never);
+    renderPage();
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load this request");
+    expect(screen.queryByText("This request isn't available.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "The Join button does nothing" })).toBeTruthy();
+  });
+
+  it("says it couldn't load while offline, not that it isn't there", async () => {
+    onlineManager.setOnline(false);
+    try {
+      vi.mocked(api.GET).mockResolvedValue({ data: ticket } as never);
+      renderPage();
+      expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load this request");
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

@@ -74,7 +74,7 @@ export function useEmojiAutocomplete<T extends HTMLTextAreaElement | HTMLInputEl
     <ul id={listId} role="listbox" aria-label="Emoji" className="max-w-sm rounded-md border bg-popover p-1 text-sm shadow-md">
       {options.map((item, i) => (
         <li key={item.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
-            className={cn("flex cursor-pointer items-center gap-2 rounded px-2 py-1", i === active && "bg-accent")}
+            className={cn("flex items-center gap-2 rounded px-2 py-1", i === active && "bg-accent")}
             onMouseDown={(event) => { event.preventDefault(); pick(item); }}>
           <EmojiGlyph item={item} className="size-8" />
           <span className="truncate font-mono">:{item.name}:</span>

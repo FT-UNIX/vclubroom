@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -30,13 +30,13 @@ describe("SupportPage (HR-2, HR-4)", () => {
     const first = await screen.findByRole("link", { name: /Dark calendar/ });
     expect(first.getAttribute("href")).toBe("/support/18");
     expect(first.textContent).toContain("Waiting for you");
-    expect(first.textContent).toContain("#18 · An idea");
+    expect(first.textContent).toContain("T-18 · An idea");
     expect(screen.getAllByRole("link").filter((l) => l.getAttribute("href")?.startsWith("/support/1")).map((l) => l.getAttribute("href")))
       .toEqual(["/support/18", "/support/19", "/support/16", "/support/17"]);
     expect(screen.getByRole("link", { name: /Busy and push/ }).textContent).toContain("New answer");
     expect(screen.getByRole("link", { name: /The Join button does nothing/ }).textContent).toContain("Done");
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Your requests", "Still stuck? Ask us"]);
+    expect(headings).toEqual(["Your requests", "Common questions", "Still stuck? Ask us"]);
   });
 
   it("folds requests closed over 30 days ago under Closed", async () => {
@@ -46,7 +46,7 @@ describe("SupportPage (HR-2, HR-4)", () => {
       ] } as never);
     renderPage();
     expect(await screen.findByText("Closed (1)")).toBeTruthy();
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Still stuck? Ask us", "Your requests"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Common questions", "Still stuck? Ask us", "Your requests"]);
   });
 
   it("shows only Ask us, with the answer time, when there are none", async () => {
@@ -62,5 +62,21 @@ describe("SupportPage (HR-2, HR-4)", () => {
     renderPage();
     expect(await screen.findByText(/Couldn't load your requests/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ask a question or report a problem" })).toBeTruthy();
+  });
+
+  it("opens one common question at a time, all closed at first", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [] } as never);
+    renderPage();
+    const busy = screen.getByRole("button", { name: "What does Busy do?" });
+    const club = screen.getByRole("button", { name: "How do I find a club?" });
+    expect(screen.getAllByRole("button", { expanded: false })).toHaveLength(5);
+    fireEvent.click(busy);
+    expect(busy.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(/They wait in the bell/)).toBeTruthy();
+    fireEvent.click(club);
+    expect(busy.getAttribute("aria-expanded")).toBe("false");
+    expect(club.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByText(/They wait in the bell/)).toBeNull();
+    await screen.findByText("We usually answer within 2 days.");
   });
 });

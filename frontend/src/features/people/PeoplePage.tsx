@@ -32,13 +32,13 @@ type Request = NonNullable<FriendRequests["received"]>[number];
 const SEARCH_FROM = 10;
 
 /** The tabs, in order, with their titles (the path is the tab's id, Friends at /people). */
-const TITLES = { friends: "Friends", requests: "Friend requests", following: "Following", followers: "Followers", discover: "Discover" } as const;
+const TITLES = { friends: "Friends", requests: "Friend requests", following: "Following", followers: "Followers", discover: "Find people" } as const;
 type Tab = keyof typeof TITLES;
 
 /**
  * /people (E59-S01, U-30): friends and friend requests in one place, out of Settings. Friends online first, each with
  * presence, custom status, Message and "…" (Remove friend, Block). Requests: those for me with the clubs we share,
- * and those I sent. E59-S02: my own Following and Followers, and Discover (who's around now, and search), which is
+ * and those I sent. E59-S02: my own Following and Followers, and Find people (who's around now, and search), which is
  * what Community's People view was.
  */
 export function PeoplePage() {
@@ -58,7 +58,7 @@ export function PeoplePage() {
     { path: "requests", id: "requests", label: "Requests", extra: <CountBadge count={received.length} /> },
     { path: "following", id: "following", label: "Following", extra: count(stats?.following) },
     { path: "followers", id: "followers", label: "Followers", extra: count(stats?.followers) },
-    { path: "discover", id: "discover", label: "Discover", extra: null },
+    { path: "discover", id: "discover", label: "Find people", extra: null },
   ];
   return (
     <>
@@ -114,7 +114,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   if (friends.isError && !friends.data) return <ErrorState what="your friends" onRetry={friends.refetch} retrying={friends.isRefetching} />;
   if (list.length === 0) {
     return (
-      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs in Discover, or send a request from someone's profile."
+      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs, or send a request from someone's profile."
                   action={<Link to="/people/discover" className={cn(buttonVariants({ variant: "outline" }))}>Find people</Link>} />
     );
   }
@@ -129,10 +129,10 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   return (
     <div className="min-w-0 space-y-4">
       {list.length >= SEARCH_FROM && (
-        <label className="flex h-10 max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground focus-within:border-ring">
+        <label className="flex h-10 max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
           <input type="search" aria-label="Find a friend" placeholder="Find a friend" value={query} onChange={(e) => setQuery(e.target.value)}
-                 className="min-w-0 flex-1 bg-transparent text-foreground outline-none" />
+                 className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-muted-foreground" />
         </label>
       )}
       {shown.length === 0 && <p className="text-sm text-muted-foreground">No friend matches “{query.trim()}”.</p>}

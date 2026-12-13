@@ -38,7 +38,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   }
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (
-    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
+    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring pointer-coarse:min-h-11",
       isActive ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
   );
   return (
@@ -144,7 +144,7 @@ function emptyText(kind: "followers" | "following", mine: boolean, name: string,
 }
 
 function emptyHint(kind: "followers" | "following"): string {
-  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in Discover.";
+  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in People › Find people.";
 }
 
 /** One person: the shared row with presence, label and "Follows you", Follow/Following (or "You"); my followers also get "…". */

@@ -6,9 +6,11 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Ticket, useMyTickets } from "./api";
+import { CommonQuestions } from "./CommonQuestions";
 import { isClosed, requestStatus } from "./requestStatus";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
+import { requestRef } from "./requestRef";
 
 const MONTH = 30 * 86_400_000;
 const time = (iso: string | undefined) => (iso ? Date.parse(iso) : 0);
@@ -29,7 +31,7 @@ function RequestRow({ request }: { request: Ticket }) {
         <span className="min-w-0 flex-1 space-y-1">
           <span className="line-clamp-2 font-medium">{request.title}</span>
           <span className="block text-xs text-muted-foreground">
-            #{request.number} · {typeLabel(request.type)}
+            {requestRef(request.number)} · {typeLabel(request.type)}
             {updated && <> · Updated <span suppressHydrationWarning>{formatRelative(updated)}</span></>}
           </span>
         </span>
@@ -97,8 +99,8 @@ function AskUs() {
 }
 
 /**
- * /support, the Help & feedback hub (help-requests.md HR-2): Still stuck? Ask us, then Your requests; Your requests
- * comes first while one waits for me or has an answer I haven't opened.
+ * /support, the Help & feedback hub (help-requests.md HR-2): Common questions, Still stuck? Ask us, then Your requests;
+ * Your requests comes first while one waits for me or has an answer I haven't opened.
  */
 export function SupportPage() {
   const { data: requests } = useMyTickets();
@@ -107,7 +109,8 @@ export function SupportPage() {
     <>
       <PageHeader title="Help & feedback" />
       <div className="max-w-3xl space-y-8">
-        {urgent ? <><YourRequests /><AskUs /></> : <><AskUs /><YourRequests /></>}
+        {/* HR-2: Your requests jumps above Common questions while one needs me */}
+        {urgent ? <><YourRequests /><CommonQuestions /><AskUs /></> : <><CommonQuestions /><AskUs /><YourRequests /></>}
       </div>
     </>
   );

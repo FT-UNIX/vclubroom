@@ -66,7 +66,12 @@ describe("SecondFactorPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("alert").textContent).toBe("Enter all 6 digits.");
     expect(api.POST).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "Lost your phone and codes?" }).getAttribute("href")).toBe("/cant-log-in");
+    expect(screen.getAllByRole("link", { name: "Lost your phone and codes?" })).toHaveLength(1);              // one way out, not two
+  });
+
+  it("offers a way out to someone who lost their phone and their codes (SR-1b)", async () => {
+    renderPage(true);
+    expect((await screen.findByRole("link", { name: "Lost your phone and codes?" })).getAttribute("href")).toBe("/cant-log-in?what=LOST_2FA");
   });
 
   it("goes back to the login form when nothing waits for a code", async () => {
@@ -75,13 +80,31 @@ describe("SecondFactorPage", () => {
     expect(await screen.findByText("login form")).toBeTruthy();
   });
 
-  it("goes back to the login form when the waiting sign-in has ended", async () => {
+  it("says the 5 minutes, and when they ran out says so with a way back (#1183, R5A-2)", async () => {
     vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "NO_SIGN_IN_WAITING" }));
     renderPage(true);
 
-    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
+    expect(await screen.findByText(/Enter the code within 5 minutes\./)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    await waitFor(() => expect(screen.getByText("login form")).toBeTruthy());
+    const heading = await screen.findByRole("heading", { level: 1, name: "That took too long. Log in again." });   // F348-1
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.getByRole("link", { name: "Log in" }).getAttribute("href")).toContain("/login?returnTo=");
+    expect(document.title).toBe("Log in again · Clubroom");
+  });
+
+  it("says it couldn't check the login when the check fails, never that it took too long (F348-2)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new TypeError("Failed to fetch"));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/login/two-factor" path="/login/two-factor" routes={{ "/login": <p>login form</p> }}><SecondFactorPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't check your login.");
+    expect(screen.getByRole("heading", { level: 1, name: "Two-factor login" })).toBeTruthy();   // F348-5
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText("That took too long. Log in again.")).toBeNull();
+    expect(screen.queryByText("login form")).toBeNull();
   });
 });

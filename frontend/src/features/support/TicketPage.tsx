@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { BackLink } from "@/shared/ui/BackLink";
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "@/shared/navigation";
+import { Link, useParams, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
@@ -16,6 +16,9 @@ import { isClosed, requestStatus } from "./requestStatus";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { ApiError } from "@/shared/api/errors";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { requestRef } from "./requestRef";
 
 /** One message: the team's answers render their Markdown; mine show as typed. No team member's name (HF9-4). */
 function MessageItem({ message }: { message: Message }) {
@@ -43,13 +46,14 @@ function ReplyForm({ label, send, pending, focus, onSent }: {
   return (
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
+      if (pending) return;                                   // F399-9: aria-disabled while it sends
       send(body, () => { setBody(""); onSent?.(); });
     }}>
       <Field>
         <FieldLabel htmlFor="reply">{label}</FieldLabel>
         <Textarea ref={field} id="reply" rows={4} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
       </Field>
-      <Button type="submit" disabled={!body.trim() || pending}>Send reply</Button>
+      <Button type="submit" disabled={!body.trim()} aria-disabled={pending || undefined}>{pending ? "Sending…" : "Send reply"}</Button>
     </form>
   );
 }
@@ -79,14 +83,26 @@ function Closed({ request }: { request: TicketDetails }) {
 /** /support/:number (help-requests.md HR-7): one of my requests, where it stands, and its conversation with the team. */
 export function TicketPage() {
   const number = Number(useParams().number);
-  const { data: ticket, isPending, isError } = useTicket(number);
+  const query = useTicket(number);
+  const { data: ticket, isPending, error } = query;
   const reply = useReply(number);
   useSupportLive();
+  const [params] = useSearchParams();
+  const sent = params.get("sent") === "1";
+  const sentLine = useRef<HTMLParagraphElement>(null);
+  const shown = !!ticket;
+  useEffect(() => { if (sent && shown) sentLine.current?.focus(); }, [sent, shown]);   // HR-3: focus goes to it
 
+  // Q399-7: offline (the load waits) or any failure but 404 and 403 is a failed load, with Try again
+  const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
+  if ((isPending && query.fetchStatus === "paused") || (error && !gone)) {
+    return <ErrorState what="this request" onRetry={() => void query.refetch()} retrying={query.isRefetching} />;
+  }
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
-  if (isError || !ticket) {
-    return <NotFoundState pageTitle="Ticket not found" title="Ticket not found" description="It doesn't exist, or it isn't yours."
-                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4">Your requests</Link>} />;
+  if (gone || !ticket) {
+    // NX-3: what isn't available, and the way back to the list
+    return <NotFoundState pageTitle="Request isn't available" title="This request isn't available."
+                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4"><span aria-hidden="true">← </span>Your requests</Link>} />;
   }
 
   const status = requestStatus(ticket);
@@ -101,9 +117,14 @@ export function TicketPage() {
       <BackLink to="/support" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" aria-hidden="true" /> Help & feedback
       </BackLink>
+      {sent && (
+        <p ref={sentLine} tabIndex={-1} role="status" className="mb-4 max-w-3xl rounded-lg border p-3 text-sm font-medium outline-none">
+          Request {requestRef(ticket.number)} sent. We'll answer here and by email.
+        </p>
+      )}
       <div className="max-w-3xl space-y-2">{/* the status sits with the request, not at the window's edge (#822) */}
-        <PageHeader title={ticket.title ?? `Request #${ticket.number}`}
-                    description={`#${ticket.number} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
+        <PageHeader title={ticket.title ?? requestRef(ticket.number)}
+                    description={`${requestRef(ticket.number)} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
                     actions={<TicketStatusBadge {...status} />} />
         {/* HR-10: the status line is the page's status region */}
         <p role="status" className={cn("text-sm", waiting ? "font-medium" : "text-muted-foreground")}>{status.line}</p>

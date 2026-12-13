@@ -48,7 +48,7 @@ export function FollowCounts({ userId, login }: { userId: string; login: string 
   const { data } = useFollowStats(userId);
   if (!data || data.listsVisible === false) return null;
   const followers = data.followers ?? 0;
-  const link = "rounded-sm hover:underline outline-none focus-visible:outline-2 focus-visible:outline-ring";
+  const link = "rounded-sm hover:underline outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring";
   return (
     <span className="text-sm text-muted-foreground">
       <Link to={`/u/${login}/followers`} className={link}>

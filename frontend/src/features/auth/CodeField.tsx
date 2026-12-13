@@ -23,7 +23,7 @@ export function notReadyWords(recovery: boolean): string {
  * keypad and the phone's one-time-code suggestion; "Use a recovery code instead" swaps to a text field without
  * autocorrect. A problem shows under the field, which stays filled (select it to retype).
  */
-export function CodeField({ id, label, recoveryLabel = "Recovery code", value, onChange, recovery, onRecovery, error, autoFocus, inputRef }: {
+export function CodeField({ id, label, recoveryLabel = "Recovery code", value, onChange, recovery, onRecovery, error, autoFocus, inputRef, lostTo = "/cant-log-in" }: {
   id: string;
   label: string;
   recoveryLabel?: string;
@@ -34,6 +34,8 @@ export function CodeField({ id, label, recoveryLabel = "Recovery code", value, o
   error?: string | null;
   autoFocus?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  /** Where "Lost your phone and codes?" goes: logging in passes the Can't log in reason (SR-1b, ?what=LOST_2FA). */
+  lostTo?: string;
 }) {
   return (
     <Field data-invalid={!!error}>
@@ -49,7 +51,7 @@ export function CodeField({ id, label, recoveryLabel = "Recovery code", value, o
         <Button type="button" variant="link" className="h-auto min-h-11 px-0" onClick={() => onRecovery(!recovery)}>
           {recovery ? "Use a code from the app" : "Use a recovery code instead"}
         </Button>
-        <Link to="/cant-log-in" className="inline-flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline">
+        <Link to={lostTo} className="inline-flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline">
           Lost your phone and codes?
         </Link>
       </div>

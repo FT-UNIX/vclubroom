@@ -21,6 +21,7 @@ import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useRese
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { copyText } from "@/shared/lib/copyText";
 
 type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
 
@@ -162,7 +163,7 @@ function PasswordField({ id, value, onChange }: { id: string; value: string; onC
         <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" />
         <Button type="button" variant="outline" onClick={() => onChange(temporaryPassword())}>Generate</Button>
         <Button type="button" variant="ghost" disabled={!value}
-                onClick={() => void navigator.clipboard?.writeText(value).then(() => toast.success("Copied."))}>Copy</Button>
+                onClick={() => void copyText(value, "Password", { select: id })}>Copy</Button>
       </div>
       <p className="text-xs text-muted-foreground">At least 10 characters. They change it in Settings after logging in.</p>
     </Field>
@@ -275,7 +276,7 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
           <div className="space-y-3">
             <Field>
               <FieldLabel htmlFor="restore-ticket">Request (optional)</FieldLabel>
-              <Input id="restore-ticket" placeholder="T-123" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
+              <Input id="restore-ticket" placeholder="T-214" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
             </Field>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}

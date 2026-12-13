@@ -21,6 +21,7 @@ import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { logout } from "./logout";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
+import { copyText } from "@/shared/lib/copyText";
 
 /**
  * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
@@ -74,7 +75,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
       <p className="text-sm text-muted-foreground">
-        Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
+        Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), logging in also needs a
         code from your phone, so a stolen password isn't enough.
       </p>
       {hasPassword && (
@@ -160,11 +161,11 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         <strong>Save these recovery codes</strong> somewhere safe. Each one signs you in once if you lose your phone.
         They won't be shown again.
       </p>
-      <ul aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
+      <ul id="recovery-codes" aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
         {codes.map((code) => <li key={code}>{code}</li>)}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => navigator.clipboard?.writeText(text).then(() => toast.success("Copied."))}>Copy</Button>
+        <Button variant="outline" onClick={() => void copyText(text, "Recovery codes", { select: "recovery-codes" })}>Copy</Button>
         <Button variant="outline" onClick={download}>Download</Button>
         <Button onClick={() => { saved.current = true; onDone(); }}>I've saved them</Button>
       </div>

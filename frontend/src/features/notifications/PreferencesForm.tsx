@@ -10,58 +10,27 @@ import { Switch } from "@/shared/ui/switch";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
+import { LABELS } from "./labels";
 
 type Type = NonNullable<Preference["type"]>;
 
-/**
- * What each type is about, in the words of the person receiving it. Types not listed read as their own name. Keyed by
- * name, so a label can land before its type does (GOAL_DUE_SOON comes with E36-S02).
- */
-const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined> = {
-  CLUB_APPROVED: { label: "A club I asked for is approved" },
-  CLUB_REJECTED: { label: "A club I asked for is not approved" },
-  CLUB_ARCHIVED: { label: "A club I'm in is archived" },
-  CLUB_REVIVED: { label: "A club I was in is revived" },
-  CLUB_CREATION_SUBMITTED: { label: "Someone asks for a new club", adminOnly: true },
-  CLUB_REVIVAL_REQUESTED: { label: "Someone asks to revive a club", adminOnly: true },
-  JOIN_REQUEST_RECEIVED: { label: "Someone asks to join a club I approve requests for" },
-  JOIN_REQUEST_DECIDED: { label: "My request to join is answered" },
-  OWNERSHIP_INVITATION_RECEIVED: { label: "I'm invited to co-own a club" },
-  OWNERSHIP_CHANGED: { label: "I become, or stop being, an owner" },
-  NEW_POST: { label: "New posts in my clubs" },
-  NEW_COMMENT: { label: "Comments on my posts" },
-  NEW_REPLY: { label: "Replies to my comments" },
-  REPORT_RECEIVED: { label: "A report comes in for a club I moderate (or for admins)" },
-  REPORT_HANDLED: { label: "A report I made is dealt with" },
-  EVENT_SCHEDULED: { label: "New events in my clubs" },
-  EVENT_UPDATED: { label: "An event I answered changes" },
-  EVENT_CANCELLED: { label: "An event I answered is cancelled" },
-  EVENT_REMINDER: { label: "Reminders before events I'm going to" },
-  NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
-  DIRECT_MESSAGE_MENTION: { label: "Someone mentions me in a group conversation" },
-  FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
-  FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
-  COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
-  COMMUNITY_RULES_UPDATED: { label: "The community rules change" },
-  PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
-  GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
-  SUPPORT_TICKET_RECEIVED: { label: "A ticket I sent is received" },
-  SUPPORT_TICKET_REPLIED: { label: "The team answers one of my tickets" },
-  SUPPORT_TICKET_UPDATED: { label: "One of my tickets changes status" },
-  SUPPORT_TICKET_CLOSED: { label: "One of my tickets is closed" },
-  ACCESS_TOKEN_EXPIRING: { label: "One of my tokens expires within a week" },
-  TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
-};
 
-/** The six areas (E34-S05, U-09), in the order the page shows them, with what each covers. */
-const AREAS: { group: PreferenceGroup; title: string; about: string }[] = [
-  { group: "CLUBS", title: "Clubs", about: "Posts, replies, join requests, reports" },
-  { group: "EVENTS", title: "Events", about: "New events, changes, reminders" },
-  { group: "MESSAGES", title: "Messages", about: "Direct messages" },
-  { group: "GOALS", title: "Goals", about: "Reminders and finished goals" },
-  { group: "PEOPLE", title: "People", about: "Friends and the community" },
-  { group: "ACCOUNT", title: "Account", about: "Support tickets, tokens, security" },
-];
+/**
+ * What each area is called and covers (E34-S05, U-09). Every group the server can send has one (a Record, so a new
+ * group fails the type check), and the page shows them in the server's order (#1328), each only when it has rows.
+ * Badges stay hidden (F407-1).
+ */
+export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidden?: boolean }> = {
+  CLUBS: { title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
+  EVENTS: { title: "Events", about: "New events, changes, reminders" },
+  MESSAGES: { title: "Messages", about: "Direct and group messages, mentions" },
+  GOALS: { title: "Goals", about: "Things due" },
+  PEOPLE: { title: "People", about: "Community" },
+  BADGES: { title: "Badges", about: "Badges you earn", hidden: true },
+  MODERATION: { title: "Moderation", about: "Reports to review, and what happened to yours" },
+  ACCOUNT: { title: "Account", about: "Help & feedback requests, tokens, security" },
+  ADMIN: { title: "Admin", about: "Clubs to approve, revivals, two-factor lockouts" },
+};
 
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
 function areaOf(p: Preference): PreferenceGroup {
@@ -69,7 +38,7 @@ function areaOf(p: Preference): PreferenceGroup {
   const t = p.type ?? "";
   if (t.startsWith("EVENT_")) return "EVENTS";
   if (t.startsWith("GOAL_")) return "GOALS";
-  if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION") return "MESSAGES";
+  if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
   if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
   return "CLUBS";
@@ -116,9 +85,15 @@ export function PreferencesForm() {
 
   return (
     <div className="space-y-4">
-      {AREAS.map(({ group, title, about }) => {
+      {/* SM-6 (N-2): what no switch here turns off */}
+      <p className="text-sm text-muted-foreground">
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, and invitations to co-own a club.
+      </p>
+      {[...new Set(visible.map(areaOf))].map((group) => {
+        const area = AREAS[group];
+        if (!area || area.hidden) return null;
+        const { title, about } = area;
         const rows = visible.filter((p) => areaOf(p) === group);
-        if (rows.length === 0) return null;
         const expanded = open.has(group);
         const listId = `kinds-${group.toLowerCase()}`;
         return (
@@ -135,9 +110,10 @@ export function PreferencesForm() {
                   return (
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
                       <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
-                              checked={state === "on"} disabled={saveGroup.isPending}
-                              onCheckedChange={() => saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
-                      <span>{name}{state === "some" && <span className="block font-mono text-[11px] font-normal text-muted-foreground">some</span>}</span>
+                              // DZ-3 (FC2-5): aria-disabled while saving, so focus stays; presses wait for the answer
+                              checked={state === "on"} aria-disabled={saveGroup.isPending || undefined}
+                              onCheckedChange={() => !saveGroup.isPending && saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
+                      <span>{name}{state === "some" && <span className="block text-xs font-normal text-muted-foreground">some</span>}</span>
                     </label>
                   );
                 })}
@@ -149,7 +125,7 @@ export function PreferencesForm() {
                       if (expanded) next.delete(group); else next.add(group);
                       return next;
                     })}
-                    className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0">
+                    className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring sm:min-h-0">
               <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform", expanded && "rotate-180")} />
               Fine-tune each kind ({rows.length})
             </button>

@@ -78,9 +78,10 @@ class EmailDispatchJob {
     private String supportText(Notification n) {
         StringBuilder text = new StringBuilder("Clubroom Support\n================\n\n");
         if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
-        if (n.link() != null) text.append("Your ticket: ").append(publicUrl).append(n.link()).append("\n\n");
-        return text.append("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n")
-            .append("replies to this email don't reach the team.\n")
-            .append("Choose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
+        if (n.link() != null) text.append("Your request: ").append(publicUrl).append(n.link()).append("\n\n");
+        text.append("--\nReplies to this email aren't read.");                      // #1352 (RC-1): as the Rust mail role
+        text.append(n.link() != null ? " Answer on the request page: " + publicUrl + n.link()
+            : " To reach us, use Help & feedback in Clubroom.");
+        return text.append("\nChoose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
     }
 }

@@ -32,12 +32,12 @@ afterEach(() => {
 describe("Settings (E34-S05)", () => {
   it("lists the eight pages, saying how things stand", async () => {
     renderAt("/settings");
-    for (const title of ["Profile", "Privacy", "Notifications", "Appearance", "Account and security",
+    for (const title of ["Profile", "Privacy", "Notifications", "Appearance", "Security",
       "Calendar", "Connected apps", "Developer"]) {
       expect(screen.getByRole("link", { name: new RegExp(`^${title}`) }).getAttribute("href")).toMatch(/^\/settings\//);
     }
     expect(screen.getByText("Follows your device")).toBeTruthy();
-    expect(await screen.findByText("Two-factor sign-in is on")).toBeTruthy();
+    expect(await screen.findByText("Two-factor login is on")).toBeTruthy();
   });
 
   it("sends old one-page anchors to their new page", async () => {

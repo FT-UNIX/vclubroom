@@ -127,7 +127,7 @@ describe("People: following, followers and Discover (E59-S02)", () => {
     expect(within(active).getByText("Online")).toBeTruthy();                                // presence on line 2
     expect(await within(active).findByRole("button", { name: "Unfollow Carol Silva" })).toBeTruthy();   // I follow her: Following
     expect(screen.getByRole("textbox", { name: "Find people" })).toBeTruthy();
-    expect(document.title).toContain("Discover");
+    expect(document.title).toContain("Find people");
   });
 
   it("points an empty friends list at Discover, and an unknown tab falls back to Friends", async () => {

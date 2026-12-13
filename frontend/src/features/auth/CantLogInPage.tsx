@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "@/shared/navigation";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -8,19 +8,26 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { ApiError } from "@/shared/api/errors";
 
 const WHAT = [
+  ["NEW_FORTY_TWO_LOGIN", "I'm new and Log in with 42 doesn't work"],
   ["LOST_42", "I lost access to my 42 account"],
   ["NO_PASSWORD", "I never set a password and 42 login doesn't work"],
   ["FORGOT_PASSWORD", "I forgot my password"],
+  ["LOST_2FA", "I lost my phone and my recovery codes"],
   ["OTHER", "Something else"],
 ] as const;
 
 /** /cant-log-in (E37-S06): a support ticket for someone who can't sign in; the team answers by email. */
 export function CantLogInPage() {
-  const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: "LOST_42", proof: "" });
+  const [params] = useSearchParams();
+  // FD-1, HR-6: Log in's "Can't log in?" and a public page's "Tell us about it" come with the reason that fits
+  const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";
+  const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: chosen as string, proof: "" });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
-  const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
+  // HS-2 (#1200): the answer's reference ("T-214") is what the person quotes, and what the confirmation email repeats
+  const send = useMutation({ mutationFn: async () => (await api.POST("/api/public/support/cant-log-in", { body: form })).data?.ticket });
   return (
     <div className="mx-auto max-w-md py-10">
       <Card>
@@ -31,8 +38,9 @@ export function CantLogInPage() {
         <CardContent>
           {send.isSuccess ? (
             <div className="space-y-3 text-sm">
-              <p>Thanks. We've got your request and will email {form.email} when someone has looked at it. You don't need to send it again.</p>
-              <Link to="/login" className="text-link underline underline-offset-4">Back to log in</Link>
+              <p role="status" className="font-semibold">{send.data ? `Request ${send.data} sent.` : "Request sent."} We'll email you at {form.email}.</p>
+              <p className="text-muted-foreground">You don't need to send it again. The email has a link to answer on the request's page.</p>
+              <Link to="/login" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Back to log in</Link>
             </div>
           ) : (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
@@ -48,7 +56,7 @@ export function CantLogInPage() {
               <Field>
                 <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
                 <Input id="cli-email" type="email" required value={form.email} onChange={set("email")} maxLength={320} />
-                <p className="text-xs text-muted-foreground">We only use it to answer this request.</p>
+                <p className="text-xs text-muted-foreground">We only use it to answer this ticket.</p>
               </Field>
               <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
                 {WHAT.map(([value, label]) => <RadioOption key={value} value={value} label={label} />)}
@@ -58,7 +66,13 @@ export function CantLogInPage() {
                 <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")} maxLength={2000} />
                 <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
               </Field>
-              {send.isError && <p role="alert" className="text-sm text-destructive">{send.error.message}</p>}
+              {send.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {/* HQ-1: from Can't log in the answer comes by email */}
+                  {send.error instanceof ApiError && send.error.code === "TOO_MANY_TICKETS"
+                    ? "You've already sent 3 requests today. We'll answer them by email." : send.error.message}
+                </p>
+              )}
               <Button type="submit" className="w-full" disabled={!form.email.trim() || send.isPending}>Send</Button>
             </form>
           )}

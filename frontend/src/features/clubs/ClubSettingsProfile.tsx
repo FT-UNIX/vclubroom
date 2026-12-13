@@ -68,7 +68,7 @@ export function ClubSettingsProfile() {
       setBanner(null);
       toast.success(body.joinPolicy === "OPEN" ? "Saved. Anyone can join now, and everyone waiting is in." : "Saved.");
     } catch (error) {
-      form.setError("root", { message: error instanceof ApiError && error.problem?.detail ? error.problem.detail : "Saving failed. Please try again." });
+      form.setError("root", { message: error instanceof ApiError && error.problem?.detail ? error.problem.detail : "Saving didn't work. Try again." });
     }
   });
 
@@ -179,7 +179,7 @@ function ImageField({ label, purpose, picked, onPicked, preview }: {
       onPicked({ previewUrl, mediaId, uploading: false, progress: 100 });
     } catch (caught) {
       onPicked(null);
-      setError(caught instanceof UploadTooLarge ? caught.message : "The upload failed. Please try again.");
+      setError(caught instanceof UploadTooLarge ? caught.message : "The upload didn't work. Try again.");
     }
   }
 

@@ -29,9 +29,12 @@ async fn arrived(who: &Person, kind: &str) -> Vec<Value> {
 }
 
 /// Mailpit's messages to this address, waiting up to 30 seconds for the first: (subject, from, text).
-async fn emails_to(address: &str) -> Vec<(String, String, String)> {
+/// The emails to `address` (subject, from, text), waiting up to 30 s until one whose subject starts with `subject`
+/// is among them: someone may get other mail first (a race the java run lost, #407), so the first email isn't enough.
+async fn emails_to(address: &str, subject: &str) -> Vec<(String, String, String)> {
     let Some(mailpit) = SETTINGS.mailpit.clone() else { return Vec::new() };
     let http = reqwest::Client::new();
+    let mut last = Vec::new();
     for _ in 0..60 {
         let search = mailpit.join(&format!("api/v1/search?query=to:{address}")).expect("a Mailpit URL");
         let found: Value = http.get(search).send().await.expect("Mailpit answers").json().await.expect("JSON");
@@ -60,11 +63,14 @@ async fn emails_to(address: &str) -> Vec<(String, String, String)> {
                     full["Text"].as_str().unwrap_or("").replace("\r\n", "\n"),
                 ));
             }
-            return out;
+            if out.iter().any(|(s, ..)| s.starts_with(subject)) {
+                return out;
+            }
+            last = out;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    Vec::new()
+    last
 }
 
 fn email_of(p: &Person) -> String {
@@ -157,13 +163,18 @@ fn emails_go_out_as_club_news_or_from_support() {
             )
             .await
             .status(201);
-        let mails = emails_to(&email_of(&reporter)).await;
-        let support =
-            mails.iter().find(|(subject, ..)| subject.starts_with("[Clubroom Support] ")).expect("a support email");
+        let mails = emails_to(&email_of(&reporter), "[Clubroom Support] ").await;
+        let support = mails
+            .iter()
+            .find(|(subject, ..)| subject.starts_with("[Clubroom Support] "))
+            .unwrap_or_else(|| panic!("a support email; got {mails:?}"));
         assert!(support.0.ends_with("received: Harness question"), "{support:?}");
         assert!(support.1.contains("support@"), "from support's address: {support:?}");
         assert!(support.2.starts_with("Clubroom Support\n"), "{support:?}");
-        assert!(support.2.contains("replies to this email don't reach the team"), "{support:?}");
+        assert!(
+            support.2.contains("\n--\nReplies to this email aren't read. Answer on the request page: "),
+            "{support:?}"
+        );
 
         // Club news: a friend request, once its email is switched on.
         let (sender, recipient) = (person("nma").await, person("nmb").await);
@@ -176,7 +187,7 @@ fn emails_go_out_as_club_news_or_from_support() {
             .await
             .status(200);
         sender.browser.post("/api/me/friend-requests", json!({"userId": recipient.id})).await.status(200);
-        let mails = emails_to(&email_of(&recipient)).await;
+        let mails = emails_to(&email_of(&recipient), "[Clubroom] ").await;
         let news =
             mails.iter().find(|(subject, ..)| subject.starts_with("[Clubroom] ")).expect("a friend request email");
         assert!(news.0.ends_with("sent you a friend request"), "{news:?}");
