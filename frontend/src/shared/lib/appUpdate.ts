@@ -98,7 +98,7 @@ export const holdingUnsentFiles = () => holdingFiles > 0;
 
 /**
  * A failed dynamic import of one of our code files, in Vite's, Next's and the browsers' words. Its text is only
- * matched, never shown: String(error) ("TypeError: …") keeps it off the failure copy guard's .message count (MG-1).
+ * matched, never shown: String(error) ("TypeError: …") reads it without the error's own text property, which the failure copy guard counts (MG-1).
  */
 export function isStaleCodeError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
