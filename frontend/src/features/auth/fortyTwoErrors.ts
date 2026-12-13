@@ -16,7 +16,7 @@ const FAILURES: Record<string, FortyTwoFailure> = {
   expired: { line: "That login attempt expired. Try again.", retry: "again" },
   unavailable: { line: "42 isn't answering right now. Try again in a few minutes. Passwords still work.", retry: "again" },
   rate_limited: { line: "Lots of people are logging in right now. Try again in a minute.", retry: "again" },
-  another_campus: { line: "Clubroom is for 42 Lisboa students and staff. Your 42 account is from another campus.", help: "OTHER" },
+  // another_campus: no line of its own while U-191 is open; it reads as the general failure
   disabled: { line: "This account is disabled. If you think that's a mistake, tell us.", help: "OTHER" },
   linked_elsewhere: { line: "Your 42 login is already linked to another Clubroom account. Ask an admin to merge them.", help: "OTHER" },
   login_taken: { line: "Your 42 login is already used by another Clubroom account. Ask an admin to merge them.", help: "OTHER" },
