@@ -6,6 +6,8 @@ export type PublicStatus = components["schemas"]["PublicStatus"];
 export type ServiceState = NonNullable<PublicStatus["status"]>;
 export type Changelog = components["schemas"]["Changelog"];
 export type Release = components["schemas"]["Release"];
+export type ReleaseNotes = components["schemas"]["ReleaseNotes"];
+export type NoteSection = components["schemas"]["NoteSection"];
 
 /** Query keys of this feature (08-frontend §5.1). */
 export const platformKeys = {

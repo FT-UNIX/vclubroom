@@ -36,6 +36,24 @@ describe("ChangelogPage", () => {
     expect(screen.getByText(/· 3 changes/).textContent).toContain("19 Oct 2026");
   });
 
+  it("puts the notes for people first, with my sections, and the developers' log closed below (AN-6, #1236)", async () => {
+    const notes = { version: "v1.5.0", cutAt: new Date(Date.now() - 86_400_000).toISOString(), topLine: "Logged out once? We moved Clubroom to a new engine.", topLineDays: 14,
+      sections: [{ audience: "everyone", title: "For everyone", items: ["A new **Home**"] },
+                 { audience: "owners", title: "For club owners", items: ["Roles"] },
+                 { audience: "admins", title: "For admins", items: ["Health"] }] };
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/public/changelog" ? { current: "v1.5.0", notes, releases: [{ version: "v1.5.0", sections: [{ title: "Features", changes: [{ description: "home" }] }] }] }
+      : path === "/api/me/memberships" ? [{ status: "ACTIVE", owner: true, roles: [] }]
+      : { id: "u1", admin: false } })) as never);
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "For everyone" })).toBeTruthy();
+    expect(screen.getByText("Logged out once? We moved Clubroom to a new engine.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "For club owners" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "For admins" })).toBeNull();
+    const log = screen.getByText("Technical changes (from the developers' log)").closest("details")!;
+    expect(log.open).toBe(false);
+  });
+
   it("explains an empty changelog", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { current: null, releases: [] } } as never);
     renderPage();

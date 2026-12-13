@@ -5589,6 +5589,25 @@ export interface components {
         Changelog: {
             current?: string;
             releases?: components["schemas"]["Release"][];
+            /** #1236 (AN-6, hand-typed until the backend's snapshot): the newest release's notes for people, or null */
+            notes?: components["schemas"]["ReleaseNotes"] | null;
+        };
+        ReleaseNotes: {
+            version?: string;
+            /** Format: date-time */
+            cutAt?: string | null;
+            topLine?: string | null;
+            /** Format: int32 */
+            topLineDays?: number;
+            sections?: components["schemas"]["NoteSection"][];
+        };
+        NoteSection: {
+            /** @enum {string} */
+            audience?: "everyone" | "owners" | "admins";
+            title?: string;
+            /** @description Markdown, one item each */
+            items?: string[];
+            subsections?: { title?: string; items?: string[] }[];
         };
         Release: {
             version?: string;

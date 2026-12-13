@@ -6,6 +6,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Release, useChangelog } from "./api";
 import { appVersion } from "./appVersion";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { ReleaseNotes } from "./ReleaseNotes";
 
 /** "linked work on the ticket page" → "Linked work on the ticket page". */
 const sentence = (text = "") => text.charAt(0).toUpperCase() + text.slice(1);
@@ -52,7 +53,20 @@ export function ChangelogPage() {
         {isPending && <Skeleton className="h-48" />}
         {isError && <ErrorState what="the changelog" onRetry={refetch} retrying={isRefetching} />}
         {data && !data.releases?.length && <EmptyState title="No changelog yet" description="It appears with the next deploy." />}
-        {data?.releases?.map((release, index) => <ReleaseBlock key={release.version ?? "next"} release={release} open={index < 2} />)}
+        {data?.notes ? (
+          // #1236 (AN-6): the notes for people first; the developers' log below, closed
+          <>
+            <ReleaseNotes notes={data.notes} />
+            {!!data.releases?.length && (
+              <details className="rounded-lg border p-4">
+                <summary className="font-semibold">Technical changes (from the developers' log)</summary>
+                <div className="mt-3 space-y-3">
+                  {data.releases.map((release) => <ReleaseBlock key={release.version ?? "next"} release={release} open={false} />)}
+                </div>
+              </details>
+            )}
+          </>
+        ) : data?.releases?.map((release, index) => <ReleaseBlock key={release.version ?? "next"} release={release} open={index < 2} />)}
       </div>
     </>
   );
