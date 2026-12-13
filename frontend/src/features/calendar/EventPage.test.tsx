@@ -57,7 +57,7 @@ describe("EventPage", () => {
     expect(await screen.findByText("Answer Going to see the link")).toBeTruthy();
     cleanup();
     renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, onlineUrl: "https://meet.example/blitz" });
-    expect((await screen.findByRole("link", { name: "https://meet.example/blitz" })).getAttribute("href")).toBe("https://meet.example/blitz");
+    expect((await screen.findByRole("link", { name: "Join online · meet.example" })).getAttribute("href")).toBe("https://meet.example/blitz");
     expect(screen.queryByText("Answer Going to see the link")).toBeNull();
   });
 
