@@ -25,6 +25,11 @@ function backend(permissions: string[], members: unknown = { items: [owner, bob]
   vi.mocked(api.PUT).mockResolvedValue({} as never);
 }
 
+/** How many times `path` was read (the mocked GET's calls are typed never). */
+function reads(path: string) {
+  return (vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([called]) => called === path).length;
+}
+
 const clubRoles = [
   { id: "r1", name: "Owner", system: true, owner: true, permissions: ["EVENT_MANAGE", "ROLE_MANAGE", "MEMBER_REMOVE"] },
   { id: "r3", name: "Event lead", system: false, permissions: ["EVENT_MANAGE"] },
@@ -96,23 +101,23 @@ describe("MembersPage", () => {
     // the page is older than Dee's new role
     vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_ABOVE_YOU",
       detail: "You can only act on members whose permissions you also have." } as never));
-    const reads = vi.mocked(api.GET).mock.calls.filter(([path]) => path === "/api/clubs/{clubId}/members").length;
+    const reads = reads("/api/clubs/{clubId}/members");
     fireEvent.click(screen.getByRole("button", { name: "Remove Dee Treasurer" }));
     const removing = await screen.findByRole("dialog");
     fireEvent.click(within(removing).getByRole("radio", { name: "1. Be respectful" }));
     fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
     expect((await within(removing).findByRole("alert")).textContent).toBe("You can only act on members whose permissions you also have.");
-    await waitFor(() => expect(vi.mocked(api.GET).mock.calls.filter(([path]) => path === "/api/clubs/{clubId}/members").length).toBeGreaterThan(reads));
+    await waitFor(() => expect(reads("/api/clubs/{clubId}/members")).toBeGreaterThan(reads));
   });
 
   it("never offers Remove on my own row, and nothing to change in a club that isn't active (#1079 review)", async () => {
     backend(["MEMBER_REMOVE", "ROLE_MANAGE"]);
-    const get = vi.mocked(api.GET).getMockImplementation()!;
+    const get = vi.mocked(api.GET).getMockImplementation() as unknown as (path: string, init: unknown) => Promise<unknown>;
     vi.mocked(api.GET).mockImplementation(((path: string, init: unknown) => path === "/api/me"
-      ? Promise.resolve({ data: { id: "u2", login: "bob", displayName: "Bob Martins" } }) : get(path as never, init as never)) as never);
+      ? Promise.resolve({ data: { id: "u2", login: "bob", displayName: "Bob Martins" } }) : get(path, init)) as never);
     renderPage();
     await screen.findByRole("list", { name: "Members" }, { timeout: 3000 });
-    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/me", expect.anything()));
+    await waitFor(() => expect(reads("/api/me")).toBeGreaterThan(0));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Bob Martins" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Remove and block Bob Martins" })).toBeNull();
     cleanup();
