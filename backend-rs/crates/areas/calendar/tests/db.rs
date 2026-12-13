@@ -228,3 +228,104 @@ async fn a_feed_opens_with_its_current_secret_only() {
     feeds::revoke(&w.pool, w.member.user).await.unwrap();
     assert_eq!(feeds::created_at(&w.pool, w.member.user).await.unwrap(), None);
 }
+
+/// Makes `user` (already a member) an owner who joined at `joined`.
+async fn make_owner(pool: &PgPool, club: Uuid, user: Uuid, joined: OffsetDateTime) {
+    sqlx::query("UPDATE membership.memberships SET joined_at = $3 WHERE club_id = $1 AND user_id = $2")
+        .bind(club)
+        .bind(user)
+        .bind(joined)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO membership.membership_roles (membership_id, role_id)
+         SELECT m.id, r.id FROM membership.memberships m, membership.club_roles r
+         WHERE m.club_id = $1 AND m.user_id = $2 AND r.club_id = $1 AND r.system_role = 'OWNER'",
+    )
+    .bind(club)
+    .bind(user)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn disable(pool: &PgPool, user: Uuid) {
+    sqlx::query(
+        "INSERT INTO membership.disabled_accounts (user_id, disabled_at) VALUES ($1, now()) ON CONFLICT DO NOTHING",
+    )
+    .bind(user)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn host_of(pool: &PgPool, event: Uuid) -> Uuid {
+    sqlx::query_scalar("SELECT created_by FROM calendar.events WHERE id = $1")
+        .bind(event)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn host_notices(pool: &PgPool, event: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE kind = 'notify.requested'
+           AND payload->'draft'->>'type' = 'EVENT_HOST_CHANGED' AND payload->'draft'->'data'->>'eventId' = $1",
+    )
+    .bind(event.to_string())
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// #1215 (MO-4): a disabled host's upcoming events go to the longest-standing owner who can still sign in, who is told;
+/// past events stay, a replay moves nothing, and a sole owner's events stay put (the club shows as ownerless).
+#[tokio::test]
+async fn a_disabled_hosts_upcoming_events_go_to_an_active_owner() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let gone_owner = identity::test_person(&w.pool, "gone-owner", None).await;
+    let senior = identity::test_person(&w.pool, "senior", None).await;
+    for u in [gone_owner, senior] {
+        sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+            .bind(Uuid::now_v7())
+            .bind(w.club)
+            .bind(u)
+            .execute(&w.pool)
+            .await
+            .unwrap();
+    }
+    make_owner(&w.pool, w.club, gone_owner, now - Duration::days(30)).await; // the oldest, but disabled too
+    make_owner(&w.pool, w.club, senior, now - Duration::days(20)).await;
+    make_owner(&w.pool, w.club, w.member.user, now - Duration::days(10)).await;
+    disable(&w.pool, gone_owner).await;
+
+    let upcoming = schedule(&w, "Robot night", now + Duration::days(2), now).await;
+    let past = schedule(&w, "Last week", now + Duration::hours(1), now).await;
+    disable(&w.pool, w.owner.user).await;
+    let later = now + Duration::hours(2); // "Last week" has started by then
+    let moved =
+        bridge::account_disabled(&w.pool, bridge::AccountDisabled { user_id: w.owner.user }, later).await.unwrap();
+    assert_eq!(moved, 1);
+    assert_eq!(host_of(&w.pool, upcoming).await, senior);
+    assert_eq!(host_of(&w.pool, past).await, w.owner.user);
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1);
+
+    let replay =
+        bridge::account_disabled(&w.pool, bridge::AccountDisabled { user_id: w.owner.user }, later).await.unwrap();
+    assert_eq!(replay, 0);
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1);
+}
+
+#[tokio::test]
+async fn a_sole_owners_events_stay_put() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let event = schedule(&w, "Quiz", now + Duration::days(1), now).await;
+    disable(&w.pool, w.owner.user).await;
+    let moved =
+        bridge::account_disabled(&w.pool, bridge::AccountDisabled { user_id: w.owner.user }, now).await.unwrap();
+    assert_eq!(moved, 0);
+    assert_eq!(host_of(&w.pool, event).await, w.owner.user);
+}

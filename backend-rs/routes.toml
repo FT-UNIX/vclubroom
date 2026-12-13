@@ -298,6 +298,7 @@ route = [
   { method = "POST", path = "/api/reports",                                              served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
   { method = "POST", path = "/api/reports/{reportId}/dismiss",                           served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
   { method = "POST", path = "/api/reports/{reportId}/handled",                           served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
+  { method = "POST", path = "/api/reports/{reportId}/send-to-admins",                    served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
   { method = "GET", path = "/api/spaces/{spaceId}",                                      served = "java", crate = "clubs", role = "api", java = "space/SpaceController" },
   { method = "PATCH", path = "/api/spaces/{spaceId}",                                    served = "java", crate = "clubs", role = "api", java = "space/SpaceController" },
   { method = "POST", path = "/api/spaces/{spaceId}/archive",                             served = "java", crate = "clubs", role = "api", java = "space/SpaceController" },

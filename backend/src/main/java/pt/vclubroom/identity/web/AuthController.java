@@ -102,7 +102,19 @@ class AuthController {
         return userDirectory.requireMe(pending.userId());
     }
 
-    /** Same answer for unknown user, wrong password and disabled account: no account enumeration. */
+    /**
+     * #1215 (FD-1, MO-4): the right password for a disabled account says so; the check runs after the password's
+     * (SecurityConfig), so nobody learns it without the password.
+     */
+    @ExceptionHandler(org.springframework.security.authentication.DisabledException.class)
+    ProblemDetail disabled(org.springframework.security.authentication.DisabledException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
+            "This account is disabled. If you think that's a mistake, tell us.");
+        pd.setProperty("code", "ACCOUNT_DISABLED");
+        return pd;
+    }
+
+    /** Same answer for unknown user and wrong password: no account enumeration. */
     @ExceptionHandler(AuthenticationException.class)
     ProblemDetail badCredentials(AuthenticationException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Invalid username or password.");

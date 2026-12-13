@@ -116,7 +116,10 @@ class AdminUserIntegrationTests {
 
         change(id, "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"));
         me(browser).andExpect(status().isUnauthorized());                               // BR-24, at once
-        login(login, "temporary-123").andExpect(status().isUnauthorized());
+        // #1215 (FD-1): the right password learns the account is disabled; a wrong one learns nothing.
+        login(login, "temporary-123").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
+            .andExpect(jsonPath("$.detail").value("This account is disabled. If you think that's a mistake, tell us."));
+        login(login, "wrong-password-1").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
 
         change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isOk());
         Cookie again = session(login, "temporary-123");
@@ -127,6 +130,16 @@ class AdminUserIntegrationTests {
         change(ADMIN.toString(), "{\"platformRole\":\"USER\",\"reason\":\"No longer on the team\"}")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CANNOT_CHANGE_SELF"));
         change(UUID.randomUUID().toString(), "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isNotFound());
+    }
+
+    /** #1215 (MO-4): "Also remove their posts" takes a scope; anything else is refused before the account changes. */
+    @Test
+    void disablingCanRemoveTheirPostsWithinAScope() throws Exception {
+        String id = account("pia-" + TestRequests.suffix(), "temporary-123");
+        change(id, "{\"status\":\"DISABLED\",\"reason\":\"Spam\",\"removePosts\":\"YEAR\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REMOVE_POSTS_INVALID"));
+        change(id, "{\"status\":\"DISABLED\",\"reason\":\"Spam\",\"removePosts\":\"WEEK\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"));
     }
 
     @Test

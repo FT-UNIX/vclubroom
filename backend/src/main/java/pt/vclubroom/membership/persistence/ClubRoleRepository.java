@@ -39,6 +39,7 @@ public interface ClubRoleRepository extends JpaRepository<ClubRole, UUID> {
            join membership.club_roles r on r.id = mr.role_id
            where m.club_id = :clubId and m.status = 'ACTIVE'
              and (r.system_role = 'OWNER' or :permission = any(r.permissions))
+             and m.user_id not in (select user_id from membership.disabled_accounts)   -- #1215 (MO-4)
            """, nativeQuery = true)
     Set<UUID> findHolderIds(@Param("clubId") UUID clubId, @Param("permission") String permission);
 }

@@ -62,7 +62,7 @@ public class ModerationService implements CommunityContent {
     @Override
     @Transactional(readOnly = true)
     public Set<UUID> moderatorIds() {
-        return Set.copyOf(jdbc.queryForList("select user_id from community.moderators", Map.of(), UUID.class));
+        return users.activeAmong(jdbc.queryForList("select user_id from community.moderators", Map.of(), UUID.class));   // #1215 (MO-4)
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +88,13 @@ public class ModerationService implements CommunityContent {
         jdbc.update("delete from community.moderators where user_id = :id", new MapSqlParameterSource("id", userId));
     }
 
+    /** #1215 (MO-9): a Community moderator sends an admin's post to the admins (by reporting it) instead of removing it. */
+    private void requireNotAnAdmins(Actor actor, UUID authorId) {
+        if (!actor.admin() && users.adminIds().contains(authorId)) {
+            throw new ForbiddenException("CANNOT_REMOVE_ADMIN_CONTENT", "Only admins can remove an admin's posts. Report it and an admin will look at it.");
+        }
+    }
+
     @Transactional
     public void removePost(Actor actor, UUID postId) {
         requireModerator(actor);
@@ -98,6 +105,7 @@ public class ModerationService implements CommunityContent {
         if (row.get("hidden_at") != null) {
             return;
         }
+        requireNotAnAdmins(actor, (UUID) row.get("author_id"));
         Instant now = clock.instant();
         jdbc.update("update community.posts set hidden_at = :at, hidden_by = :by where id = :id",
             new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", postId));
@@ -120,6 +128,7 @@ public class ModerationService implements CommunityContent {
         Instant now = clock.instant();
         UUID topicId = (UUID) row.get("topic_id");
         UUID authorId = (UUID) row.get("author_id");
+        requireNotAnAdmins(actor, authorId);
         jdbc.update("update community.room_messages set hidden_at = :at, hidden_by = :by where id = :id",
             new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", messageId));
         realtime.toTopic(RoomService.topic(topicId), "message.deleted", rooms.broadcastView(messageId));

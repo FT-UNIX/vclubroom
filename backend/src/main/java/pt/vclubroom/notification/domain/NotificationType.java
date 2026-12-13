@@ -44,7 +44,8 @@ public enum NotificationType {
     DIRECT_MESSAGE_MENTION(true, false),        // E38-S03: someone mentioned you in a group conversation (mutable on its own)
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
     COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone
-    GOAL_DUE_SOON(true, false);                 // E36-S02: an item of a goal you joined is due tomorrow
+    GOAL_DUE_SOON(true, false),                 // E36-S02: an item of a goal you joined is due tomorrow
+    EVENT_HOST_CHANGED(true, true);             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
