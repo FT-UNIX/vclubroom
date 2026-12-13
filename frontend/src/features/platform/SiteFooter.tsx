@@ -9,7 +9,7 @@ export function SiteFooter() {
     <footer className="border-t">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] py-6 text-sm text-muted-foreground">
         <span>{appVersion(data?.current, "v")}</span>
-        <nav aria-label="Platform" className="flex flex-wrap gap-x-4">
+        <nav aria-label="Platform" className="flex flex-wrap gap-x-4 [&>a]:pointer-coarse:inline-flex [&>a]:pointer-coarse:min-h-11 [&>a]:pointer-coarse:items-center">
           <Link to="/rules" className="hover:text-foreground">Community rules</Link>
           {/* Served by the backend (springdoc), not a page of the app: a full page load. */}
           <a href="/swagger-ui.html" target="_blank" rel="noopener" className="hover:text-foreground">API docs</a>
