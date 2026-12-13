@@ -21,6 +21,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { holdSend } from "@/shared/lib/heldSends";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 const PAGE = 30;
@@ -89,7 +90,8 @@ export function FollowList({ person, kind, isMine, me }: {
       pending.current.clear();
     };
     window.addEventListener("pagehide", flush);
-    return () => { window.removeEventListener("pagehide", flush); flush(); };
+    const release = holdSend(() => pending.current.clear());         // #1398: another person now: none of these go
+    return () => { window.removeEventListener("pagehide", flush); release(); flush(); };
   }, []);
 
   const name = person.displayName ?? person.login ?? "";
