@@ -147,4 +147,57 @@ class MemberListIntegrationTests {
         remove(admin, founder).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_OWNER"));
         members(founder, "").andExpect(jsonPath("$.items[*].displayName", contains("Ada Founder", "Bob Martins")));
     }
+
+    private ResultActions block(UUID as, UUID who, String reason) throws Exception {
+        return mvc.perform(post("/api/clubs/{id}/members/{userId}/block", clubId, who).with(user(as, false)).with(xsrf(mvc))
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content(reason == null ? "{}" : "{\"reason\":\"" + reason + "\",\"note\":\"Please stop.\"}"));
+    }
+
+    /** #1142 (U-290 A, OM-4, AM-8): removed and blocked people can't join, ask or use invite links; unblocking lets them. */
+    @Test
+    void removedAndBlockedPeopleCantComeBackUntilUnblocked() throws Exception {
+        block(bob, carol, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+        block(founder, founder, null).andExpect(status().isForbidden());
+        block(founder, carol, "Rule 9: No spam, scams or piracy").andExpect(status().isNoContent());
+        assertThat(authorization.activeMemberIds(clubId)).doesNotContain(carol);
+
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(carol, false)).with(xsrf(mvc)))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("You can't join ")));
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(carol, false)))
+            .andExpect(jsonPath("$.blocked").value(true)).andExpect(jsonPath("$.member").value(false));
+        mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(founder, false)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].userId").value(carol.toString()))
+            .andExpect(jsonPath("$[0].displayName").value("Carol Silva"))
+            .andExpect(jsonPath("$[0].blockedBy").value(founder.toString()));
+        mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(bob, false))).andExpect(status().isForbidden());
+
+        // She's told she was removed, with the reason, never that she's blocked, never by whom.
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+            "select body from notification.notifications where recipient_id = ? and type = 'MEMBER_REMOVED'", String.class, carol))
+            .singleElement().satisfies(body -> assertThat(body)
+                .startsWith("Reason: Rule 9: No spam, scams or piracy\nPlease stop.\n")
+                .contains("You can't join or ask to join ").doesNotContain("block").doesNotContain("Ada")
+                .endsWith("Think this was a mistake? Tell us in Help & feedback.")));
+
+        // Blocking someone who isn't a member works too; unblocking twice says so.
+        UUID dan = person("Dan Outsider");
+        block(founder, dan, null).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, carol).with(user(founder, false)).with(xsrf(mvc)))
+            .andExpect(status().isNoContent());
+        mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, carol).with(user(founder, false)).with(xsrf(mvc)))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_BLOCKED"));
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(carol, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+    }
+
+    /** #1185: a plain removal can carry a reason and note; with none, it says she can join again. */
+    @Test
+    void aRemovalTellsThePersonWhatItMeans() throws Exception {
+        remove(founder, bob).andExpect(status().isNoContent());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+            "select body from notification.notifications where recipient_id = ? and type = 'MEMBER_REMOVED'", String.class, bob))
+            .singleElement().isEqualTo("You can join again from the club's page."));
+    }
 }
