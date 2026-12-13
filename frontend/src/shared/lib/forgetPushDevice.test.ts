@@ -4,10 +4,12 @@ import { forgetPushDevice } from "./forgetPushDevice";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), DELETE: vi.fn() } }));
 
+const postMessage = vi.fn();
+
 function browserWith(subscription: { unsubscribe: () => Promise<boolean> } | null) {
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
-    value: { getRegistration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(subscription) } }) },
+    value: { getRegistration: () => Promise.resolve({ active: { postMessage }, pushManager: { getSubscription: () => Promise.resolve(subscription) } }) },
   });
 }
 
@@ -32,7 +34,16 @@ describe("forgetPushDevice (#541: push belongs to the session)", () => {
     expect(unsubscribe).toHaveBeenCalled();
   });
 
-  it("does nothing without a subscription", async () => {
+  it("clears the notifications on screen and the app badge, for the next person here (F345-1)", async () => {
+    const clearAppBadge = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clearAppBadge", { configurable: true, value: clearAppBadge });
+    browserWith(null);
+    await forgetPushDevice();
+    expect(postMessage).toHaveBeenCalledWith({ type: "clubroom:clear-all" });
+    expect(clearAppBadge).toHaveBeenCalled();
+  });
+
+  it("does nothing on the server without a subscription", async () => {
     browserWith(null);
     await forgetPushDevice();
     expect(api.GET).not.toHaveBeenCalled();

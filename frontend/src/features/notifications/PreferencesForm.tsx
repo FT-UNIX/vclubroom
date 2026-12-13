@@ -10,8 +10,8 @@ import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
-import { LABELS } from "./labels";
 import { usePushDevices } from "./push";
+import { LABELS } from "./labels";
 import { toastError } from "@/shared/ui/toastError";
 
 type Type = NonNullable<Preference["type"]>;
