@@ -111,22 +111,44 @@ fi
 echo "✓ organisation $org"
 
 # The bot writes tickets in support, and only reads development: linked work (E18-S03).
-# admin (#1428): only an admin may read who else can write, so /reply is trusted from the support team only.
-repository support "Support tickets from Clubroom" admin deploy/forgejo
+repository support "Support tickets from Clubroom" write deploy/forgejo
 repository vclubroom "Development of Clubroom: epics, stories, tasks, bugs" read deploy/forgejo/development
 milestones vclubroom deploy/forgejo/development/milestones.txt
 
+# #1428: the support team. Only its members' /reply reaches reporters. Forgejo shows a team's members only to its
+# members, so the bot is in it; the team has write on support only, which is what the bot had. Add the team's people
+# in Forgejo (Organisation › Teams › staff); you're added here.
+api GET "/orgs/$org/teams?limit=50"; expect 200
+team_id=$(grep -o '"id":[0-9]*,"name":"staff"' <<<"$body" | head -1 | sed 's/"id":\([0-9]*\).*/\1/')
+if [ -z "$team_id" ]; then
+  api POST "/orgs/$org/teams" '{"name":"staff","description":"Answers support tickets","permission":"write","units":["repo.code","repo.issues"],"includes_all_repositories":false,"can_create_org_repo":false}'
+  expect 201
+  team_id=$(sed -n 's/^{"id":\([0-9]*\),.*/\1/p' <<<"$body")
+fi
+api PUT "/teams/$team_id/repos/$org/support"; expect 204
+api PUT "/teams/$team_id/members/$bot"; expect 204
+api PUT "/teams/$team_id/members/$admin"; expect 204
+echo "✓ team staff: write on $org/support, $bot and $admin in it"
+
+# The bot's token needs read:organization to see the team (#1428): an older one, without it, is replaced.
+bot_ready=false
 if grep -q '^TICKETS_FORGEJO_TOKEN=.' .env; then
+  admin_token=$token token=$(grep '^TICKETS_FORGEJO_TOKEN=' .env | tail -1 | cut -d= -f2-)
+  api GET "/teams/$team_id/members/$bot"
+  token=$admin_token
+  [ "$code" = 200 ] && bot_ready=true
+fi
+if $bot_ready; then
   echo "✓ TICKETS_FORGEJO_TOKEN already in .env"
 else
   bot_token=$(fj admin user generate-access-token --username "$bot" --token-name "backend-$(date +%Y%m%d-%H%M%S)" \
-    --scopes write:issue,read:repository,read:user --raw | tail -1)
+    --scopes write:issue,read:repository,read:user,read:organization --raw | tail -1)
   if grep -q '^TICKETS_FORGEJO_TOKEN=' .env; then
     sed -i "s/^TICKETS_FORGEJO_TOKEN=.*/TICKETS_FORGEJO_TOKEN=$bot_token/" .env
   else
     printf '\nTICKETS_FORGEJO_TOKEN=%s\n' "$bot_token" >> .env
   fi
-  echo "✓ TICKETS_FORGEJO_TOKEN written to .env"
+  echo "✓ TICKETS_FORGEJO_TOKEN written to .env: restart the backend to use it (delete the bot's old token in Forgejo)"
 fi
 
 echo

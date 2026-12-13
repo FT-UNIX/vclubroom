@@ -64,14 +64,15 @@ class ForgejoTicketTracker implements TicketTracker {
     record User(String login) { }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Permission(String permission) { }
+    record Team(long id, String name) { }
+
+    private static final ParameterizedTypeReference<List<Team>> TEAMS = new ParameterizedTypeReference<>() { };
 
     /** A login's answer, kept STAFF_FOR. */
     private record Staff(boolean staff, Instant until) { }
 
     /** How long a login's access is trusted before asking again (#1428). */
     static final Duration STAFF_FOR = Duration.ofMinutes(10);
-    private static final java.util.Set<String> WRITERS = java.util.Set.of("write", "admin", "owner");
 
     private final RestClient http;
     private final String repo;                                        // "/repos/vclubroom/support"
@@ -79,6 +80,9 @@ class ForgejoTicketTracker implements TicketTracker {
     private final Map<String, Long> labelIds = new ConcurrentHashMap<>();
     private volatile String botLogin;
     private final Map<String, Staff> staff = new ConcurrentHashMap<>();
+    private final String organisation;
+    private final String staffTeam;
+    private volatile Long staffTeamId;
     private final java.time.Clock clock;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -98,6 +102,8 @@ class ForgejoTicketTracker implements TicketTracker {
             .build();
         this.repo = "/repos/" + properties.repository();
         this.development = properties.development();
+        this.organisation = properties.organisation();
+        this.staffTeam = properties.staffTeam();
     }
 
     @Override
@@ -160,9 +166,10 @@ class ForgejoTicketTracker implements TicketTracker {
     }
 
     /**
-     * #1428: write access to the support repository (write, admin or owner), asked once per login every 10 minutes.
-     * Forgejo tells only repository admins: while the bot isn't one (403) nobody counts, and the sync stops until
-     * tickets-setup.sh makes it one. A collaborator list would let readers in and leave out teams' writers.
+     * #1428: the support team is the members of the organisation's staff team (owner's choice B), asked once per
+     * login every 10 minutes. Forgejo shows a team's members only to its members, so the bot is one (tickets-setup.sh
+     * gives the team write on the support repository only, as the bot had), and its token reads organisations. A 403
+     * or a missing team is the setup's fault, not the person's: nobody counts and the sync stops until it's fixed.
      */
     @Override
     public boolean isStaff(String login) {
@@ -174,23 +181,50 @@ class ForgejoTicketTracker implements TicketTracker {
         if (known != null && now.isBefore(known.until())) {
             return known.staff();
         }
-        boolean writes = call(() -> {
+        long team = staffTeam();
+        boolean member = call(() -> {
             try {
-                Permission p = http.get().uri(repo + "/collaborators/{login}/permission", login).retrieve().body(Permission.class);
-                return p != null && WRITERS.contains(p.permission());
+                http.get().uri("/teams/{team}/members/{login}", team, login).retrieve().toBodilessEntity();
+                return true;
             } catch (RestClientResponseException e) {
                 if (e.getStatusCode().value() == 404) {
-                    return false;                                       // no such user
+                    return false;                                       // not in the team, or no such user
                 }
                 if (e.getStatusCode().value() == 403) {
-                    throw new TrackerException("The tracker's account can't read permissions on " + repo
-                        + ": make it an admin of the repository (rerun scripts/tickets-setup.sh)", e);
+                    throw setup("can't see the members of the team " + staffTeam, e);
                 }
                 throw e;
             }
         });
-        staff.put(login, new Staff(writes, now.plus(STAFF_FOR)));
-        return writes;
+        staff.put(login, new Staff(member, now.plus(STAFF_FOR)));
+        return member;
+    }
+
+    /** The staff team's id, looked up once by its name. */
+    private long staffTeam() {
+        Long known = staffTeamId;
+        if (known != null) {
+            return known;
+        }
+        long id = call(() -> {
+            try {
+                List<Team> teams = http.get().uri("/orgs/{org}/teams?limit=" + PAGE, organisation).retrieve().body(TEAMS);
+                return (teams == null ? List.<Team>of() : teams).stream().filter(t -> staffTeam.equals(t.name())).findFirst()
+                    .map(Team::id).orElseThrow(() -> setup("finds no team " + staffTeam + " in " + organisation, null));
+            } catch (RestClientResponseException e) {
+                if (e.getStatusCode().value() == 403 || e.getStatusCode().value() == 404) {
+                    throw setup("can't list the teams of " + organisation, e);
+                }
+                throw e;
+            }
+        });
+        staffTeamId = id;
+        return id;
+    }
+
+    private TrackerException setup(String problem, Exception cause) {
+        return new TrackerException("The tracker's account " + problem + ": rerun scripts/tickets-setup.sh, which puts it in "
+            + "the team and gives its token read:organization", cause);
     }
 
     /** The development issues a support issue depends on; dependencies elsewhere aren't shown to reporters. */

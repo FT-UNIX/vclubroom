@@ -52,6 +52,12 @@ class ForgejoTicketTrackerTests {
         return "http://" + forgejo.getHost() + ":" + forgejo.getMappedPort(3000);
     }
 
+    /** Another token for an existing account, under its own name. */
+    private static String anotherToken(String user, String scopes, String name) throws Exception {
+        return forgejo.execInContainer("forgejo", "admin", "user", "generate-access-token", "--username", user,
+            "--token-name", name, "--scopes", scopes, "--raw").getStdout().strip();
+    }
+
     private static String token(String user, String scopes, String... options) throws Exception {
         List<String> create = new ArrayList<>(List.of("forgejo", "admin", "user", "create", "--username", user,
             "--email", user + "@noreply.invalid", "--random-password", "--must-change-password=false"));
@@ -178,39 +184,52 @@ class ForgejoTicketTrackerTests {
     }
 
     /**
-     * #1428: write access to the support repository makes someone staff. Forgejo tells a repository admin (what
-     * tickets-setup.sh makes the bot); until the bot is one, the check fails rather than guess. Answers are kept 10 minutes.
+     * #1428 (owner's choice B): the support team is the organisation's staff team. As tickets-setup.sh sets it up: the
+     * team has write on the support repository only, the bot is in it, its token reads organisations. A read-only
+     * collaborator, an org owner outside the team and a stranger aren't staff; answers are kept 10 minutes.
      */
     @Test
-    void theSupportTeamIsWhoMayWriteToTheRepository() throws Exception {
+    void theSupportTeamIsTheStaffTeam() throws Exception {
         token("rita", "all");
         token("eve", "all");
-        api(owner, "POST", "/user/repos", "{\"name\":\"helpdesk\",\"private\":true}");
-        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/bot", "{\"permission\":\"admin\"}");
-        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/ada", "{\"permission\":\"write\"}");
-        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/rita", "{\"permission\":\"read\"}");
-        java.time.Instant[] now = {Instant.parse("2026-12-13T10:00:00Z")};
+        String team = anotherToken("bot", "write:issue,read:repository,read:user,read:organization", "staff-check");
+        api(owner, "POST", "/orgs", "{\"username\":\"acme\",\"visibility\":\"private\"}");
+        api(owner, "POST", "/orgs/acme/repos", "{\"name\":\"support\",\"private\":true}");
+        String created = api(owner, "POST", "/orgs/acme/teams",
+            "{\"name\":\"staff\",\"permission\":\"write\",\"units\":[\"repo.code\",\"repo.issues\"],\"includes_all_repositories\":false}");
+        int staffId = JsonPath.read(created, "$.id");
+        api(owner, "PUT", "/teams/" + staffId + "/repos/acme/support", null);
+        api(owner, "PUT", "/teams/" + staffId + "/members/bot", null);
+        api(owner, "PUT", "/teams/" + staffId + "/members/ada", null);
+        api(owner, "PUT", "/repos/acme/support/collaborators/rita", "{\"permission\":\"read\"}");
+        Instant[] now = {Instant.parse("2026-12-13T10:00:00Z")};
         java.time.Clock clock = new java.time.Clock() {
             public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
             public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
             public Instant instant() { return now[0]; }
         };
-        ForgejoTicketTracker admin = new ForgejoTicketTracker(new ForgejoProperties(url(), bot, "owner/helpdesk", "owner/development"), clock);
-        assertThat(admin.isStaff("ada")).isTrue();
-        assertThat(admin.isStaff("owner")).isTrue();
-        assertThat(admin.isStaff("rita")).as("read only").isFalse();
-        assertThat(admin.isStaff("eve")).as("not a collaborator").isFalse();
-        assertThat(admin.isStaff("nobody-" + UUID.randomUUID())).isFalse();
-        assertThat(admin.isStaff(null)).isFalse();
+        ForgejoTicketTracker staff = new ForgejoTicketTracker(new ForgejoProperties(url(), team, "acme/support", "owner/development", "staff"), clock);
+        assertThat(staff.isStaff("ada")).isTrue();
+        assertThat(staff.isStaff("rita")).as("a read-only collaborator").isFalse();
+        assertThat(staff.isStaff("owner")).as("the org's owner, outside the team").isFalse();
+        assertThat(staff.isStaff("eve")).isFalse();
+        assertThat(staff.isStaff("nobody-" + UUID.randomUUID())).isFalse();
+        assertThat(staff.isStaff(null)).isFalse();
 
-        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/rita", "{\"permission\":\"write\"}");
-        assertThat(admin.isStaff("rita")).as("kept for 10 minutes").isFalse();
+        api(owner, "PUT", "/teams/" + staffId + "/members/rita", null);
+        assertThat(staff.isStaff("rita")).as("kept for 10 minutes").isFalse();
         now[0] = now[0].plus(ForgejoTicketTracker.STAFF_FOR);
-        assertThat(admin.isStaff("rita")).isTrue();
+        assertThat(staff.isStaff("rita")).isTrue();
 
-        ForgejoTicketTracker writer = tracker(url(), bot);                 // write on owner/support: Forgejo says 403
-        assertThatThrownBy(() -> writer.isStaff("ada")).isInstanceOf(TrackerException.class)
-            .hasMessageContaining("tickets-setup.sh").matches(e -> !((TrackerException) e).refused());
+        // The setup's faults stop the sync (not refused): a token without read:organization, a team that isn't there,
+        // an organisation the bot isn't in.
+        for (ForgejoTicketTracker broken : List.of(
+                new ForgejoTicketTracker(new ForgejoProperties(url(), bot, "acme/support", "owner/development", "staff")),
+                new ForgejoTicketTracker(new ForgejoProperties(url(), team, "acme/support", "owner/development", "helpers")),
+                tracker(url(), team))) {
+            assertThatThrownBy(() -> broken.isStaff("ada")).isInstanceOf(TrackerException.class)
+                .hasMessageContaining("tickets-setup.sh").matches(e -> !((TrackerException) e).refused());
+        }
     }
 
     @Test
