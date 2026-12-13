@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useAdminClubContentReports, useAdminReports, useCommunityReports, useDecideReport } from "./api";
