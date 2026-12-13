@@ -110,9 +110,10 @@ export function PreferencesForm() {
                   return (
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
                       <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
-                              checked={state === "on"} disabled={saveGroup.isPending}
-                              onCheckedChange={() => saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
-                      <span>{name}{state === "some" && <span className="block font-mono text-[11px] font-normal text-muted-foreground">some</span>}</span>
+                              // DZ-3 (FC2-5): aria-disabled while saving, so focus stays; presses wait for the answer
+                              checked={state === "on"} aria-disabled={saveGroup.isPending || undefined}
+                              onCheckedChange={() => !saveGroup.isPending && saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
+                      <span>{name}{state === "some" && <span className="block text-xs font-normal text-muted-foreground">some</span>}</span>
                     </label>
                   );
                 })}
@@ -124,7 +125,7 @@ export function PreferencesForm() {
                       if (expanded) next.delete(group); else next.add(group);
                       return next;
                     })}
-                    className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0">
+                    className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0">
               <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform", expanded && "rotate-180")} />
               Fine-tune each kind ({rows.length})
             </button>

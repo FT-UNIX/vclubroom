@@ -71,9 +71,18 @@ describe("PreferencesForm", () => {
     expect(eventsEmail.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByRole("switch", { name: "Events: in app" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByRole("switch", { name: "New events in my clubs: email" })).toBeNull();   // folded away
+    let answer!: () => void;
+    vi.mocked(api.PUT).mockImplementation((() => new Promise((resolve) => { answer = () => resolve({ data: preferences() }); })) as never);
     fireEvent.click(eventsEmail);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-preferences/groups/{group}",
       { params: { path: { group: "EVENTS" } }, body: { email: true } }));
+    // DZ-3: while it saves the switches stay focusable (aria-disabled, never disabled), and a press waits
+    await waitFor(() => expect(eventsEmail.getAttribute("aria-disabled")).toBe("true"));
+    expect(eventsEmail.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(screen.getByRole("switch", { name: "Events: in app" }));
+    expect(api.PUT).toHaveBeenCalledTimes(1);
+    answer();
+    await waitFor(() => expect(eventsEmail.getAttribute("aria-disabled")).toBeNull());
   });
 
   it("shows every type with its defaults, and saves a switch at once", async () => {
