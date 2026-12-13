@@ -15,15 +15,22 @@ import { LABELS } from "./labels";
 type Type = NonNullable<Preference["type"]>;
 
 
-/** The six areas (E34-S05, U-09), in the order the page shows them, with what each covers. */
-const AREAS: { group: PreferenceGroup; title: string; about: string }[] = [
-  { group: "CLUBS", title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
-  { group: "EVENTS", title: "Events", about: "New events, changes, reminders" },
-  { group: "MESSAGES", title: "Messages", about: "Direct and group messages, mentions" },
-  { group: "GOALS", title: "Goals", about: "Things due" },
-  { group: "PEOPLE", title: "People", about: "Community" },
-  { group: "ACCOUNT", title: "Account", about: "Help & feedback requests, tokens, security" },
-];
+/**
+ * What each area is called and covers (E34-S05, U-09). Every group the server can send has one (a Record, so a new
+ * group fails the type check), and the page shows them in the server's order (#1328), each only when it has rows.
+ * Badges stay hidden (F407-1).
+ */
+export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidden?: boolean }> = {
+  CLUBS: { title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
+  EVENTS: { title: "Events", about: "New events, changes, reminders" },
+  MESSAGES: { title: "Messages", about: "Direct and group messages, mentions" },
+  GOALS: { title: "Goals", about: "Things due" },
+  PEOPLE: { title: "People", about: "Community" },
+  BADGES: { title: "Badges", about: "Badges you earn", hidden: true },
+  MODERATION: { title: "Moderation", about: "Reports to review, and what happened to yours" },
+  ACCOUNT: { title: "Account", about: "Help & feedback requests, tokens, security" },
+  ADMIN: { title: "Admin", about: "Clubs to approve, revivals, two-factor lockouts" },
+};
 
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
 function areaOf(p: Preference): PreferenceGroup {
@@ -80,11 +87,13 @@ export function PreferencesForm() {
     <div className="space-y-4">
       {/* SM-6 (N-2): what no switch here turns off */}
       <p className="text-sm text-muted-foreground">
-        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, and changes to how you log in.
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, and invitations to co-own a club.
       </p>
-      {AREAS.map(({ group, title, about }) => {
+      {[...new Set(visible.map(areaOf))].map((group) => {
+        const area = AREAS[group];
+        if (!area || area.hidden) return null;
+        const { title, about } = area;
         const rows = visible.filter((p) => areaOf(p) === group);
-        if (rows.length === 0) return null;
         const expanded = open.has(group);
         const listId = `kinds-${group.toLowerCase()}`;
         return (

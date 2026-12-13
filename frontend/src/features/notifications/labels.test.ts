@@ -9,7 +9,7 @@ const root = resolve(__dirname, "../../../..");
 function schemaTypes(): string[] {
   const schema = readFileSync(resolve(root, "frontend/src/shared/api/schema.d.ts"), "utf8");
   const view = schema.slice(schema.indexOf("        PreferenceView: {"));
-  return [...view.slice(0, view.indexOf("};")).matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]!).filter((t) => !/^(CLUBS|EVENTS|MESSAGES|GOALS|PEOPLE|ACCOUNT)$/.test(t));
+  return [...view.slice(0, view.indexOf("};")).matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]!).filter((t) => !/^(CLUBS|EVENTS|MESSAGES|GOALS|PEOPLE|BADGES|MODERATION|ACCOUNT|ADMIN)$/.test(t));
 }
 
 /** The types the Rust backend sends (notify/src/types.rs), CamelCase to SNAKE_CASE. */
