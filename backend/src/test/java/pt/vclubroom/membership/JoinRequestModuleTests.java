@@ -59,6 +59,9 @@ class JoinRequestModuleTests {
         given(clubCatalog.require(clubId)).willReturn(new ClubSnapshot(clubId, "chess", "Chess Club", ClubStatus.ACTIVE, JoinPolicy.APPROVAL, 1));
         scenario.publish(new ClubApproved(clubId, "chess", "Chess Club", founder, UUID.randomUUID(), 1, Instant.now()))
             .andWaitForEventOfType(OwnerAdded.class).matching(e -> e.clubId().equals(clubId)).toArrive();
+        // OwnerAdded is seen inside the listener's transaction: wait for its commit before joining (#1220).
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10))
+            .until(() -> memberships.existsActive(clubId, founder));
         return clubId;
     }
 
