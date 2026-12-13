@@ -90,9 +90,10 @@ impl Links {
         format!("{}/settings/notifications", self.public_url)
     }
 
-    /// Help & feedback: a new ticket (the account menu's entry).
+    /// Where a security email sends someone who didn't ask for it (#1166): "Can't log in?", which works signed out.
+    /// A new ticket (/support/new) needs a log-in, and whoever got this email may have just lost theirs.
     fn help(&self) -> String {
-        format!("{}/support/new", self.public_url)
+        format!("{}/cant-log-in", self.public_url)
     }
 }
 
@@ -458,7 +459,7 @@ mod tests {
         assert_eq!(restored.unsubscribe, None);
         assert!(!restored.text.contains("Choose which emails"), "{}", restored.text);
         assert!(!restored.text.to_lowercase().contains("reply to this email"), "{}", restored.text);
-        assert!(restored.text.ends_with("Something wrong? Help & feedback: https://club.example/support/new\n"));
+        assert!(restored.text.ends_with("Something wrong? Help & feedback: https://club.example/cant-log-in\n"));
         for kind in [Type::TwoFactorReset, Type::SignInMethodChanged, Type::PasswordResetLink, Type::SignInLink] {
             let email = compose(&due(kind, None, None), "a@x.org", &links);
             assert_eq!(email.unsubscribe, None, "{kind:?}");
