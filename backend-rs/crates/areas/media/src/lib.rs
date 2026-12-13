@@ -1,6 +1,7 @@
 //! Uploaded files (ARCHITECTURE.md §1): upload slots and their completion ([`uploads`], the API role), the orphan
 //! cleanup (the media role), and what other areas need: attaching an upload to what it was made for and the address
-//! of a public file. Private files' signed download addresses stay in Java with their callers.
+//! of a file: a public one's plain address, a private one's signed download address ([`views`], for the forum's
+//! attachments since E61-S09; the other private callers are still Java's).
 
 pub mod uploads;
 
@@ -14,6 +15,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use platform::http::extract::{Body, PathParam};
 use platform::http::{ApiProblem, ApiRoutes, Me, Scope};
+use platform::objects::ObjectStore;
 use platform::state::AppState;
 use platform::storage::PublicFiles;
 use sqlx::{PgConnection, PgExecutor};
@@ -25,6 +27,7 @@ use uuid::Uuid;
 pub enum Purpose {
     Emoji,
     EventCover,
+    PostAttachment,
 }
 
 impl Purpose {
@@ -33,6 +36,7 @@ impl Purpose {
         match self {
             Self::Emoji => "EMOJI",
             Self::EventCover => "EVENT_COVER",
+            Self::PostAttachment => "POST_ATTACHMENT",
         }
     }
 }
@@ -227,6 +231,57 @@ pub async fn public_views(
                     name: None,
                 },
             )
+        })
+        .collect())
+}
+
+/// How long a private file's address works (Java's `app.media.download-url-ttl`).
+pub const DOWNLOAD_TTL: std::time::Duration = std::time::Duration::from_mins(15);
+
+/// Files that aren't deleted, as Java's `MediaCatalog.resolve` shows them, by id: a public one at its plain address,
+/// a private one (an attachment) at a signed address good for [`DOWNLOAD_TTL`], with its file's name. Without storage
+/// (a role that has none) private files are left out.
+///
+/// # Errors
+/// The database's.
+pub async fn views(
+    db: impl PgExecutor<'_>,
+    files: &PublicFiles,
+    objects: Option<&ObjectStore>,
+    ids: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<HashMap<Uuid, View>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query!(
+        "SELECT id, kind, content_type, size_bytes, width, height, bucket, storage_key, purpose, original_filename
+         FROM media.media_objects WHERE id = ANY($1) AND status <> 'DELETED'",
+        ids
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            let public = PUBLIC.contains(&r.purpose.as_str());
+            let url = if public {
+                files.url(&r.bucket, &r.storage_key)
+            } else {
+                let signed = objects?.presign_download(&r.bucket, &r.storage_key, DOWNLOAD_TTL, now);
+                signed.map_err(|e| tracing::warn!(error = %e, media = %r.id, "can't sign a download")).ok()?
+            };
+            let view = View {
+                id: r.id,
+                kind: r.kind,
+                content_type: r.content_type,
+                size_bytes: r.size_bytes,
+                width: r.width,
+                height: r.height,
+                url,
+                name: if public { None } else { r.original_filename },
+            };
+            Some((r.id, view))
         })
         .collect())
 }

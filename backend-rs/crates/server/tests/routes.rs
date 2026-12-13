@@ -271,6 +271,7 @@ async fn unknown_paths_and_methods_are_problems() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one row per route: the list grows with each port
 async fn every_api_route_declares_its_access() {
     let routes = server::api();
     let listed: Vec<_> = routes.routes().iter().map(|r| (r.method.as_str(), r.path, r.rule.access)).collect();
@@ -279,6 +280,7 @@ async fn every_api_route_declares_its_access() {
     let profile = Access::Scope(Scope::ProfileRead);
     let (events_read, events_write) = (Access::Scope(Scope::EventsRead), Access::Scope(Scope::EventsWrite));
     let media_write = Access::Scope(Scope::MediaWrite);
+    let (forum_read, forum_write) = (Access::Scope(Scope::ForumRead), Access::Scope(Scope::ForumWrite));
     assert_eq!(
         listed,
         [
@@ -372,6 +374,27 @@ async fn every_api_route_declares_its_access() {
             ("POST", "/api/me/push-subscriptions", Access::SessionOnly),
             ("DELETE", "/api/me/push-subscriptions/{subscriptionId}", Access::SessionOnly),
             ("POST", "/api/me/push-subscriptions/{subscriptionId}/test", Access::SessionOnly),
+            // the forum (E61-S09)
+            ("GET", "/api/channels/{channelId}/posts", forum_read),
+            ("POST", "/api/channels/{channelId}/posts", forum_write),
+            ("GET", "/api/channels/{channelId}/posts/pinned", forum_read),
+            ("PUT", "/api/channels/{channelId}/posts/read", forum_write),
+            ("GET", "/api/clubs/{clubId}/feed", forum_read),
+            ("GET", "/api/clubs/{clubId}/forum-unread", forum_read),
+            ("GET", "/api/posts/{postId}", forum_read),
+            ("PATCH", "/api/posts/{postId}", forum_write),
+            ("DELETE", "/api/posts/{postId}", forum_write),
+            ("POST", "/api/posts/{postId}/pin", forum_write),
+            ("DELETE", "/api/posts/{postId}/pin", forum_write),
+            ("GET", "/api/posts/{postId}/comments", forum_read),
+            ("POST", "/api/posts/{postId}/comments", forum_write),
+            ("PATCH", "/api/comments/{commentId}", forum_write),
+            ("DELETE", "/api/comments/{commentId}", forum_write),
+            ("GET", "/api/reactions", forum_read),
+            ("PUT", "/api/posts/{postId}/reactions/{code}", forum_write),
+            ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
+            ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
         ]
     );
 }

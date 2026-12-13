@@ -11,6 +11,8 @@ mod discovery;
 mod edge;
 #[path = "scenarios/emoji.rs"]
 mod emoji;
+#[path = "scenarios/forum.rs"]
+mod forum;
 #[path = "scenarios/goals.rs"]
 mod goals;
 #[path = "scenarios/leaving.rs"]
@@ -31,3 +33,5 @@ mod outbox;
 mod presence;
 #[path = "scenarios/probes.rs"]
 mod probes;
+#[path = "scenarios/realtime.rs"]
+mod realtime;

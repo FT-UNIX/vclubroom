@@ -1,0 +1,56 @@
+//! The realtime gateway (`/ws`, Java's `WebSocketConfig` today, the Rust gateway after E61-S10). A subscription's
+//! `RECEIPT` means it's registered (#766): a client that resyncs over HTTP once it arrives misses nothing in between.
+
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use contract::stomp::Stomp;
+use contract::{Person, person, run};
+use serde_json::json;
+use tokio::sync::OnceCell;
+
+use crate::goals::club;
+
+static RAE: OnceCell<Person> = OnceCell::const_new();
+
+async fn rae() -> &'static Person {
+    RAE.get_or_init(|| person("rae")).await
+}
+
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn a_push_right_after_the_receipt_arrives() {
+    run(async {
+        let rae = rae().await;
+        let club = club(rae, &[]).await;
+        let spaces = rae.browser.get(&format!("/api/clubs/{club}/spaces")).await;
+        let chat = spaces
+            .body
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|s| s["channels"].as_array().into_iter().flatten())
+            .find(|ch| ch["type"] == "CHAT")
+            .and_then(|ch| ch["id"].as_str())
+            .expect("the club's chat channel")
+            .to_owned();
+
+        // Chat wants the client's own id for a message, a UUID (its echo tells the tab which bubble it was).
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_nanos();
+        let nonce = format!("00000000-0000-4000-8000-{:012x}", nanos % (1 << 48));
+
+        let mut stomp = Stomp::connect(&rae.browser).await;
+        stomp.subscribe("/user/queue/notifications").await.expect("a RECEIPT for my own queue");
+        stomp.subscribe(&format!("/topic/channels/{chat}/messages")).await.expect("a RECEIPT for the club's chat");
+        // At once: no waiting, no probing. The RECEIPT is the promise.
+        let sent = rae
+            .browser
+            .post(&format!("/api/channels/{chat}/messages"), json!({"body": "right after", "clientNonce": nonce}))
+            .await;
+        sent.status(201);
+        let frames = stomp
+            .messages_until(Duration::from_secs(10), |f| f.iter().any(|m| m.json()["type"] == "message.created"))
+            .await;
+        let pushed = frames.iter().find(|m| m.json()["type"] == "message.created").expect("the push of the message");
+        assert_eq!(pushed.json()["payload"]["body"], "right after", "{:?}", pushed.body);
+    });
+}

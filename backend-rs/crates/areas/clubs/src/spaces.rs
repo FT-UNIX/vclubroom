@@ -16,6 +16,7 @@ use crate::Actor;
 
 /// The answer to "what may this person do in this space?" (Java's `SpaceAccess`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // Java's record, answer for answer
 pub struct SpaceAccess {
     pub space: Uuid,
     pub club: Uuid,
@@ -24,6 +25,114 @@ pub struct SpaceAccess {
     pub can_read: bool,
     pub can_write: bool,
     pub can_moderate: bool,
+    /// Administrators, the club's owners and `SPACE_MANAGE` see what was archived (E47-S03).
+    pub sees_archived: bool,
+}
+
+/// A channel's kind (Java's `ChannelType`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelKind {
+    Forum,
+    Chat,
+}
+
+impl ChannelKind {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Forum => "FORUM",
+            Self::Chat => "CHAT",
+        }
+    }
+}
+
+/// The answer to "what may this person do in this channel?" (Java's `ChannelAccess`): its space's access, narrowed by
+/// the channel's own archival. An archived channel is read only by those who see archived spaces, and written by no
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelAccess {
+    pub channel: Uuid,
+    /// "FORUM" or "CHAT", as stored.
+    pub kind: String,
+    pub space: Uuid,
+    pub club: Uuid,
+    pub current_era: i32,
+    pub can_read: bool,
+    pub can_write: bool,
+    pub can_moderate: bool,
+}
+
+impl ChannelAccess {
+    #[must_use]
+    pub fn is(&self, kind: ChannelKind) -> bool {
+        self.kind == kind.as_str()
+    }
+
+    /// BR-15: content of earlier eras is read-only.
+    #[must_use]
+    pub fn is_current_era(&self, era: i32) -> bool {
+        era == self.current_era
+    }
+}
+
+/// The access of one channel; None when there's no such channel or space (Java's `CHANNEL_NOT_FOUND`,
+/// `SPACE_NOT_FOUND`: the channel's space always exists).
+///
+/// # Errors
+/// The database's.
+pub async fn channel(
+    conn: &mut PgConnection,
+    channel: Uuid,
+    actor: Actor,
+) -> Result<Option<ChannelAccess>, sqlx::Error> {
+    let Some(row) = sqlx::query!(
+        r#"SELECT space_id, type AS kind, archived_at IS NOT NULL AS "archived!" FROM space.channels WHERE id = $1"#,
+        channel
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let Some(space) = access(conn, row.space_id, actor).await? else {
+        return Ok(None);
+    };
+    let writable = !row.archived;
+    let can_read = space.can_read && (!row.archived || space.sees_archived);
+    Ok(Some(ChannelAccess {
+        channel,
+        kind: row.kind,
+        space: space.space,
+        club: space.club,
+        current_era: space.current_era,
+        can_read,
+        can_write: can_read && space.can_write && writable,
+        can_moderate: can_read && space.can_moderate && writable,
+    }))
+}
+
+/// The club's channels of this kind in spaces this person can read (Java's `readableChannels`): archived channels
+/// too, as Java lists them.
+///
+/// # Errors
+/// The database's.
+pub async fn readable_channels(
+    conn: &mut PgConnection,
+    club: Uuid,
+    actor: Actor,
+    kind: ChannelKind,
+) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT c.id, c.space_id FROM space.channels c JOIN space.spaces s ON s.id = c.space_id
+         WHERE s.club_id = $1 AND c.type = $2",
+        club,
+        kind.as_str()
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let spaces: Vec<Uuid> = rows.iter().map(|r| r.space_id).collect::<HashSet<_>>().into_iter().collect();
+    let readable = readable(conn, &spaces, actor).await?;
+    Ok(rows.into_iter().filter(|r| readable.contains(&r.space_id)).map(|r| r.id).collect())
 }
 
 /// The permissions someone holds in a club through an active membership's roles.
@@ -134,7 +243,15 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
     let can_write =
         writable && (bypass || (can_read && passes(Rule { level: &space.write.0, groups: &space.write.1 })));
     let can_moderate = writable && can_read && held.has(actor, "CONTENT_MODERATE");
-    SpaceAccess { space: space.id, club: space.club, current_era: space.current_era, can_read, can_write, can_moderate }
+    SpaceAccess {
+        space: space.id,
+        club: space.club,
+        current_era: space.current_era,
+        can_read,
+        can_write,
+        can_moderate,
+        sees_archived,
+    }
 }
 
 /// What someone holds in each of these clubs, through active memberships.

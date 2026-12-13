@@ -1,6 +1,7 @@
 //! A minimal STOMP 1.2 client over `/ws`, signed in with a browser's cookies, for the realtime scenarios: subscribe,
 //! then wait for `MESSAGE` frames. Push-only, as the app is (SEND is refused).
 
+use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::time::Duration;
 
@@ -51,6 +52,8 @@ impl Frame {
 pub struct Stomp {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     subscriptions: usize,
+    /// Frames that came while `subscribe` waited for its receipt, for `next` to hand out first.
+    pending: VecDeque<Frame>,
 }
 
 impl Stomp {
@@ -69,36 +72,52 @@ impl Stomp {
         headers.insert("Origin", HeaderValue::from_str(&SETTINGS.origin).expect("an origin"));
         let (socket, _) =
             tokio_tungstenite::connect_async(request).await.unwrap_or_else(|e| panic!("opening /ws: {e}"));
-        let mut stomp = Self { socket, subscriptions: 0 };
+        let mut stomp = Self { socket, subscriptions: 0, pending: VecDeque::new() };
         stomp.send("CONNECT", &[("accept-version", "1.2"), ("host", "localhost"), ("heart-beat", "0,0")]).await;
         let connected = stomp.next(Duration::from_secs(10)).await.expect("an answer to CONNECT");
         assert_eq!(connected.command, "CONNECTED", "STOMP CONNECT: {connected:?}");
         stomp
     }
 
-    /// Subscribes to a destination. Spring's simple broker sends no `RECEIPT`, so a subscription counts as accepted
-    /// when no `ERROR` comes within two seconds: a refusal arrives at once (after which the server closes the session).
+    /// Subscribes to a destination and waits for its `RECEIPT` (#766): once it arrives, the server has registered the
+    /// subscription, so every push to the destination from then on reaches this session.
     ///
     /// # Errors
-    /// The frame the server answered with: `ERROR`, or `CLOSED` when the socket closed.
+    /// The frame the server answered with: `ERROR` for a refusal (after which the server closes the session),
+    /// `CLOSED` when the socket closed, `NO RECEIPT` when nothing came within ten seconds.
     pub async fn subscribe(&mut self, destination: &str) -> Result<(), Frame> {
         let id = format!("sub-{}", self.subscriptions);
         let receipt = format!("r-{}", self.subscriptions);
         self.subscriptions += 1;
         self.send("SUBSCRIBE", &[("id", &id), ("destination", destination), ("receipt", &receipt)]).await;
-        match tokio::time::timeout(Duration::from_secs(2), self.socket.next()).await {
-            Err(_) => Ok(()), // quiet: accepted
-            Ok(Some(Ok(Message::Text(text)))) => match Frame::parse(text.as_str()) {
-                Some(frame) if frame.command == "RECEIPT" => Ok(()),
-                Some(frame) => Err(frame),
-                None => Ok(()), // a heartbeat
-            },
-            Ok(_) => Err(Frame { command: "CLOSED".to_owned(), headers: Vec::new(), body: String::new() }),
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(left, self.socket.next()).await {
+                Err(_) => return Err(Self::bare("NO RECEIPT")),
+                Ok(Some(Ok(Message::Text(text)))) => match Frame::parse(text.as_str()) {
+                    Some(frame) if frame.command == "RECEIPT" && frame.header("receipt-id") == Some(&receipt) => {
+                        return Ok(());
+                    }
+                    Some(frame) if frame.command == "ERROR" => return Err(frame),
+                    Some(frame) => self.pending.push_back(frame), // a push to an earlier subscription
+                    None => {}                                    // a heartbeat
+                },
+                Ok(Some(Ok(Message::Close(_)) | Err(_)) | None) => return Err(Self::bare("CLOSED")),
+                Ok(Some(Ok(_))) => {}
+            }
         }
+    }
+
+    fn bare(command: &str) -> Frame {
+        Frame { command: command.to_owned(), headers: Vec::new(), body: String::new() }
     }
 
     /// The next frame within `wait`, skipping heartbeats; `None` when none came or the socket closed.
     pub async fn next(&mut self, wait: Duration) -> Option<Frame> {
+        if let Some(frame) = self.pending.pop_front() {
+            return Some(frame);
+        }
         let deadline = tokio::time::Instant::now() + wait;
         loop {
             let message = tokio::time::timeout_at(deadline, self.socket.next()).await.ok()??.ok()?;

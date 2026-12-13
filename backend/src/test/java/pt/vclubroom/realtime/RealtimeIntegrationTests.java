@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
@@ -72,6 +74,12 @@ import pt.vclubroom.space.persistence.SpaceRepository;
 class RealtimeIntegrationTests {
 
     private static final String ORIGIN = "http://localhost:5173";      // app.public-url in tests
+    private static final ThreadPoolTaskScheduler RECEIPTS = new ThreadPoolTaskScheduler();   // the client tracks receipts on it
+
+    static {
+        RECEIPTS.setThreadNamePrefix("test-stomp-");
+        RECEIPTS.initialize();
+    }
 
     @LocalServerPort
     int port;
@@ -200,11 +208,31 @@ class RealtimeIntegrationTests {
         Map<String, Object> next() throws InterruptedException {
             return messages.poll(5, TimeUnit.SECONDS);
         }
+
+        /** Subscribes asking for a receipt (#766); the latch opens when the RECEIPT arrives. */
+        CountDownLatch subscribeWithReceipt(String destination) {
+            session.setAutoReceipt(true);
+            CountDownLatch receipt = new CountDownLatch(1);
+            session.subscribe(destination, new StompFrameHandler() {
+                @Override
+                public Type getPayloadType(StompHeaders headers) {
+                    return Map.class;
+                }
+
+                @Override
+                @SuppressWarnings("unchecked")
+                public void handleFrame(StompHeaders headers, Object payload) {
+                    messages.add((Map<String, Object>) payload);
+                }
+            }).addReceiptTask(receipt::countDown);
+            return receipt;
+        }
     }
 
     private Tab connect(String session, String origin) throws Exception {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
         client.setMessageConverter(new CompositeMessageConverter(List.of(new JacksonJsonMessageConverter(), new ByteArrayMessageConverter())));
+        client.setTaskScheduler(RECEIPTS);
         WebSocketHttpHeaders handshake = new WebSocketHttpHeaders();
         handshake.setOrigin(origin);
         if (session != null) {
@@ -327,6 +355,29 @@ class RealtimeIntegrationTests {
         realtime.toTopic(topic, "post.created", Map.of("postId", "secret"));
 
         assertThat(tab.next()).isNull();
+    }
+
+    @Test
+    void aReceiptMeansThePushesRightAfterItArrive() throws Exception {
+        String topic = "/topic/channels/" + channelId + "/posts";
+        Tab tab = connect(sessionOf(stranger), ORIGIN);
+        assertThat(tab.subscribeWithReceipt(topic).await(5, TimeUnit.SECONDS)).as("RECEIPT for a topic").isTrue();
+        realtime.toTopic(topic, "post.created", Map.of("postId", "right-after-the-receipt"));    // no probing first
+        assertThat(tab.next()).containsEntry("type", "post.created");
+
+        Tab mine = connect(sessionOf(founder), ORIGIN);
+        assertThat(mine.subscribeWithReceipt("/user/queue/notifications").await(5, TimeUnit.SECONDS))
+            .as("RECEIPT for my own queue").isTrue();
+        realtime.toUser(founder.id(), "/queue/notifications", "notification.created", Map.of("n", 1));
+        assertThat(mine.next()).containsEntry("type", "notification.created");
+    }
+
+    @Test
+    void aRefusedSubscriptionGetsAnErrorAndNoReceipt() throws Exception {
+        Tab tab = connect(sessionOf(stranger), ORIGIN);
+        CountDownLatch receipt = tab.subscribeWithReceipt("/topic/channels/" + minutesId + "/posts");   // members only
+        assertThat(tab.errors.poll(5, TimeUnit.SECONDS)).isNotNull();
+        assertThat(receipt.await(1, TimeUnit.SECONDS)).as("RECEIPT for a refused SUBSCRIBE").isFalse();
     }
 
     @Test

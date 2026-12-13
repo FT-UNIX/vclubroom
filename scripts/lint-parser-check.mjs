@@ -16,15 +16,33 @@ const skip = new Set(["node_modules", "dist", ".next", "coverage", "test-results
 const problems = [];
 
 const versionOf = (from, name) => createRequire(join(from, "package.json"))(`${name}/package.json`).version;
-const linterEstree = createRequire(join(root, "frontend", "package.json")).resolve("@typescript-eslint/typescript-estree");
-const linterTs = versionOf(dirname(linterEstree), "typescript");
-if (!linterTs.startsWith("6.")) problems.push(`typescript-eslint parses with TypeScript ${linterTs}, expected 6.x`);
-for (const w of workspaces) {
-  const tsc = versionOf(join(root, w), "typescript");
-  if (!tsc.startsWith("7.")) problems.push(`${w}/ type-checks with TypeScript ${tsc}, expected 7.x`);
+
+/**
+ * The typescript-estree a workspace's linter parses with, found the way Node finds it (#932): the workspace's
+ * typescript-eslint, that package's parser, that parser's typescript-estree. Each step from the one before, so it holds
+ * however npm lays them out: hoisted to the root, or nested under a workspace or a package when versions differ.
+ */
+function linterEstreeOf(workspace) {
+  const step = (from, name) => createRequire(from).resolve(name);
+  const tsEslint = step(join(root, workspace, "package.json"), "typescript-eslint/package.json");
+  const parser = step(tsEslint, "@typescript-eslint/parser/package.json");
+  return step(parser, "@typescript-eslint/typescript-estree");
 }
 
-const ts = createRequire(linterEstree)("typescript");   // the very copy the linter uses
+/** Each workspace's linter TypeScript, the very copy its typescript-estree loads. */
+const linters = Object.fromEntries(workspaces.map((w) => {
+  const estree = linterEstreeOf(w);
+  const ts = createRequire(estree)("typescript");
+  // Where it isn't 6.x the pin has come undone (npm nested typescript-eslint, and its parser found the workspace's 7):
+  // say so, and don't parse with an API this script isn't written for
+  if (!ts.version.startsWith("6.")) {
+    const at = relative(root, createRequire(estree).resolve("typescript/package.json"));
+    problems.push(`${w}/: typescript-eslint parses with TypeScript ${ts.version} (${at}), expected 6.x: the root pin no longer reaches it`);
+  }
+  const tsc = versionOf(join(root, w), "typescript");
+  if (!tsc.startsWith("7.")) problems.push(`${w}/ type-checks with TypeScript ${tsc}, expected 7.x`);
+  return [w, ts];
+}));
 
 function* sources(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -37,6 +55,8 @@ function* sources(dir) {
 
 let files = 0;
 for (const w of workspaces) {
+  const ts = linters[w];
+  if (!ts.version.startsWith("6.")) continue;            // reported above
   for (const file of sources(join(root, w))) {
     files++;
     const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
@@ -55,8 +75,9 @@ for (const w of workspaces) {
   }
 }
 
+const linterVersions = workspaces.map((w) => `${w}/ ${linters[w].version}`).join(", ");
 if (problems.length) {
-  console.error(`TypeScript ${linterTs} (the linter's) can't follow the code TypeScript 7 accepts:\n  ${problems.join("\n  ")}`);
+  console.error(`The linter (TypeScript ${linterVersions}) and tsc 7 have drifted apart:\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`✓ ${files} files and the tsconfigs parse with TypeScript ${linterTs}, the linter's; tsc is 7.x in ${workspaces.join(" and ")}.`);
+console.log(`✓ ${files} files and the tsconfigs parse with the linter's TypeScript (${linterVersions}); tsc is 7.x in ${workspaces.join(" and ")}.`);
