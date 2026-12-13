@@ -15,6 +15,9 @@ function tab(id: string | null) {
   return { client, reload };
 }
 
+/** Each tab announces who it is when it starts; those arrive asynchronously, so let them land before acting. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
   localStorage.clear();
@@ -24,6 +27,7 @@ describe("followSessionAcrossTabs (#1083)", () => {
   it("reloads the other tabs, emptied, when one logs out, and leaves the one that did alone", async () => {
     const a = tab("ada");
     const b = tab("ada");
+    await settled();
 
     a.client.setQueryData(["me"], null);                         // logged out in tab A
 
@@ -35,6 +39,7 @@ describe("followSessionAcrossTabs (#1083)", () => {
   it("reloads a tab still showing someone else when another person logs in", async () => {
     const stale = tab("ada");
     const login = tab(null);
+    await settled();
 
     login.client.setQueryData(["me"], { id: "bob", login: "bob" });
 
