@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id AS \"id!\" FROM unnest($2::uuid[]) AS u(id)\n           LEFT JOIN social.settings s ON s.user_id = u.id\n           WHERE COALESCE(s.show_status, true)\n             AND (u.id = $1\n                  OR EXISTS (SELECT 1 FROM social.friendships f\n                             WHERE f.user_a = LEAST($1, u.id) AND f.user_b = GREATEST($1, u.id))\n                  OR EXISTS (SELECT 1 FROM membership.memberships mine\n                             JOIN membership.memberships theirs ON theirs.club_id = mine.club_id\n                             WHERE mine.user_id = $1 AND mine.status = 'ACTIVE'\n                               AND theirs.user_id = u.id AND theirs.status = 'ACTIVE'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "faae8d6aec0eba9b02e4530cd9f0568f549231e5443ea9bef43beea6154313c4"
+}

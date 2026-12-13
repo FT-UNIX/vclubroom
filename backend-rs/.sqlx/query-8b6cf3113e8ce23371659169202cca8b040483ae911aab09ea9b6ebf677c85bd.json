@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT show_status FROM social.settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "show_status",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "social.settings",
+            "name": "show_status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8b6cf3113e8ce23371659169202cca8b040483ae911aab09ea9b6ebf677c85bd"
+}

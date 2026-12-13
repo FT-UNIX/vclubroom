@@ -5,7 +5,8 @@ use contract::{Cast, Client, cast, person, run};
 /// U-153 A (#1110): presence shows only to friends and people in a shared club, so the cast shares one (made once).
 async fn together(c: &Cast) {
     static CLUB: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
-    CLUB.get_or_init(|| crate::goals::club(&c.ana, &[&c.rui, &c.eva])).await;
+    let others = [&c.rui, &c.eva];
+    CLUB.get_or_init(|| crate::goals::club(&c.ana, &others)).await;
 }
 use serde_json::json;
 
