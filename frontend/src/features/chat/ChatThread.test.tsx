@@ -139,13 +139,13 @@ describe("races (WA-7, #1168)", () => {
     const box = screen.getByRole("textbox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "lost?" } });
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "half a thought" } });
 
     rerender(<Thread messages={[]} closed="This channel was archived." />);
     expect(screen.getByText("This channel was archived. Your draft is kept.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();               // the failed one can still go
   });
 });

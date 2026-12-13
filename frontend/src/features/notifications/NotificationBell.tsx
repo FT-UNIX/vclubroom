@@ -8,7 +8,7 @@ const load = () => import("./NotificationBellMenu");
 const Menu = lazy(() => load().then((m) => ({ default: m.NotificationBellMenu })));
 
 /** The trigger's look, shared with the menu's own trigger (NotificationBellMenu.tsx). */
-export const BELL_TRIGGER_CLASS = "relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
+export const BELL_TRIGGER_CLASS = "relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-lg outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 /**
  * The count's place on the bell: its top right corner, or higher for "99+" (#822), so the wider badge leaves the bell

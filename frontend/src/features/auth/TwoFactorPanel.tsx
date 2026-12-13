@@ -22,6 +22,7 @@ import { useMe } from "./useMe";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
+import { copyText } from "@/shared/lib/copyText";
 
 /**
  * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
@@ -157,11 +158,11 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         <strong>Save these recovery codes</strong> somewhere safe. Each one signs you in once if you lose your phone.
         They won't be shown again.
       </p>
-      <ul aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
+      <ul id="recovery-codes" aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
         {codes.map((code) => <li key={code}>{code}</li>)}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => navigator.clipboard?.writeText(text).then(() => toast.success("Copied."))}>Copy</Button>
+        <Button variant="outline" onClick={() => void copyText(text, "Recovery codes", { select: "recovery-codes" })}>Copy</Button>
         <Button variant="outline" onClick={download}>Download</Button>
         <Button onClick={() => { saved.current = true; onDone(); }}>I've saved them</Button>
       </div>
