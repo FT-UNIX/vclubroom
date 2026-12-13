@@ -44,6 +44,8 @@ pub async fn send_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, crate
                 starts_at: event.starts_at,
                 kind: r.kind,
                 occurred_at: micros(now),
+                location: event.location.clone(),
+                online: event.online_url.is_some(),
             };
             bridge::raise(&mut tx, bridge::REMINDER_DUE, &reminder).await?;
             sent += 1;
