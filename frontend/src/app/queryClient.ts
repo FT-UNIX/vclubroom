@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
-import { markSessionEnded } from "@/shared/lib/sessionEnded";
+import { markSessionEnded, onSessionEnded } from "@/shared/lib/sessionEnded";
 import { forgetKeptMe } from "@/shared/lib/sessionTabs";
 
 /**
@@ -21,13 +21,28 @@ export function createQueryClient(): QueryClient {
       },
     },
   });
+  // U-293 A (#1436): on a shared campus computer, or after the owner ended every session in a recovery, nothing of
+  // theirs (messages, who they blocked, notifications) stays readable until someone presses Log in
+  onSessionEnded(() => forgetPrivateQueries(client));
   return client;
+}
+
+/** Only ["me"] stays: drafts are kept per person (U-190 B), and the shell still knows whose they are. */
+const keep = (query: { queryKey: readonly unknown[] }) => query.queryKey.length === 1 && query.queryKey[0] === "me";
+
+/**
+ * Everything else goes: what no screen shows is removed, and what a screen still shows starts over, so a public page
+ * asks again (and gets what anyone sees) instead of showing what the person saw.
+ */
+export function forgetPrivateQueries(client: QueryClient) {
+  client.removeQueries({ predicate: (query) => !keep(query), type: "inactive" });
+  void client.resetQueries({ predicate: (query) => !keep(query), type: "active" });
 }
 
 function forgetSessionOn401(client: QueryClient, error: unknown) {
   if (error instanceof ApiError && error.status === 401 && error.code !== "TWO_FACTOR_REQUIRED" && client.getQueryData(["me"])) {
-    // EF-1 (#1221): someone is on a page: say the session ended and keep the page (and what they typed) until they
-    // choose Log in, which loads it afresh. Nothing is forgotten here, so nothing jumps.
+    // EF-1 (#1221): someone is on a page: say the session ended and keep the URL (and their drafts) until they choose
+    // Log in, which loads it afresh. Its private data goes with the signal (U-293 A, onSessionEnded above).
     forgetKeptMe();                                  // #432 review: a reload after this starts logged out
     // RD-2 (#1236): a login the 1.5.0 cut ended (UD-2) says so on the Log in page
     if (typeof window !== "undefined") { markSessionEnded(error.code === SESSION_ENDED_BY_UPDATE ? "update" : null); return; }
