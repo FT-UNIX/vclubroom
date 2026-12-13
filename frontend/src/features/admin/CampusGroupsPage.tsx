@@ -74,7 +74,7 @@ export function CampusGroupsPage() {
           <div className="flex flex-wrap gap-1">
         <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Hide members" : "Members"}</Button>
       <Button variant="ghost" size="sm" onClick={onEdit}>Rename</Button>
-        <Button variant="ghost" size="sm" onClick={() => setDeleting(true)}>Delete</Button>
+        <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
       </div>
       </CardHeader>
       {open && <CardContent><Members group={group} /></CardContent>}

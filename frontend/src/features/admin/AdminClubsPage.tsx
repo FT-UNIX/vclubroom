@@ -76,7 +76,7 @@ export function AdminClubsPage() {
                   <Button size="sm" onClick={() => setRescuing(club)}>Find an owner</Button>
                 )}
                 {club.status === "ACTIVE" && (
-                  <Button variant="outline" size="sm" onClick={() => setArchiving(club)}>Archive</Button>
+                  <Button variant="outline" size="sm" onClick={() => setArchiving(club)}>Archive…</Button>
                 )}
               </div>
             </CardContent>
