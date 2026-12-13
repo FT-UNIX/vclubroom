@@ -32,6 +32,8 @@ const REASON_LIMIT = 500;
 type Confirm = {
   title: string; description: string; label: string; action: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean; tone?: "default" | "danger";
   busy?: string;
+  /** The toast once it's done (#1064: every account action says so). */
+  done: string;
 } | null;
 
 /**
@@ -56,6 +58,8 @@ export function UsersPage() {
 
   function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
     const name = user.displayName ?? user.login;
+    const done = change.status === "DISABLED" ? `${name}'s account is disabled.` : change.status === "ACTIVE" ? `${name} can log in again.`
+      : change.platformRole === "ADMIN" ? `${name} is an admin.` : `${name} is no longer an admin.`;
     const [title, description] = change.status === "DISABLED"
       // R9A-6 (until U-243): what Enable doesn't bring back
       ? [`Disable ${name}'s account?`, "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and "
@@ -74,7 +78,7 @@ export function UsersPage() {
     // #1348: what failed, in words ("Couldn't disable the account. Try again.")
     const action = change.status === "DISABLED" ? "disable the account" : change.status === "ACTIVE" ? "enable the account"
       : change.platformRole === "ADMIN" ? `make ${name} an admin` : `remove ${name}'s admin rights`;
-    setConfirm({ title, description, label, action, withReason: true, tone, busy, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
+    setConfirm({ title, description, label, action, withReason: true, tone, busy, done, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
   return (
@@ -106,7 +110,7 @@ export function UsersPage() {
                         ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
                         : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
                       {user.expectedFortyTwoLogin && (
-                        <Badge variant="outline" title="Their first Log in with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
+                        <Badge variant="outline" title={`When they first log in with 42 as ${user.expectedFortyTwoLogin}, they land in this account.`}>Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
                       )}
                       {user.mergedIntoHandle
                         ? <Badge variant="secondary">Merged into @{user.mergedIntoHandle}</Badge>
@@ -147,6 +151,7 @@ export function UsersPage() {
                         label: "Revoke tokens",
                         action: "revoke the tokens",
                         withReason: true,
+                        done: `${user.displayName ?? user.login}'s tokens are revoked.`,
                         run: (reason) => revokeTokens.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                       })}>Revoke tokens</Button>
                       {user.twoFactorEnabled && (
@@ -157,6 +162,7 @@ export function UsersPage() {
                           label: "Reset second factor",
                           action: "reset the second factor",
                           withReason: true,
+                          done: `${user.displayName ?? user.login}'s second factor is reset.`,
                           run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                         })}>Reset second factor</Button>
                       )}
@@ -173,7 +179,7 @@ export function UsersPage() {
       {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
       <ConfirmDialog action={confirm?.action ?? "change the account"} open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
-                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} busyLabel={confirm?.busy} onConfirm={(reason) => confirm!.run(reason)}
+                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} busyLabel={confirm?.busy} onConfirm={async (reason) => { const { run, done } = confirm!; await run(reason); toast.success(done); }}
                      onClose={() => setConfirm(null)} />
     </>
   );
@@ -250,7 +256,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         <Field>
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
           <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
-          <p className="text-xs text-muted-foreground">Their first Log in with 42 with this login lands in this account, with everything you set up.</p>
+          <p className="text-xs text-muted-foreground">When they first log in with 42 as that login, they land in this account, with everything you set up.</p>
         </Field>
         <Field>
           <FieldLabel htmlFor="new-label">Label</FieldLabel>
@@ -294,7 +300,7 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         if (r.temporaryPassword) setTemporary(r.temporaryPassword);
         else { toast.success(`Login link sent to ${r.sentTo}.`); onClose(); }
       },
-      onError: (e) => toast.error(e.message),
+      onError: () => toast.error("Couldn't restore access. Try again."),
     });
   }
   return (
@@ -306,7 +312,10 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         </DialogHeader>
         {temporary ? (
           <div className="space-y-2 text-sm">
-            <p>Temporary password: <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{temporary}</code></p>
+            <p className="flex flex-wrap items-center gap-2">Temporary password: <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{temporary}</code>
+              {/* PE-28 (#1064): "copy it now" comes with a way to */}
+              <Button type="button" variant="outline" size="sm"
+                      onClick={() => void navigator.clipboard?.writeText(temporary).then(() => toast.success("Password copied."), () => toast.error("Couldn't copy. Select the password and copy it."))}>Copy</Button></p>
             <p className="text-muted-foreground">Copy it now: it won't be shown again. Share it with them privately, never in a public channel.</p>
             <DialogFooter><Button onClick={onClose}>Done</Button></DialogFooter>
           </div>
@@ -347,7 +356,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
-          <DialogDescription>Their first Log in with 42 with this login lands in this account and links it. Leave it empty to stop waiting.</DialogDescription>
+          <DialogDescription>When they first log in with 42 as that login, they land in this account and it's linked. Leave it empty to stop waiting.</DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>

@@ -47,6 +47,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
       {data?.canManage && emoji.length >= max && (
         <p className="text-sm text-muted-foreground">This set is full ({max} emoji). Remove one to add another.</p>
       )}
+      {/* #1064 AC-6: a failed load never reads as "No emoji yet" */}
       {isPending ? <Skeleton className="h-24" /> : failedLoad(emojiQuery, "the emoji", { compact: true }) ?? (emoji.length === 0 ? (
         <EmptyState icon={SmileIcon} title="No emoji yet" description="Add a picture and give it a :name: people can type." />
       ) : (
