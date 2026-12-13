@@ -21,6 +21,7 @@ import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
+import { aboutThePassword, PasswordLine } from "./PasswordPaused";
 
 /**
  * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
@@ -56,13 +57,20 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   const start = useStartTwoFactor();
   const { data: me } = useMe();
   const [password, setPassword] = useState("");
+  const [empty, setEmpty] = useState(false);                             // #404: an empty password is stopped here
   const { data: methods } = useSignInMethods();
   // E47-S01: a 42 account can have a password too (E37-S01), and then the server asks for it
   const hasPassword = methods?.passwordSet ?? me?.provider === "LOCAL";
-  const run = () => start.mutate(hasPassword ? password : undefined, {
-    onSuccess: onStarted,
-    onError: (error) => toastError(error, "turn on two-factor login"),      // a cancelled confirm says nothing (FC2-7)
-  });
+  const shown = empty || aboutThePassword(start.error);
+  const run = () => {
+    if (start.isPending) return;
+    if (hasPassword && !password) { setEmpty(true); return; }
+    start.mutate(hasPassword ? password : undefined, {
+      onSuccess: onStarted,
+      // a cancelled confirm says nothing (FC2-7); a wrong or paused password shows under its field
+      onError: (error) => { if (!aboutThePassword(error)) toastError(error, "turn on two-factor login"); },
+    });
+  };
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
       <ConfirmResumeNote form="two-factor" />
@@ -74,10 +82,12 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
         <Field className="max-w-64">
           <FieldLabel htmlFor="two-factor-password">Your password, to confirm it's you</FieldLabel>
           <Input id="two-factor-password" type="password" autoComplete="current-password" value={password}
-                 onChange={(event) => setPassword(event.target.value)} />
+                 aria-invalid={shown || undefined} aria-describedby={shown ? "two-factor-password-error" : undefined}
+                 onChange={(event) => { setPassword(event.target.value); setEmpty(false); }} />
+          <PasswordLine id="two-factor-password-error" empty={empty} error={start.error} />
         </Field>
       )}
-      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor sign-in</Button>
+      <Button type="submit" aria-disabled={start.isPending || undefined}>Turn on two-factor sign-in</Button>
     </form>
   );
 }

@@ -3,13 +3,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
+import { TestRouter } from "@/shared/navigation/testing";
 import { PasswordForm } from "./PasswordForm";
 
 vi.mock("@/shared/api/client", () => ({ api: { PUT: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function renderForm() {
-  render(<QueryClientProvider client={new QueryClient()}><PasswordForm /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><PasswordForm /></TestRouter></QueryClientProvider>);
 }
 
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -39,14 +41,30 @@ describe("PasswordForm", () => {
     await waitFor(() => expect((screen.getByLabelText("Current password") as HTMLInputElement).value).toBe(""));
   });
 
-  it("says when the current password is wrong", async () => {
-    vi.mocked(api.PUT).mockRejectedValue(new Error("Your current password is not right."));
+  it("says under the field that the current password is wrong, never as a toast", async () => {
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(400, { status: 400, code: "WRONG_PASSWORD", detail: "Your current password is not right." }));
     renderForm();
 
     fill("Current password", "nope-nope-nope");
     fill("New password", "my-own-secret");
     fill("New password, again", "my-own-secret");
     fireEvent.click(submit());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Your current password is not right."));
+    expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("stops an empty current password here, and says how long a paused one waits (#404, PASSWORD_PAUSED)", async () => {
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(429, { status: 429, code: "PASSWORD_PAUSED", retryAfter: 61 }));
+    renderForm();
+
+    fill("New password", "my-own-secret");
+    fill("New password, again", "my-own-secret");
+    fireEvent.click(submit());
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter your password.");
+    expect(api.PUT).not.toHaveBeenCalled();
+    fill("Current password", "again-and-again");
+    fireEvent.click(submit());
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Too many tries. Wait 2 minutes and try again, or reset your password."));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,7 @@ import { Input } from "@/shared/ui/input";
 import { confirmed } from "@/shared/lib/confirmIdentity";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
+import { aboutThePassword, PasswordLine } from "./PasswordPaused";
 
 const MIN = 10;
 const KEY = ["sign-in-methods"] as const;
@@ -40,6 +41,7 @@ export function SignInMethodsCard() {
   const { data: methods } = useSignInMethods();
   const [pending, setPending] = useState<Action | null>(null);         // asking for the password before this
   const [password, setPassword] = useState("");
+  const [empty, setEmpty] = useState(false);                             // #404: an empty password is stopped here
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
 
@@ -72,8 +74,11 @@ export function SignInMethodsCard() {
       setAgain("");
       toast.success({ unlink: "42 is unlinked.", remove: "Your password is removed.", set: "Your password is set.", link: "" }[action]);
     },
-    onError: (error) => toastError(error, "change your login methods"),     // a cancelled confirm says nothing (FC2-7)
+    // a cancelled confirm says nothing (FC2-7); a paused password shows under its field, not as a toast
+    onError: (error) => { if (!aboutThePassword(error)) toastError(error, "change your login methods"); },
   });
+
+  const shown = empty || aboutThePassword(run.error);
 
   function start(action: Action) {
     if (methods?.passwordSet) setPending(action);                        // proof: the password
@@ -122,13 +127,21 @@ export function SignInMethodsCard() {
       </ul>
 
       {pending && (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); run.mutate({ action: pending, proof: password }); }}>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
+          e.preventDefault();
+          if (run.isPending) return;
+          if (!password) { setEmpty(true); return; }
+          run.mutate({ action: pending, proof: password });
+        }}>
           <label className="grid gap-1 text-sm">
             <span>Your password, to confirm</span>
-            <Input id="sign-in-proof" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input id="sign-in-proof" type="password" autoComplete="current-password" value={password}
+                   aria-invalid={shown || undefined} aria-describedby={shown ? "sign-in-proof-error" : undefined}
+                   onChange={(e) => { setPassword(e.target.value); setEmpty(false); }} />
           </label>
-          <Button type="submit" size="sm" disabled={!password || run.isPending}>Confirm</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => { setPending(null); setPassword(""); }}>Cancel</Button>
+          <Button type="submit" size="sm" aria-disabled={run.isPending || undefined}>Confirm</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => { setPending(null); setPassword(""); setEmpty(false); }}>Cancel</Button>
+          <div className="basis-full empty:hidden"><PasswordLine id="sign-in-proof-error" empty={empty} error={run.error} /></div>
         </form>
       )}
 

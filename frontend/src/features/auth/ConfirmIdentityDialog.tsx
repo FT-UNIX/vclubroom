@@ -12,7 +12,7 @@ import { rememberReturnTo } from "./returnTo";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useTwoFactorStatus } from "./twoFactor";
 import { useMe } from "./useMe";
-import { Link } from "@/shared/navigation";
+import { PasswordPaused } from "./PasswordPaused";
 
 type Step = "password" | "code" | "fortyTwo";
 
@@ -145,12 +145,7 @@ export function ConfirmIdentityDialog() {
               </Field>
             )}
             {error && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
-            {paused !== null && (
-              <p role="alert" className="text-sm text-destructive-ink">
-                Too many tries. Wait {paused === 1 ? "1 minute" : `${paused} minutes`} and try again, or{" "}
-                <Link to="/forgot-password" className="underline underline-offset-4">reset your password</Link>.
-              </p>
-            )}
+            {paused !== null && <PasswordPaused minutes={paused} />}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => close(false)}>Cancel</Button>
               <Button type="submit" aria-disabled={busy || undefined}>

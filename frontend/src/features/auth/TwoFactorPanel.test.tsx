@@ -69,7 +69,9 @@ describe("TwoFactorPanel", () => {
     })) as never);
     renderPanel();
     const field = await screen.findByLabelText("Your password, to confirm it's you");
-    expect(screen.getByRole("button", { name: "Turn on two-factor sign-in" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));                  // #404: empty, stopped here
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter your password.");
+    expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: "s3cret" } });
     fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor", expect.objectContaining({ body: expect.objectContaining({ password: "s3cret" }) })));

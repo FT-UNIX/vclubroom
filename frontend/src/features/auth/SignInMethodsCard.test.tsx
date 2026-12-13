@@ -30,6 +30,9 @@ describe("Sign-in methods (E37-S01)", () => {
     expect((screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Link 42 first, so you can still log in.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Link 42" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));                                  // #404: empty, stopped here
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter your password.");
+    expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Your password, to confirm"), { target: { value: "secret-pass" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/sign-in-methods/forty-two", { body: { password: "secret-pass" } }));
