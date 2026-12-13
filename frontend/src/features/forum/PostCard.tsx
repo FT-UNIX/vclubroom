@@ -44,7 +44,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {post.pinned && <Badge variant="secondary"><PinIcon aria-hidden="true" /> Pinned</Badge>}
-          <PostActions post={post} onDeleteOwn={() => undo.run(post.id ?? "", {
+          <PostActions post={post} onDeleteOwn={() => undo.run(post.id ?? "", { action: "delete the post",
             message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
           })} />
           {!post.canEdit && !post.deleted && post.id && <ReportButton targetType="POST" targetId={post.id} variant="icon" />}

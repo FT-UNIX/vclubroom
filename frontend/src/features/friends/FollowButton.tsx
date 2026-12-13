@@ -24,7 +24,7 @@ export function FollowButton({ userId, name, following: known }: { userId: strin
       setMine(next);
       if (!next && offerUndo) toast(`Unfollowed ${name}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => change(true, false) } });
     },
-    onError: (e) => toastError(e, "change who you follow"),
+    onError: (e) => toastError(e, next ? `follow ${name}` : `unfollow ${name}`),
   });
   const swap = "pointer-fine:group-hover/follow:hidden pointer-fine:group-focus-visible/follow:hidden";
   return (

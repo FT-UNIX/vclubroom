@@ -112,7 +112,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
           <Button variant="outline" className="text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog open={leaving} title="Leave this group?" confirmLabel="Leave"
+      <ConfirmDialog action="leave the group" open={leaving} title="Leave this group?" confirmLabel="Leave"
                      description="You won't see new messages. Someone in it can add you again."
                      onClose={() => setLeaving(false)}
                      onConfirm={() => act.mutateAsync({ kind: "remove", userId: meId ?? "" }).then(() => navigate("/messages"))} />

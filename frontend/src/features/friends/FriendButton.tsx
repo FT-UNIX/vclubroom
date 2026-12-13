@@ -11,13 +11,19 @@ import { toastError } from "@/shared/ui/toastError";
  * States (Friends, Requested) are a muted fill; actions (Add friend, Accept) are filled on a profile and outline in a
  * list (`inList`, P-4: one primary per view), as FollowButton does (E59-S02 design review).
  */
+/** #1348: what each friend action does, for its failure in words. */
+const FRIEND_ACTION: Record<string, string> = {
+  send: "send the friend request", accept: "accept the friend request", decline: "decline the friend request",
+  cancel: "cancel the friend request", unfriend: "remove the friend",
+};
+
 export function FriendButton({ userId, name, inList = false }: { userId: string; name: string; inList?: boolean }) {
   const primary = inList ? "outline" : "default";
   const { data } = useFriendship(userId);
   const act = useFriendAction();
   const [confirming, setConfirming] = useState(false);
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
-    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "update the friend request") });
+    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, FRIEND_ACTION[action.kind] ?? "do that") });
 
   switch (data?.status) {
     case "NONE":
@@ -48,7 +54,7 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
           <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
             <UserCheckIcon aria-hidden="true" /> Friends
           </Button>
-          <ConfirmDialog open={confirming} title={`Unfriend ${name}?`}
+          <ConfirmDialog action="unfriend them" open={confirming} title={`Unfriend ${name}?`}
                          description="You'll no longer be friends. They aren't told, and either of you can send a new request later."
                          confirmLabel="Unfriend" onClose={() => setConfirming(false)}
                          onConfirm={() => act.mutateAsync({ kind: "unfriend", userId }).then(() => { toast.success(`You and ${name} are no longer friends.`); })} />

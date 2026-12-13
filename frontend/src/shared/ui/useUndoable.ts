@@ -36,9 +36,11 @@ export function useUndoable() {
     return next;
   }), []);
 
-  const run = useCallback((key: string, { message, commit, onCommitted, keepHidden = false }: {
+  const run = useCallback((key: string, { message, action, commit, onCommitted, keepHidden = false }: {
     /** "Message deleted." */
     message: string;
+    /** #1348: what the commit does, for a failure in our words: "delete the message". */
+    action: string;
     commit: () => Promise<unknown>;
     /**
      * Stay hidden after the call, for things the server keeps as a placeholder ("Message deleted.") that the author
@@ -61,7 +63,7 @@ export function useUndoable() {
       if (!settle()) return;
       commit().then(
         () => { if (!keepHidden) show(key); onCommitted?.(); },
-        (error: Error) => { show(key); toastError(error, "do that"); },
+        (error: Error) => { show(key); toastError(error, action); },
       );
     };
     const shown = toast(message, {                             // neutral: deleting isn't a success

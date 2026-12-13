@@ -47,7 +47,7 @@ export function ClubroomNameForm() {
           <label className="flex items-center justify-between gap-4 text-sm font-medium">
             <Switch checked={mine.lockedBy === "PLATFORM" ? true : mine.lockedBy === "ADMIN" ? false : !!mine.showFortyTwoLogin} disabled={!!mine.lockedBy || show.isPending}
                     aria-describedby="show-ft-login-hint"
-                    onCheckedChange={(on) => show.mutate(on, { onError: (error) => toastError(error, "save the setting") })} className="order-last" />
+                    onCheckedChange={(on) => show.mutate(on, { onError: (error) => toastError(error, "save “Show my 42 login on my profile”") })} className="order-last" />
             Show my 42 login on my profile
           </label>
           <p id="show-ft-login-hint" className="text-xs text-muted-foreground">

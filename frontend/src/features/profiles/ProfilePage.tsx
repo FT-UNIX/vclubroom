@@ -113,7 +113,7 @@ export function ProfilePage() {
       {person.id && reporting && (
         <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
       )}
-      <ConfirmDialog open={confirming} title={`Block ${name}?`}
+      <ConfirmDialog action="block them" open={confirming} title={`Block ${name}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
                      confirmLabel="Block" onClose={() => setConfirming(false)}
                      onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${name} is blocked.`); })} />

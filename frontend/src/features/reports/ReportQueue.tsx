@@ -66,7 +66,7 @@ function RemovePictureDialog({ report, onClose }: { report: Report | null; onClo
   const shown = useLastNonNull(report);                        // keeps the name while the dialog fades out
   const name = shown?.targetAuthor?.displayName;
   return (
-    <ConfirmDialog open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
+    <ConfirmDialog action="remove the picture" open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
                    description="Their profile shows initials instead. An uploaded picture is deleted; a 42 picture can't be used again until it changes on 42. They're told an admin removed it, but not your reason."
                    withReason confirmLabel="Remove picture" busyLabel="Removing…"
                    onConfirm={(reason) => remove.mutateAsync({ reportId: report?.id ?? "", reason: reason ?? "" })

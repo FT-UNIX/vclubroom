@@ -46,7 +46,7 @@ function SwitchDialog({ mode, toRename, onConfirm, onClose }: {
   mode: Mode; toRename: number; onConfirm: (reason: string) => Promise<void>; onClose: () => void;
 }) {
   return (
-    <ConfirmDialog open onClose={onClose} withReason
+    <ConfirmDialog action="change the setting" open onClose={onClose} withReason
                    // hiding renames people and breaks old profile links: danger; showing them again is harmless
                    tone={mode === "HIDDEN" ? "danger" : "default"}
                    title={mode === "HIDDEN" ? "Hide 42 logins for everyone?" : "Show 42 logins for everyone?"}

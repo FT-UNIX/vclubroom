@@ -128,7 +128,7 @@ function PendingInvitations({ clubId }: { clubId: string }) {
                 disabled={revoke.isPending}
                 onClick={() => revoke.mutate(invitation.id ?? "", {
                   onSuccess: () => toast.success("Invitation revoked."),
-                  onError: (error) => toastError(error, "revoke the invitation"),
+                  onError: (error) => toastError(error, "withdraw the invitation"),
                 })}
               >
                 Revoke
@@ -168,7 +168,7 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
           <CrownIcon /> Step down as owner
         </Button>
       </CardContent>
-      <ConfirmDialog open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${club.name}?`}
+      <ConfirmDialog action="step down" open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${club.name}?`}
                      description="To become an owner again, another owner has to invite you."
                      confirmLabel="Step down" busyLabel="Stepping down…" onConfirm={confirm} />
     </Card>

@@ -92,7 +92,7 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const archive = useArchiveClub();
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
+    <ConfirmDialog action="archive the club" open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
                    description="Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. Pending join requests and ownership invitations are closed."
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
                    confirmLabel="Archive club" busyLabel="Archiving…"

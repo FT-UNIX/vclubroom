@@ -22,7 +22,7 @@ import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
 
-type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
+type Confirm = { title: string; description: string; label: string; action: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
 
 /**
  * /admin/people, formerly /admin/users (E15-S02, E34-S06): every account, searchable. Admins create local accounts (D-09), make or unmake admins,
@@ -51,7 +51,10 @@ export function UsersPage() {
         ? [`Make ${name} an admin?`, "They are logged out everywhere, and have admin rights when they log in again."]
         : [`Remove ${name}'s admin rights?`, "They are logged out everywhere, and log in again as a regular user."];
     const withReason = change.status === "DISABLED" || change.platformRole === "USER";          // U-21
-    setConfirm({ title, description, label, withReason, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
+    // #1348: what failed, in words ("Couldn't disable the account. Try again.")
+    const action = change.status === "DISABLED" ? "disable the account" : change.status ? "enable the account"
+      : change.platformRole === "ADMIN" ? `make ${name} an admin` : `remove ${name}'s admin rights`;
+    setConfirm({ title, description, label, action, withReason, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
   return (
@@ -121,6 +124,7 @@ export function UsersPage() {
                         title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
                         description: "Every personal access token they made stops working at once. Their scripts and apps need new ones.",
                         label: "Revoke tokens",
+                        action: "revoke the tokens",
                         withReason: true,
                         run: (reason) => revokeTokens.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                       })}>Revoke tokens</Button>
@@ -130,6 +134,7 @@ export function UsersPage() {
                           description: "Their authenticator app and recovery codes stop working, and they sign in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
                             + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
                           label: "Reset second factor",
+                          action: "reset the second factor",
                           withReason: true,
                           run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                         })}>Reset second factor</Button>
@@ -146,7 +151,7 @@ export function UsersPage() {
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
       {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
-      <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
+      <ConfirmDialog action={confirm?.action ?? "change the account"} open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
                      confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} onConfirm={(reason) => confirm!.run(reason)}
                      onClose={() => setConfirm(null)} />
     </>

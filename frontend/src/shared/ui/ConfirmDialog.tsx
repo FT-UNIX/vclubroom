@@ -30,13 +30,15 @@ export const AUDIT_REASON: ConfirmReason = {
  * it succeeds, and shows the error inside itself otherwise, so the toast isn't hidden behind the modal.
  */
 export function ConfirmDialog({
-  open, title, description, confirmLabel, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
+  open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
   onConfirm, onClose, reason, withReason = false, children,
 }: {
   open: boolean;
   title: ReactNode;
   description: ReactNode;
   confirmLabel: string;
+  /** #1348: what confirming does, for a failure in our words: "delete the role" → "Couldn't delete the role. Try again." */
+  action: string;
   /** On the button while confirm runs: "Deleting…". */
   busyLabel?: string;
   cancelLabel?: string;
@@ -79,7 +81,7 @@ export function ConfirmDialog({
       setBusy(false);
       onClose();
     } catch (e) {
-      setError(failureLine(e, "do that") || "That didn't work. Try again.");   // #1348: never the error's own text
+      setError(failureLine(e, action) || `Couldn't ${action}. Try again.`);   // #1348: never the error's own text
       setBusy(false);
     }
   }

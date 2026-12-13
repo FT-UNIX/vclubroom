@@ -176,7 +176,7 @@ function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: Clu
   const remove = useDeleteRole(clubId);
   const shown = useLastNonNull(role);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
+    <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
                    description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
                    confirmLabel="Delete role" busyLabel="Deleting…"
                    onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />

@@ -21,7 +21,7 @@ export function TypingSettingForm() {
       <label className="flex items-center justify-between gap-4 text-sm">
         <span>Show when I'm typing</span>
         <Switch aria-label="Show when I'm typing" checked={data?.show ?? true} disabled={!data || save.isPending}
-                onCheckedChange={(on) => save.mutate(on, { onError: (e) => toastError(e, "save the setting") })} />
+                onCheckedChange={(on) => save.mutate(on, { onError: (e) => toastError(e, "save “Show when I'm typing”") })} />
       </label>
       <p className="text-sm text-muted-foreground">
         People in the conversation or chat see a line while you write. Never while you're Invisible.

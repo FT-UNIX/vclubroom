@@ -55,7 +55,7 @@ export function PostActions({ post, onDeleteOwn }: {
         </DropdownMenuContent>
       </DropdownMenu>
       {editing && <EditPostDialog post={post} onClose={() => setEditing(false)} />}
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
+      <ConfirmDialog action="delete the post" open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
                      title={mine ? "Delete your post?" : "Delete this post?"}
                      description={mine ? `${comments === 1 ? "Its comment stays" : `Its ${comments} comments stay`}, under a “Post deleted” line.`
                        : "It is replaced by “This post was removed by a moderator.” Its comments stay."}

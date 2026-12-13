@@ -104,7 +104,7 @@ function joinFeedback(clubName: string) {
   return {
     onSuccess: (outcome: { status?: string }) =>
       toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : "Request sent. The owners will review it."),
-    onError: (error: Error) => toastError(error, "join"),
+    onError: (error: Error) => toastError(error, `join ${clubName}`),
   };
 }
 
@@ -114,7 +114,7 @@ function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolea
   const { pathname } = useLocation();
   const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
   return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
+    <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog

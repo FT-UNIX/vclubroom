@@ -12,7 +12,7 @@ function List({ commit, keepHidden }: { commit: (id: string) => Promise<unknown>
     <ul>
       {["a", "b"].filter((id) => !undo.isHidden(id)).map((id) => (
         <li key={id}>
-          {id} <button onClick={() => undo.run(id, { message: `Removed ${id}.`, keepHidden, commit: () => commit(id) })}>Remove {id}</button>
+          {id} <button onClick={() => undo.run(id, { message: `Removed ${id}.`, action: "remove it", keepHidden, commit: () => commit(id) })}>Remove {id}</button>
         </li>
       ))}
     </ul>

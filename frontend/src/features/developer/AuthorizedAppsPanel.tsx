@@ -38,7 +38,7 @@ export function AuthorizedAppsPanel() {
           </li>
         ))}
       </ul>
-      <ConfirmDialog open={revoking !== null} title={`Remove ${revoking?.name ?? ""}'s access?`} confirmLabel="Remove access"
+      <ConfirmDialog action="remove its access" open={revoking !== null} title={`Remove ${revoking?.name ?? ""}'s access?`} confirmLabel="Remove access"
                      description="It stops working as you at once. If you use it again, it asks you again."
                      onConfirm={async () => revoke.mutateAsync(revoking?.appId ?? "")}
                      onClose={() => setRevoking(null)} />

@@ -31,7 +31,7 @@ export function Comments({ post }: { post: Post }) {
   const remove = useDeleteComment(postId);
   const undo = useUndoable();              // E57-S03: your own comment without replies goes at once, with Undo
   const comments = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((c) => !undo.isHidden(c.id ?? ""));
-  const deleteOwn = (comment: Comment) => () => undo.run(comment.id ?? "", {
+  const deleteOwn = (comment: Comment) => () => undo.run(comment.id ?? "", { action: "delete the comment",
     message: "Comment deleted.", keepHidden: true, commit: () => remove.mutateAsync(comment.id ?? ""),
   });
   const topLevel = comments.filter((comment) => !comment.parentId);
@@ -138,7 +138,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
           </>
         )}
       </div>
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={comment.canEdit ? "Delete your comment?" : "Delete this comment?"} confirmLabel="Delete comment"
+      <ConfirmDialog action="delete the comment" open={deleting} onClose={() => setDeleting(false)} title={comment.canEdit ? "Delete your comment?" : "Delete this comment?"} confirmLabel="Delete comment"
                      busyLabel="Deleting…" description="Its replies stay, under a note that it was deleted." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
     </div>
     </BlockedContent>

@@ -24,7 +24,7 @@ import { ChannelIcon } from "./ChannelIcon";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 
-type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
+type Confirm = { title: string; description: string; label: string; action: string; run: () => Promise<unknown> } | null;
 
 /**
  * Club settings › Spaces (E05-S03, SPACE_MANAGE): the club's spaces in order, who can read and post each one, and
@@ -106,6 +106,7 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
               title: `Archive ${space.name}?`,
               description: "It becomes read-only and leaves the sidebar. What was posted stays readable for those who could read it.",
               label: "Archive space",
+              action: "archive the space",
               run: () => archive.mutateAsync(space.id ?? ""),
             })}>Archive</Button>
           </div>
@@ -153,6 +154,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
                     title: `Archive #${channel.name}?`,
                     description: "It becomes read-only and leaves the sidebar.",
                     label: "Archive channel",
+                    action: "archive the channel",
                     run: () => archive.mutateAsync(channel.id ?? ""),
                   })}>Archive</Button>
                 </span>
@@ -248,7 +250,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
 function ConfirmStep({ confirm, onClose }: { confirm: Confirm; onClose: () => void }) {
   const shown = useLastNonNull(confirm);                       // keeps its words while the dialog fades out
   return (
-    <ConfirmDialog open={confirm !== null} onClose={onClose} title={shown?.title ?? ""} description={shown?.description ?? ""}
+    <ConfirmDialog action={shown?.action ?? "archive it"} open={confirm !== null} onClose={onClose} title={shown?.title ?? ""} description={shown?.description ?? ""}
                    confirmLabel={shown?.label ?? ""} busyLabel="Archiving…" onConfirm={() => confirm?.run() ?? Promise.resolve()} />
   );
 }

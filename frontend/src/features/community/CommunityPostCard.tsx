@@ -74,7 +74,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
       {post.quoteOf && <QuotedPost post={post.quoteOf} />}
       <div className="flex flex-wrap items-center gap-1">
         <ReactionBar counts={post.reactionCounts} mine={post.myReactions}
-                     onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toastError(e, add ? "react" : "remove the reaction") })} />
+                     onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toastError(e, add ? "add the reaction" : "remove the reaction") })} />
         {linkToThread && !post.rootId && (
           <Link to={`/community/posts/${post.id}`} aria-label={`Replies: ${post.replyCount ?? 0}`}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">
@@ -102,7 +102,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
         {post.mine ? (
           <Button variant="ghost" size="sm" aria-label="Delete"
-                  onClick={() => undo.run(post.id ?? "", {
+                  onClick={() => undo.run(post.id ?? "", { action: "delete the post",
                     message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
                   })}>
             <Trash2Icon aria-hidden="true" className="size-3.5" />

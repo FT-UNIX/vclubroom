@@ -21,7 +21,7 @@ export function OwnershipInvitationsList() {
 
   function respond(invitation: OwnershipInvitation, accept: boolean) {
     if (!accept) {
-      undo.run(invitation.id ?? "", {
+      undo.run(invitation.id ?? "", { action: "decline the invitation",
         message: "Invitation declined.", commit: () => answer.mutateAsync({ invitation, accept: false }),
       });
       return;

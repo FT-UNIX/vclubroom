@@ -65,10 +65,10 @@ export function CalendarFeedPanel() {
         {active && <Button variant="outline" onClick={() => setReplacing(true)}>Get a new link</Button>}
         {active && <Button variant="ghost" onClick={() => setStopping(true)}>Turn off</Button>}
       </div>
-      <ConfirmDialog open={replacing} tone="default" onClose={() => setReplacing(false)} title="Get a new link?" confirmLabel="Get a new link"
+      <ConfirmDialog action="get a new link" open={replacing} tone="default" onClose={() => setReplacing(false)} title="Get a new link?" confirmLabel="Get a new link"
                      description="Calendars subscribed to your current link stop updating. Subscribe again with the new one."
                      onConfirm={makeLink} />
-      <ConfirmDialog open={stopping} onClose={() => setStopping(false)} title="Turn off your calendar link?" confirmLabel="Turn off"
+      <ConfirmDialog action="turn off the link" open={stopping} onClose={() => setStopping(false)} title="Turn off your calendar link?" confirmLabel="Turn off"
                      description="Calendars subscribed to it stop updating. You can get a new link at any time."
                      onConfirm={async () => {
                        await turnOff.mutateAsync();

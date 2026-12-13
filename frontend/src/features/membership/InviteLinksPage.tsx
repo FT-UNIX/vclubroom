@@ -110,7 +110,7 @@ export function InviteLinksPage() {
           })}
         </ul>
       )}
-      <ConfirmDialog open={revoking !== null} title="Revoke this invite link?"
+      <ConfirmDialog action="revoke the link" open={revoking !== null} title="Revoke this invite link?"
                      description="It stops working at once. People who joined through it stay members."
                      confirmLabel="Revoke" onConfirm={() => revoke.mutateAsync(revoking?.id ?? "")} onClose={() => setRevoking(null)} />
     </div>

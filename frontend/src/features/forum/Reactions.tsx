@@ -17,6 +17,6 @@ export function Reactions({ target, counts, mine, readOnly }: {
   const quick = options.map((o) => o.emoji ?? "").filter(Boolean);
   return (
     <ReactionBar counts={counts} mine={mine} readOnly={readOnly} quick={quick.length ? quick : undefined}
-                 onToggle={(emoji, add) => toggle.mutate({ code: emoji, add }, { onError: (error) => toastError(error, "react") })} />
+                 onToggle={(emoji, add) => toggle.mutate({ code: emoji, add }, { onError: (error) => toastError(error, add ? "add the reaction" : "remove the reaction") })} />
   );
 }

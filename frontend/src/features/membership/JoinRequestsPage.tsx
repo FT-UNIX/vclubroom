@@ -37,7 +37,7 @@ export function JoinRequestsPage() {
   function onDecide(request: JoinRequest, approve: boolean) {
     const name = request.requester?.displayName ?? "This student";
     if (!approve) {
-      undo.run(request.id ?? "", {
+      undo.run(request.id ?? "", { action: "decline the request",
         message: `Request from ${name} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
       });
       return;

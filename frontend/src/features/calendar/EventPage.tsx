@@ -94,7 +94,7 @@ export function EventPage() {
 function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolean; onClose: () => void }) {
   const cancel = useCancelEvent(event.id ?? "");
   return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Cancel ${event.title}?`}
+    <ConfirmDialog action="cancel the event" open={open} onClose={onClose} title={`Cancel ${event.title}?`}
                    description="The event stays visible, marked as cancelled. This cannot be undone."
                    reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
                    confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"

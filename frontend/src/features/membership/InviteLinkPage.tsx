@@ -91,7 +91,7 @@ function MemberInvite({ token }: { token: string }) {
         : (
           <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => join.mutate(undefined, {
             onSuccess: (joined) => { toast.success(`Welcome to ${club.name}!`); navigate(joined?.landingPath || clubPage, { replace: true }); },
-            onError: (e) => toastError(e, "join"),
+            onError: (e) => toastError(e, `join ${club.name}`),
           })}>Join {club.name}</Button>
         )}
     </InviteCard>

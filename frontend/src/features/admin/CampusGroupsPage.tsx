@@ -77,7 +77,7 @@ export function CampusGroupsPage() {
       </div>
       </CardHeader>
       {open && <CardContent><Members group={group} /></CardContent>}
-      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${group.name}?`} confirmLabel="Delete group" busyLabel="Deleting…"
+      <ConfirmDialog action="delete the group" open={deleting} onClose={() => setDeleting(false)} title={`Delete ${group.name}?`} confirmLabel="Delete group" busyLabel="Deleting…"
       description="Spaces that let this group in stop doing so; if it was a rule's only group, nobody passes that rule until it is changed."
       onConfirm={() => remove.mutateAsync(group.id ?? "")} />
       </Card>
@@ -99,7 +99,7 @@ export function CampusGroupsPage() {
         }
 
         function remove(userId: string, name?: string) {
-          undo.run(userId, {
+          undo.run(userId, { action: "remove them from the group",
             message: `${name ?? "They"} removed from ${group.name}.`,
             commit: () => membership.mutateAsync({ userId, member: false }),
           });

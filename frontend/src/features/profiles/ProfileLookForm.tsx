@@ -53,7 +53,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
         {look?.bannerUrl && banner === look.bannerMediaId && !removing && (
           <div className="flex items-center gap-2">
             <img src={look.bannerUrl} alt="Your current banner" className="h-16 w-40 rounded-md object-cover" />
-            <Button type="button" variant="outline" size="sm" onClick={() => undo.run("banner", {
+            <Button type="button" variant="outline" size="sm" onClick={() => undo.run("banner", { action: "remove the banner",
                       message: "Banner removed.",
                       // the saved accent and links, not this form's unsaved ones
                       commit: () => save.mutateAsync({ accent: saved.current?.accent, links: saved.current?.links ?? [], bannerMediaId: undefined }),

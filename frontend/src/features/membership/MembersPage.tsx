@@ -111,7 +111,7 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   const remove = useRemoveMember(clubId);
   const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
+    <ConfirmDialog action={`remove ${shown?.displayName ?? "them"}`} open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
                    description="What they posted stays. They can join again (with approval, if the club asks for it)."
                    confirmLabel="Remove" busyLabel="Removing…"
                    onConfirm={() => remove.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${shown?.displayName} was removed.`); })} />

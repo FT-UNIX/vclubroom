@@ -18,7 +18,7 @@ export function FollowPrivacyForm({ login }: { login: string }) {
         <div className="inline-flex flex-wrap rounded-lg border p-0.5">
           {OPTIONS.map((o) => (
             <button key={o.value} type="button" aria-pressed={visibility === o.value} disabled={!visibility || choose.isPending}
-                    onClick={() => visibility !== o.value && choose.mutate(o.value, { onError: (e) => toastError(e, "save the setting") })}
+                    onClick={() => visibility !== o.value && choose.mutate(o.value, { onError: (e) => toastError(e, "save “Who can see my followers and who I follow”") })}
                     className={cn("rounded-md px-3 py-1 text-sm pointer-coarse:min-h-11", visibility === o.value ? "bg-muted font-medium" : "text-muted-foreground")}>
               {o.label}
             </button>

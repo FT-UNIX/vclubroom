@@ -9,7 +9,7 @@ describe("ConfirmDialog (E57-S03)", () => {
     let finish!: () => void;
     const onConfirm = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
     const onClose = vi.fn();
-    render(<ConfirmDialog open title="Delete it?" description="Gone for good." confirmLabel="Delete" busyLabel="Deleting…"
+    render(<ConfirmDialog action="do it" open title="Delete it?" description="Gone for good." confirmLabel="Delete" busyLabel="Deleting…"
                           onConfirm={onConfirm} onClose={onClose} />);
 
     const button = screen.getByRole("button", { name: "Delete" });
@@ -34,7 +34,7 @@ describe("ConfirmDialog (E57-S03)", () => {
 
   it("shows a failure inside the dialog and stays open", async () => {
     const onClose = vi.fn();
-    render(<ConfirmDialog open title="Delete it?" description="Gone for good." confirmLabel="Delete"
+    render(<ConfirmDialog action="do it" open title="Delete it?" description="Gone for good." confirmLabel="Delete"
                           onConfirm={() => Promise.reject(new Error("You can't delete the last owner."))} onClose={onClose} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -44,10 +44,10 @@ describe("ConfirmDialog (E57-S03)", () => {
   });
 
   it("danger by default, the plain button for a harmless confirm", () => {
-    const { rerender } = render(<ConfirmDialog open title="Delete it?" description="." confirmLabel="Go"
+    const { rerender } = render(<ConfirmDialog action="do it" open title="Delete it?" description="." confirmLabel="Go"
                                                onConfirm={() => Promise.resolve()} onClose={() => {}} />);
     expect(screen.getByRole("button", { name: "Go" }).className).toContain("text-destructive-ink");
-    rerender(<ConfirmDialog open tone="default" title="Publish?" description="." confirmLabel="Go"
+    rerender(<ConfirmDialog action="do it" open tone="default" title="Publish?" description="." confirmLabel="Go"
                             onConfirm={() => Promise.resolve()} onClose={() => {}} />);
     const plain = screen.getByRole("button", { name: "Go" }).className;
     expect(plain).not.toContain("text-destructive-ink");
@@ -56,7 +56,7 @@ describe("ConfirmDialog (E57-S03)", () => {
 
   it("asks for a required reason, and passes it trimmed", async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
-    render(<ConfirmDialog open title="Reject it?" description="." confirmLabel="Reject" cancelLabel="Keep it"
+    render(<ConfirmDialog action="do it" open title="Reject it?" description="." confirmLabel="Reject" cancelLabel="Keep it"
                           reason={{ label: "Reason", hint: "The founder sees it.", required: true }}
                           onConfirm={onConfirm} onClose={() => {}} />);
 
