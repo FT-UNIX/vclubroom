@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use clubs::Actor;
 use domain::problem::Problem;
 use platform::AppState;
-use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
+use platform::http::{Access, ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -117,9 +117,10 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/events/{eventId}/rsvp", EventsWrite, answer)
         .delete("/api/events/{eventId}/rsvp", EventsWrite, withdraw)
         .get("/api/clubs/{clubId}/my-upcoming-rsvps", EventsRead, my_upcoming_rsvps)
-        .get("/api/me/calendar-feed", EventsRead, my_feed)
-        .post("/api/me/calendar-feed", EventsWrite, new_feed)
-        .delete("/api/me/calendar-feed", EventsWrite, drop_feed)
+        // DE-2 (#1246 R9V-6): the feed URL is a lasting secret, so no token or app may read, make or reset it.
+        .get("/api/me/calendar-feed", Access::SessionOnly, my_feed)
+        .post("/api/me/calendar-feed", Access::SessionOnly, new_feed)
+        .delete("/api/me/calendar-feed", Access::SessionOnly, drop_feed)
 }
 
 /// The `public` role's: the feed itself, whose secret is in its path. Unlike the other public answers, nginx never
