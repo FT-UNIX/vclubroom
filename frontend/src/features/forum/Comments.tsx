@@ -14,6 +14,8 @@ import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { cn } from "@/shared/lib/utils";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { toastError } from "@/shared/ui/toastError";
 import { toast } from "sonner";
 import { failedLoad } from "@/shared/ui/failedLoad";
@@ -82,7 +84,7 @@ export function Comments({ post }: { post: Post }) {
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
-                  <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setReplyTo(comment.id ?? null)}
+                  <Button variant="link" size="sm" className={cn(HIT_AREA_44, "h-auto px-0")} onClick={() => setReplyTo(comment.id ?? null)}
                           // PT-6: after Cancel, focus goes back to the Reply that opened the box
                           ref={(button) => { if (button && refocus.current === comment.id) { refocus.current = null; button.focus(); } }}>Reply</Button>
                 ))}

@@ -12,8 +12,34 @@ import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, us
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { ChoiceSelect } from "@/shared/ui/select";
 
-/** "CLUB_APPROVED" → "Club approved". */
+/**
+ * AU-6 (#1064): actions whose enum doesn't read as words get their own. Anything else, "CLUB_APPROVED" → "Club
+ * approved".
+ */
+const WORDS: Record<string, string> = {
+  FT_LOGINS_HIDDEN: "42 logins hidden on profiles",
+  FT_LOGINS_SHOWN: "42 logins shown on profiles",
+  USER_42_EXPECTED: "Waiting for a 42 login",
+  USER_42_EXPECTATION_CLEARED: "No longer waiting for a 42 login",
+  USER_42_LOGIN_VISIBILITY_CHANGED: "42 login shown or hidden",
+  USER_UPDATED: "Account role or status changed",
+  USER_TWO_FACTOR_RESET: "Second factor reset",
+  USER_TOKENS_REVOKED: "Access tokens revoked",
+  USER_LABEL_CHANGED: "Account label changed",
+  USER_PASSWORD_RESET: "Password reset",
+  USER_CREATED: "Local account created",
+  CAMPUS_GROUP_MEMBER_ADDED: "Added to a campus group",
+  CAMPUS_GROUP_MEMBER_REMOVED: "Removed from a campus group",
+  CLUB_REJECTED: "Club turned down",
+  CLUB_REVIVAL_REJECTED: "Revival turned down",
+  CLUB_REPORT_SENT_TO_ADMINS: "Club report sent to admins",
+  ROOM_MESSAGE_REMOVED: "Community chat message removed",
+  TEMPORARY_PASSWORD_REMOVED: "Temporary password removed",
+  RULES_UPDATED: "Community rules published",
+};
+
 function describe(action?: string) {
+  if (action && WORDS[action]) return WORDS[action];
   const text = (action ?? "").toLowerCase().replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

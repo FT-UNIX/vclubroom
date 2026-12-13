@@ -104,12 +104,15 @@ export function ChatMessages<T>({ placed, keyOf, children }: {
   );
 }
 
-/** "Today", "Yesterday", "Thu 3 Dec", between two thin lines. */
+/**
+ * "Today", "Yesterday", "Thu 3 Dec", between two thin lines. CK-3: a plain list item whose text is read, not a
+ * separator inside the list (which screen readers miscount or skip).
+ */
 export function DaySeparator({ label }: { label: string }) {
   return (
-    <li role="separator" aria-label={label}
+    <li data-divider="day"
         className="mt-4 mb-1 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-      <span aria-hidden="true">{label}</span>
+      <span>{label}</span>
     </li>
   );
 }
@@ -117,10 +120,11 @@ export function DaySeparator({ label }: { label: string }) {
 /** Where I had stopped reading: duck yellow, not red, so it doesn't read as an error (findings S3). */
 export function NewDivider() {
   return (
-    // R7F-4 (#1223): a heading, so H jumps to where the new messages start
-    <li role="heading" aria-level={3} aria-label="New messages"
+    <li data-divider="new"
         className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-accent-duck/55 after:h-px after:flex-1 after:bg-accent-duck/55">
-      <span aria-hidden="true">New</span>
+      {/* F1347-2 (AX-8), R7F-4 (#1223): a heading inside a plain list item, so H jumps to where the unread messages
+          start and the list keeps its count */}
+      <h3 className="text-xs font-semibold"><span aria-hidden="true">New</span><span className="sr-only">New messages</span></h3>
     </li>
   );
 }
@@ -178,7 +182,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
         <span className={cn("pt-0.5 text-right leading-5", !sending && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100")}>
           <span className="sr-only">{shown}, </span>
           {sending ? clock : createdAt && (
-            <time dateTime={createdAt} title={full} className="font-mono text-[0.625rem] text-muted-foreground tabular-nums">
+            <time dateTime={createdAt} title={full} className="font-mono text-xs tracking-tighter text-muted-foreground tabular-nums">
               {formatTime(createdAt)}
             </time>
           )}
@@ -187,7 +191,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
       <div className={cn("col-start-2 min-w-0 text-sm", !first && "row-start-1")}>
         {children}
         {status && "error" in status && (
-          <p role="alert" className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
+          // CK-2: not live; the thread says "Not sent." once, politely, however many rows fail
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-destructive-ink">
             {/* PT-12, MG-1: why, in failureText's words (usePendingSends) */}
             <span>Not sent.{status.error && <span className="text-muted-foreground"> {status.error}</span>}</span>
             <span className="inline-flex items-center gap-3">

@@ -4,9 +4,10 @@ import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useAdminClubContentReports, useAdminReports, useDecideReport } from "./api";
+import { useAdminClubContentReports, useAdminReports, useCommunityReports, useDecideReport } from "./api";
 import { ReportQueue } from "./ReportQueue";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
@@ -26,8 +27,29 @@ export function AdminReportsPage() {
           <h2 id="people-reports" className="text-lg font-bold">People and direct messages</h2>
           <ReportQueue query={reports} />
         </section>
+        <CommunityQueue />
       </div>
     </>
+  );
+}
+
+/**
+ * #1064 AC-7, RP-15: "Every open report" includes the Community's. They're decided on Community moderation, where
+ * the room and the post are, so this says how many wait and leads there.
+ */
+function CommunityQueue() {
+  const { data, isPending, isError, refetch, isFetching } = useCommunityReports();
+  const n = data?.length ?? 0;
+  return (
+    <section aria-labelledby="community-reports" className="space-y-3">
+      <h2 id="community-reports" className="text-lg font-bold">Community</h2>
+      {isPending ? <Skeleton className="h-16" /> : isError ? <ErrorState what="the Community reports" onRetry={refetch} retrying={isFetching} /> : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm">
+          <p>{n === 0 ? "No open Community reports." : n === 1 ? "1 open Community report." : `${n} open Community reports.`}</p>
+          {n > 0 && <Link to="/community/reports" className="font-semibold text-link underline-offset-4 hover:underline">Open Community reports</Link>}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -40,9 +62,9 @@ function ClubContentQueue() {
   async function settle(reportIds: string[], handled: boolean) {
     try {
       for (const reportId of reportIds) await decide.mutateAsync({ reportId, handled });
-      toast.success(handled ? "Marked as handled. The reporters are told." : "Dismissed.");
+      toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken.");   // F426: see ReportQueue
     } catch (error) {
-      toastError(error, "decide the report");
+      toastError(error, "save your decision");   // #1348
     }
   }
 
@@ -62,7 +84,7 @@ function ClubContentQueue() {
                   <Link to={`/c/${row.clubSlug}`} className="hover:underline">{row.clubName}</Link>
                   {" · "}{(r.targetType ?? "").toLowerCase().replaceAll("_", " ")}
                   {" · "}{row.reporters ?? 1} {(row.reporters ?? 1) === 1 ? "report" : "reports"}
-                  {row.firstReportedAt && <> · since <span suppressHydrationWarning>{formatRelative(row.firstReportedAt)}</span></>}
+                  {row.firstReportedAt && <> · first reported <span suppressHydrationWarning>{formatRelative(row.firstReportedAt)}</span></>}
                 </p>
                 <p className="font-semibold">{r.reason}</p>
                 {r.excerpt && <p className="line-clamp-3 text-sm break-words text-muted-foreground">{r.excerpt}</p>}
