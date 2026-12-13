@@ -1,54 +1,102 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
 import { confirmed } from "@/shared/lib/confirmIdentity";
 import { ConfirmIdentityDialog } from "./ConfirmIdentityDialog";
 
-vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 
 const again = () => new ApiError(403, { status: 403, code: "SIGN_IN_AGAIN", detail: "Confirm it's you first." });
+const me = { id: "u1", login: "rui", provider: "LOCAL" };
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+/** An account with (or without) a password and two-factor login. */
+function account({ password = true, twoFactor = false } = {}) {
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+    data: path === "/api/me" ? { ...me, provider: password ? "LOCAL" : "FORTY_TWO" }
+      : path === "/api/me/sign-in-methods" ? { passwordSet: password, fortyTwoLinked: !password }
+      : path === "/api/me/two-factor" ? { available: true, enabled: twoFactor } : null,
+  })) as never);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><ConfirmIdentityDialog /></QueryClientProvider>);
+}
 
-describe("confirm it's you (SD-2, #1188)", () => {
-  it("asks for the password on SIGN_IN_AGAIN, then does the action again", async () => {
-    render(<ConfirmIdentityDialog />);
+afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); });
+
+describe("confirm it's you (SD-2b, #1188)", () => {
+  it("asks a password account for its password, then does the action again", async () => {
+    account();
     const action = vi.fn().mockRejectedValueOnce(again()).mockResolvedValueOnce("token made");
     vi.mocked(api.POST).mockResolvedValue({} as never);
     let result: Promise<string> | undefined;
     act(() => { result = confirmed(action); });
 
-    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "s3cret" } });
+    expect(await screen.findByText("This is a sensitive change. Enter your password.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "s3cret" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await expect(result).resolves.toBe("token made");
     expect(api.POST).toHaveBeenCalledWith("/api/me/confirm-identity", { body: { password: "s3cret" } });
     expect(action).toHaveBeenCalledTimes(2);
   });
 
-  it("says what was wrong, offers a two-factor code, and gives the error back on Cancel", async () => {
-    render(<ConfirmIdentityDialog />);
-    vi.mocked(api.POST).mockRejectedValue(new ApiError(400, { status: 400, code: "PASSWORD_WRONG", detail: "That password isn't right." }));
-    let result: Promise<unknown> | undefined;
-    act(() => { result = confirmed(() => Promise.reject(again())); });
-    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "nope" } });
+  it("with two-factor on, asks for the password then the code, and sends both together", async () => {
+    account({ twoFactor: true });
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    let result: Promise<string> | undefined;
+    act(() => { result = confirmed(vi.fn().mockRejectedValueOnce(again()).mockResolvedValueOnce("ok")); });
+
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "s3cret" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText("Two-factor or recovery code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
-    fireEvent.click(screen.getByRole("button", { name: "Use a two-factor code" }));
-    fireEvent.change(screen.getByLabelText("Two-factor or recovery code"), { target: { value: "123456" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("That code didn't work. Try again."));   // WQ-9
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await expect(result).rejects.toMatchObject({ code: "SIGN_IN_AGAIN" });
+    await expect(result).resolves.toBe("ok");
+    expect(api.POST).toHaveBeenCalledWith("/api/me/confirm-identity", { body: { password: "s3cret", code: "123456" } });
   });
 
-  it("sends a 42-only account to log in with 42 again", async () => {
-    render(<ConfirmIdentityDialog />);
-    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "PROOF_REQUIRED" }));
+  it("keeps a wrong password, selected, and clears a wrong code; never the server's words", async () => {
+    account({ twoFactor: true });
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(400, { status: 400, code: "PASSWORD_WRONG", detail: "That password isn't right." }));
     act(() => { void confirmed(() => Promise.reject(again())).catch(() => undefined); });
-    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "x" } });
+
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "nope" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText("Two-factor or recovery code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
+    expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("nope");
+
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(400, { status: 400, code: "CODE_WRONG", detail: "Wrong code." }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText("Two-factor or recovery code"), { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("That code didn't work. Try again."));
+    expect((screen.getByLabelText("Two-factor or recovery code") as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows a 42-only account the 42 view at once, keeping the form for the way back", async () => {
+    account({ password: false });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, pathname: "/settings/developer", search: "", hash: "", assign });
+    act(() => {
+      void confirmed(() => Promise.reject(again()), { form: "create-token", action: "Create the token", values: { name: "bot" } })
+        .catch(() => undefined);
+    });
+
+    expect(await screen.findByText(/Log in with 42 again to confirm it's you\. You'll come back to this page/)).toBeTruthy();
+    expect(screen.queryByLabelText("Password")).toBeNull();
     await waitFor(() => expect(screen.getByRole("button", { name: "Log in with 42" })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log in with 42" }));
+    expect(assign).toHaveBeenCalledWith("/oauth2/authorization/fortytwo");
+    expect(JSON.parse(sessionStorage.getItem("clubroom:u:u1:confirm-resume")!)).toMatchObject({ form: "create-token", values: { name: "bot" } });
+    vi.unstubAllGlobals();
+  });
+
+  it("is silent on Cancel: the action rejects with ConfirmCancelled", async () => {
+    account();
+    let result: Promise<unknown> | undefined;
+    act(() => { result = confirmed(() => Promise.reject(again())); });
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await expect(result).rejects.toBeInstanceOf(ConfirmCancelled);
   });
 });

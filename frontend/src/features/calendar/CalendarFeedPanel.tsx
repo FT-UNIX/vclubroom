@@ -9,6 +9,8 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useCalendarFeed, useNewCalendarFeed, useTurnOffCalendarFeed } from "./api";
+import { toastError } from "@/shared/ui/toastError";
+import { ConfirmResumeNote } from "@/features/auth";
 
 /**
  * My calendar feed (E11-S05, R-16): a secret link that calendar apps (Google, Apple, Outlook) subscribe to, showing
@@ -55,9 +57,10 @@ export function CalendarFeedPanel() {
       ) : (
         <p>You have no calendar link yet.</p>
       )}
+      <ConfirmResumeNote form="calendar-link" />
       <div className="flex flex-wrap gap-2">
         {!active && !url && (
-          <Button disabled={create.isPending} onClick={() => void makeLink().catch((e: Error) => toast.error(e.message))}>
+          <Button disabled={create.isPending} onClick={() => void makeLink().catch((e: unknown) => toastError(e, "make a new link"))}>
             <CalendarPlusIcon aria-hidden="true" /> Get my calendar link
           </Button>
         )}

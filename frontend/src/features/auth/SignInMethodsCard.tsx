@@ -6,14 +6,16 @@ import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { confirmed, needsConfirm } from "@/shared/lib/confirmIdentity";
+import { confirmed } from "@/shared/lib/confirmIdentity";
+import { toastError } from "@/shared/ui/toastError";
+import { ConfirmResumeNote } from "./confirmResume";
 
 const MIN = 10;
 const KEY = ["sign-in-methods"] as const;
 
 /** My sign-in methods: 42 linked, a password set (E37-S01). Two-factor setup asks for the password when there is one. */
-export function useSignInMethods() {
-  return useQuery({ queryKey: KEY, queryFn: async () => (await api.GET("/api/me/sign-in-methods")).data as Methods });
+export function useSignInMethods(enabled = true) {
+  return useQuery({ queryKey: KEY, queryFn: async () => (await api.GET("/api/me/sign-in-methods")).data as Methods, enabled });
 }
 
 type Methods = { fortyTwoLinked?: boolean; fortyTwoLogin?: string; passwordSet?: boolean; canUnlinkFortyTwo?: boolean; canRemovePassword?: boolean };
@@ -57,7 +59,7 @@ export function SignInMethodsCard() {
 
   const run = useMutation({
     // SD-2: SIGN_IN_AGAIN opens "Confirm it's you", then tries again
-    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => confirmed(() => call(action, proof, next)),
+    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => confirmed(() => call(action, proof, next), { form: "login-methods", action: "Make the change" }),
     onSuccess: (result, { action }) => {
       if ("redirect" in result) {
         window.location.assign(result.redirect);                         // to 42, and back here
@@ -70,9 +72,7 @@ export function SignInMethodsCard() {
       setAgain("");
       toast.success({ unlink: "42 is unlinked.", remove: "Your password is removed.", set: "Your password is set.", link: "" }[action]);
     },
-    onError: (error) => {
-      if (!needsConfirm(error)) toast.error(error.message);     // SIGN_IN_AGAIN: "Confirm it's you" was cancelled
-    },
+    onError: (error) => toastError(error, "change your login methods"),     // a cancelled confirm says nothing (FC2-7)
   });
 
   function start(action: Action) {
@@ -88,6 +88,7 @@ export function SignInMethodsCard() {
 
   return (
     <div className="max-w-xl space-y-4">
+      <ConfirmResumeNote form="login-methods" />
       {restored && (
         <p role="status" className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">You're back in. Check how you log in, so it's easier next time.</p>
       )}

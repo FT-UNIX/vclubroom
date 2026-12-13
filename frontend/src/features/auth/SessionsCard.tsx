@@ -3,11 +3,13 @@ import { MonitorSmartphoneIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
-import { confirmed, needsConfirm } from "@/shared/lib/confirmIdentity";
+import { confirmed } from "@/shared/lib/confirmIdentity";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { toastError } from "@/shared/ui/toastError";
+import { ConfirmResumeNote } from "./confirmResume";
 
 type Session = components["schemas"]["SessionView"];
 const key = ["me", "sessions"] as const;
@@ -27,13 +29,14 @@ export function SessionsCard() {
   const logOutOne = useMutation({
     mutationFn: async (id: string) => { await api.DELETE("/api/me/sessions/{sessionId}", { params: { path: { sessionId: id } } }); },
     onSuccess: () => toast.success("That device is logged out."),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toastError(error, "log out that device"),                             // F369-5
     onSettled: refresh,
   });
   const logOutOthers = useMutation({
-    mutationFn: () => confirmed(async () => (await api.POST("/api/me/sessions/log-out-others")).data),
+    mutationFn: () => confirmed(async () => (await api.POST("/api/me/sessions/log-out-others")).data,
+      { form: "log-out-others", action: "Log out the other devices" }),
     onSuccess: (done) => toast.success(done?.loggedOut === 1 ? "1 other device is logged out." : `${done?.loggedOut ?? 0} other devices are logged out.`),
-    onError: (error) => { if (!needsConfirm(error)) toast.error(error.message); },   // cancelling the prompt says nothing
+    onError: (error) => toastError(error, "log out the other devices"),        // a cancelled confirm says nothing (FC2-7)
     onSettled: refresh,
   });
 
@@ -43,6 +46,7 @@ export function SessionsCard() {
   const others = (sessions ?? []).filter((session) => !session.current);
   return (
     <div className="space-y-3">
+      <ConfirmResumeNote form="log-out-others" />
       <ul aria-label="Your sessions" className="divide-y rounded-xl border">
         {(sessions ?? []).map((session) => (
           <SessionRow key={session.id} session={session} busy={logOutOne.isPending && logOutOne.variables === session.id}

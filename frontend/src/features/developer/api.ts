@@ -20,8 +20,10 @@ export function useCreateToken() {
   const queryClient = useQueryClient();
   return useMutation({
     // SD-2 (#1188): a new token asks to confirm it's you when the last sign-in is over 10 minutes old
-    mutationFn: (body: { name: string; scopes: string[]; expiresAt: string | null }) => confirmed(async () =>
-      (await api.POST("/api/me/tokens", { body: { ...body, expiresAt: body.expiresAt ?? undefined } })).data as CreatedToken),
+    // SD-2b: a 42-only account confirms by leaving for 42; `form` is what was typed, to reopen with on the way back
+    mutationFn: ({ form, ...body }: { name: string; scopes: string[]; expiresAt: string | null; form?: unknown }) => confirmed(async () =>
+      (await api.POST("/api/me/tokens", { body: { ...body, expiresAt: body.expiresAt ?? undefined } })).data as CreatedToken,
+      { form: "create-token", action: "Create the token", values: form }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tokenKeys.mine }),
   });
 }

@@ -134,7 +134,8 @@ export function useNewCalendarFeed() {
   const queryClient = useQueryClient();
   return useMutation({
     // SD-2 (#1188): showing the link asks to confirm it's you when the last sign-in is over 10 minutes old
-    mutationFn: () => confirmed(async () => (await api.POST("/api/me/calendar-feed")).data as CalendarFeed),
+    mutationFn: () => confirmed(async () => (await api.POST("/api/me/calendar-feed")).data as CalendarFeed,
+      { form: "calendar-link", action: "Get the link" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: feedKeys.mine }),
   });
 }

@@ -9,10 +9,11 @@ export type TwoFactorSetup = components["schemas"]["TwoFactorSetup"];
 /** My second factor (E23-S01). Recovery codes only ever come back in the answer that makes them. */
 const keys = { status: ["two-factor"] as const };
 
-export function useTwoFactorStatus() {
+export function useTwoFactorStatus(enabled = true) {
   return useQuery({
     queryKey: keys.status,
     queryFn: async () => (await api.GET("/api/me/two-factor")).data as TwoFactorStatus,
+    enabled,
   });
 }
 
@@ -23,7 +24,8 @@ export function useTwoFactorStatus() {
 export function useStartTwoFactor() {
   return useMutation({
     mutationFn: (password?: string) =>
-      confirmed(async () => (await api.POST("/api/me/two-factor", { body: { password } })).data as TwoFactorSetup),
+      confirmed(async () => (await api.POST("/api/me/two-factor", { body: { password } })).data as TwoFactorSetup,
+        { form: "two-factor", action: "Turn on two-factor login" }),
   });
 }
 

@@ -19,7 +19,8 @@ import {
 import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
-import { needsConfirm } from "@/shared/lib/confirmIdentity";
+import { toastError } from "@/shared/ui/toastError";
+import { ConfirmResumeNote } from "./confirmResume";
 
 /**
  * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
@@ -60,12 +61,11 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   const hasPassword = methods?.passwordSet ?? me?.provider === "LOCAL";
   const run = () => start.mutate(hasPassword ? password : undefined, {
     onSuccess: onStarted,
-    onError: (error) => {
-      if (!needsConfirm(error)) toast.error(error.message);     // SIGN_IN_AGAIN: "Confirm it's you" was cancelled
-    },
+    onError: (error) => toastError(error, "turn on two-factor login"),      // a cancelled confirm says nothing (FC2-7)
   });
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
+      <ConfirmResumeNote form="two-factor" />
       <p className="text-sm text-muted-foreground">
         Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
         code from your phone, so a stolen password isn't enough.

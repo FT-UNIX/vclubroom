@@ -1,12 +1,16 @@
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
 
 /**
- * SD-2 (#1188): sensitive actions (a personal token, the calendar feed link, logging out other devices) ask "Confirm
- * it's you" when the session's last sign-in or confirmation is over 10 minutes old: the server answers 403
- * SIGN_IN_AGAIN. `confirmed(run)` then opens the prompt (ConfirmIdentityDialog, in the shell) and, once confirmed,
- * runs the action again. Cancelling gives back the original error.
+ * SD-2 / SD-2b (#1188): sensitive actions (a personal token, the calendar feed link, logging out other devices) ask
+ * "Confirm it's you" when the session's last login or confirmation is over 10 minutes old: the server answers 403
+ * SIGN_IN_AGAIN. `confirmed(run)` then opens the one prompt (ConfirmIdentityDialog, in the shell) and, once confirmed,
+ * runs the action again. Cancelling rejects with ConfirmCancelled, which every failure helper keeps silent (FC2-7).
+ *
+ * `resume` names the form that asked and what was typed in it: a 42-only account confirms by logging in with 42, which
+ * leaves the page, and the form reopens with those values on the way back (useConfirmResume in features/auth).
  */
-type Ask = { resolve: (ok: boolean) => void };
+export type ConfirmResume = { form: string; action: string; values?: unknown };
+type Ask = { resolve: (ok: boolean) => void; resume?: ConfirmResume };
 let asking: Ask | null = null;
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((listener) => listener());
@@ -18,7 +22,7 @@ export function subscribeConfirm(listener: () => void) {
 
 export const confirmAsked = () => asking;
 
-/** The prompt's answer: confirmed (retry) or cancelled. */
+/** The prompt's answer: confirmed (run again) or cancelled. */
 export function answerConfirm(ok: boolean) {
   const current = asking;
   asking = null;
@@ -28,14 +32,14 @@ export function answerConfirm(ok: boolean) {
 
 export const needsConfirm = (error: unknown) => error instanceof ApiError && error.status === 403 && error.code === "SIGN_IN_AGAIN";
 
-export async function confirmed<T>(run: () => Promise<T>): Promise<T> {
+export async function confirmed<T>(run: () => Promise<T>, resume?: ConfirmResume): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (!needsConfirm(error)) throw error;
     asking?.resolve(false);                       // one prompt at a time: an older one is given up
-    const ok = await new Promise<boolean>((resolve) => { asking = { resolve }; changed(); });
-    if (!ok) throw error;
+    const ok = await new Promise<boolean>((resolve) => { asking = { resolve, resume }; changed(); });
+    if (!ok) throw new ConfirmCancelled();
     return run();
   }
 }

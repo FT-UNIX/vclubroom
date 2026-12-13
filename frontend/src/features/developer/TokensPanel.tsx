@@ -7,8 +7,9 @@ import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Input } from "@/shared/ui/input";
 import { type CreatedToken, type Token, useRevokeToken, useTokens } from "./api";
-import { CreateTokenDialog } from "./CreateTokenDialog";
+import { CreateTokenDialog, type TokenForm } from "./CreateTokenDialog";
 import { MAX_ACTIVE_TOKENS, describeScopes } from "./scopes";
+import { useConfirmResume } from "@/features/auth";
 
 /**
  * Settings › Developer tokens (E20-S02): personal access tokens for your own scripts and apps. A new token's value is
@@ -17,7 +18,9 @@ import { MAX_ACTIVE_TOKENS, describeScopes } from "./scopes";
 export function TokensPanel() {
   const { data: tokens } = useTokens();
   const revoke = useRevokeToken();
-  const [creating, setCreating] = useState(false);
+  // SD-2b: back from confirming with 42, the form that asked reopens with what was typed
+  const resumed = useConfirmResume<TokenForm>("create-token");
+  const [creating, setCreating] = useState(!!resumed);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [revoking, setRevoking] = useState<Token | null>(null);
   const full = (tokens ?? []).filter((t) => !t.expired).length >= MAX_ACTIVE_TOKENS;
@@ -68,7 +71,7 @@ export function TokensPanel() {
       <Button disabled={full} onClick={() => setCreating(true)}><KeyRoundIcon aria-hidden="true" /> New token</Button>
       {full && <p className="text-muted-foreground">You have {MAX_ACTIVE_TOKENS} active tokens: revoke one to create another.</p>}
       {creating && (
-        <CreateTokenDialog onClose={() => setCreating(false)}
+        <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
                            onCreated={(token) => { setCreated(token); setCreating(false); }} />
       )}
       <ConfirmDialog open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"

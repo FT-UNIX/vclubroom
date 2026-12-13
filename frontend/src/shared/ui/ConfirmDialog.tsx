@@ -4,6 +4,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
 import { Textarea } from "@/shared/ui/textarea";
+import { ConfirmCancelled } from "@/shared/api/errors";
 
 /**
  * A reason the dialog asks for. A required one gets "(required)" after its label; confirming without it marks the
@@ -78,6 +79,7 @@ export function ConfirmDialog({
       setBusy(false);
       onClose();
     } catch (e) {
+      if (e instanceof ConfirmCancelled) { setBusy(false); return; }   // FC2-7: "Confirm it's you" was cancelled; it stays
       setError((e as Error).message || "That didn't work. Try again.");
       setBusy(false);
     }
