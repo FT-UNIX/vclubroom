@@ -15,6 +15,7 @@ import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -23,7 +24,8 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
  */
 export function Comments({ post }: { post: Post }) {
   const postId = post.id ?? "";
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useComments(postId);
+  const commentsQuery = useComments(postId);
+  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = commentsQuery;
   usePostLive(postId);                                      // other people's comments and reactions, live
   // One mutation for the thread: it stays mounted when the reply box closes, so the error toast still runs.
   const add = useAddComment(postId, post.channelId ?? "");
@@ -51,7 +53,7 @@ export function Comments({ post }: { post: Post }) {
     <div className="space-y-3 border-t pt-3">
       {isPending ? (
         <Skeleton className="h-12" aria-hidden="true" />
-      ) : topLevel.length === 0 ? (
+      ) : failedLoad(commentsQuery, "the comments", { compact: true }) ?? (topLevel.length === 0 ? (
         <p className="text-sm text-muted-foreground">No comments yet.</p>
       ) : (
         <ul aria-label="Comments" className="space-y-3">
@@ -77,7 +79,7 @@ export function Comments({ post }: { post: Post }) {
             );
           })}
         </ul>
-      )}
+      ))}
       {hasNextPage && (
         <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
           {isFetchingNextPage ? "Loading…" : "Load more comments"}

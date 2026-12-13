@@ -101,15 +101,35 @@ async fn stored(conn: &mut PgConnection, me: Uuid) -> Result<HashMap<Type, Chann
         .collect())
 }
 
-/// Every type but the locked ones, in Java's order.
+/// #1328: who the person is to the form: a platform admin, and whether they moderate anything (a club role with
+/// `CONTENT_MODERATE`, a club they own, or the Community).
+async fn audience(conn: &mut PgConnection, me: Uuid) -> Result<(bool, bool), sqlx::Error> {
+    let row = sqlx::query!(
+        r#"SELECT
+             EXISTS (SELECT 1 FROM identity.users WHERE id = $1 AND platform_role = 'ADMIN') AS "admin!",
+             (EXISTS (SELECT 1 FROM membership.memberships m
+                      JOIN membership.membership_roles mr ON mr.membership_id = m.id
+                      JOIN membership.club_roles r ON r.id = mr.role_id
+                      WHERE m.user_id = $1 AND m.status = 'ACTIVE'
+                        AND (r.system_role = 'OWNER' OR 'CONTENT_MODERATE' = ANY(r.permissions)))
+              OR EXISTS (SELECT 1 FROM community.moderators WHERE user_id = $1)) AS "moderator!""#,
+        me
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok((row.admin, row.moderator))
+}
+
+/// Every type the person may set (not the locked ones, nor rows that aren't theirs: #1328), in Java's order.
 ///
 /// # Errors
 /// A database error.
 pub async fn all_for(conn: &mut PgConnection, me: Uuid) -> Result<Vec<View>, sqlx::Error> {
+    let (admin, moderator) = audience(conn, me).await?;
     let mine = stored(conn, me).await?;
     Ok(Type::ALL
         .iter()
-        .filter(|t| !t.locked())
+        .filter(|t| !t.locked() && t.shown_to(admin, moderator))
         .map(|&kind| {
             let defaults = Channels::defaults(kind);
             let now = mine.get(&kind).copied().unwrap_or(defaults);
@@ -134,8 +154,9 @@ pub async fn all_for(conn: &mut PgConnection, me: Uuid) -> Result<Vec<View>, sql
 /// # Errors
 /// A database error.
 pub async fn save(conn: &mut PgConnection, me: Uuid, choices: &[Choice]) -> Result<Vec<View>, sqlx::Error> {
+    let (admin, moderator) = audience(conn, me).await?;
     let mine = stored(conn, me).await?;
-    for choice in choices.iter().filter(|c| !c.kind.locked()) {
+    for choice in choices.iter().filter(|c| !c.kind.locked() && c.kind.shown_to(admin, moderator)) {
         let kind = choice.kind;
         let push =
             kind.pushable() && choice.push.unwrap_or_else(|| mine.get(&kind).map_or(kind.push_default(), |c| c.push));

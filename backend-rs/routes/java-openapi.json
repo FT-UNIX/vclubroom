@@ -3819,7 +3819,7 @@
             "type" : "boolean"
           },
           "group" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           },
           "inApp" : {
@@ -4638,6 +4638,30 @@
           },
           "twoFactor" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "SignInLinkPreview" : {
+        "properties" : {
+          "login" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SignInLinkRequest" : {
+        "properties" : {
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SignInLinkResult" : {
+        "properties" : {
+          "next" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -12565,7 +12589,7 @@
           "name" : "group",
           "required" : true,
           "schema" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           }
         } ],
@@ -14298,7 +14322,7 @@
     },
     "/api/public/invites/{token}/preview.html" : {
       "get" : {
-        "operationId" : "preview_1",
+        "operationId" : "preview_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "token",
@@ -14384,7 +14408,7 @@
     },
     "/api/public/sign-in-link" : {
       "get" : {
-        "operationId" : "signIn",
+        "operationId" : "open",
         "parameters" : [ {
           "in" : "query",
           "name" : "token",
@@ -14395,6 +14419,58 @@
         } ],
         "responses" : {
           "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sign-in-link-controller" ]
+      },
+      "post" : {
+        "operationId" : "signIn",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SignInLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignInLinkResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "sign-in-link-controller" ]
+      }
+    },
+    "/api/public/sign-in-link/preview" : {
+      "get" : {
+        "operationId" : "preview_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "token",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignInLinkPreview"
+                }
+              }
+            },
             "description" : "OK"
           }
         },

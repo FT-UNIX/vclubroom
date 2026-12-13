@@ -22,4 +22,7 @@ public interface TicketTracker {
      * their comments, the tracker's own included, and the development issues that changed.
      */
     TrackerChanges changesSince(Instant since);
+
+    /** #1428: whether this login is on the support team (may write to the support repository); answers are theirs only. */
+    boolean isStaff(String login);
 }
