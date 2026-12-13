@@ -135,7 +135,7 @@ export function useSendTest() {
 export type QuietHours = components["schemas"]["QuietHours"];
 /** U-127 A, #1315: off by default; when turned on, 23:00 to 08:00 until changed. */
 export const DEFAULT_QUIET_HOURS: QuietHours = { enabled: false, from: "23:00", to: "08:00" };
-type Settings = { showMessageText: boolean; quietHours: QuietHours };
+type Settings = { showMessageText: boolean; quietHours: QuietHours; timeZone: string | null };
 const SETTINGS = ["push", "settings"] as const;
 
 /** The account's notification settings; also read on demand by the quiet hours offer. */
@@ -143,7 +143,7 @@ export const pushSettingsQuery = {
   queryKey: SETTINGS,
   queryFn: async (): Promise<Settings> => {
     const data = (await api.GET("/api/me/notification-settings")).data;
-    return { showMessageText: data?.showMessageText ?? true, quietHours: data?.quietHours ?? DEFAULT_QUIET_HOURS };
+    return { showMessageText: data?.showMessageText ?? true, quietHours: data?.quietHours ?? DEFAULT_QUIET_HOURS, timeZone: data?.timeZone ?? null };
   },
 };
 
@@ -159,7 +159,7 @@ function useSaveSettings<T>(toBody: (value: T) => Partial<Settings>) {
       await api.PUT("/api/me/notification-settings", { body: toBody(value) });
     },
     onMutate: (value) => queryClient.setQueryData<Settings>(SETTINGS, (old) => ({
-      showMessageText: true, quietHours: DEFAULT_QUIET_HOURS, ...old, ...toBody(value),
+      showMessageText: true, quietHours: DEFAULT_QUIET_HOURS, timeZone: null, ...old, ...toBody(value),
     })),
     onError: () => queryClient.invalidateQueries({ queryKey: SETTINGS }),
   });
@@ -167,6 +167,16 @@ function useSaveSettings<T>(toBody: (value: T) => Partial<Settings>) {
 
 export const useSavePushSettings = () => useSaveSettings((showMessageText: boolean) => ({ showMessageText }));
 export const useSaveQuietHours = () => useSaveSettings((quietHours: QuietHours) => ({ quietHours }));
+/** #1325: null is Lisbon time; a zone is the device's, stored so reminders carry "(… your time)" too. */
+export const useSaveTimeZone = () => useSaveSettings((timeZone: string | null) => ({ timeZone }));
+
+/**
+ * TZ-1: "your time", the zone from Settings › Appearance and region › Time zone: null (Lisbon) until it's loaded,
+ * when logged out, or when Lisbon is chosen.
+ */
+export function useYourTimeZone(): string | null {
+  return usePushSettings().data?.timeZone ?? null;
+}
 
 /** "Chrome on Android", "Safari on iPhone (Home Screen)", "Firefox on Linux": a device's name from its user agent. */
 export function deviceName(device: Pick<PushDevice, "userAgent" | "platform">): string {

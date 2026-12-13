@@ -4325,6 +4325,8 @@ export interface components {
             showMessageText?: boolean;
             /** #1315 (hand-written until the backend's snapshot): off by default, 23:00 to 08:00, the person's time zone */
             quietHours?: components["schemas"]["QuietHours"];
+            /** #1325 (hand-written until the backend's snapshot): null is Lisbon, otherwise an IANA zone; 400 VALIDATION_FAILED for an unknown one */
+            timeZone?: string | null;
         };
         QuietHours: {
             enabled: boolean;

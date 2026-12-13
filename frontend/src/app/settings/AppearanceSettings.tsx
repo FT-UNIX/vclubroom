@@ -2,6 +2,7 @@ import { setPlayAnimatedEmoji, usePlayAnimatedEmoji } from "@/shared/lib/playAni
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Switch } from "@/shared/ui/switch";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
+import { TimeZoneSetting } from "@/features/notifications";
 
 /** E39-S02: clubs' animated emoji play, or show their first frame until hovered. Defaults to off under reduced motion. */
 function AnimatedEmojiSetting() {
@@ -20,10 +21,11 @@ function AnimatedEmojiSetting() {
 export function AppearanceSettings() {
   return (
     <>
-      <PageHeader title="Appearance" />
+      <PageHeader title="Appearance and region" />
       <div className="space-y-8">
         <ThemeToggle />
         <AnimatedEmojiSetting />
+        <TimeZoneSetting />
       </div>
     </>
   );
