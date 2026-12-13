@@ -12,6 +12,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 import { useUndoable } from "@/shared/ui/useUndoable";
 
 /**
@@ -39,7 +40,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const addable = (Array.isArray(friends) ? friends : []).filter((f) => f.person?.id && !inIt.has(f.person.id));
   const creator = !!meId && conversation.createdBy === meId;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
-    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) });
+    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "change the group") });
 
   return (
     <>
@@ -69,7 +70,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
               <div className="flex items-center gap-3">
                 <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-lg object-cover" />
                 <Button type="button" variant="outline" size="sm" disabled={act.isPending}
-                        onClick={() => undo.run("picture", { message: "Picture removed.",
+                        onClick={() => undo.run("picture", { message: "Picture removed.", action: "remove the picture",
                           commit: () => act.mutateAsync({ kind: "picture", mediaId: null }) })}>Remove</Button>
               </div>
             )}
@@ -78,7 +79,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                            if (!ids[0]) return;
                            act.mutate({ kind: "picture", mediaId: ids[0] }, {
                              onSuccess: () => { toast.success("Picture changed."); setPickerKey((k) => k + 1); },
-                             onError: (e) => toast.error(e.message),
+                             onError: (e) => toastError(e, "change the picture"),
                            });
                          }} />
           </fieldset>
@@ -92,7 +93,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 </span>
                 {creator && (
                   <Button variant="ghost" size="sm" disabled={act.isPending}
-                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`,
+                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`, action: `remove ${p.displayName ?? p.login}`,
                             commit: () => act.mutateAsync({ kind: "remove", userId: p.id ?? "" }) })}>Remove</Button>
                 )}
               </li>
@@ -115,7 +116,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
           <Button variant="outline" className="text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog open={leaving} title="Leave this group?" confirmLabel="Leave"
+      <ConfirmDialog action="leave the group" open={leaving} title="Leave this group?" confirmLabel="Leave"
                      description="You won't see new messages. Someone in it can add you again."
                      onClose={() => setLeaving(false)}
                      onConfirm={() => act.mutateAsync({ kind: "remove", userId: meId ?? "" }).then(() => navigate("/messages"))} />

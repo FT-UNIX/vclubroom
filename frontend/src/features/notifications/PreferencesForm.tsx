@@ -1,6 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
@@ -13,6 +12,7 @@ import {
 } from "./api";
 import { LABELS } from "./labels";
 import { usePushDevices } from "./push";
+import { toastError } from "@/shared/ui/toastError";
 
 type Type = NonNullable<Preference["type"]>;
 
@@ -101,8 +101,8 @@ export function PreferencesForm() {
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
-  // PU-4: a polite "Saved." after each switch; a failure says so plainly (the switch has rolled back by then)
-  const onError = () => { setSaved(""); toast.error("Couldn't save. Try again."); };
+  // PU-4: a polite "Saved." after each switch; a failure says so, in our words (#452; the switch has rolled back by then)
+  const onError = (error: Error) => { setSaved(""); toastError(error, "save your preferences"); };
   const onSuccess = () => setSaved((now) => (now === "Saved." ? "Saved. " : "Saved."));   // changes, so it's read again
 
   function choose(choices: PreferenceChoice[]) {

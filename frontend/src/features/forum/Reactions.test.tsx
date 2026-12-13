@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { useChannelPosts } from "./api";
 import { Reactions } from "./Reactions";
+import { ApiError } from "@/shared/api/errors";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("emoji-picker-react", () => ({ default: ({ onEmojiClick }: { onEmojiClick: (d: { emoji: string }) => void }) =>
@@ -76,10 +77,10 @@ describe("Reactions (E32-S04: any emoji)", () => {
 
     fireEvent.click(await chip(/❤️/));
     await waitFor(async () => expect((await chip(/❤️/)).textContent).toContain("2"));
-    answer.reject(new Error("Posts from previous eras are read-only."));
+    answer.reject(new ApiError(409, { status: 409, code: "HISTORY_READ_ONLY", detail: "Posts from previous eras are read-only." }));
 
     await waitFor(async () => expect((await chip(/❤️/)).textContent).toContain("1"));
-    expect(toast.error).toHaveBeenCalledWith("Posts from previous eras are read-only.");
+    expect(toast.error).toHaveBeenCalledWith("Posts from previous eras are read-only.", expect.anything());
   });
 
   it("adds a quick pick, or any emoji from the full picker", async () => {

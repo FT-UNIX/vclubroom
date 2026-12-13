@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -10,6 +9,7 @@ import { type CreatedToken, useCreateToken } from "./api";
 import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt } from "./scopes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { toastError } from "@/shared/ui/toastError";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
 export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (token: CreatedToken) => void }) {
@@ -39,7 +39,7 @@ export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void;
     try {
       onCreated(await create.mutateAsync({ name: name.trim(), scopes: [...scopes], expiresAt: expiresAt(expiry, date) }));
     } catch (error) {
-      toast.error((error as Error).message);
+      toastError(error, "create the token");
     }
   }
 
