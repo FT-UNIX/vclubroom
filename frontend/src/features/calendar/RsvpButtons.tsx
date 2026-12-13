@@ -12,14 +12,21 @@ const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] =
 
 /**
  * Going / Interested / Not going (BR-22), with the counts. Pressing your current answer takes it back. Closed once
- * the event has ended or was cancelled (the server says so in canRsvp).
+ * the event has ended or was cancelled (the server says so in canRsvp). The answer shows at once (#1176): the counts
+ * move with it while it saves, and go back, with the reason, if it fails.
  */
 export function RsvpButtons({ event }: { event: ClubEvent }) {
   const rsvp = useRsvp(event.id ?? "");
-  const counts: Partial<Record<RsvpStatus, number>> = { GOING: event.going ?? 0, INTERESTED: event.interested ?? 0 };
+  const saving = rsvp.isPending;
+  const mine = saving ? (rsvp.variables ?? undefined) : event.myRsvp;
+  const counts: Partial<Record<RsvpStatus, number>> = {
+    GOING: shifted(event.going, "GOING", event.myRsvp, mine),
+    INTERESTED: shifted(event.interested, "INTERESTED", event.myRsvp, mine),
+  };
 
   function answer(status: RsvpStatus) {
-    rsvp.mutate(event.myRsvp === status ? null : status, { onError: (error) => toast.error(error.message) });
+    if (saving) return;                                                       // one answer at a time
+    rsvp.mutate(mine === status ? null : status, { onError: (error) => toast.error(error.message) });
   }
 
   if (!event.canRsvp) {
@@ -32,9 +39,9 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
   return (
     <div role="group" aria-label="Your answer" className="flex flex-wrap gap-2">
       {CHOICES.map(({ status, label, icon: Icon }) => {
-        const pressed = event.myRsvp === status;
+        const pressed = mine === status;
         return (
-          <Button key={status} variant={pressed ? "default" : "outline"} aria-pressed={pressed} disabled={rsvp.isPending}
+          <Button key={status} variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-disabled={saving || undefined}
             aria-label={counts[status] === undefined ? label : `${label}, ${counts[status]}`}
             onClick={() => answer(status)} className={cn(pressed && "shadow-sm")}>
             <Icon aria-hidden="true" />
@@ -45,4 +52,9 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
       })}
     </div>
   );
+}
+
+/** A count as it will be once my answer moves from `before` to `after`. */
+function shifted(count: number | undefined, status: RsvpStatus, before: RsvpStatus | null | undefined, after: RsvpStatus | null | undefined) {
+  return Math.max(0, (count ?? 0) - (before === status ? 1 : 0) + (after === status ? 1 : 0));
 }

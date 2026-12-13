@@ -20,6 +20,19 @@ afterEach(() => {
 });
 
 describe("RsvpButtons", () => {
+  it("shows the answer and its count at once, and puts them back if saving fails (#1176)", async () => {
+    let fail!: (value: unknown) => void;
+    vi.mocked(api.PUT).mockReturnValue(new Promise((resolve) => { fail = resolve; }) as never);
+    renderButtons(blitz);
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    const going = await screen.findByRole("button", { name: "Going, 3" });
+    expect(going.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Interested, 1" }));   // ignored while saving
+    expect(api.PUT).toHaveBeenCalledOnce();
+    fail({ error: { detail: "Answers are closed." } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-pressed")).toBe("false"));
+  });
+
   it("answers with the counts, and pressing the current answer takes it back", async () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: { ...blitz, going: 3, myRsvp: "GOING" } } as never);
     vi.mocked(api.DELETE).mockResolvedValue({ data: blitz } as never);

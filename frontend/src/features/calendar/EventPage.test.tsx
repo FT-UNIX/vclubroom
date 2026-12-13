@@ -40,6 +40,11 @@ describe("EventPage", () => {
     expect(await screen.findByRole("heading", { name: "Blitz night" })).toBeTruthy();
     expect(screen.getByText("23 Oct 2026, 18:00 – 21:00")).toBeTruthy();
     expect(screen.getByText("Cluster 2")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open Cluster 2 in Maps" }).getAttribute("href")).toBe("https://www.google.com/maps/search/?api=1&query=Cluster%202");
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true, writable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Copy the place: Cluster 2" }));
+    expect(writeText).toHaveBeenCalledWith("Cluster 2");
     expect((await screen.findByText("clock")).tagName).toBe("STRONG");
     expect(screen.getByRole("link", { name: "Chess Club" }).getAttribute("href")).toBe("/c/chess");
     expect(await screen.findByText("Ada Lopes")).toBeTruthy();                              // who's coming (E11-S03)

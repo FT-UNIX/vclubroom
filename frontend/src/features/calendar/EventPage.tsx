@@ -63,7 +63,12 @@ export function EventPage() {
       )}
       <dl className="space-y-2 text-sm">
         <div className="flex items-center gap-2"><dt><CalendarClockIcon className="size-4" aria-label="When" /></dt><dd>{when(event)}</dd></div>
-        {event.location && <div className="flex items-center gap-2"><dt><MapPinIcon className="size-4" aria-label="Where" /></dt><dd>{event.location}</dd></div>}
+        {event.location && (
+          <div className="flex items-center gap-2">
+            <dt><MapPinIcon className="size-4" aria-label="Where" /></dt>
+            <dd className="flex flex-wrap items-center gap-x-2">{event.location}<PlaceActions place={event.location} /></dd>
+          </div>
+        )}
         {event.onlineUrl && (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
@@ -94,5 +99,23 @@ function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolea
                    reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
                    confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"
                    onConfirm={(reason) => cancel.mutateAsync(reason ?? "").then(() => { toast.success("Event cancelled."); })} />
+  );
+}
+
+/**
+ * Maps and Copy beside an event's place (#1176). Maps searches the place as written, in the phone's own maps app when
+ * it has one (an https link the system hands over); Copy is for pasting it anywhere else.
+ */
+function PlaceActions({ place }: { place: string }) {
+  const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+  const copy = () => navigator.clipboard?.writeText(place)
+    .then(() => toast.success("Place copied"), () => toast.error("Couldn't copy. Select the place and copy it."));
+  return (
+    <span className="inline-flex gap-1">
+      <a href={maps} target="_blank" rel="noopener noreferrer" aria-label={`Open ${place} in Maps`}
+         className="inline-flex min-h-11 items-center rounded-md px-2 text-link hover:underline pointer-fine:min-h-8">Maps</a>
+      <Button type="button" variant="ghost" size="sm" onClick={() => void copy()} aria-label={`Copy the place: ${place}`}
+              className="pointer-coarse:min-h-11">Copy</Button>
+    </span>
   );
 }
