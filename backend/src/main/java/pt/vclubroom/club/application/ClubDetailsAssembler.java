@@ -32,7 +32,7 @@ class ClubDetailsAssembler {
                 .map(e -> new ClubDetails.Era(e.number(), e.startedAt(), e.startReason().name(),
                     e.endedAt(), e.endReason()))
                 .toList(),
-            club.restoreUntil(clock.instant()), club.archivedBy() == null ? null : club.archivedBy().name(),
+            club.restorableUntil(clock.instant()), club.archivedBy() == null ? null : club.archivedBy().name(),
             club.archiveReason());
     }
 

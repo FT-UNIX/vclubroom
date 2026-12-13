@@ -235,7 +235,7 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.status").value("ARCHIVED"))
             .andExpect(jsonPath("$.archivedBy").value("OWNERS"))
             .andExpect(jsonPath("$.archiveReason").value("We graduated."))
-            .andExpect(jsonPath("$.restoreUntil").value(notNullValue()))
+            .andExpect(jsonPath("$.restorableUntil").value(notNullValue()))
             .andExpect(jsonPath("$.reviewNote").doesNotExist());
         assertThat(events.stream(ClubArchived.class).filter(e -> e.clubId().equals(clubId)))
             .singleElement().satisfies(e -> assertThat(e.byOwners()).isTrue());
@@ -266,7 +266,7 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.currentEra").value(1))
             .andExpect(jsonPath("$.eras", hasSize(1)))
             .andExpect(jsonPath("$.eras[0].endedAt").doesNotExist())
-            .andExpect(jsonPath("$.restoreUntil").doesNotExist())
+            .andExpect(jsonPath("$.restorableUntil").doesNotExist())
             .andExpect(jsonPath("$.archivedBy").doesNotExist());
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
             assertThat(jdbc.queryForList("select body from notification.notifications where recipient_id = ? and type = 'CLUB_RESTORED'",
@@ -287,7 +287,7 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.archivedBy").value("ADMIN")).andExpect(jsonPath("$.archiveReason").value("Inactive for a year"));
 
         jdbc.update("update club.club_eras set ended_at = now() - interval '31 days' where club_id = ?", clubId);
-        mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false))).andExpect(jsonPath("$.restoreUntil").doesNotExist());
+        mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false))).andExpect(jsonPath("$.restorableUntil").doesNotExist());
         send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"Asked by the owner\"}")
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLUB_RESTORE_EXPIRED"));
 
