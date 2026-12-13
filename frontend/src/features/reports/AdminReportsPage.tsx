@@ -61,7 +61,7 @@ function ClubContentQueue() {
   async function settle(reportIds: string[], handled: boolean) {
     try {
       for (const reportId of reportIds) await decide.mutateAsync({ reportId, handled });
-      toast.success(handled ? "Marked handled. The reporters are told." : "Dismissed.");   // RP-3: see ReportQueue
+      toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken.");   // F426: see ReportQueue
     } catch {
       toast.error(handled ? "Couldn't mark the report handled. Try again." : "Couldn't dismiss the report. Try again.");
     }

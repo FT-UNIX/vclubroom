@@ -56,7 +56,7 @@ describe("reports (E25-S02)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. The reporter is told we didn't find a rule broken."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. Everyone who reported it is told no rule was broken."));
   });
 
   it("removes a reported post from the club queue in one step, with a reason, and marks it handled (OM-4, #1185)", async () => {

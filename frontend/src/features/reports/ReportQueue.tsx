@@ -23,8 +23,8 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
   if (isPending) return <Skeleton className="h-32" />;
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
-    // AC-9 (#1185): a dismissal tells the reporter no rule was broken; F1064-1: a handled report tells every reporter
-    onSuccess: () => toast.success(handled ? "Marked handled. The reporters are told." : "Dismissed. The reporter is told we didn't find a rule broken."),
+    // AC-9 (#1185), F426: either way everyone who reported it is told, with no count to get singular or plural
+    onSuccess: () => toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken."),
     onError: () => toast.error(handled ? "Couldn't mark the report handled. Try again." : "Couldn't dismiss the report. Try again."),
   });
   return (
