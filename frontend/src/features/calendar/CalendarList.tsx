@@ -7,6 +7,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
 import type { CalendarDeadline } from "./CalendarView";
+import { placeOf } from "./place";
 
 /**
  * PT-15's List view (E43-S15): a month of events by day, in our own markup, so the calendar's first view needs no
@@ -59,15 +60,16 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
 
 type Row = {
   key: string; link: string; time: string; title: string; club?: string; clubId?: string;
+  /** ED-3: where it is ("Lab 3"), or "Online". */
+  place?: string;
   /** On each day of a multi-day event: "Day 2 of 3", so the repeats don't read as separate events. */
   part?: string;
   cancelled: boolean; rsvp?: "Going" | "Maybe"; deadline: boolean; sort: string;
 };
 
 function Row({ row, showClub }: { row: Row; showClub: boolean }) {
-  // Line two: the club on /calendar (a club's own Events has none; the place comes with the API's location), then a
-  // multi-day event's "Day 2 of 3"
-  const second = [showClub ? row.club : undefined, row.part].filter(Boolean).join(" · ");
+  // Line two: the club on /calendar (a club's own Events has none), the place (ED-3), then a multi-day event's "Day 2 of 3"
+  const second = [showClub ? row.club : undefined, row.place, row.part].filter(Boolean).join(" · ");
   return (
     <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-hidden hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-inset">
       <span className="w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground">{row.time}</span>
@@ -108,6 +110,7 @@ export function rowsByDay(items: CalendarItem[], deadlines: CalendarDeadline[], 
         : day === first ? `from ${formatTime(start)}` : day === last && end ? `until ${formatTime(end)}` : "All day";
       add(day, {
         key: `${id}-${day}`, link: `/events/${id}`, time, title: item.title ?? "", club: item.clubName, clubId: item.clubId,
+        place: placeOf(item),
         part: span.length > 1 ? `Day ${index + 1} of ${span.length}` : undefined,
         cancelled: item.status === "CANCELLED", rsvp, deadline: false, sort: day === first ? start : `${day}T00:00`,
       });
