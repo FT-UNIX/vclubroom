@@ -13,9 +13,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
 import { ChoiceSelect } from "@/shared/ui/select";
 
-/** The only expiries the backend accepts: never "no expiry" (E07-S05). */
+/** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
 const EXPIRIES = [
-  { hours: 1, label: "1 hour" },
   { hours: 24, label: "1 day" },
   { hours: 168, label: "7 days" },
   { hours: 720, label: "30 days" },
