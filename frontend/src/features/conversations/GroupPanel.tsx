@@ -93,7 +93,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 </span>
                 {creator && (
                   <Button variant="ghost" size="sm" disabled={act.isPending}
-                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`, action: "remove them",
+                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`, action: `remove ${p.displayName ?? p.login}`,
                             commit: () => act.mutateAsync({ kind: "remove", userId: p.id ?? "" }) })}>Remove</Button>
                 )}
               </li>

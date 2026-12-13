@@ -41,7 +41,7 @@ export function BlockedMembersPage() {
 
   // WQ-2 (PT-1): Undo for 10 s, since blocking again needs the member menu, which they're no longer in
   const onUnblock = (person: BlockedMember) => undo.run(person.userId ?? "", {
-    action: "unblock them",
+    action: `unblock ${person.displayName}`,
     message: `${person.displayName} can join again.`,
     commit: () => unblock.mutateAsync(person.userId ?? ""),
   });
