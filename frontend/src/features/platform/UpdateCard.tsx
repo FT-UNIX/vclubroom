@@ -5,6 +5,7 @@ import { api } from "@/shared/api/client";
 import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { useAnnouncement } from "./announcement";
+import { useState } from "react";
 
 /**
  * The release AN-3 announces to this account: the announced version once its cut has passed, and only to accounts
@@ -39,9 +40,10 @@ export function UpdateCard() {
     mutationFn: async (v: string) => { await api.POST("/api/me/update-card-seen", { body: { version: v } }); },
     onMutate: (v) => { if (me) queryClient.setQueryData(["me"], { ...me, updateCardSeen: v }); },
   });
-  if (!me || !version || me.updateCardSeen === version) return null;
+  const [gone, setGone] = useState(false);                   // hidden at once, before the request (and its cache) answers
+  if (gone || !me || !version || me.updateCardSeen === version) return null;
   // errors: seen.mutate() may fail quietly: the card is hidden already (onMutate) and shows again next visit
-  const markSeen = () => seen.mutate(version);
+  const markSeen = () => { setGone(true); seen.mutate(version); };
   const dismiss = () => {
     markSeen();
     document.getElementById("home-title")?.focus();          // UC-2: not lost to the page's top once the card goes
