@@ -8,7 +8,7 @@ import { formatDate, formatDateTime, formatTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
@@ -30,7 +30,7 @@ export function EventPage() {
   const { eventId = "" } = useParams();
   const { data: event, error, isPending } = useEvent(eventId);
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
-  usePageTitle(unavailable ? "Event not available" : event?.title);
+  usePageTitle(unavailable ? "Event isn't available" : event?.title);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
@@ -39,7 +39,8 @@ export function EventPage() {
     // WQ-4: one answer for missing and not allowed, so the page never confirms that an event exists
     if (unavailable) {
       return <EmptyState icon={SearchXIcon} title="This event isn't available."
-                         action={<Button variant="outline" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.assign("/calendar"))}>Back</Button>} />;
+                         // a router link, never history: opened from Discord, "back" would leave Clubroom
+                         action={<Link to="/calendar" className={buttonVariants({ variant: "outline" })}>← Calendar</Link>} />;
     }
     throw error;
   }
