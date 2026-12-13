@@ -25,11 +25,11 @@ export function sectionsFor(sections: NoteSection[], { runsAClub, admin }: { run
   return sections.filter((s) => s.audience === "everyone" || !s.audience || (s.audience === "owners" && (runsAClub || admin)) || (s.audience === "admins" && admin));
 }
 
-/** JS-3: the top line, for topLineDays after the cut. */
+/** JS-3, AN1-2: the top line, for topLineDays after the session end (when everyone logged in again). */
 export function showsTopLine(notes: Notes, now: Date = new Date()): boolean {
-  if (!notes.topLine || !notes.cutAt) return false;
-  const cut = new Date(notes.cutAt).getTime();
-  return now.getTime() >= cut && now.getTime() < cut + (notes.topLineDays ?? 14) * DAY_MS;
+  if (!notes.topLine || !notes.sessionsEndAt) return false;
+  const end = new Date(notes.sessionsEndAt).getTime();
+  return now.getTime() >= end && now.getTime() < end + (notes.topLineDays ?? 14) * DAY_MS;
 }
 
 /**
@@ -44,7 +44,7 @@ export function ReleaseNotes({ notes }: { notes: Notes }) {
   return (
     <section aria-labelledby="release-notes" className="space-y-4 rounded-lg border p-4">
       <h2 id="release-notes" className="text-lg font-semibold">{title}</h2>
-      {showsTopLine(notes) && <p className="rounded-md bg-muted p-3 text-sm">{notes.topLine}</p>}
+      {showsTopLine(notes) && <Markdown className="rounded-md bg-muted p-3 text-sm" headingsBelow={2}>{notes.topLine!}</Markdown>}
       {sections.map((section) => (
         <section key={`${section.audience}-${section.title}`} aria-label={section.title} className="space-y-2">
           <h3 className="text-base font-semibold">{section.title}</h3>

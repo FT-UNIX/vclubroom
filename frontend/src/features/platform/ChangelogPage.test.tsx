@@ -37,7 +37,8 @@ describe("ChangelogPage", () => {
   });
 
   it("puts the notes for people first, with my sections, and the developers' log closed below (AN-6, #1236)", async () => {
-    const notes = { version: "v1.5.0", cutAt: new Date(Date.now() - 86_400_000).toISOString(), topLine: "Logged out once? We moved Clubroom to a new engine.", topLineDays: 14,
+    const notes = { version: "v1.5.0", cutAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), sessionsEndAt: new Date(Date.now() - 86_400_000).toISOString(),
+      topLine: "Logged out once? We moved Clubroom to a **new engine**.", topLineDays: 14,
       sections: [{ audience: "everyone", title: "For everyone", items: ["A new **Home**"] },
                  { audience: "owners", title: "For club owners", items: ["Roles"] },
                  { audience: "admins", title: "For admins", items: ["Health"] }] };
@@ -47,7 +48,7 @@ describe("ChangelogPage", () => {
       : { id: "u1", admin: false } })) as never);
     renderPage();
     expect(await screen.findByRole("heading", { name: "For everyone" })).toBeTruthy();
-    expect(screen.getByText("Logged out once? We moved Clubroom to a new engine.")).toBeTruthy();
+    expect((await screen.findByText("new engine")).tagName).toBe("STRONG");           // AN1-3: Markdown; counted from sessionsEndAt (AN1-2)
     expect(await screen.findByRole("heading", { name: "For club owners" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "For admins" })).toBeNull();
     const log = screen.getByText("Technical changes (from the developers' log)").closest("details")!;

@@ -2,7 +2,7 @@ import { InfoIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { lisbonDay } from "@/shared/lib/dates";
 import { useLocation } from "@/shared/navigation";
-import { announcesSessionEnd, sessionEndLine, useAnnouncement } from "./announcement";
+import { announcesSessionEnd, sessionEndLine } from "./announcement";
 
 /** Not on /status, Log in or admin Health (AN-1, like site-banner.md SB-1). */
 const QUIET = [/^\/status\/?$/, /^\/login(\/|$)/, /^\/admin\/health\/?$/];
@@ -18,8 +18,11 @@ function dismissedOn(personId: string): string | null {
  * this person; it comes back the next day until the end. The clock is checked every minute, so it appears and goes
  * without a reload.
  */
-export function UpgradeBanner({ personId }: { personId: string }) {
-  const endAt = useAnnouncement()?.sessionsEndAt ?? null;
+export function UpgradeBanner({ personId, endAt }: {
+  personId: string;
+  /** AN1-1: /api/me's sessionEndsAt, when this login ends; null (a login that doesn't end then) shows nothing */
+  endAt: string | null | undefined;
+}) {
   const { pathname } = useLocation();
   const [now, setNow] = useState(() => new Date());
   const [dismissed, setDismissed] = useState(() => dismissedOn(personId));
@@ -41,7 +44,7 @@ export function UpgradeBanner({ personId }: { personId: string }) {
     <div role="status" className="flex items-center gap-2 border-t bg-muted py-2 pl-[max(1rem,var(--sa-left))] pr-[max(0.5rem,var(--sa-right))] text-sm">
       <InfoIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1">{sessionEndLine(endAt)}</p>
-      <button type="button" aria-label="Dismiss" onClick={dismiss}
+      <button type="button" aria-label="Dismiss until tomorrow" onClick={dismiss}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent pointer-coarse:size-11">
         <XIcon aria-hidden="true" className="size-4" />
       </button>

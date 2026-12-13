@@ -11,9 +11,9 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 const END = "2027-01-12T10:00:00Z";                      // Tue 12 Jan, 10:00 in Lisbon (winter: UTC+0)
 const LINE = "On Tue 12 Jan at 10:00, everyone needs to log in again once. Your messages, clubs and settings stay.";
 
-function renderAt(url: string) {
+function renderAt(url: string, endAt: string | null = END) {
   return render(<QueryClientProvider client={new QueryClient()}>
-    <TestRouter url={url}><UpgradeBanner personId="u1" /></TestRouter>
+    <TestRouter url={url}><UpgradeBanner personId="u1" endAt={endAt} /></TestRouter>
   </QueryClientProvider>);
 }
 
@@ -38,7 +38,7 @@ describe("the session-end banner (AN-1, #1236)", () => {
     vi.setSystemTime(new Date("2027-01-11T12:00:00Z"));
     renderAt("/");
     expect((await screen.findByRole("status")).textContent).toBe(LINE);
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss until tomorrow" }));
     expect(screen.queryByText(LINE)).toBeNull();
     cleanup();
 
@@ -50,6 +50,13 @@ describe("the session-end banner (AN-1, #1236)", () => {
     vi.setSystemTime(new Date("2027-01-12T08:00:00Z"));     // the next day, before the end
     renderAt("/");
     expect(await screen.findByText(LINE)).toBeTruthy();
+  });
+
+  it("shows nothing for a login that doesn't end then (sessionEndsAt null, AN1-1)", async () => {
+    vi.setSystemTime(new Date("2027-01-11T12:00:00Z"));
+    renderAt("/", null);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("isn't shown on /status, Log in or admin Health", async () => {

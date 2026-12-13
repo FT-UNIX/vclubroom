@@ -5276,6 +5276,11 @@ export interface components {
             provider?: string;
             admin?: boolean;
             twoFactorSetupRequired?: boolean;
+            /**
+             * Format: date-time
+             * @description #1236 (AN1-1, hand-typed until #597): when this login ends at the session end; null if it doesn't
+             */
+            sessionEndsAt?: string | null;
         };
         LoginRequest: {
             username: string;
@@ -5596,6 +5601,9 @@ export interface components {
             version?: string;
             /** Format: date-time */
             cutAt?: string | null;
+            /** Format: date-time */
+            sessionsEndAt?: string | null;
+            /** @description Markdown */
             topLine?: string | null;
             /** Format: int32 */
             topLineDays?: number;

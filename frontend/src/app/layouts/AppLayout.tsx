@@ -81,7 +81,7 @@ export function AppLayout() {
           </div>
           <NavigationProgress />
           {/* AN-1 (#1236): part of the sticky top bar, so it pushes the page down and stays in view */}
-          {me?.id && <UpgradeBanner personId={me.id} />}
+          {me?.id && <UpgradeBanner personId={me.id} endAt={me.sessionEndsAt} />}
         </header>
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
