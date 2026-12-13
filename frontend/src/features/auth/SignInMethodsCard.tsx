@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
+import { FieldMessage, FILL_IN, PASSWORDS_DIFFER, atLeast, focusFirstInvalid, invalidProps, useFormCheck } from "@/shared/ui/formCheck";
 import { Input } from "@/shared/ui/input";
+import { toastError } from "@/shared/ui/toastError";
 import { logout } from "./logout";
 
 const MIN = 10;
@@ -42,6 +44,13 @@ export function SignInMethodsCard() {
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [signInAgain, setSignInAgain] = useState(false);
+  const [wrongProof, setWrongProof] = useState(false);                 // the server said it isn't my password
+  // PT-30 (IV6-1, IV6-2): Confirm and Set password stay enabled; a press says what's wrong at the field and focuses it
+  const proofCheck = useFormCheck(() => ({ password: !password ? FILL_IN : wrongProof ? "That's not your current password." : undefined }));
+  const setCheck = useFormCheck(() => ({
+    next: next.length < MIN ? atLeast(MIN) : undefined,
+    again: again !== next ? PASSWORDS_DIFFER : undefined,
+  }));
 
   useEffect(() => {                                                      // back from 42
     if (params.get("linked") === "forty-two") toast.success("42 is linked. You can log in with it from now on.");
@@ -69,11 +78,14 @@ export function SignInMethodsCard() {
       setPassword("");
       setNext("");
       setAgain("");
+      proofCheck.reset();
+      setCheck.reset();
       toast.success({ unlink: "42 is unlinked.", remove: "Your password is removed.", set: "Your password is set.", link: "" }[action]);
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      else if (error instanceof ApiError && error.code === "WRONG_PASSWORD") { setWrongProof(true); focusFirstInvalid(proofCheck.ref.current); }
+      else toastError(error, "change how you log in");
     },
   });
 
@@ -89,8 +101,7 @@ export function SignInMethodsCard() {
 
   if (!methods) return null;
   const restored = params.get("restored") === "1";                     // E37-S06: back in through support
-  const tooShort = next.length > 0 && next.length < MIN;
-  const mismatch = again.length > 0 && again !== next;
+  const busy = run.isPending;
 
   return (
     <div className="max-w-xl space-y-4">
@@ -127,27 +138,31 @@ export function SignInMethodsCard() {
       </ul>
 
       {pending && (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); run.mutate({ action: pending, proof: password }); }}>
+        <form ref={proofCheck.ref} noValidate className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => { e.preventDefault(); if (!busy && proofCheck.submit()) run.mutate({ action: pending, proof: password }); }}>
           <label className="grid gap-1 text-sm">
             <span>Your password, to confirm</span>
-            <Input id="sign-in-proof" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input id="sign-in-proof" type="password" autoComplete="current-password" value={password}
+                   onChange={(e) => { setPassword(e.target.value); setWrongProof(false); }} {...invalidProps("sign-in-proof", proofCheck.errors.password)} />
           </label>
-          <Button type="submit" size="sm" disabled={!password || run.isPending}>Confirm</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => { setPending(null); setPassword(""); }}>Cancel</Button>
+          <Button type="submit" size="sm" aria-disabled={busy || undefined}>Confirm</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => { setPending(null); setPassword(""); setWrongProof(false); proofCheck.reset(); }}>Cancel</Button>
+          <FieldMessage id="sign-in-proof" error={proofCheck.errors.password} className="basis-full" />
         </form>
       )}
 
       {!methods.passwordSet && (
-        <form className="max-w-sm space-y-2" onSubmit={(e) => { e.preventDefault(); run.mutate({ action: "set" }); }}>
+        <form ref={setCheck.ref} noValidate className="max-w-sm space-y-2"
+              onSubmit={(e) => { e.preventDefault(); if (!busy && setCheck.submit()) run.mutate({ action: "set" }); }}>
           <p className="text-sm font-medium">Set a password</p>
           <p className="text-xs text-muted-foreground">Then you can also log in with your Clubroom name and this password.</p>
           <Input id="new-sign-in-password" type="password" autoComplete="new-password" placeholder="New password" aria-label="New password"
-                 value={next} onChange={(e) => setNext(e.target.value)} />
+                 value={next} onChange={(e) => setNext(e.target.value)} {...invalidProps("new-sign-in-password", setCheck.errors.next, true)} />
+          <FieldMessage id="new-sign-in-password" error={setCheck.errors.next} hint={`At least ${MIN} characters.`} />
           <Input id="new-sign-in-password-again" type="password" autoComplete="new-password" placeholder="New password again" aria-label="New password again"
-                 value={again} onChange={(e) => setAgain(e.target.value)} />
-          {tooShort && <p className="text-xs text-destructive">At least {MIN} characters.</p>}
-          {mismatch && <p className="text-xs text-destructive">The two passwords differ.</p>}
-          <Button type="submit" size="sm" disabled={next.length < MIN || again !== next || run.isPending}>Set password</Button>
+                 value={again} onChange={(e) => setAgain(e.target.value)} {...invalidProps("new-sign-in-password-again", setCheck.errors.again)} />
+          <FieldMessage id="new-sign-in-password-again" error={setCheck.errors.again} />
+          <Button type="submit" size="sm" aria-disabled={busy || undefined}>Set password</Button>
         </form>
       )}
 

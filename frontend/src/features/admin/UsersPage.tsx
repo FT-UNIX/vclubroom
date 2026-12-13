@@ -13,7 +13,9 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
 import { Field, FieldLabel } from "@/shared/ui/field";
+import { FieldMessage, FILL_IN, atLeast, invalidProps, useFormCheck } from "@/shared/ui/formCheck";
 import { Input } from "@/shared/ui/input";
+import { toastError } from "@/shared/ui/toastError";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
@@ -158,17 +160,17 @@ export function UsersPage() {
 }
 
 /** A temporary password field: generated, shown, and copied with a click so the admin can pass it on. */
-function PasswordField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+function PasswordField({ id, value, onChange, error }: { id: string; value: string; onChange: (value: string) => void; error?: string }) {
   return (
     <Field>
       <FieldLabel htmlFor={id}>Temporary password</FieldLabel>
       <div className="flex gap-2">
-        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" />
+        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" {...invalidProps(id, error, true)} />
         <Button type="button" variant="outline" onClick={() => onChange(temporaryPassword())}>Generate</Button>
         <Button type="button" variant="ghost" disabled={!value}
                 onClick={() => void copyText(value, "Password", { select: id })}>Copy</Button>
       </div>
-      <p className="text-xs text-muted-foreground">At least 10 characters. They change it in Settings after logging in.</p>
+      <FieldMessage id={id} error={error} hint="At least 10 characters. They change it in Settings after logging in." />
     </Field>
   );
 }
@@ -182,15 +184,24 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [admin, setAdmin] = useState(false);
   const [fortyTwo, setFortyTwo] = useState("");
   const [label, setLabel] = useState<"GUEST" | "PARTNER">("GUEST");
+  // PT-30 (IV6-1): Create account stays enabled; a press says what's missing at the field and focuses it
+  const form = useFormCheck(() => ({
+    username: username.trim() ? undefined : FILL_IN,
+    displayName: displayName.trim() ? undefined : FILL_IN,
+    password: password.length < 10 ? atLeast(10) : undefined,
+  }));
+  const busy = create.isPending;
 
-  function onCreate() {
+  function onCreate(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !form.submit()) return;
     create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin, label,
       ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
         toast.success(`${user.displayName} can now log in as ${user.login}.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "create the account"),
     });
   }
 
@@ -201,19 +212,24 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>New local account</DialogTitle>
           <DialogDescription>For staff and partners without a 42 account. Give them the login and the temporary password.</DialogDescription>
         </DialogHeader>
+        <form ref={form.ref} noValidate onSubmit={onCreate} className="contents">
         <Field>
           <FieldLabel htmlFor="new-username">Login</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`" />
+          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`"
+                 {...invalidProps("new-username", form.errors.username)} />
+          <FieldMessage id="new-username" error={form.errors.username} />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
-          <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)}
+                 {...invalidProps("new-display-name", form.errors.displayName)} />
+          <FieldMessage id="new-display-name" error={form.errors.displayName} />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-email">Email (optional, for notifications)</FieldLabel>
           <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <PasswordField id="new-password" value={password} onChange={setPassword} />
+        <PasswordField id="new-password" value={password} onChange={setPassword} error={form.errors.password} />
         <Field>
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
           <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
@@ -229,9 +245,10 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <Switch checked={admin} onCheckedChange={setAdmin} aria-label="Admin" /> Admin
         </label>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!username.trim() || !displayName.trim() || password.length < 10 || create.isPending} onClick={onCreate}>Create account</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" aria-disabled={busy || undefined}>{busy ? "Creating…" : "Create account"}</Button>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -323,14 +340,18 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
 function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
   const reset = useResetPassword();
   const [password, setPassword] = useState(() => temporaryPassword());
+  const form = useFormCheck(() => ({ password: password.length < 10 ? atLeast(10) : undefined }));   // PT-30 (IV6-1)
+  const busy = reset.isPending;
 
-  function onReset() {
+  function onReset(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !form.submit()) return;
     reset.mutate({ userId: user.id ?? "", temporaryPassword: password }, {
       onSuccess: () => {
         toast.success(`${user.displayName} logs in with the new password.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "reset the password"),
     });
   }
 
@@ -341,11 +362,13 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
           <DialogTitle>Reset {user.displayName}'s password</DialogTitle>
           <DialogDescription>They are logged out everywhere and log in with this temporary password.</DialogDescription>
         </DialogHeader>
-        <PasswordField id="reset-password" value={password} onChange={setPassword} />
+        <form ref={form.ref} noValidate onSubmit={onReset} className="contents">
+        <PasswordField id="reset-password" value={password} onChange={setPassword} error={form.errors.password} />
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={password.length < 10 || reset.isPending} onClick={onReset}>Set password</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" aria-disabled={busy || undefined}>{busy ? "Setting…" : "Set password"}</Button>
         </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

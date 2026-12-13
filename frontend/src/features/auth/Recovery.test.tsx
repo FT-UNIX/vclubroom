@@ -46,4 +46,14 @@ describe("Recovery through support (E37-S06)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/temporary-password", { body: { newPassword: "my-own-password-1" } }));
   });
+
+  it("the new-password gate says what's wrong at the field instead of a dead Save (PT-30, IV6-1)", async () => {
+    wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "short" } });
+    expect(screen.getByText("At least 10 characters.").className).toContain("text-muted-foreground");   // a hint, not red, while typing
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(api.PUT).not.toHaveBeenCalled();
+    expect(screen.getByText("Use at least 10 characters.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("New password")));
+  });
 });
