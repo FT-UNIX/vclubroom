@@ -44,7 +44,7 @@ export function SecondFactorPage() {
   const [seen, setSeen] = useState(false);
   if (waiting && !seen) setSeen(true);
   const timedOut = expired || (seen && !waiting && !isPending);
-  usePageTitle(timedOut ? "Log in again" : "Two-factor sign-in");
+  usePageTitle(timedOut ? "Log in again" : "Two-factor login");
 
   useEffect(() => setError(null), [recovery]);
 
@@ -75,7 +75,7 @@ export function SecondFactorPage() {
         setExpired(true);                                          // the 5 minutes ran out
         return;
       }
-      setError(caught instanceof Error ? caught.message : "That didn't work. Please try again.");
+      setError((caught instanceof Error && caught.message) || "That code didn't work. Try again.");   // design QA (#348)
       // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     } finally {
@@ -93,7 +93,7 @@ export function SecondFactorPage() {
     <div className="mx-auto max-w-sm py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Two-factor sign-in</CardTitle>
+          <CardTitle className="text-xl">Two-factor login</CardTitle>
           <CardDescription>
             {recovery ? "Enter one of your recovery codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}{" "}
             Enter the code within 5 minutes.
@@ -108,7 +108,7 @@ export function SecondFactorPage() {
             </Button>
           </form>
           <div className="mt-2 text-sm">
-            <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
+            <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
           </div>
         </CardContent>
       </Card>
@@ -124,7 +124,7 @@ function TookTooLong({ returnTo }: { returnTo: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl" role="alert">That took too long. Log in again.</CardTitle>
-          <CardDescription>For your safety, a sign-in waits 5 minutes for its code.</CardDescription>
+          <CardDescription>For your safety, a login waits 5 minutes for its code.</CardDescription>
         </CardHeader>
         <CardContent>
           <Link to={`/login?returnTo=${encodeURIComponent(returnTo)}`} className={buttonVariants({ className: "w-full" })}
