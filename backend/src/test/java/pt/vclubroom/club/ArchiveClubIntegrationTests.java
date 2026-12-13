@@ -258,6 +258,9 @@ class ArchiveClubIntegrationTests {
         });
         mvc.perform(get("/api/public/invites/{token}", token)).andExpect(jsonPath("$.state").value("ARCHIVED"));
 
+        // OA-2: everyone who sees the club knows it can still come back; only who may restore it gets the date.
+        mvc.perform(get("/api/clubs/{id}", clubId).with(user(member, false)))
+            .andExpect(jsonPath("$.restorable").value(true)).andExpect(jsonPath("$.restoreUntil").value(org.hamcrest.Matchers.nullValue()));
         send(post("/api/clubs/{id}/restore", clubId), member, "")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_CLUB_OWNER"));
         send(post("/api/clubs/{id}/restore", clubId), founder, "")
@@ -267,6 +270,7 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.eras", hasSize(1)))
             .andExpect(jsonPath("$.eras[0].endedAt").doesNotExist())
             .andExpect(jsonPath("$.restoreUntil").doesNotExist())
+            .andExpect(jsonPath("$.restorable").value(false))
             .andExpect(jsonPath("$.archivedBy").doesNotExist());
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
             assertThat(jdbc.queryForList("select body from notification.notifications where recipient_id = ? and type = 'CLUB_RESTORED'",
@@ -287,14 +291,16 @@ class ArchiveClubIntegrationTests {
             .andExpect(jsonPath("$.archivedBy").value("ADMIN")).andExpect(jsonPath("$.archiveReason").value("Inactive for a year"));
         // AD-1: the date is there only for whoever may restore: not the owner here, the admin yes (also in the console's list).
         mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false)))
-            .andExpect(jsonPath("$.restoreUntil").value(org.hamcrest.Matchers.nullValue()));
+            .andExpect(jsonPath("$.restoreUntil").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.restorable").value(true));                    // OA-2: whoever archived it
         mvc.perform(get("/api/clubs/{id}", clubId).with(user(admin, true)))
             .andExpect(jsonPath("$.restoreUntil").value(notNullValue()));
         mvc.perform(get("/api/admin/clubs").param("status", "ARCHIVED").with(user(admin, true)))
             .andExpect(jsonPath("$.items[?(@.id == '" + clubId + "')].restoreUntil").value(org.hamcrest.Matchers.everyItem(notNullValue())));
 
         jdbc.update("update club.club_eras set ended_at = now() - interval '31 days' where club_id = ?", clubId);
-        mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false))).andExpect(jsonPath("$.restoreUntil").doesNotExist());
+        mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.restoreUntil").doesNotExist()).andExpect(jsonPath("$.restorable").value(false));
         send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"Asked by the owner\"}")
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLUB_RESTORE_EXPIRED"));
 
