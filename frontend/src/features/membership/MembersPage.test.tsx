@@ -25,6 +25,11 @@ function backend(permissions: string[], members: unknown = { items: [owner, bob]
   vi.mocked(api.PUT).mockResolvedValue({} as never);
 }
 
+/** How many times `path` was read (the mocked GET's calls are typed never). */
+function reads(path: string) {
+  return (vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([called]) => called === path).length;
+}
+
 const clubRoles = [
   { id: "r1", name: "Owner", system: true, owner: true, permissions: ["EVENT_MANAGE", "ROLE_MANAGE", "MEMBER_REMOVE"] },
   { id: "r3", name: "Event lead", system: false, permissions: ["EVENT_MANAGE"], memberCount: 1 },
@@ -32,9 +37,9 @@ const clubRoles = [
   { id: "r2", name: "Member", system: true, permissions: [] },
 ];
 
-function renderPage() {
+function renderPage(club: { status?: string } = {}) {
   // Like the app's client (app/queryClient.ts), a 4xx is not retried.
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/c/chess/members" path="/c/chess/members" outletContext={{ id: "c1", name: "Chess Club" }}><MembersPage /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/c/chess/members" path="/c/chess/members" outletContext={{ id: "c1", name: "Chess Club", ...club }}><MembersPage /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -79,6 +84,50 @@ describe("MembersPage", () => {
       { params: { path: { clubId: "c1", userId: "u2" } }, body: { reason: "Rule 9: No spam, scams or piracy" } });
   });
 
+  it("offers Remove only where all the member's roles are within mine; a stale page says why and reads the rows again (MB-1, #1079)", async () => {
+    const cy = { userId: "u3", login: "cy", displayName: "Cy Lead", owner: false, joinedAt: "2026-10-20T10:00:00Z",
+      roles: [{ id: "r3", name: "Event lead", system: false }, { id: "r2", name: "Member", system: true }] };
+    const dee = { userId: "u4", login: "dee", displayName: "Dee Treasurer", owner: false, joinedAt: "2026-10-21T10:00:00Z",
+      roles: [{ id: "r4", name: "Treasurer", system: false }, { id: "r2", name: "Member", system: true }] };
+    backend(["MEMBER_REMOVE"], { items: [owner, bob, cy, dee], page: 0, size: 50, totalElements: 4 });
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Remove Bob Martins" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Dee Treasurer" })).toBeTruthy();          // Treasurer: MEMBER_REMOVE, mine too
+    expect(screen.queryByRole("button", { name: "Remove Cy Lead" })).toBeNull();              // Event lead can do more than I can
+    expect(screen.queryByRole("button", { name: "Remove and block Cy Lead" })).toBeNull();
+    expect(screen.getAllByText("Has powers you don't have")).toHaveLength(1);                // only on Cy's row
+
+    // the page is older than Dee's new role
+    vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_ABOVE_YOU",
+      detail: "You can only act on members whose permissions you also have." } as never));
+    const before = reads("/api/clubs/{clubId}/members");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Dee Treasurer" }));
+    const removing = await screen.findByRole("dialog");
+    fireEvent.click(within(removing).getByRole("radio", { name: "1. Be respectful" }));
+    fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
+    expect((await within(removing).findByRole("alert")).textContent).toBe("You can only act on members whose permissions you also have.");
+    await waitFor(() => expect(reads("/api/clubs/{clubId}/members")).toBeGreaterThan(before));
+  });
+
+  it("never offers Remove on my own row, and nothing to change in a club that isn't active (#1079 review)", async () => {
+    backend(["MEMBER_REMOVE", "ROLE_MANAGE"]);
+    const get = vi.mocked(api.GET).getMockImplementation() as unknown as (path: string, init: unknown) => Promise<unknown>;
+    vi.mocked(api.GET).mockImplementation(((path: string, init: unknown) => path === "/api/me"
+      ? Promise.resolve({ data: { id: "u2", login: "bob", displayName: "Bob Martins" } }) : get(path, init)) as never);
+    renderPage();
+    await screen.findByRole("list", { name: "Members" }, { timeout: 3000 });
+    await waitFor(() => expect(reads("/api/me")).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Bob Martins" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Remove and block Bob Martins" })).toBeNull();
+    cleanup();
+
+    backend(["MEMBER_REMOVE", "ROLE_MANAGE"]);
+    renderPage({ status: "ARCHIVED" });
+    await screen.findByRole("list", { name: "Members" }, { timeout: 3000 });
+    expect(screen.queryByRole("button", { name: /^Remove|^Roles of/ })).toBeNull();
+  });
+
   it("searches, and shows no remove buttons without the permission", async () => {
     backend([]);
     renderPage();
@@ -103,6 +152,15 @@ describe("MembersPage", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}/roles",
       { params: { path: { clubId: "c1", userId: "u2" } }, body: { roleIds: ["r3"] } }));
     expect(screen.queryByRole("button", { name: "Roles of Ada Founder" })).toBeNull();          // owners: Ownership tab
+  });
+
+  it("offers Roles… only where the member's roles are all within mine, as Remove (F1079-1)", async () => {
+    const dee = { userId: "u4", login: "dee", displayName: "Dee Treasurer", owner: false, joinedAt: "2026-10-21T10:00:00Z",
+      roles: [{ id: "r4", name: "Treasurer", system: false }, { id: "r2", name: "Member", system: true }] };
+    backend(["ROLE_MANAGE", "EVENT_MANAGE"], { items: [owner, bob, dee], page: 0, size: 50, totalElements: 3 });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Roles of Bob Martins" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Roles of Dee Treasurer" })).toBeNull();      // Treasurer can remove members; I can't
   });
 
   it("tells visitors the list is for members", async () => {

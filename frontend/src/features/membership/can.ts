@@ -30,14 +30,3 @@ export function permissionsOf(member: Member, roles: ClubRole[] | undefined): Se
   if (member.owner) return new Set(ALL);
   return theirs;
 }
-
-/**
- * The server's rule for acting on someone (MemberRank): removing them or changing their roles needs every permission
- * they hold. True when they can do something I can't, or while that isn't known yet.
- */
-export function isAbove(member: Member, roles: ClubRole[] | undefined, membership: MembershipView | undefined): boolean {
-  const theirs = permissionsOf(member, roles);
-  if (!theirs) return true;
-  const mine = new Set(membership?.permissions ?? []);
-  return [...theirs].some((p) => !mine.has(p));
-}

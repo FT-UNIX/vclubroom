@@ -37,4 +37,9 @@ class LoggingTicketTracker implements TicketTracker {
     public TrackerChanges changesSince(Instant since) {
         return new TrackerChanges(List.of(), List.of(), List.of());
     }
+
+    @Override
+    public boolean isStaff(String login) {
+        return false;                                                   // no tracker, no comments to trust
+    }
 }
