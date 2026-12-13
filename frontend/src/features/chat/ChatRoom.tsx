@@ -51,15 +51,25 @@ export function ChatRoom({ channel, readFrom }: {
     if (stoppedAt !== undefined || readFrom === undefined) return;
     setStopped({ channelId, at: readFrom });
   }, [readFrom, stoppedAt, channelId]);
-  // The last message on screen, for marking read when leaving (#376): one arriving just then isn't counted as read.
-  // Kept with its channel: switching chat channels keeps this component mounted.
-  const lastShown = useRef<{ channelId: string; id: number } | undefined>(undefined);
+  // The newest message actually seen (#1084: at the bottom of a visible tab), for marking read while reading and when
+  // leaving (#376): one arriving unseen, or while scrolled up, isn't counted as read. Kept with its channel: switching
+  // chat channels keeps this component mounted. Nothing is marked before where I stopped is captured (the divider).
+  const lastSeen = useRef<{ channelId: string; id: number } | undefined>(undefined);
+  const reading = stoppedAt !== undefined && !viewingHistory && !!channelId;
+  const seenHere = () => (lastSeen.current?.channelId === channelId ? lastSeen.current.id : undefined);
+  const onSeen = (id: number) => {
+    lastSeen.current = { channelId, id };
+    if (reading) markRead({ channelId, lastSeenMessageId: id });
+  };
   useEffect(() => {
-    if (stoppedAt === undefined || viewingHistory || !channelId) return;
-    const shown = () => (lastShown.current?.channelId === channelId ? lastShown.current.id : undefined);
-    markRead({ channelId, lastSeenMessageId: shown() });   // opening reads it, and so does leaving
-    return () => markRead({ channelId, lastSeenMessageId: shown() });
-  }, [stoppedAt === undefined, viewingHistory, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (!reading) return;
+    const seen = seenHere();
+    if (seen !== undefined) markRead({ channelId, lastSeenMessageId: seen });   // seen before the position was captured
+    return () => {
+      const last = seenHere();
+      if (last !== undefined) markRead({ channelId, lastSeenMessageId: last });
+    };
+  }, [reading, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
   const typists = useTypists(me?.id);
   const typingSignal = useTypingSignal(useCallback(() => sendChatTyping(channelId), [channelId]));
   useChatLive(viewingHistory ? "" : channelId, (message) => {
@@ -70,8 +80,6 @@ export function ChatRoom({ channel, readFrom }: {
   }, typists.typing);
 
   const messages = [...(data?.pages ?? [])].reverse().flatMap((page) => page.items ?? []);
-  const newest = messages.at(-1)?.id;
-  if (newest !== undefined && !viewingHistory) lastShown.current = { channelId, id: newest };
   // The first message by someone else after where I stopped (only when I had a position: a first visit has no divider).
   const firstUnreadId = typeof stoppedAt === "number" && !viewingHistory
     ? messages.find((m) => (m.id ?? 0) > stoppedAt && !m.deleted && !(me?.id && m.author?.id === me.id))?.id
@@ -85,6 +93,7 @@ export function ChatRoom({ channel, readFrom }: {
   return (
     // One thread per channel (#951), not per era: an earlier era is read-only, and the channel's draft waits for it
     <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
+                onSeen={viewingHistory ? undefined : onSeen}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 announce={announcement}
                 header={viewingHistory && (

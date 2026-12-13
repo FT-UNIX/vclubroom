@@ -124,7 +124,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               return (
                 <li key={c.id}>
                   <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
-                        className={cn("group/conv flex items-center gap-3 rounded-lg px-2.5 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                        className={cn("group/conv flex items-center gap-3 rounded-lg px-2.5 py-2 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
                                       selected && "bg-muted")}>
                     {/* one 54 px column (a group's pair), so every name starts on the same line (design review) */}
                     <span className="flex w-[54px] shrink-0">

@@ -69,7 +69,7 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
   // multi-day event's "Day 2 of 3"
   const second = [showClub ? row.club : undefined, row.part].filter(Boolean).join(" · ");
   return (
-    <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+    <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-hidden hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-inset">
       {/* PW-B (#1074): the 96 px time column from 400 px; below, the time goes above the title, which gets the width */}
       <span className="hidden w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground min-[25rem]:block">{row.time}</span>
       <span aria-hidden="true" style={row.clubId ? clubHueStyle(row.clubId) as CSSProperties : undefined}

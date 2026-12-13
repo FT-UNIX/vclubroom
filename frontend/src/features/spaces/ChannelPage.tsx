@@ -15,6 +15,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL } from "@/shared/chat";
 import { cn } from "@/shared/lib/utils";
 import { ApiError } from "@/shared/api/errors";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -37,6 +38,9 @@ export function ChannelPage() {
   const notice = useArchivedNotice(club.id ?? "", spaceSlug ?? "", channelSlug ?? "", !!withArchived && !listed);
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
   const { data: chatUnread } = useChatUnread(club.id ?? "");
+  // #1183: the tab names the channel, as each kind reads: "#random · Chess Club", "Ideas (forum) · Chess Club"
+  const titled = fresh ?? listed;
+  usePageTitle(titled?.name ? channelTitle(titled.name, titled.type) : null, club.name);
 
   if (isError && !spaces) return <ErrorState what="this channel" onRetry={refetch} retrying={isRefetching} />;
   // #1288: someone who isn't (or is no longer) a member gets no managed list and no notice (403/404); that's "isn't
@@ -97,4 +101,10 @@ function ChannelUnavailable({ clubSlug }: { clubSlug?: string }) {
     <EmptyState icon={SearchXIcon} title="This channel isn't available."
                 action={clubSlug && <Link to={`/c/${clubSlug}`} className={buttonVariants({ variant: "outline" })}>Open the club</Link>} />
   );
+}
+
+/** A channel in a tab title: chat channels with their #, others with their kind ("Lounge (voice)" when voice comes). */
+export function channelTitle(name: string, type?: string): string {
+  if (type === "CHAT") return `#${name}`;
+  return `${name} (${(type ?? "forum").toLowerCase()})`;
 }
