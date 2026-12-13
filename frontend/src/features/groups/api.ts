@@ -27,6 +27,7 @@ export function useCampusGroups(enabled = true) {
 
 /** Names of the groups a club's rules can use (its own and the campus ones), for the sentences that read them out. */
 export function useGroupNames(clubId: string): Map<string, string> {
+  // load-state: names for ids shown elsewhere; a missing name falls back
   const { data: club = [] } = useClubGroups(clubId);
   const { data: campus = [] } = useCampusGroups(!!clubId);
   return new Map([...club, ...campus].map((g) => [g.id ?? "", g.name ?? ""]));

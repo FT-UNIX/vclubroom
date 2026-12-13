@@ -45,6 +45,7 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
 
 function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEvent; onDone: () => void }) {
   const navigate = useNavigate();
+  // load-state: picker options in a form
   const { data: spaces = [] } = useClubSpaces(clubId);
   const openSpaces = spaces.filter((space) => !space.archived);
   const schedule = useScheduleEvent(clubId);

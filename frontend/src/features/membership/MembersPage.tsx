@@ -21,6 +21,7 @@ import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMem
 import { can } from "./can";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -33,7 +34,8 @@ export function MembersPage() {
   const [text, setText] = useState("");
   const query = useDebounce(text, 300);
   const { data: membership } = useMyMembership(clubId);
-  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useMembers(clubId, query);
+  const membersQuery = useMembers(clubId, query);
+  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = membersQuery;
   const [removing, setRemoving] = useState<Member | null>(null);
   const [assigning, setAssigning] = useState<Member | null>(null);
   const canRemove = can(membership, "MEMBER_REMOVE");
@@ -51,7 +53,7 @@ export function MembersPage() {
              value={text} onChange={(event) => setText(event.target.value)} />
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
-      ) : members.length === 0 ? (
+      ) : failedLoad(membersQuery, "the members") ?? (members.length === 0 ? (
         <EmptyState icon={UsersIcon} title="Nobody found" description="Try another name or login." />
       ) : (
         <ul aria-label="Members" className="divide-y rounded-xl border">
@@ -82,7 +84,7 @@ export function MembersPage() {
             </li>
           ))}
         </ul>
-      )}
+      ))}
       {hasNextPage && (
         <div className="mt-4 flex justify-center">
           <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
@@ -125,6 +127,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
   held: Set<ClubPermission>;
   onClose: () => void;
 }) {
+  // load-state: picker options in the roles dialog
   const { data: roles = [] } = useRoles(clubId);
   const assign = useAssignRoles(clubId);
   const holds = new Set((member.roles ?? []).filter((role) => !role.system).map((role) => role.id));

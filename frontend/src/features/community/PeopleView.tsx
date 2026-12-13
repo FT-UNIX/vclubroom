@@ -45,6 +45,7 @@ export function PeopleView() {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const searching = deferred.trim().length >= 2;
+  // load-state: both handle isError below, with Try again
   const { data: found = [], isFetching, isError: searchFailed, refetch: retrySearch } = useUserSearch(deferred);
   const { data: active = [], isPending: activePending, isError: activeFailed, refetch: retryActive } = useActiveNow();
   const { data: foundPresence } = usePresence(searching ? found.map((p) => p.id) : []);

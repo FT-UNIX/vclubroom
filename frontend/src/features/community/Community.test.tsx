@@ -117,7 +117,8 @@ describe("CommunityThreadPage (E32-S01)", () => {
   it("says so when the post is gone", async () => {
     vi.mocked(api.GET).mockResolvedValue({ error: { detail: "This post doesn't exist any more." } } as never);
     renderAt("/community/posts/x", <CommunityThreadPage />, "/community/posts/:postId");
-    expect(await screen.findByText("Post not found")).toBeTruthy();
+    expect(await screen.findByText("This post isn't available.")).toBeTruthy();          // R3A-1: never "not found"
+    expect(screen.getByRole("link", { name: "Back to Community" }).getAttribute("href")).toBe("/community");
   });
 });
 

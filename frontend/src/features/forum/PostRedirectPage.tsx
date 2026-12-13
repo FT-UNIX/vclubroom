@@ -6,6 +6,7 @@ import { ApiError } from "@/shared/api/errors";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * /posts/:postId, the link in notifications: finds the post's channel and club, then goes to the channel.
@@ -13,7 +14,7 @@ import { NotFoundState } from "@/shared/ui/NotFoundState";
  */
 export function PostRedirectPage() {
   const { postId = "" } = useParams();
-  const { data: path, error } = useQuery({
+  const location = useQuery({
     queryKey: ["post", postId, "location"],
     queryFn: async () => {
       const post = (await api.GET("/api/posts/{postId}", { params: { path: { postId } } })).data;
@@ -23,7 +24,10 @@ export function PostRedirectPage() {
     },
     retry: false,
   });
+  const { data: path, error } = location;
 
+  // EO-27: only a 404 is "not found"; a 500 or no network says it couldn't load, with Try again
+  if (error && !(error instanceof ApiError && (error.status === 403 || error.status === 404))) return failedLoad(location, "this post");
   if (error) {
     return error instanceof ApiError && error.status === 403
       ? <EmptyState icon={LockIcon} title="You cannot see this post" description="It is in a space you cannot read." />

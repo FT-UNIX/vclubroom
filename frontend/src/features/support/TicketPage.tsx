@@ -15,6 +15,8 @@ import { LinkedWork } from "./LinkedWork";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { ApiError } from "@/shared/api/errors";
 
 /** One message: the team's answers render their Markdown; mine show as typed. */
 function MessageItem({ message }: { message: Message }) {
@@ -34,14 +36,19 @@ function MessageItem({ message }: { message: Message }) {
 /** /support/:number (E17-S02, E17-S03, E18-S03): one of my tickets, the work it led to, and its conversation with the team. */
 export function TicketPage() {
   const number = Number(useParams().number);
-  const { data: ticket, isPending, isError } = useTicket(number);
+  const ticketQuery = useTicket(number);
+  const { data: ticket, isPending, error } = ticketQuery;
   const reply = useReply(number);
   const [body, setBody] = useState("");
   useSupportLive();
 
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
-  if (isError || !ticket) {
-    return <NotFoundState pageTitle="Ticket not found" title="Ticket not found" description="It doesn't exist, or it isn't yours."
+  // R3A-2, IV2-6: a failure that isn't a 404 or 403 says it couldn't load, with Try again
+  const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
+  const failed = gone ? null : failedLoad(ticketQuery, "this ticket");
+  if (failed) return failed;
+  if (gone || !ticket) {
+    return <NotFoundState pageTitle="Ticket isn't available" title="This ticket isn't available."
                        action={<Link to="/support" className="text-link text-sm underline underline-offset-4">My tickets</Link>} />;
   }
 

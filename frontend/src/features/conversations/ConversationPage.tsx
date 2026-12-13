@@ -18,6 +18,7 @@ import { cn } from "@/shared/lib/utils";
 import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -26,7 +27,8 @@ import type { Conversation } from "./api";
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
-  const { data: conversation, error, isPending } = useConversation(id);
+  const conversationQuery = useConversation(id);
+  const { data: conversation, error, isPending } = conversationQuery;
   const messages = useDirectMessages(id);
   const { data: me } = useMe();
   const besideList = useMediaQuery("(min-width: 64rem)");                 // lg: the list is on screen too
@@ -55,6 +57,9 @@ export function ConversationPage() {
   if (error instanceof ApiError && error.status === 404) {
     return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
   }
+  // IV2-2: anything but a 404 says it couldn't load, with Try again; so do its messages
+  const failed = failedLoad([conversationQuery, messages], "this conversation");
+  if (failed) return failed;
   if (!conversation) return <EmptyState icon={MessageSquareOffIcon} title="Couldn't load this conversation" description="Please try again." />;
 
   const stopped = stoppedAt?.id === id ? stoppedAt.at : undefined;

@@ -17,6 +17,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type AdminClub, type ClubStatusFilter, useAdminClubs, useArchiveClub, useAssignOwner, useOwnerlessClubs,
 } from "./api";
@@ -40,7 +41,8 @@ export function AdminClubsPage() {
   const [status, setStatus] = useState<ClubStatusFilter>("ACTIVE");
   const all = useAdminClubs(status);
   const orphans = useOwnerlessClubs();
-  const { data, isPending } = ownerlessOnly ? orphans : all;
+  const shown = ownerlessOnly ? orphans : all;
+  const { data, isPending } = shown;
   const [archiving, setArchiving] = useState<AdminClub | null>(null);
   const [rescuing, setRescuing] = useState<AdminClub | null>(null);
   const orphanCount = orphans.data?.items?.length ?? 0;
@@ -59,6 +61,7 @@ export function AdminClubsPage() {
         </TabsList>
       </Tabs>
       {isPending && <Skeleton className="h-24" />}
+      {failedLoad(shown, "the clubs")}
       {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title="No clubs with this status" />}
       <div className="space-y-2">
         {data?.items?.map((club) => (

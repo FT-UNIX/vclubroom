@@ -99,6 +99,7 @@ export function CreateClubWizard() {
 type WizardForm = ReturnType<typeof useForm<ClubFormValues>>;
 
 function BasicsStep({ form }: { form: WizardForm }) {
+  // load-state: picker options in a form
   const { data: categories = [] } = useCategories();
   const { errors } = form.formState;
   return (

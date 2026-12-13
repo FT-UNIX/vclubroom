@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MergeCount, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 type Side = components["schemas"]["MergeSide"];
 
@@ -61,7 +62,8 @@ export function MergeAccountsPage() {
   const { id: keepId = "" } = useParams();
   const navigate = useNavigate();
   const [mergeInId, setMergeInId] = useState<string | null>(null);
-  const { data: preview, isPending, error } = useMergePreview(keepId, mergeInId ?? keepId);
+  const previewQuery = useMergePreview(keepId, mergeInId ?? keepId);
+  const { data: preview, isPending, error } = previewQuery;
   const merge = useMergeAccounts();
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
@@ -96,6 +98,7 @@ export function MergeAccountsPage() {
       </Link>
       <PageHeader title="Merge accounts" description="Bring someone's duplicate account into the one they keep. Everything moves over, and the other account is closed." />
 
+      {failedLoad(previewQuery, "the merge preview")}
       {isPending && !keep ? <Skeleton className="h-40" /> : keep && (
         <div className="grid items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
           <SideCard title="Keep" side={keep} />
@@ -192,7 +195,8 @@ function SideCard({ title, side, moves, onChange }: { title: string; side: Side;
 function PickAccount({ keepId, onPick }: { keepId: string; onPick: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query.trim());
-  const { data } = useAdminUsers(deferred);
+  const users = useAdminUsers(deferred);
+  const { data } = users;
   const found = deferred.length >= 2 ? (data?.items ?? []).filter((u) => u.id !== keepId && !u.mergedIntoHandle) : [];
   return (
     <Card size="sm">
@@ -202,6 +206,7 @@ function PickAccount({ keepId, onPick }: { keepId: string; onPick: (id: string) 
           <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input aria-label="Find the account to merge in" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        {failedLoad(users, "accounts", { compact: true })}
         <ul aria-label="Accounts" className="space-y-1">
           {found.slice(0, 8).map((u) => (
             <li key={u.id}>
