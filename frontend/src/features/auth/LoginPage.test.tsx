@@ -33,6 +33,16 @@ function submit(username: string, password: string) {
 }
 
 describe("LoginPage", () => {
+  it("says once that this tab followed a logout in another (F408-3)", async () => {
+    sessionStorage.setItem("clubroom:logged-out-elsewhere", "1");
+    renderLogin();
+    expect((await screen.findByRole("status")).textContent).toBe("You logged out in another tab.");
+    expect(sessionStorage.getItem("clubroom:logged-out-elsewhere")).toBeNull();
+    cleanup();
+    renderLogin();
+    expect(screen.queryByText("You logged out in another tab.")).toBeNull();
+  });
+
   it("sends someone signing in to an app back to it with a full page load (E20-S05)", () => {
     const authorize = "/oauth2/authorize?response_type=code&client_id=vcr_app_x&scope=forum%3Aread";
     renderLogin(`/login?returnTo=${encodeURIComponent(authorize)}`, { id: "u-1", login: "ada" });

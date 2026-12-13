@@ -1,7 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { followSessionAcrossTabs } from "./sessionTabs";
+import { followSessionAcrossTabs, tagOf } from "./sessionTabs";
+import { LOGGED_OUT_ELSEWHERE, signedInAs } from "./signedInAs";
 
 const stops: (() => void)[] = [];
 
@@ -21,6 +22,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
 afterEach(() => {
   stops.splice(0).forEach((stop) => stop());
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe("followSessionAcrossTabs (#1083)", () => {
@@ -74,4 +76,51 @@ describe("followSessionAcrossTabs (#1083)", () => {
 
     expect(a.reload).toHaveBeenCalledTimes(1);
   });
+
+  it("tells the others a tag of the person, never their id, and keeps who it is for drafts (F408-4, F408-1)", async () => {
+    tab("ada-uuid");
+    await settled();
+    const stored = localStorage.getItem("clubroom-session") ?? "";
+    expect(stored).not.toContain("ada-uuid");
+    expect(JSON.parse(stored).who).toBe(tagOf("ada-uuid"));
+    expect(tagOf("ada-uuid")).toBe(tagOf("ada-uuid"));
+    expect(tagOf("bob-uuid")).not.toBe(tagOf("ada-uuid"));
+    expect(signedInAs()).toBe("ada-uuid");
+  });
+
+  it("leaves a note for the login page when another tab logged out, and none for its own logout (F408-3)", async () => {
+    const a = tab("ada");
+    const b = tab("ada");
+    await settled();
+
+    a.client.setQueryData(["me"], null);
+
+    await waitFor(() => expect(b.reload).toHaveBeenCalledTimes(1));
+    expect(sessionStorage.getItem(LOGGED_OUT_ELSEWHERE)).toBe("1");   // the tabs share this test's sessionStorage
+    sessionStorage.clear();
+    const c = tab("ada");
+    c.client.setQueryData(["me"], null);                                  // its own logout
+    expect(sessionStorage.getItem(LOGGED_OUT_ELSEWHERE)).toBeNull();
+  });
+
+  it("catches up when it shows again, having missed the news while frozen or in the back-forward cache (F408-2)", () => {
+    const a = tab("ada");
+    localStorage.setItem("clubroom-session", JSON.stringify({ who: tagOf("bob"), at: 2 }));   // said while it slept
+
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+
+    expect(a.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the server again when it becomes visible, though nothing was said meanwhile (F408-2)", () => {
+    const a = tab("ada");
+    localStorage.setItem("clubroom-session", JSON.stringify({ who: tagOf("ada"), at: 3 }));
+    const refetch = vi.spyOn(a.client, "invalidateQueries");
+
+    document.dispatchEvent(new Event("visibilitychange"));                // jsdom: visibilityState is "visible"
+
+    expect(a.reload).not.toHaveBeenCalled();
+    expect(refetch).toHaveBeenCalledWith({ queryKey: ["me"], exact: true });
+  });
 });
+

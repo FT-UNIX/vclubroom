@@ -45,6 +45,8 @@ test("logging out and in as someone else in one tab empties and reloads the othe
   await expect(other).toHaveURL(/\/login/);
   expect(await marked(other)).toBeNull();
   await expect(other.locator("body")).not.toContainText(first.name);
+  await expect(other.getByRole("status").filter({ hasText: "You logged out in another tab." })).toBeVisible();   // F408-3
+  await expect(page.getByText("You logged out in another tab.")).toHaveCount(0);                                  // not where I did
 
   await other.evaluate(() => { (window as unknown as { tabMark: number }).tabMark = 2; });
   await page.goto("/login");
