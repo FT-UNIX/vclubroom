@@ -8,6 +8,8 @@ export interface ProblemDetail {
   errors?: { field: string; message: string }[];
   /** What the server logged the failure under, when it says (FC2-2: "Error ID …"). */
   errorId?: string;
+  /** A 429's Retry-After, in seconds (the client reads it from the header). */
+  retryAfter?: number;
 }
 
 export class ApiError extends Error {
@@ -145,6 +147,8 @@ export function failureText(error: unknown, { action, known = {} }: {
   const { status, code } = error;
   const errorId = error.problem?.errorId || undefined;
   if (status === 401) return { text: "", retry: false, refresh: false };
+  const paused = passwordPausedMinutes(error);
+  if (paused !== null) return { text: `Too many tries. Wait ${paused === 1 ? "1 minute" : `${paused} minutes`} and try again, or reset your password.`, retry: false, refresh: false };
   const own = code ? known[code] : undefined;
   if (own !== undefined) return { text: typeof own === "function" ? own(error) : own, retry: false, refresh: status === 404 || status === 409 || status === 410 };
   if (code && code in APPROVED_CODES) {
@@ -168,4 +172,14 @@ export function failureText(error: unknown, { action, known = {} }: {
 /** FC2-2 inside a dialog or a form: the error line's text, or "" for nothing to show (FC2-7). */
 export function failureLine(error: unknown, action: string, known?: Record<string, string | ((error: ApiError) => string)>): string {
   return failureText(error, { action, known }).text;
+}
+
+/**
+ * PASSWORD_PAUSED (429, #1331): too many wrong passwords for this login. The minutes to wait, rounded up from
+ * Retry-After (at least 1), or null for any other failure. Shown under the password field, never as a toast, with
+ * "reset your password" linking to the reset page; failureText's text is the same sentence without the link.
+ */
+export function passwordPausedMinutes(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.code !== "PASSWORD_PAUSED") return null;
+  return Math.max(1, Math.ceil((error.problem?.retryAfter ?? 60) / 60));
 }

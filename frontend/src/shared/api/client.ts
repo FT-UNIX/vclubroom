@@ -30,8 +30,10 @@ export const errorMiddleware: Middleware = {
     if (response.ok) return response;
     const problem = (await response.clone().json().catch(() => null)) as ProblemDetail | null;
     if (response.status === 429) {                       // E25-S03: say what to do, in the app's words
+      const retryAfter = Number(response.headers.get("Retry-After"));
       throw new ApiError(429, { ...problem, status: 429, code: problem?.code ?? "RATE_LIMITED",
-        detail: slowDown(response.headers.get("Retry-After")) });
+        detail: slowDown(response.headers.get("Retry-After")),
+        retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined });
     }
     throw new ApiError(response.status, problem);
   },

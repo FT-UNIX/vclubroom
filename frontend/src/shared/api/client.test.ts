@@ -27,6 +27,7 @@ describe("the API client", () => {
     expect((error as ApiError).status).toBe(429);
     expect((error as ApiError).code).toBe("RATE_LIMITED");
     expect((error as ApiError).message).toBe("You're going a bit fast. Try again in 12 seconds.");
+    expect((error as ApiError).problem?.retryAfter).toBe(12);                  // kept for PASSWORD_PAUSED's minutes
   });
 
   it("keeps the server's message for other errors", async () => {
