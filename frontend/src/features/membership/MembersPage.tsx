@@ -1,4 +1,5 @@
-import { LockIcon, UsersIcon } from "lucide-react";
+import { LockIcon } from "lucide-react";
+import { NoResults } from "@/shared/ui/NoResults";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -52,7 +53,8 @@ export function MembersPage() {
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
       ) : members.length === 0 ? (
-        <EmptyState icon={UsersIcon} title="Nobody found" description="Try another name or login." />
+        <NoResults query={text} onClear={() => setText("")}
+                   wider={text.trim().length >= 2 ? { label: `Search everyone for “${text.trim()}”`, to: `/people/discover?q=${encodeURIComponent(text.trim())}` } : undefined} />
       ) : (
         <ul aria-label="Members" className="divide-y rounded-xl border">
           {members.map((member) => (
