@@ -40,7 +40,7 @@ describe("BusyBanner", () => {
   it("says what Busy does to email and turns it off, keeping the custom status", async () => {
     renderWith("BUSY");
     expect(await screen.findByText(/You're Busy until you turn it off\./)).toBeTruthy();
-    expect(screen.getByText(/A few things still come through: security alerts, changes and reminders for events you're going to, things waiting on your decision, and Help & feedback replies\./)).toBeTruthy();
+    expect(screen.getByText(/People see you're Busy\. Phone notifications and emails wait, except security notices, Help & feedback replies and events you're going to\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn off Busy" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "AUTO", text: "Exams" } }));
   });
@@ -63,7 +63,7 @@ describe("BusyBanner", () => {
   it("tells admins health alerts still come through", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY" } } as never);
     render(<QueryClientProvider client={new QueryClient()}><BusyBanner admin /></QueryClientProvider>);
-    expect(await screen.findByText(/things waiting on your decision, health alerts, and Help & feedback replies\./)).toBeTruthy();
+    expect(await screen.findByText(/Help & feedback replies, health alerts and events you're going to\./)).toBeTruthy();
   });
 
   it("shows nothing when not Busy", async () => {
