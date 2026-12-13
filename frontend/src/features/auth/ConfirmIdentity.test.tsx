@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
 import { confirmed } from "@/shared/lib/confirmIdentity";
+import { TestRouter } from "@/shared/navigation/testing";
 import { ConfirmIdentityDialog } from "./ConfirmIdentityDialog";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -19,7 +20,7 @@ function account({ password = true, twoFactor = false } = {}) {
       : path === "/api/me/two-factor" ? { available: true, enabled: twoFactor } : null,
   })) as never);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><ConfirmIdentityDialog /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><TestRouter><ConfirmIdentityDialog /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); });
@@ -90,6 +91,16 @@ describe("confirm it's you (SD-2b, #1188)", () => {
     expect(assign).toHaveBeenCalledWith("/oauth2/authorization/fortytwo");
     expect(JSON.parse(sessionStorage.getItem("clubroom:u:u1:confirm-resume")!)).toMatchObject({ form: "create-token", values: { name: "bot" } });
     vi.unstubAllGlobals();
+  });
+
+  it("says how long a paused password waits, with a link to reset it (PASSWORD_PAUSED)", async () => {
+    account();
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(429, { status: 429, code: "PASSWORD_PAUSED", retryAfter: 600 }));
+    act(() => { void confirmed(() => Promise.reject(again())).catch(() => undefined); });
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "nope" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Too many tries. Wait 10 minutes and try again, or reset your password.");
+    expect(screen.getByRole("link", { name: "reset your password" }).getAttribute("href")).toBe("/forgot-password");
   });
 
   it("is silent on Cancel: the action rejects with ConfirmCancelled", async () => {

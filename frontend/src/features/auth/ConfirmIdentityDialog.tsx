@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/shared/api/client";
-import { ApiError, failureLine } from "@/shared/api/errors";
+import { ApiError, failureLine, passwordPausedMinutes } from "@/shared/api/errors";
 import { answerConfirm, confirmAsked, subscribeConfirm } from "@/shared/lib/confirmIdentity";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
@@ -12,6 +12,7 @@ import { rememberReturnTo } from "./returnTo";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useTwoFactorStatus } from "./twoFactor";
 import { useMe } from "./useMe";
+import { Link } from "@/shared/navigation";
 
 type Step = "password" | "code" | "fortyTwo";
 
@@ -37,6 +38,8 @@ export function ConfirmIdentityDialog() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** PASSWORD_PAUSED: minutes to wait, said under the password with a link to reset it (never a toast) */
+  const [paused, setPaused] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const passwordField = useRef<HTMLInputElement>(null);
 
@@ -45,7 +48,7 @@ export function ConfirmIdentityDialog() {
   const current = step ?? (ready ? first : null);
 
   useEffect(() => {
-    if (!open) { setStep(null); setPassword(""); setCode(""); setError(null); setBusy(false); }
+    if (!open) { setStep(null); setPassword(""); setCode(""); setError(null); setPaused(null); setBusy(false); }
   }, [open]);
 
   function close(ok: boolean) {
@@ -56,6 +59,7 @@ export function ConfirmIdentityDialog() {
   async function send() {
     setBusy(true);
     setError(null);
+    setPaused(null);
     try {
       const body = hasPassword ? (codeOn ? { password, code: code.trim() } : { password }) : { code: code.trim() };
       await api.POST("/api/me/confirm-identity", { body });
@@ -63,7 +67,11 @@ export function ConfirmIdentityDialog() {
     } catch (caught) {
       setBusy(false);
       const why = caught instanceof ApiError ? caught.code : undefined;
-      if (why === "PASSWORD_WRONG") {
+      const wait = passwordPausedMinutes(caught);
+      if (wait !== null) {
+        setStep("password");
+        setPaused(wait);
+      } else if (why === "PASSWORD_WRONG") {
         // the text stays, selected, so it can be retyped or fixed (SD-2b)
         setStep("password");
         setError("That's not your password.");
@@ -137,6 +145,12 @@ export function ConfirmIdentityDialog() {
               </Field>
             )}
             {error && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
+            {paused !== null && (
+              <p role="alert" className="text-sm text-destructive-ink">
+                Too many tries. Wait {paused === 1 ? "1 minute" : `${paused} minutes`} and try again, or{" "}
+                <Link to="/forgot-password" className="underline underline-offset-4">reset your password</Link>.
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => close(false)}>Cancel</Button>
               <Button type="submit" aria-disabled={busy || undefined}>
