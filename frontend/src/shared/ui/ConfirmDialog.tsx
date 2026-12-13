@@ -23,7 +23,7 @@ export type ConfirmReason = {
 
 /** U-21: the reason that goes in the audit log, which only admins read. */
 export const AUDIT_REASON: ConfirmReason = {
-  label: "Reason", hint: "Only admins see it, in the audit log.", required: true, placeholder: "Why?",
+  label: "Reason", hint: "Only admins see it, in the Audit log.", required: true, placeholder: "Why?",
 };
 
 /**
@@ -114,11 +114,12 @@ export function ConfirmDialog({
                         if (e.target.value.trim().length <= limit) setTooLong(null);
                       }}
                       aria-invalid={missing || !!tooLong || undefined} aria-required={asked.required || undefined}
-                      aria-describedby={[missing && `${id}-missing`, tooLong && `${id}-long`, asked.hint && `${id}-hint`, counterShown(text.length, limit) && `${id}-count`]
+                      aria-describedby={[missing && `${id}-missing`, tooLong && `${id}-long`, asked.hint && `${id}-hint`, counterShown(text.trim().length, limit) && `${id}-count`]
                         .filter(Boolean).join(" ") || undefined} />
-            {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">Write a reason first.</span>}
+            {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">Add a reason.</span>}
             {tooLong && <span id={`${id}-long`} className="text-xs font-medium text-destructive-ink">{tooLong}</span>}
-            <CharacterCount id={`${id}-count`} length={text.length} limit={limit} />
+            {/* Q-6: the counter and the check measure the same, the reason as sent (trimmed) */}
+            <CharacterCount id={`${id}-count`} length={text.trim().length} limit={limit} />
             {asked.hint && <span id={`${id}-hint`} className="text-xs text-muted-foreground">{asked.hint}</span>}
           </div>
         )}

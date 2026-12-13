@@ -50,7 +50,7 @@ describe("UsersPage", () => {
     const making = await screen.findByRole("dialog");
     expect(within(making).getByText(/admin rights when they log in again/)).toBeTruthy();
     fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
-    expect(await within(making).findByText("Write a reason first.")).toBeTruthy();
+    expect(await within(making).findByText("Add a reason.")).toBeTruthy();
     expect(api.PATCH).not.toHaveBeenCalled();
     fireEvent.change(within(making).getByLabelText("Reason (required)"), { target: { value: "Runs the welcome week" } });
     fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
@@ -62,7 +62,7 @@ describe("UsersPage", () => {
     const disabling = await screen.findByRole("dialog");
     expect(within(disabling).getByText(/won't come back if you enable them again/)).toBeTruthy();       // R9A-6
     fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));   // U-21: a reason first
-    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason.")).toBeTruthy();
     fireEvent.change(within(disabling).getByLabelText("Reason (required)"), { target: { value: "Left the school" } });
     fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
@@ -70,6 +70,8 @@ describe("UsersPage", () => {
 
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Enable" }));
     const enabling = await screen.findByRole("dialog");                                                  // R9A-5: not one silent click
+    expect(within(enabling).getByText("Sam Student can log in again.")).toBeTruthy();
+    expect(within(enabling).getByRole("heading", { name: "Enable Sam Student's account?" })).toBeTruthy();
     fireEvent.change(within(enabling).getByLabelText("Reason (required)"), { target: { value: "Disabled by mistake" } });
     fireEvent.click(within(enabling).getByRole("button", { name: "Enable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
@@ -99,7 +101,7 @@ describe("UsersPage", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
     fireEvent.click(within(dialog).getByRole("switch", { name: "Admin" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
-    expect(await within(dialog).findByText("Write a reason first.")).toBeTruthy();
+    expect(await within(dialog).findByText("Add a reason.")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "x".repeat(510) } });
     expect(within(dialog).getAllByText("10 characters over").length).toBeGreaterThan(0);                                   // PT-31
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));

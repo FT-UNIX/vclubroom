@@ -61,7 +61,13 @@ describe("CampusGroupsPage", () => {
       { params: { path: { groupId: "t1", userId: "u1" } } }));
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete group" }));
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}", { params: { path: { groupId: "t1" } } }));
+    const deleting = await screen.findByRole("dialog");
+    expect(within(deleting).getByText(/^1 member\. Spaces that let this group in/)).toBeTruthy();         // #1251: names how many
+    fireEvent.click(within(deleting).getByRole("button", { name: "Delete group" }));
+    expect(await within(deleting).findByText("Add a reason.")).toBeTruthy();
+    fireEvent.change(within(deleting).getByLabelText("Reason (required)"), { target: { value: "Duplicate of Peer tutors" } });
+    fireEvent.click(within(deleting).getByRole("button", { name: "Delete group" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/campus-groups/{groupId}",
+      { params: { path: { groupId: "t1" }, query: { reason: "Duplicate of Peer tutors" } } }));
   });
 });

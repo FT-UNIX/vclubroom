@@ -29,6 +29,7 @@ const REASON_LIMIT = 500;
 
 type Confirm = {
   title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean; tone?: "default" | "danger";
+  busy?: string;
 } | null;
 
 /**
@@ -54,19 +55,20 @@ export function UsersPage() {
     const name = user.displayName ?? user.login;
     const [title, description] = change.status === "DISABLED"
       // R9A-6 (until U-243): what Enable doesn't bring back
-      ? [`Disable ${name}?`, "They are logged out everywhere and can't log in until an admin enables the account. Their personal tokens and "
+      ? [`Disable ${name}'s account?`, "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and "
         + "the apps they allowed stop working, and won't come back if you enable them again. Their clubs and posts stay."]
       : change.status === "ACTIVE"
         // R9A-5: Enable is no longer one silent click, least of all for an admin
-        ? [`Enable ${name}?`, user.role === "ADMIN"
+        ? [`Enable ${name}'s account?`, user.role === "ADMIN"
           ? `${name} is an admin, so they get admin rights back as soon as they log in. Remove admin first if they shouldn't.`
-          : "They can log in again."]
+          : `${name} can log in again.`]
         : change.platformRole === "ADMIN"
-          ? [`Make ${name} an admin?`, "They are logged out everywhere, and have admin rights when they log in again."]
-          : [`Remove ${name}'s admin rights?`, "They are logged out everywhere, and log in again as a regular user."];
+          ? [`Make ${name} an admin?`, "They're logged out everywhere, and have admin rights when they log in again."]
+          : [`Remove ${name}'s admin rights?`, "They're logged out everywhere, and log in again as a regular user."];
     // U-21, #1251: all four ask why; the reason goes in the audit log
     const tone = change.status === "DISABLED" || change.platformRole === "USER" ? "danger" : "default";
-    setConfirm({ title, description, label, withReason: true, tone, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
+    const busy = change.status === "ACTIVE" ? "Enabling…" : undefined;
+    setConfirm({ title, description, label, withReason: true, tone, busy, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
   return (
@@ -162,7 +164,7 @@ export function UsersPage() {
       {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
       <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
-                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} onConfirm={(reason) => confirm!.run(reason)}
+                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} busyLabel={confirm?.busy} onConfirm={(reason) => confirm!.run(reason)}
                      onClose={() => setConfirm(null)} />
     </>
   );
@@ -198,7 +200,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
 
   function onCreate() {
     if (admin) {
-      const problem = !reason.trim() ? "Write a reason first." : overLimitError(reason.trim().length, REASON_LIMIT);
+      const problem = !reason.trim() ? "Add a reason." : overLimitError(reason.trim().length, REASON_LIMIT);
       if (problem) {
         setReasonError(problem);
         document.getElementById("new-admin-reason")?.focus();
@@ -255,11 +257,11 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
             <FieldLabel htmlFor="new-admin-reason">{AUDIT_REASON.label} (required)</FieldLabel>
             <Textarea id="new-admin-reason" rows={2} placeholder={AUDIT_REASON.placeholder} value={reason} aria-required
                       aria-invalid={!!reasonError || undefined}
-                      aria-describedby={[reasonError && "new-admin-reason-error", "new-admin-reason-hint", counterShown(reason.length, REASON_LIMIT) && "new-admin-reason-count"].filter(Boolean).join(" ")}
+                      aria-describedby={[reasonError && "new-admin-reason-error", "new-admin-reason-hint", counterShown(reason.trim().length, REASON_LIMIT) && "new-admin-reason-count"].filter(Boolean).join(" ")}
                       onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />
             {reasonError && <p id="new-admin-reason-error" className="text-xs font-medium text-destructive-ink">{reasonError}</p>}
             <p id="new-admin-reason-hint" className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
-            <CharacterCount id="new-admin-reason-count" length={reason.length} limit={REASON_LIMIT} />
+            <CharacterCount id="new-admin-reason-count" length={reason.trim().length} limit={REASON_LIMIT} />
           </Field>
         )}
         <DialogFooter>
@@ -373,7 +375,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Reset {user.displayName}'s password</DialogTitle>
-          <DialogDescription>They are logged out everywhere and log in with this temporary password.</DialogDescription>
+          <DialogDescription>They're logged out everywhere and log in with this temporary password.</DialogDescription>
         </DialogHeader>
         <PasswordField id="reset-password" value={password} onChange={setPassword} />
         <DialogFooter>
