@@ -14,3 +14,14 @@ export const clubFormSchema = z.object({
     z.refine((value) => parseTags(value).every((tag) => TAG.test(tag)), "Tags are 2–24 lowercase letters, digits or hyphens."),
   ),
 });
+
+/**
+ * The first of the club rules each field breaks, in the rules' own words (the club profile form, without
+ * react-hook-form; zodResolver did this before). Here, so zod still loads with the rules (#744).
+ */
+export function clubFormProblems(values: z.input<typeof clubFormSchema>): Partial<Record<keyof z.input<typeof clubFormSchema>, string>> {
+  const result = clubFormSchema.safeParse(values);
+  if (result.success) return {};
+  const { fieldErrors } = z.flattenError(result.error);
+  return Object.fromEntries(Object.entries(fieldErrors).map(([field, said]) => [field, (said as string[] | undefined)?.[0]]).filter(([, said]) => said));
+}

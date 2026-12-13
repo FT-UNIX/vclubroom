@@ -1,7 +1,7 @@
 import { CircleIcon, MessageSquareQuoteIcon } from "lucide-react";
-import { toast } from "sonner";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/shared/ui/dropdown-menu";
 import { type BusyDuration, busyUntilText, type MyStatus, useMyStatus, useSaveStatus } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 const MODES = [
   { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
@@ -32,7 +32,7 @@ export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
   const current = status?.mode ?? "AUTO";
 
   function choose(next: MyStatus) {
-    save.mutate(next, { onError: (e) => toast.error(e.message) });
+    save.mutate(next, { onError: (e) => toastError(e, "change your status") });
   }
 
   return (

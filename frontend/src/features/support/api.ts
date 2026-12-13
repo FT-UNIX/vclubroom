@@ -48,6 +48,16 @@ export function useReply(number: number) {
   });
 }
 
+/** Reopen a Done request within 14 days (HR-7): what's still wrong goes in as my message, and it's Open again. */
+export function useReopen(number: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: string) =>
+      (await api.POST("/api/support/tickets/{number}/reopen", { params: { path: { number } }, body: { body } })).data as Message,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: supportKeys.all }),
+  });
+}
+
 /** An answer or a status change comes with a notification: the tickets ask again. */
 export function useSupportLive() {
   const queryClient = useQueryClient();

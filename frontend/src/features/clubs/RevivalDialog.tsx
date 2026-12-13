@@ -8,6 +8,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/shared/ui/field";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Club, useRequestRevival } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * "Request a revival" on an archived club (D-14): a motivation for the admins. If they approve, the club starts a
@@ -30,9 +31,9 @@ export function RevivalDialog({ club }: { club: Club }) {
         toast.success("Request sent. You will be notified when an admin decides.");
         onOpenChange(false);
       },
-      onError: (error) => toast.error(error instanceof ApiError && error.code === "REVIVAL_ALREADY_REQUESTED"
-        ? "You already asked to revive this club. An admin will answer soon."
-        : error.message),
+      onError: (error) => (error instanceof ApiError && error.code === "REVIVAL_ALREADY_REQUESTED"
+        ? toast.error("You already asked to revive this club. An admin will answer soon.")
+        : toastError(error, "ask to revive the club")),
     });
   }
 
