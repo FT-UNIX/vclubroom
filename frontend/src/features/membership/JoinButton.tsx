@@ -117,7 +117,7 @@ function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolea
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    description={club.status === "ARCHIVED" ? "It's archived, so you can't join again unless it's revived."
-                     : club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
+                     : club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again."}
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
                    onConfirm={() => leave.mutateAsync(undefined).then(() => {

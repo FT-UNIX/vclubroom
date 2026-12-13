@@ -2,7 +2,7 @@ import { InboxIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatDate } from "@/shared/lib/dates";
+import { formatDate, formatDayLabel } from "@/shared/lib/dates";
 import { UserPicker } from "@/features/membership";
 import type { components } from "@/shared/api/schema";
 import { Badge } from "@/shared/ui/badge";
@@ -79,8 +79,12 @@ export function AdminClubsPage() {
                   <Button variant="outline" size="sm" onClick={() => setArchiving(club)}>Archive</Button>
                 )}
                 {restoreUntil(club) && (
-                  <Button variant="outline" size="sm" title={`Until ${formatDate(restoreUntil(club)!.toISOString())}`}
-                          onClick={() => setRestoring(club)}>Restore…</Button>
+                  // WQ-14: the deadline as text under the button, not a tooltip touch and screen readers miss
+                  <span className="inline-flex flex-col items-start gap-0.5">
+                    <Button variant="outline" size="sm" aria-describedby={`restore-until-${club.id}`}
+                            onClick={() => setRestoring(club)}>Restore…</Button>
+                    <span id={`restore-until-${club.id}`} className="text-xs text-muted-foreground">{untilText(restoreUntil(club)!)}</span>
+                  </span>
                 )}
               </div>
             </CardContent>
@@ -92,6 +96,12 @@ export function AdminClubsPage() {
       <OwnerDialog club={rescuing} onClose={() => setRescuing(null)} />
     </>
   );
+}
+
+/** "Until Sat 9 Jan" ("Until today" on the last day). */
+function untilText(at: Date): string {
+  const day = formatDayLabel(at);
+  return `Until ${day === "Today" ? "today" : day}`;
 }
 
 /** CM2-7 (#1206): an archive done by mistake, undone within 30 days. */
