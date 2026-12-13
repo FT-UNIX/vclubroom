@@ -3663,7 +3663,7 @@
             "type" : "boolean"
           },
           "group" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           },
           "inApp" : {
@@ -12154,7 +12154,7 @@
           "name" : "group",
           "required" : true,
           "schema" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           }
         } ],

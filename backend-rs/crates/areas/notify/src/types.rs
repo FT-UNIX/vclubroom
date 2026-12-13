@@ -84,7 +84,13 @@ pub enum Group {
     Messages,
     Goals,
     People,
+    /// Hidden until a badge type exists (E83).
+    Badges,
+    /// Reports to review (moderators only) and what happened to yours (everyone).
+    Moderation,
     Account,
+    /// Platform admins only.
+    Admin,
 }
 
 impl Group {
@@ -110,34 +116,59 @@ impl Type {
 
     /// Which area a type belongs to, by its name, as Java decides it.
     #[must_use]
-    pub fn group(self) -> Group {
-        let n = self.name();
-        if n.starts_with("EVENT_") {
-            Group::Events
-        } else if n.starts_with("GOAL_") {
-            Group::Goals
-        } else if n == "NEW_DIRECT_MESSAGE" || n == "DIRECT_MESSAGE_MENTION" {
-            Group::Messages
-        } else if n.starts_with("FRIEND_") || n.starts_with("COMMUNITY_") {
-            Group::People
-        } else if [
-            "SUPPORT_",
-            "ACCESS_TOKEN_",
-            "TWO_FACTOR_",
-            "SIGN_IN_",
-            "PASSWORD_",
-            "ACCESS_RESTORED",
-            "CLUBROOM_NAME_",
-            "FT_LOGIN_",
-        ]
-        .iter()
-        .any(|p| n.starts_with(p))
-            || n == "ACCOUNT_MERGED"
-            || n == "PROFILE_PICTURE_REMOVED"
-        {
-            Group::Account
-        } else {
-            Group::Clubs
+    pub const fn group(self) -> Group {
+        // #1328 (NT-9): named per type, so a new type doesn't compile until it has a group.
+        match self {
+            Self::NewPost
+            | Self::NewComment
+            | Self::NewReply
+            | Self::JoinRequestReceived
+            | Self::JoinRequestDecided
+            | Self::OwnershipInvitationReceived
+            | Self::OwnershipChanged
+            | Self::ClubApproved
+            | Self::ClubRejected
+            | Self::ClubArchived
+            | Self::ClubRevived => Group::Clubs,
+            Self::EventScheduled
+            | Self::EventUpdated
+            | Self::EventCancelled
+            | Self::EventReminder
+            | Self::EventHostChanged => Group::Events,
+            Self::NewDirectMessage | Self::DirectMessageMention => Group::Messages,
+            Self::GoalDueSoon => Group::Goals,
+            Self::FriendRequestReceived
+            | Self::FriendRequestAccepted
+            | Self::CommunityContentRemoved
+            | Self::CommunityRulesUpdated => Group::People,
+            Self::ReportReceived | Self::ReportHandled => Group::Moderation,
+            Self::SupportTicketReceived
+            | Self::SupportTicketReplied
+            | Self::SupportTicketUpdated
+            | Self::SupportTicketClosed
+            | Self::AccessTokenExpiring
+            | Self::TwoFactorReset
+            | Self::SignInMethodChanged
+            | Self::PasswordResetLink
+            | Self::SignInLink
+            | Self::AccessRestored
+            | Self::AccountMerged
+            | Self::ClubroomNameAssigned
+            | Self::FtLoginShownAgain
+            | Self::FtLoginHiddenByAdmin
+            | Self::FtLoginShownByAdmin
+            | Self::ProfilePictureRemoved => Group::Account,
+            Self::ClubCreationSubmitted | Self::ClubRevivalRequested | Self::TwoFactorLockouts => Group::Admin,
+        }
+    }
+
+    /// #1328: whether this person gets the type's row in the form. Admin rows are admins' only; reports to review are
+    /// for people who moderate (the outcome of their own report is everyone's).
+    #[must_use]
+    pub const fn shown_to(self, admin: bool, moderator: bool) -> bool {
+        match self {
+            Self::ReportReceived => moderator,
+            _ => !matches!(self.group(), Group::Admin) || admin,
         }
     }
 
@@ -152,6 +183,10 @@ impl Type {
                 | Self::SignInLink
                 | Self::AccessRestored
                 | Self::AccountMerged
+                // #1328: an ownership offer, and SM-6's admin actions on your account, always reach you.
+                | Self::OwnershipInvitationReceived
+                | Self::ProfilePictureRemoved
+                | Self::FtLoginHiddenByAdmin
         )
     }
 
@@ -196,6 +231,7 @@ impl Type {
                 | Self::SupportTicketClosed
                 | Self::CommunityContentRemoved
                 | Self::ProfilePictureRemoved
+                | Self::FtLoginHiddenByAdmin
                 | Self::SignInMethodChanged
                 | Self::TwoFactorReset
                 | Self::AccessRestored
@@ -237,7 +273,11 @@ mod tests {
         assert_eq!(Type::CommunityRulesUpdated.group(), Group::People);
         assert_eq!(Type::AccountMerged.group(), Group::Account);
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
-        assert_eq!(Type::ReportHandled.group(), Group::Clubs);
+        assert_eq!(Type::ReportHandled.group(), Group::Moderation);
+        assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
+        assert!(!Type::TwoFactorLockouts.shown_to(false, true) && Type::TwoFactorLockouts.shown_to(true, false));
+        assert!(!Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));
+        assert!(Type::ReportHandled.shown_to(false, false) && Type::NewPost.shown_to(false, false));
         assert_eq!(Type::NewPost.group(), Group::Clubs);
         assert!(Type::PasswordResetLink.locked() && !Type::TwoFactorLockouts.locked());
         assert!(Type::TwoFactorLockouts.security() && Type::SignInLink.security() && !Type::AccountMerged.security());
@@ -245,11 +285,20 @@ mod tests {
         assert_eq!(Type::SupportTicketReceived.defaults(), (false, true));
     }
 
+    /// SM-6 (#1328): admin actions on your account and an ownership offer always reach you. `ACCOUNT_DISABLED`,
+    /// `CLUB_MEMBERSHIP_REMOVED` and `CLUB_ROLES_CHANGED` join this list (and `locked()`) in the PRs that add them.
+    #[test]
+    fn what_must_reach_you_is_locked() {
+        for name in ["OWNERSHIP_INVITATION_RECEIVED", "PROFILE_PICTURE_REMOVED", "FT_LOGIN_HIDDEN_BY_ADMIN"] {
+            assert!(Type::parse(name).is_some_and(Type::locked), "{name} must be locked");
+        }
+    }
+
     #[test]
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (21, 3));
+        assert_eq!((on, never.len()), (22, 3));
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         assert!(Type::ALL.iter().filter(|t| t.locked() && t.pushable()).all(|t| t.push_default()), "locked ones push");
         assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());
