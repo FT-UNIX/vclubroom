@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { type ClubEvent, type RsvpStatus, useRsvp } from "./api";
-import { describeError } from "@/shared/api/errors";
 
 const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] = [
   { status: "GOING", label: "Going", icon: CheckIcon },
