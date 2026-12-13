@@ -2,6 +2,7 @@ package pt.vclubroom.report.application;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,7 +45,12 @@ public class ReportService {
     static final Set<String> REASONS = Set.of("SPAM", "HARASSMENT", "INAPPROPRIATE", "OTHER");
 
     /** conversationId: a direct message's conversation (E27-S04), which only its participants may report from. */
-    private record Target(UUID clubId, UUID channelId, UUID conversationId, UUID authorId, String excerpt, String link, boolean deleted) { }
+    private record Target(UUID clubId, UUID channelId, UUID conversationId, UUID authorId, String excerpt, String link, boolean deleted,
+                          String text, List<UUID> mediaIds, Instant editedAt) {
+        Target(UUID clubId, UUID channelId, UUID conversationId, UUID authorId, String excerpt, String link, boolean deleted) {
+            this(clubId, channelId, conversationId, authorId, excerpt, link, deleted, null, List.of(), null);
+        }
+    }
 
     private final JdbcTemplate jdbc;
     private final ForumContent forum;
@@ -61,13 +67,16 @@ public class ReportService {
     private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
     private final pt.vclubroom.identity.api.ProfilePictures pictures;
 
+    private final pt.vclubroom.media.api.MediaCatalog media;
+
     ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations,
                   pt.vclubroom.community.api.CommunityContent community, UserDirectory users,
                   ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events,
                   pt.vclubroom.audit.api.AuditTrail audit, Clock clock,
                   pt.vclubroom.club.api.ClubCatalog clubs, pt.vclubroom.emoji.api.EmojiCatalog customEmoji,
-                  pt.vclubroom.identity.api.ProfilePictures pictures) {
+                  pt.vclubroom.identity.api.ProfilePictures pictures, pt.vclubroom.media.api.MediaCatalog media) {
         this.pictures = pictures;
+        this.media = media;
         this.clubs = clubs;
         this.customEmoji = customEmoji;
         this.audit = audit;
@@ -102,13 +111,15 @@ public class ReportService {
         var picture = "PROFILE_PICTURE".equals(targetType) ? pictures.current(target.authorId())       // E42-S02: as it is now
             .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "They don't show a picture anymore.")) : null;
         UUID id = UUID.randomUUID();
+        Instant now = clock.instant();
         int inserted = jdbc.update("""
             insert into report.reports (id, reporter_id, target_type, target_id, club_id, target_author_id, reason, details, created_at,
-                                        picture_ref, picture_url)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing""",
+                                        picture_ref, picture_url, snapshot_text, snapshot_media, snapshot_at)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing""",
             id, actor.userId(), targetType, targetId, target.clubId(), target.authorId(), reason,
-            details == null || details.isBlank() ? null : details.strip(), Timestamp.from(clock.instant()),
-            picture == null ? null : picture.ref(), picture == null ? null : picture.url());
+            details == null || details.isBlank() ? null : details.strip(), Timestamp.from(now),
+            picture == null ? null : picture.ref(), picture == null ? null : picture.url(),
+            target.text(), target.mediaIds().toArray(UUID[]::new), target.text() == null ? null : Timestamp.from(now));   // #1237
         if (inserted == 0) {
             throw new ConflictException("ALREADY_REPORTED", "You've already reported this. Moderators will look at it.");
         }
@@ -287,17 +298,17 @@ public class ReportService {
     private Optional<Target> resolve(String type, String id) {
         try {
             return switch (type) {
-                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted()));
-                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted()));
-                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), null, r.deleted()));
+                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
+                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
+                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), null, r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
                 case "COMMUNITY_POST" -> community.post(UUID.fromString(id))
-                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), r.link(), r.gone()));
+                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), r.link(), r.gone(), r.text(), r.mediaIds(), r.editedAt()));
                 case "ROOM_MESSAGE" -> community.roomMessage(Long.parseLong(id))
-                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), null, r.gone()));
+                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), null, r.gone(), r.text(), r.mediaIds(), r.editedAt()));
                 case "EMOJI" -> customEmoji.find(UUID.fromString(id))
                     .map(e -> new Target(e.clubId(), null, null, e.addedBy(), ":" + e.name() + ":", null, false));
                 case "DIRECT_MESSAGE" -> conversations.message(Long.parseLong(id))
-                    .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted()));
+                    .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted(), r.text(), r.mediaIds(), r.editedAt()));
                 default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, null, u.id(), null, AppLinks.profile(u.login()), false));
             };
         } catch (IllegalArgumentException e) {                         // not a uuid / not a number
@@ -324,6 +335,31 @@ public class ReportService {
         return target.channelId() != null && !access.channelExists(target.channelId());
     }
 
+    /**
+     * #1237: what was reported, as it was at report time, and whether it changed since (DELETED, else EDITED when edited
+     * after the copy was taken); null when nothing was copied (people, pictures, emoji, reports from before the copies).
+     */
+    private ReportView.Snapshot snapshot(Map<String, Object> row, Target now) {
+        Timestamp at = (Timestamp) row.get("snapshot_at");
+        if (at == null) {
+            return null;
+        }
+        List<UUID> ids = uuids(row.get("snapshot_media"));
+        Map<UUID, pt.vclubroom.media.api.MediaView> files = ids.isEmpty() ? Map.of() : media.resolve(ids);
+        String changed = now.deleted() ? "DELETED"
+            : now.editedAt() != null && now.editedAt().isAfter(at.toInstant()) ? "EDITED" : null;
+        return new ReportView.Snapshot((String) row.get("snapshot_text"),
+            ids.stream().map(files::get).filter(java.util.Objects::nonNull).toList(), at.toInstant(), changed);
+    }
+
+    private static List<UUID> uuids(Object array) {
+        try {
+            return array == null ? List.of() : List.of((UUID[]) ((java.sql.Array) array).getArray());
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** viewer null: an admin's queue (people only); otherwise only what the viewer may read. */
     private List<ReportView> views(List<Map<String, Object>> rows, Actor viewer) {
         Map<UUID, UserSummary> authors = users.findByIds(rows.stream().map(r -> (UUID) r.get("target_author_id")).distinct().toList());
@@ -341,7 +377,8 @@ public class ReportService {
             return new ReportView((UUID) r.get("id"), type, targetId, (UUID) r.get("club_id"),
                 authors.get((UUID) r.get("target_author_id")), (String) r.get("reason"), (String) r.get("details"),
                 t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant(), (String) r.get("picture_url"),
-                r.get("sent_to_admins_at") != null || Boolean.TRUE.equals(r.get("sent_any")));
+                r.get("sent_to_admins_at") != null || Boolean.TRUE.equals(r.get("sent_any")),
+                snapshot(r, t));
         }).filter(java.util.Objects::nonNull).toList();
     }
 }

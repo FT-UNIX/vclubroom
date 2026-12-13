@@ -169,6 +169,35 @@ class ReportIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbcTemplate.queryForObject("select count(*) from notification.notifications where recipient_id = ? and body = ?", Integer.class, admin.id(), "A moderator sent it to admins.") == 1);
     }
 
+    /** #1237: handlers see what was reported as it was then, and whether it was edited or deleted since. */
+    @Test
+    void aReportKeepsACopyOfWhatWasReported() throws Exception {
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), member, "{\"title\":\"Meet me\",\"body\":\"at the door, or else\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        report(founder, "POST", postId).andExpect(status().isCreated());
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].snapshot.text").value("Meet me\n\nat the door, or else"))
+            .andExpect(jsonPath("$[0].snapshot.at").isNotEmpty())
+            .andExpect(jsonPath("$[0].snapshot.changed").doesNotExist());
+
+        jdbcTemplate.update("update forum.posts set body = 'hello', edited_at = now() + interval '1 second' where id = ?::uuid", postId);
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].excerpt").value("Meet me — hello"))
+            .andExpect(jsonPath("$[0].snapshot.text").value("Meet me\n\nat the door, or else"))
+            .andExpect(jsonPath("$[0].snapshot.changed").value("EDITED"));
+
+        jdbcTemplate.update("update forum.posts set status = 'DELETED', deleted_at = now(), deleted_by = author_id where id = ?::uuid", postId);
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[0].deleted").value(true))
+            .andExpect(jsonPath("$[0].snapshot.text").value("Meet me\n\nat the door, or else"))
+            .andExpect(jsonPath("$[0].snapshot.changed").value("DELETED"));
+
+        String person = JsonPath.read(report(founder, "USER", member.id().toString()).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject(
+            "select snapshot_at from report.reports where id = ?::uuid", java.sql.Timestamp.class, person)).isNull();
+    }
+
     /**
      * #376: a report whose channel no longer exists (only a database change can do that: channels are archived, never
      * deleted) stays in the moderators' queue as gone, and they can close it.

@@ -9,7 +9,7 @@ import java.util.UUID;
 public interface ForumContent {
 
     /** link: the app's route to it (/posts/<id>). deleted: true when it was removed since. */
-    record ContentRef(UUID clubId, UUID channelId, UUID authorId, String excerpt, String link, boolean deleted) { }
+    record ContentRef(UUID clubId, UUID channelId, UUID authorId, String excerpt, String link, boolean deleted, String text, java.util.List<UUID> mediaIds, java.time.Instant editedAt) { }
 
     Optional<ContentRef> post(UUID postId);
 
