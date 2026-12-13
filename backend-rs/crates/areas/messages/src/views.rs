@@ -136,7 +136,8 @@ impl Page {
         let ids: Vec<i64> = rows.iter().map(|m| m.id).collect();
         let quoted_ids: Vec<i64> = rows.iter().filter_map(|m| m.reply_to_id).collect();
         let quoted = self::rows(conn, &quoted_ids).await?;
-        let conversations: Vec<Uuid> = rows.iter().map(|m| m.conversation_id).collect::<HashSet<_>>().into_iter().collect();
+        let conversations: Vec<Uuid> =
+            rows.iter().map(|m| m.conversation_id).collect::<HashSet<_>>().into_iter().collect();
         let joined = sqlx::query!(
             "SELECT conversation_id, user_id, joined_at FROM conversation.participants WHERE conversation_id = ANY($1)",
             &conversations
@@ -211,7 +212,7 @@ impl Page {
                     author: if before { None } else { self.people.get(&q.author_id).cloned() },
                     body: (!before && q.deleted_at.is_none())
                         .then(|| rules::preview(&rules::plain(&q.body, &self.logins), REPLY_PREVIEW)),
-                    deleted: q.deleted_at.is_some(),
+                    deleted: !before && q.deleted_at.is_some(), // nothing of it, not even that it went
                     before_you_joined: before,
                 }
             }),
