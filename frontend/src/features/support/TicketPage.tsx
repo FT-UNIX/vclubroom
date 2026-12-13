@@ -1,4 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
+import { BackLink } from "@/shared/ui/BackLink";
 import { useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -62,9 +63,9 @@ export function TicketPage() {
 
   return (
     <>
-      <Link to="/support" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <BackLink to="/support" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" aria-hidden="true" /> My tickets
-      </Link>
+      </BackLink>
       <div className="max-w-3xl">{/* the status sits with the ticket, not at the window's edge (#822) */}
         <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}
                     description={`${ticket.ref} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}

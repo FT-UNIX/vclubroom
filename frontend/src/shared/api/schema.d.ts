@@ -3442,6 +3442,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calendar/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1180: the next scheduled events from `after` (default now), however far away, soonest first. */
+        get: {
+            parameters: {
+                query?: {
+                    after?: string;
+                    limit?: number;
+                    scope?: "all" | "mine";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["CalendarItem"][] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/events/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1180: the next scheduled events from `after` (default now), however far away, soonest first. */
+        get: {
+            parameters: {
+                query?: {
+                    after?: string;
+                    limit?: number;
+                    scope?: "all" | "mine";
+                };
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["CalendarItem"][] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendar": {
         parameters: {
             query?: never;
@@ -3768,6 +3838,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/members/{userId}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1185: Remove and block (MEMBER_REMOVE). Works on non-members too. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string; userId: string };
+                cookie?: never;
+            };
+            requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
+            responses: {
+                204: {
+                    headers: { [name: string]: unknown };
+                    content?: never;
+                };
+            };
+        };
+        /** @description #1185: Unblock. 404 NOT_BLOCKED. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string; userId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                204: {
+                    headers: { [name: string]: unknown };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/blocked-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1185: Blocked from {club}, newest first (MEMBER_REMOVE). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["BlockedMember"][] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/members/{userId}": {
         parameters: {
             query?: never;
@@ -3888,6 +4035,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BlockedMember: {
+            /** Format: uuid */
+            userId?: string;
+            login?: string;
+            displayName?: string;
+            avatarUrl?: string;
+            /** Format: uuid */
+            blockedBy?: string;
+            /** Format: date-time */
+            blockedAt?: string;
+        };
         PublishRequest: {
             /** Format: int32 */
             baseVersion: number;
@@ -4037,13 +4195,13 @@ export interface components {
         };
         PreferenceRequest: {
             /** @enum {string} */
-            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
+            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
             inApp?: boolean;
             email?: boolean;
         };
         PreferenceView: {
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
             inApp?: boolean;
             email?: boolean;
             defaultInApp?: boolean;
@@ -4395,13 +4553,17 @@ export interface components {
         GoalBadge: {
             /** @enum {string} */
             kind?: "FIRST_FINISH" | "FINISHER" | "EARLY_BIRD" | "STREAK_7" | "STREAK_30" | "STREAK_100";
-            /** Format: uuid */
-            clubId?: string;
-            clubSlug?: string;
-            clubName?: string;
+            /**
+             * Format: uuid
+             * @description #1092: the club and the goal's title are null when the viewer may not know the club (by hand:
+             * the snapshot doesn't mark them nullable, as for InviteLinkPreview.clubName)
+             */
+            clubId?: string | null;
+            clubSlug?: string | null;
+            clubName?: string | null;
             /** Format: date-time */
             earnedAt?: string;
-            goalTitle?: string;
+            goalTitle?: string | null;
             cadence?: string;
         };
         GoalBadges: {
@@ -4838,6 +5000,8 @@ export interface components {
             slug?: string;
         };
         ClubResponse: {
+            /** Hand-written until #888: a hidden club, whose pages are for its members only */
+            hidden?: boolean;
             /** @description Admin lists only (E34-S06): the club has no active owner */
             ownerless?: boolean;
             /** Format: uuid */
@@ -5418,7 +5582,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "PROFILE_PICTURE_REMOVED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED";
             title?: string;
             body?: string;
             link?: string;
@@ -5574,6 +5738,11 @@ export interface components {
             size?: number;
             /** Format: int64 */
             totalElements?: number;
+        };
+        /** #1185: a moderator's removal: the rule ("Rule 9: No spam, scams or piracy") or the "Something else" text, and a note. */
+        RemovalRequest: {
+            reason?: string;
+            note?: string;
         };
         ReportView: {
             /** Format: uuid */
@@ -10480,7 +10649,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
         responses: {
             /** @description No Content */
             204: {
@@ -11013,7 +11182,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
         responses: {
             /** @description No Content */
             204: {
@@ -12502,7 +12671,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
         responses: {
             /** @description No Content */
             204: {

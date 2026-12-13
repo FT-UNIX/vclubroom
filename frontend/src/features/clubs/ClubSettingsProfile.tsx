@@ -2,7 +2,7 @@ import { ImageIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { type MediaPurpose, uploadMedia } from "@/features/media";
+import { type MediaPurpose, uploadMedia, UploadTooLarge } from "@/features/media";
 import { ApiError } from "@/shared/api/errors";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -178,9 +178,9 @@ function ImageField({ label, purpose, picked, onPicked, preview }: {
     try {
       const mediaId = await uploadMedia(file, purpose, (progress) => onPicked({ previewUrl, uploading: true, progress }));
       onPicked({ previewUrl, mediaId, uploading: false, progress: 100 });
-    } catch {
+    } catch (caught) {
       onPicked(null);
-      setError("The upload failed. Please try again.");
+      setError(caught instanceof UploadTooLarge ? caught.message : "The upload failed. Please try again.");
     }
   }
 

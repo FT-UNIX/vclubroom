@@ -38,7 +38,8 @@ public class ActivityRecorder {
 
     /**
      * Founding a club is its NEW_CLUB activity, not a join. U-20: a join to a club that isn't open is private (friends
-     * don't see it) unless the person shares those joins; decided now, so the setting never reveals earlier joins.
+     * don't see it) unless the person shares those joins; decided now, so the setting never reveals earlier joins. It's
+     * also kept as a closed join, so turning the setting off later hides it again (#1351, PV-3).
      */
     @ApplicationModuleListener
     void on(MemberJoined e) {
@@ -46,7 +47,7 @@ public class ActivityRecorder {
             boolean open = clubs.findByIds(java.util.Set.of(e.clubId())).values().stream()
                 .anyMatch(c -> c.joinPolicy() == pt.vclubroom.club.api.JoinPolicy.OPEN);
             boolean hidden = !open && !sharing.sharesClosedClubJoins(e.userId());
-            record("JOINED_CLUB", e.userId(), e.clubId(), null, e.membershipId(), null, null, e.occurredAt(), hidden);
+            record("JOINED_CLUB", e.userId(), e.clubId(), null, e.membershipId(), null, null, e.occurredAt(), hidden, !open);
         }
     }
 
@@ -73,19 +74,20 @@ public class ActivityRecorder {
     }
 
     private void record(String kind, UUID actorId, UUID clubId, UUID spaceId, UUID targetId, String title, String excerpt, Instant at) {
-        record(kind, actorId, clubId, spaceId, targetId, title, excerpt, at, false);
+        record(kind, actorId, clubId, spaceId, targetId, title, excerpt, at, false, false);
     }
 
     private void record(String kind, UUID actorId, UUID clubId, UUID spaceId, UUID targetId, String title, String excerpt,
-                        Instant at, boolean privateJoin) {
+                        Instant at, boolean privateJoin, boolean closedJoin) {
         if (actorId == null || clubId == null || targetId == null) {
             return;
         }
         jdbc.update("""
-            insert into social.activities (id, kind, actor_id, club_id, space_id, target_id, title, excerpt, at, private_join)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (kind, target_id) do nothing""",
+            insert into social.activities (id, kind, actor_id, club_id, space_id, target_id, title, excerpt, at, private_join,
+                                           closed_join)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (kind, target_id) do nothing""",
             UUID.randomUUID(), kind, actorId, clubId, spaceId, targetId, clip(title, 200), clip(excerpt, 300),
-            Timestamp.from(at == null ? clock.instant() : at), privateJoin);
+            Timestamp.from(at == null ? clock.instant() : at), privateJoin, closedJoin);
     }
 
     private static String clip(String text, int max) {

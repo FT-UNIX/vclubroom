@@ -51,8 +51,8 @@ class IdentityNotificationListener {
     void on(TwoFactorReset e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.TWO_FACTOR_RESET,
             "Two-factor sign-in was turned off on your account",
-            "An administrator reset it on " + day.format(e.at()) + ", after a request about a lost phone. If you didn't "
-                + "ask for this, tell us now through Help & feedback. Turn it on again in Settings › Two-factor sign-in.",
+            "An administrator reset it on " + day.format(e.at()) + ", after a request about a lost phone. "
+                + "If this wasn't you, change your password and tell us. Turn it on again in Settings › Two-factor sign-in.",
             AppLinks.securitySettings(), Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
@@ -68,7 +68,7 @@ class IdentityNotificationListener {
                 Set.of(e.userId()));
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
-            "An admin helped you get back into your account using " + method + ". If you didn't ask for this, tell us right away through Help & feedback.",
+            "An admin helped you get back into your account using " + method + ". If this wasn't you, change your password and tell us.",
             AppLinks.securitySettings(), Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
@@ -79,14 +79,14 @@ class IdentityNotificationListener {
         String key = "ACCOUNT_MERGED:" + e.mergedId() + ":" + e.at().toEpochMilli();
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your accounts were merged",
             "An admin merged your other account, " + e.mergedLogin() + ", into this one (" + e.keptLogin() + "). Its clubs, posts, "
-                + "messages and friends are here now, and it can't be used any more. If you didn't ask for this, tell us right away through Help & feedback.",
+                + "messages and friends are here now, and it can't be used any more. If this wasn't you, change your password and tell us.",
             AppLinks.securitySettings(), Map.of("mergedLogin", e.mergedLogin()), key), Set.of(e.keptId()));
         if (!e.tellClosed()) {
             return;
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your account was merged",
             "An admin merged this account, " + e.mergedLogin() + ", into your other account, " + e.keptLogin() + ". Log in as "
-                + e.keptLogin() + " from now on: everything is there. If you didn't ask for this, tell us right away through Help & feedback.",
+                + e.keptLogin() + " from now on: everything is there. If this wasn't you, change your password and tell us.",
             AppLinks.login(), Map.of("keptLogin", e.keptLogin()), key + ":closed"), Set.of(e.mergedId()));
     }
 
@@ -111,7 +111,7 @@ class IdentityNotificationListener {
             default -> "Your password was changed";
         };
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
-            "This happened on " + day.format(e.at()) + ". If it wasn't you, tell us now through Help & feedback.",
+            "This happened on " + day.format(e.at()) + ". If this wasn't you, change your password and tell us.",
             AppLinks.securitySettings(), Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }

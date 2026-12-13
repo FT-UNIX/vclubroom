@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fortyTwoFailure } from "./fortyTwoErrors";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -45,11 +46,13 @@ export function SignInMethodsCard() {
   useEffect(() => {                                                      // back from 42
     if (params.get("linked") === "forty-two") toast.success("42 is linked. You can log in with it from now on.");
     if (params.get("link-error") === "forty-two") {
-      toast.error("This 42 login is linked to another Clubroom account. Log in to that account, or ask an admin to merge them.");
+      // FD-1: the backend says why (?reason=, the same codes as Log in)
+      toast.error(fortyTwoFailure(params.get("reason") ?? "linked_elsewhere")!.line);
     }
     if (params.has("linked") || params.has("link-error")) {
       params.delete("linked");
       params.delete("link-error");
+      params.delete("reason");
       setParams(params, { replace: true });
     }
   }, [params, setParams]);

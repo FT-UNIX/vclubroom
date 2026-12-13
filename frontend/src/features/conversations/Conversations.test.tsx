@@ -145,7 +145,7 @@ describe("ConversationPage (E27-S02)", () => {
       { params: { path: { conversationId: "c1" } }, body: { body: "on my way", mediaIds: [], clientNonce: expect.any(String) } }));
   });
 
-  it("starts each conversation afresh: no draft, reply or unsent message carries over to the next (#951)", async () => {
+  it("keeps each conversation's draft, reply and unsent message to itself, and brings them back (#951, WA-2, #1155)", async () => {
     backend(answers);
     vi.mocked(api.POST).mockImplementation(((path: string) => path.endsWith("/messages")         // only the send fails
       ? Promise.reject(new Error("offline")) : Promise.resolve({ data: {} })) as never);
@@ -170,6 +170,45 @@ describe("ConversationPage (E27-S02)", () => {
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();   // c1's failed send isn't c2's to retry
     expect(screen.queryByText("for c1 only")).toBeNull();
     expect(screen.queryByText(/replying to/i)).toBeNull();
+    fireEvent.change(box(), { target: { value: "c2's own words" } });
+
+    await router.navigate("/messages/c1");                                // back: all of c1's is there again
+    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe("half a thought"));
+    expect(screen.getByText(/replying to/i)).toBeTruthy();
+    expect(screen.getByText("for c1 only")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));      // and Retry still sends to c1
+    const toC1 = () => (vi.mocked(api.POST).mock.calls as unknown as [string, { params?: { path?: { conversationId?: string } } }][])
+      .filter(([path, init]) => path.endsWith("/messages") && init.params?.path?.conversationId === "c1");
+    await waitFor(() => expect(toC1()).toHaveLength(2));
+
+    await router.navigate("/messages/c2");
+    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe("c2's own words"));
+  });
+
+  it("keeps a send that fails while I'm in another conversation, marked not sent, in its own (#1155)", async () => {
+    backend(answers);
+    let fail!: (e: Error) => void;
+    vi.mocked(api.POST).mockImplementation(((path: string) => path.endsWith("/messages")
+      ? new Promise((_, reject) => { fail = reject; }) : Promise.resolve({ data: {} })) as never);
+    let router!: TestRouterHandle;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/messages/c2" path="/messages/:id" onReady={(r) => { router = r; }}><ConversationPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    const box = () => screen.getByRole("textbox", { name: "Write a message" });
+    await screen.findByRole("list", { name: "Messages" });
+    await router.navigate("/messages/c1");
+    await screen.findByRole("list", { name: "Messages" });
+    fireEvent.change(box(), { target: { value: "sent on the way out" } });
+    fireEvent.keyDown(box(), { key: "Enter" });                          // still sending when I leave
+    await router.navigate("/messages/c2");
+    await waitFor(() => expect(screen.queryByText("sent on the way out")).toBeNull());
+    fail(new Error("offline"));                                           // fails while c1 is off screen
+
+    await router.navigate("/messages/c1");
+    expect(await screen.findByText("sent on the way out")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /retry/i })).toBeTruthy();
   });
 
   it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {

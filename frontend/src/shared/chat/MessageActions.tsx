@@ -1,7 +1,8 @@
-import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, LinkIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
+import { SheetHandle } from "@/shared/ui/SheetHandle";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/shared/ui/dialog";
 import {
@@ -63,6 +64,9 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = () => { opener.current = document.activeElement as HTMLElement | null; setSheet(true); };
   const returnFocus = () => {
+    // #1176: Reply put the cursor in the composer (and the keyboard up, on a phone): leave it there
+    const now = document.activeElement as HTMLElement | null;
+    if (now?.matches("[data-composer]")) return now;
     const before = opener.current;
     if (before?.isConnected && row.current?.contains(before)) return before;
     // with a mouse the toolbar's current button; on touch, where the toolbar isn't rendered, the button that opens the sheet
@@ -130,8 +134,9 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
     ref: row,
     onPointerDown: (event: ReactPointerEvent) => {
       if (event.pointerType !== "touch") return;
-      // links, buttons, fields and players keep their own long-press
-      if ((event.target as Element).closest("a, button, input, textarea, video, audio, [role=dialog]")) return;
+      // PK-3 (#1176): anywhere on the row, pictures and links included (a tap still opens them). Only fields and
+      // players keep their own long press.
+      if ((event.target as Element).closest("input, textarea, video, audio, [role=dialog]")) return;
       fired.current = false;
       start.current = { x: event.clientX, y: event.clientY };
       timer.current = window.setTimeout(() => {
@@ -150,6 +155,8 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
     onPointerCancel: lift,
     // the browser's own long-press menu (and text selection) would cover the sheet
     onContextMenu: (event: React.MouseEvent) => { if (fired.current || start.current) event.preventDefault(); },
+    // iOS: no link or picture preview of its own on a long press, which would cover the sheet (and never let it open)
+    style: { WebkitTouchCallout: "none" } as const,
 
   } : {};
 
@@ -262,6 +269,8 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
   /** The message is too tall to show lit above the sheet: quote it in one line. */
   quote: boolean;
 }) {
+  // PK-3: a message with a link offers it on its own (the first one)
+  const link = spec.copyText?.match(/https?:\/\/[^\s<>"]+/)?.[0];
   const [full, setFull] = useState(false);
   const close = () => { onOpenChange(false); setFull(false); };
   const then = (action?: () => void) => () => { close(); action?.(); };
@@ -274,7 +283,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         <DialogTitle className="sr-only">{name}</DialogTitle>
         {/* E58-S13 (PT-6): a visible Close, 44 px, beside the handle; Escape and tapping the dim close it too */}
         <div className="relative mb-1 flex h-11 items-start justify-center">
-          <span aria-hidden="true" className="mt-0.5 h-1.5 w-9 rounded-full bg-border" />
+          <SheetHandle onClose={close} button={false} className="mt-0.5" />
           <DialogClose render={<Button variant="ghost" size="icon" aria-label="Close" className="absolute -top-1 right-2 size-11 text-muted-foreground" />}>
             <XIcon aria-hidden="true" className="size-5" />
           </DialogClose>
@@ -307,6 +316,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         <div className="py-1">
           {spec.onReply && <button type="button" onClick={then(spec.onReply)} className={sheetRow}><CornerUpLeftIcon aria-hidden="true" /> Reply</button>}
           {spec.copyText && <button type="button" onClick={then(() => void copy(spec.copyText!))} className={sheetRow}><CopyIcon aria-hidden="true" /> Copy text</button>}
+          {link && <button type="button" onClick={then(() => void copy(link))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
           {spec.onEdit && <button type="button" onClick={then(spec.onEdit)} className={sheetRow}><PencilIcon aria-hidden="true" /> Edit</button>}
           {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report</button>}
           {spec.more?.map((item) => (

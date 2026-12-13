@@ -1,4 +1,5 @@
-import { KeyRoundIcon, SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
+import { KeyRoundIcon, SearchIcon, UserPlusIcon } from "lucide-react";
+import { NoResults } from "@/shared/ui/NoResults";
 import { useDeferredValue, useState } from "react";
 import { useSearchParams, Link } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -11,7 +12,6 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
@@ -65,7 +65,7 @@ export function UsersPage() {
       </div>
       {isPending && <Skeleton className="h-24" />}
       {failedLoad(users, "people")}
-      {data?.items?.length === 0 && <EmptyState icon={UsersIcon} title="Nobody matches" />}
+      {data?.items?.length === 0 && <NoResults query={query} onClear={query ? () => setQuery("") : undefined} />}
       <ul aria-label="Users" className="space-y-2">
         {data?.items?.map((user) => {
           const self = user.id === me?.id;

@@ -1,5 +1,9 @@
 //! Badges on profiles (Java's `GoalBadges`, E36-S03), per club. "Show my badges on my profile" is on unless the
 //! person turned it off; they always see their own.
+//!
+//! A badge names its club and goal only to a viewer who may know the club (#1092, PS-1), exactly the rule of a
+//! profile's club list (Java's `ProfileService`): an active club the viewer is in too, or one the person owns. Others
+//! see "A club badge": no club, no goal title. When hidden clubs come (hidden-clubs.md), both rules change together.
 
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -27,17 +31,38 @@ pub async fn of(conn: &mut PgConnection, viewer: Uuid, person: Uuid) -> Result<B
     club_ids.sort_unstable();
     club_ids.dedup();
     let clubs = clubs::find_many(&mut *conn, &club_ids).await?;
+    let known: std::collections::HashSet<Uuid> = if me {
+        club_ids.iter().copied().collect()
+    } else {
+        sqlx::query_scalar!(
+            r#"SELECT c.id AS "id!" FROM club.clubs c WHERE c.id = ANY($1) AND c.status = 'ACTIVE' AND (
+                 EXISTS (SELECT 1 FROM membership.memberships m
+                            WHERE m.club_id = c.id AND m.user_id = $2 AND m.status = 'ACTIVE')
+                 OR EXISTS (SELECT 1 FROM membership.memberships m
+                            JOIN membership.membership_roles mr ON mr.membership_id = m.id
+                            JOIN membership.club_roles r ON r.id = mr.role_id
+                            WHERE m.club_id = c.id AND m.user_id = $3 AND m.status = 'ACTIVE' AND r.system_role = 'OWNER'))"#,
+            &club_ids,
+            viewer,
+            person
+        )
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect()
+    };
     let badges = rows
         .into_iter()
         .filter_map(|r| {
             let club = clubs.get(&r.club_id)?;
+            let named = known.contains(&club.id);
             Some(Badge {
                 kind: r.kind,
-                club_id: club.id,
-                club_slug: club.slug.clone(),
-                club_name: club.name.clone(),
+                club_id: named.then_some(club.id),
+                club_slug: named.then(|| club.slug.clone()),
+                club_name: named.then(|| club.name.clone()),
                 earned_at: r.earned_at,
-                goal_title: r.goal_title,
+                goal_title: if named { r.goal_title } else { None },
                 cadence: r.cadence,
             })
         })

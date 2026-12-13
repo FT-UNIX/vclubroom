@@ -130,7 +130,9 @@ async fn answers_count_and_close_when_the_event_ends_or_is_cancelled() {
 async fn a_group_space_s_events_are_for_its_groups() {
     let Some(w) = world().await else { return };
     let now = OffsetDateTime::now_utc();
-    let group = clubs::testing::group(&w.pool, w.club, &[w.owner.user]).await;
+    // #1082: someone in the group who isn't in the club stays out.
+    let stranger = Actor { user: identity::test_person(&w.pool, "stranger", None).await, admin: false };
+    let group = clubs::testing::group(&w.pool, w.club, &[w.owner.user, stranger.user]).await;
     let space = clubs::testing::space(&w.pool, w.club, "GROUPS", &[group]).await;
     let mut tx = w.pool.begin().await.unwrap();
     let event = events::schedule(
@@ -150,6 +152,7 @@ async fn a_group_space_s_events_are_for_its_groups() {
     let mut conn = w.pool.acquire().await.unwrap();
     assert!(events::get(&mut conn, &files(), w.owner, event, now).await.is_ok(), "in the group");
     assert_eq!(refused(events::get(&mut conn, &files(), w.member, event, now).await), Refusal::SpaceReadDenied);
+    assert_eq!(refused(events::get(&mut conn, &files(), stranger, event, now).await), Refusal::SpaceReadDenied);
 }
 
 #[tokio::test]
@@ -328,4 +331,102 @@ async fn a_sole_owners_events_stay_put() {
         bridge::account_disabled(&w.pool, bridge::AccountDisabled { user_id: w.owner.user }, now).await.unwrap();
     assert_eq!(moved, 0);
     assert_eq!(host_of(&w.pool, event).await, w.owner.user);
+}
+
+/// #1180 (QS-1): a club's next event shows however far ahead it is, and only to people who can read its space.
+#[tokio::test]
+async fn the_next_events_show_however_far_ahead() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let september = schedule(&w, "Back to school", now + Duration::days(200), now).await;
+    let soon = schedule(&w, "Board games", now + Duration::days(20), now).await;
+    schedule(&w, "Last week", now - Duration::days(7), now - Duration::days(30)).await;
+    let mut conn = w.pool.acquire().await.unwrap();
+    let next = calendars::next(&mut conn, w.member, Some(w.club), false, now, 3).await.unwrap();
+    assert_eq!(next.iter().map(|e| e.id).collect::<Vec<_>>(), [soon, september]);
+    let one = calendars::next(&mut conn, w.member, None, true, now + Duration::days(21), 1).await.unwrap();
+    assert_eq!(one.iter().map(|e| e.id).collect::<Vec<_>>(), [september], "my clubs, after a date");
+    let stranger = Actor { user: identity::test_person(&w.pool, "stranger", None).await, admin: false };
+    assert!(
+        calendars::next(&mut conn, stranger, Some(w.club), false, now, 3).await.unwrap().is_empty(),
+        "members only"
+    );
+}
+
+#[tokio::test]
+async fn the_meeting_link_and_who_can_t_go_are_for_those_going_and_the_hosts() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let mut with_link = form("Online jam", now + Duration::days(1), 2);
+    with_link.online_url = Some("https://meet.invalid/jam".into());
+    let mut tx = w.pool.begin().await.unwrap();
+    let event = events::schedule(&mut tx, &files(), w.owner, w.club, w.space, with_link, None, now).await.unwrap().id;
+    tx.commit().await.unwrap();
+    let feed = feeds::rotate(&w.pool, w.member.user, now).await.unwrap();
+    assert_ne!(feed, "");
+    let link = Some("https://meet.invalid/jam".to_owned());
+
+    // #1119 (CE-1): a reader who isn't going sees that there is a link, not the link; nor does a Maybe's feed.
+    let mut conn = w.pool.acquire().await.unwrap();
+    let seen = events::get(&mut conn, &files(), w.member, event, now).await.unwrap();
+    assert_eq!((seen.online_url.clone(), seen.has_online_url), (None, true));
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::Interested), now).await.unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, None);
+    let ics = feeds::ics(&mut conn, w.member.user, "https://club.invalid", now).await.unwrap();
+    assert!(!ics.contains("meet.invalid"), "{ics}");
+
+    // Going, the link shows everywhere; the host (here also a manager) always sees it.
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::Going), now).await.unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, link);
+    let ics = feeds::ics(&mut conn, w.member.user, "https://club.invalid", now).await.unwrap();
+    assert!(ics.contains("LOCATION:https://meet.invalid/jam"), "{ics}");
+    assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().online_url, link);
+
+    // CE-3: who can't go is for the host and managers only.
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::NotGoing), now).await.unwrap();
+    let all = [Answer::Going, Answer::Interested, Answer::NotGoing];
+    assert!(rsvps::attendees(&mut conn, w.member, event, &all).await.unwrap().is_empty());
+    let hosts_see = rsvps::attendees(&mut conn, w.owner, event, &all).await.unwrap();
+    assert_eq!(
+        hosts_see.iter().map(|a| (a.user.id, a.status)).collect::<Vec<_>>(),
+        [(w.member.user, Answer::NotGoing)]
+    );
+
+    // A host who isn't a manager has the same view while in the club, and loses it on leaving.
+    sqlx::query("UPDATE calendar.events SET created_by = $1 WHERE id = $2")
+        .bind(w.member.user)
+        .bind(event)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, link, "the host");
+    assert_eq!(rsvps::attendees(&mut conn, w.member, event, &all).await.unwrap().len(), 1, "the host sees can't-go");
+    clubs::testing::leave(&w.pool, w.club, w.member.user).await;
+    let after = events::get(&mut conn, &files(), w.member, event, now).await.ok().and_then(|e| e.online_url);
+    assert_eq!(after, None, "a host who left has no link");
+    let after = rsvps::attendees(&mut conn, w.member, event, &all).await.map_or(0, |a| a.len());
+    assert_eq!(after, 0, "nor the can't-go list");
+}
+
+/// #1334 (VS-1): the attendee list leaves out anyone across a block from the reader, either way; the counts don't move.
+#[tokio::test]
+async fn attendees_across_a_block_are_left_out_but_still_counted() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let event = schedule(&w, "Go", now + Duration::hours(3), now).await;
+    let mut tx = w.pool.begin().await.unwrap();
+    rsvps::answer(&mut tx, w.member, event, Some(Answer::Going), now).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut conn = w.pool.acquire().await.unwrap();
+    let going = [Answer::Going];
+    assert_eq!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().len(), 1);
+
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(w.member.user)
+        .bind(w.owner.user)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    assert!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().is_empty(), "they blocked me");
+    assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().going, 1, "the count stays");
 }

@@ -18,6 +18,10 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupM
     @Query("select count(m) > 0 from GroupMember m where m.userId = :userId and m.groupId in :groupIds")
     boolean existsByUserInGroups(@Param("userId") UUID userId, @Param("groupIds") Collection<UUID> groupIds);
 
+    /** #1367 (R2C-21): which of these groups this person is in. */
+    @Query("select m.groupId from GroupMember m where m.userId = :userId and m.groupId in :groupIds")
+    Set<UUID> findGroupIdsOfUser(@Param("userId") UUID userId, @Param("groupIds") Collection<UUID> groupIds);
+
     @Query("select distinct m.userId from GroupMember m where m.groupId in :groupIds")
     Set<UUID> findUserIdsByGroups(@Param("groupIds") Collection<UUID> groupIds);
 

@@ -52,6 +52,26 @@ describe("SecondFactorPage", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("That recovery code isn't right, or was already used.");
     expect(api.POST).toHaveBeenCalledWith("/api/auth/two-factor", { body: { recoveryCode: "abcde-fghjk" } });
+    // PW-C (#1147): what was typed stays, marked, for fixing a typo
+    const field = screen.getByLabelText("Recovery code") as HTMLInputElement;
+    expect(field.value).toBe("abcde-fghjk");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("the app's code uses the number keypad, and Continue says why it waits (#1147)", async () => {
+    renderPage(true);
+    const field = await screen.findByLabelText("Code");
+    expect(field.getAttribute("inputmode")).toBe("numeric");
+    fireEvent.change(field, { target: { value: "123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("alert").textContent).toBe("Enter all 6 digits.");
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("link", { name: "Lost your phone and codes?" })).toHaveLength(1);              // one way out, not two
+  });
+
+  it("offers a way out to someone who lost their phone and their codes (SR-1b)", async () => {
+    renderPage(true);
+    expect((await screen.findByRole("link", { name: "Lost your phone and codes?" })).getAttribute("href")).toBe("/cant-log-in?what=LOST_2FA");
   });
 
   it("goes back to the login form when nothing waits for a code", async () => {

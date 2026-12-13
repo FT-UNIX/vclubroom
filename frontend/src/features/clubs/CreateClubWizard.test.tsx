@@ -47,7 +47,7 @@ describe("CreateClubWizard", () => {
   });
 
   it("walks through the three steps and submits the request", async () => {
-    vi.mocked(api.POST).mockResolvedValueOnce({ data: { id: "c1", name: "Chess Club", status: "PENDING_APPROVAL" } } as never);
+    vi.mocked(api.POST).mockResolvedValueOnce({ data: { id: "c1", name: "Chess Club", slug: "chess-club", status: "PENDING_APPROVAL" } } as never);
     renderWizard();
 
     type("Name", "Chess Club");
@@ -60,10 +60,12 @@ describe("CreateClubWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     expect(await screen.findByText("Step 3 of 3")).toBeTruthy();
-    expect((await screen.findByText("Blitz")).tagName).toBe("STRONG");           // Markdown preview
+    // Markdown preview: the renderer is lazy, slow to load on a busy machine
+    expect((await screen.findByText("Blitz", undefined, { timeout: 5000 })).tagName).toBe("STRONG");
     fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
 
     expect(await screen.findByText("Request sent")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See your request" }).getAttribute("href")).toBe("/c/chess-club");
     expect(api.POST).toHaveBeenCalledWith("/api/clubs", { body: {
       name: "Chess Club", tagline: undefined, description: "**Blitz** on Fridays", category: "Games",
       tags: ["chess", "beginners"],

@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, ArrowRightIcon, CircleAlertIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
+import { BackLink } from "@/shared/ui/BackLink";
 import { useDeferredValue, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -93,9 +94,9 @@ export function MergeAccountsPage() {
 
   return (
     <>
-      <Link to={keep ? `/admin/people?q=${encodeURIComponent(keep.login)}` : "/admin/people"} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 mb-2")}>
+      <BackLink to={keep ? `/admin/people?q=${encodeURIComponent(keep.login)}` : "/admin/people"} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 mb-2")}>
         <ArrowLeftIcon aria-hidden="true" /> People
-      </Link>
+      </BackLink>
       <PageHeader title="Merge accounts" description="Bring someone's duplicate account into the one they keep. Everything moves over, and the other account is closed." />
 
       {failedLoad(previewQuery, "the merge preview")}
@@ -134,7 +135,7 @@ export function MergeAccountsPage() {
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
                   <textarea id="merge-reason" rows={2} maxLength={300} placeholder="A support ticket number, say" value={reason}
                             onChange={(e) => setReason(e.target.value)} aria-describedby="merge-reason-hint"
-                            className="rounded-md border bg-background px-2 py-1" />
+                            className="rounded-md border bg-background px-2 py-1 placeholder:text-muted-foreground" />
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">

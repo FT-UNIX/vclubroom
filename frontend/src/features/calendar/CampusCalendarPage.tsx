@@ -28,7 +28,7 @@ export function CampusCalendarPage() {
           <TabsTrigger value="mine">My clubs</TabsTrigger>
         </TabsList>
       </Tabs>
-      <EventsCalendar items={items} loading={calendar.isPending} failed={failedLoad(calendar, "the events", { compact: true })} showClub onRangeChange={setRange} deadlines={deadlines} />
+      <EventsCalendar items={items} loading={calendar.isPending} failed={failedLoad(calendar, "the events", { compact: true })} showClub onRangeChange={setRange} deadlines={deadlines} next={{ scope }} />
     </>
   );
 }

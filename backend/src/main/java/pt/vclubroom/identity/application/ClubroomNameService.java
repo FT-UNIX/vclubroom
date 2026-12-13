@@ -173,7 +173,8 @@ public class ClubroomNameService {
     /** A new 42 account while logins are hidden: its name is made up from the start (nobody to tell). */
     @Transactional
     public void nameNewAccount(User user) {
-        if (!platformShows() && user.ftLogin() != null && user.handle().equalsIgnoreCase(user.ftLogin())) {
+        boolean hidden = !platformShows() && user.ftLogin() != null && user.handle().equalsIgnoreCase(user.ftLogin());
+        if (hidden || !free(user.handle(), user.id())) {                // taken: someone chose this login as their name
             user.changeHandle(generate(user.displayName(), user.id()), true, clock.instant());
         }
     }

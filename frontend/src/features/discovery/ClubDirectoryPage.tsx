@@ -1,11 +1,11 @@
-import { PlusIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react";
+import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { NoResults } from "@/shared/ui/NoResults";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
 import { useDebounce } from "@/shared/lib/useDebounce";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -121,12 +121,8 @@ export function ClubDirectoryPage() {
       ) : isError && !result ? (
         <ErrorState what="the clubs" onRetry={refetch} retrying={isRefetching} />
       ) : total === 0 ? (
-        <EmptyState
-          icon={SearchXIcon}
-          title="No clubs match"
-          description="Try other words, another category, or include archived clubs."
-          action={<Button variant="outline" onClick={clearFilters}>Clear filters</Button>}
-        />
+        <NoResults query={filters.q} onClear={clearFilters}
+                   clearLabel={[...params.keys()].some((name) => name !== "q") ? "Clear filters" : undefined} />
       ) : (
         <section aria-label="Results" className="space-y-4">
           <p className="text-sm text-muted-foreground">{total} {total === 1 ? "club" : "clubs"}</p>

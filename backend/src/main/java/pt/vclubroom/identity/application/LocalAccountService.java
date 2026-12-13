@@ -79,6 +79,8 @@ public class LocalAccountService {
     @Transactional(readOnly = true)
     public PageResponse<AdminUserView> list(String query, int page, int size) {
         String q = query == null ? "" : query.strip();
+        page = Math.max(page, 0);                                         // #1174: ?page=-1 or ?size=0 were a 500,
+        size = Math.min(Math.max(size, 1), 100);                          // and ?size=100000 read every account
         var found = users.searchAll(q, PageRequest.of(page, size, Sort.by("login")));
         Set<UUID> withSecondFactor = twoFactors.findConfirmedAmong(found.map(User::id).getContent());
         return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()))).getContent(), page, size,
@@ -97,8 +99,10 @@ public class LocalAccountService {
             throw new ConflictException("LOGIN_TAKEN", "Someone already uses the login " + login + ".");
         }
         String email = account.email() == null || account.email().isBlank() ? null : account.email().strip();
-        User user = User.createLocal(login, account.displayName().strip(), email, encode(account.temporaryPassword()),
+        String temporary = encode(account.temporaryPassword());
+        User user = User.createLocal(login, account.displayName().strip(), email, temporary,
             account.admin() ? PlatformRole.ADMIN : PlatformRole.USER, clock.instant());
+        user.temporaryPassword(temporary, clock.instant());   // #1267: only the person knows their password once they're in
         String expected = expectedLogin(account.expectedFortyTwoLogin(), null);
         if (expected != null) {
             user.expectFortyTwoLogin(expected, clock.instant());                          // E37-S02
@@ -199,11 +203,11 @@ public class LocalAccountService {
         };
     }
 
-    /** A new temporary password for a local account; its sessions end. */
+    /** A new temporary password for a local account, which they change after logging in (#1267); its sessions end. */
     @Transactional
     public void resetPassword(UUID userId, String temporaryPassword) {
         User user = requireLocal(load(userId));
-        user.changePasswordHash(encode(temporaryPassword), clock.instant());
+        user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
     }
 

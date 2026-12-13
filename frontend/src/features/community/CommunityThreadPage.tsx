@@ -1,5 +1,6 @@
 import { ArrowLeftIcon } from "lucide-react";
-import { Link, useParams } from "@/shared/navigation";
+import { BackLink } from "@/shared/ui/BackLink";
+import { useParams } from "@/shared/navigation";
 import { CustomEmojiProvider } from "@/features/emoji";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -22,9 +23,9 @@ export function CommunityThreadPage() {
   return (
     <CustomEmojiProvider clubId={null} label="Community">
     <div className="max-w-2xl space-y-4">
-      <Link to="/community" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <BackLink to="/community" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Community
-      </Link>
+      </BackLink>
       {isPending ? <Skeleton className="h-40" /> : failedLoad(isGone(error) ? [] : thread, "this post") ?? (gone || !data?.post ? (
         <EmptyState title="This post isn't available." action={<Link to="/community" className="text-link text-sm underline underline-offset-4">Back to Community</Link>} />
       ) : (

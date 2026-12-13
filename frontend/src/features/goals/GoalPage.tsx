@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
+import { BackLink } from "@/shared/ui/BackLink";
 import { useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "@/shared/navigation";
+import { useNavigate, useOutletContext, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -49,9 +50,9 @@ export function GoalPage() {
 
   return (
     <div className="max-w-2xl space-y-4">
-      <Link to={`/c/${club.slug}/goals`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <BackLink to={`/c/${club.slug}/goals`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Goals
-      </Link>
+      </BackLink>
       <header className="space-y-2">
         <h2 className="text-2xl font-semibold">{goal.title}</h2>
         <p className="text-sm text-muted-foreground">
