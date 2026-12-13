@@ -203,7 +203,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="new-username">Login</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`" />
+          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
