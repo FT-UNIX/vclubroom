@@ -331,6 +331,29 @@ class RealtimeIntegrationTests {
         assertThat(tab.next()).as("a push after the space became members-only").isNull();
     }
 
+    /** #1334: only who has the topic open gets it, on their own queue, and never the excepted. */
+    @Test
+    void aSubscribersPushReachesOpenScreensExceptTheExcepted() throws Exception {
+        String topic = "/topic/channels/" + channelId + "/posts";                       // a PUBLIC space: both may read
+        Tab mine = connect(sessionOf(founder), ORIGIN).subscribe("/user/queue/chat").subscribe(topic);
+        Tab theirs = connect(sessionOf(stranger), ORIGIN).subscribe("/user/queue/chat").subscribe(topic);
+        awaitSubscribed(mine, topic);
+        awaitSubscribed(theirs, topic);
+
+        realtime.toSubscribersOf(topic, java.util.Set.of(stranger.id()), "/queue/chat", "chat.typing", Map.of("x", 1));
+
+        Map<String, Object> got = mine.next();
+        while (got != null && "probe".equals(got.get("type"))) {               // the other tab's probes reach this one too
+            got = mine.next();
+        }
+        assertThat(got).containsEntry("type", "chat.typing");
+        Map<String, Object> theirsGot = theirs.messages.poll(1, TimeUnit.SECONDS);
+        while (theirsGot != null && "probe".equals(theirsGot.get("type"))) {
+            theirsGot = theirs.messages.poll(1, TimeUnit.SECONDS);
+        }
+        assertThat(theirsGot).isNull();
+    }
+
     @Test
     void aPushFromAnotherInstanceArrives() throws Exception {
         String topic = "/topic/channels/" + channelId + "/posts";

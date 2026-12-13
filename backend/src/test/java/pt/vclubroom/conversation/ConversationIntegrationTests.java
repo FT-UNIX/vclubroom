@@ -502,9 +502,8 @@ class ConversationIntegrationTests {
         as(cy, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
 
         as(ada, post("/api/channels/{id}/typing", lounge), "{}").andExpect(status().isNoContent());
-        verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/chat"), eq("chat.typing"), any());
-        verify(realtime, never()).toUser(eq(cy.id()), any(), eq("chat.typing"), any());
-        verify(realtime, never()).toUser(eq(ada.id()), any(), eq("chat.typing"), any());
+        verify(realtime, times(1)).toSubscribersOf(eq("/topic/channels/" + lounge + "/messages"),
+            eq(java.util.Set.of(cy.id(), ada.id())), eq("/queue/chat"), eq("chat.typing"), any());
         verify(realtime, never()).toTopic(eq("/topic/channels/" + lounge + "/messages"), eq("typing"), any());
     }
 

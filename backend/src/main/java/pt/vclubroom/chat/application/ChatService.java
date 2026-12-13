@@ -39,7 +39,6 @@ public class ChatService {
     private final pt.vclubroom.shared.realtime.TypingThrottle typing;
     private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
-    private final pt.vclubroom.space.api.SpaceAudience audience;
     private final pt.vclubroom.identity.api.Blocks blocks;
 
     /** #1334: each reader's own queue, so typing never crosses a block (the channel's topic can't tell readers apart). */
@@ -49,8 +48,7 @@ public class ChatService {
                 ChatMessageAssembler assembler, RealtimePublisher realtime, Clock clock, pt.vclubroom.club.api.ClubCatalog clubs,
                 pt.vclubroom.social.api.Presence presence, pt.vclubroom.identity.api.UserDirectory users,
                 pt.vclubroom.emoji.api.EmojiCatalog customEmoji, org.springframework.jdbc.core.JdbcTemplate jdbc,
-                pt.vclubroom.space.api.SpaceAudience audience, pt.vclubroom.identity.api.Blocks blocks) {
-        this.audience = audience;
+                pt.vclubroom.identity.api.Blocks blocks) {
         this.blocks = blocks;
         this.customEmoji = customEmoji;
         this.jdbc = jdbc;
@@ -99,7 +97,7 @@ public class ChatService {
      */
     @Transactional(readOnly = true)
     public void typing(Actor actor, UUID channelId) {
-        ChannelAccess access = spaceAccess.forChannel(channelId, actor).requireType(ChannelType.CHAT).requireWrite();
+        spaceAccess.forChannel(channelId, actor).requireType(ChannelType.CHAT).requireWrite();
         if (!typing.allow(actor.userId(), channelId) || !presence.showsTyping(actor.userId())) {
             return;
         }
@@ -107,13 +105,12 @@ public class ChatService {
         if (me == null) {
             return;
         }
-        // #1334: to each member who can read the channel, never across a block either way (like conversations).
-        java.util.Set<UUID> hidden = new java.util.HashSet<>(blocks.blockedBy(actor.userId()));
-        hidden.addAll(blocks.blockersOf(actor.userId()));
-        TypingView view = new TypingView(channelId, me);
-        audience.clubMembersWithReadAccess(access.spaceId()).stream()
-            .filter(reader -> !reader.equals(actor.userId()) && !hidden.contains(reader))
-            .forEach(reader -> realtime.toUser(reader, QUEUE, "chat.typing", view));
+        // #1334: only to who has the channel open (its topic, whose subscription checked their read access to the
+        // channel), each on their own queue, never across a block either way, never to myself (F406-2, F406-3).
+        java.util.Set<UUID> except = new java.util.HashSet<>(blocks.blockedBy(actor.userId()));
+        except.addAll(blocks.blockersOf(actor.userId()));
+        except.add(actor.userId());
+        realtime.toSubscribersOf(topic(channelId), except, QUEUE, "chat.typing", new TypingView(channelId, me));
     }
 
     /**

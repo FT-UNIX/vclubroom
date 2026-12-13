@@ -12,4 +12,11 @@ public interface RealtimePublisher {
 
     /** destination is relative to the user prefix, e.g. "/queue/notifications". */
     void toUser(UUID userId, String destination, String type, Object payload);
+
+    /**
+     * #1334: to each user who has topic open right now (on any instance), on their own user destination, except
+     * those listed. For pushes some readers must not get (blocks), and for chatter only open screens need (typing).
+     * The topic's subscription check already decided who may be on it.
+     */
+    void toSubscribersOf(String topic, java.util.Set<UUID> except, String destination, String type, Object payload);
 }
