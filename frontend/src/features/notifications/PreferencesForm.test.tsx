@@ -134,7 +134,7 @@ describe("PreferencesForm", () => {
     expect(shown).toEqual(["Clubs", "Events", "Messages", "Goals", "People", "Moderation", "Account", "Admin"]);
     expect(groups.filter((g) => g !== "BADGES").length).toBe(shown.length);
     expect(screen.getByText("Reports to review, and what happened to yours")).toBeTruthy();
-    expect(screen.getByText(/and invitations to co-own a club\.$/)).toBeTruthy();                    // F407-4
+    expect(screen.getByText(/changes an admin makes to your account, and invitations to co-own a club\.$/)).toBeTruthy();   // F407-4
   });
 });
 
