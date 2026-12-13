@@ -54,7 +54,9 @@ export function ThisDeviceCard() {
   if (isPending) return <Skeleton className="h-20" />;
   const offline = !online && <p className="text-sm text-muted-foreground">You're offline.</p>;
 
-  const on = () => turnOn.mutate(undefined, {
+  // FC2-5: busy buttons are aria-disabled, so focus stays on them; a press while it works does nothing
+  const [turningOn, turningOff, testing] = [turnOn.isPending, turnOff.isPending, test.isPending];
+  const on = () => turningOn ? undefined : turnOn.mutate(undefined, {
     onSuccess: (outcome) => sayOutcome(outcome, offerQuietHours),
     onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Try again", onClick: on } }),
   });
@@ -66,8 +68,8 @@ export function ThisDeviceCard() {
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex items-center gap-2 text-sm"><BellIcon aria-hidden="true" className="size-4" /> Push on this device: On</p>
           {mine && (
-            <Button variant="ghost" size="sm" disabled={!online || test.isPending}
-                    onClick={() => test.mutate(mine.id, { onSuccess: () => setSent("sent"), onError: (e) => toast.error(testFailure(e)) })}>
+            <Button variant="ghost" size="sm" disabled={!online} aria-disabled={testing || undefined}
+                    onClick={() => !testing && test.mutate(mine.id, { onSuccess: () => setSent("sent"), onError: (e) => toast.error(testFailure(e)) })}>
               Send a test
             </Button>
           )}
@@ -75,8 +77,8 @@ export function ThisDeviceCard() {
           {sent === "ask" && (
             <Button variant="link" size="sm" className="h-auto basis-full justify-start p-0" onClick={() => setHelp("test")}>Didn't get it?</Button>
           )}
-          <Button variant="outline" size="sm" disabled={!online || turnOff.isPending}
-                  onClick={() => turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device."), onError: () => toast.error("Couldn't turn off push. Try again.") })}>
+          <Button variant="outline" size="sm" disabled={!online} aria-disabled={turningOff || undefined}
+                  onClick={() => !turningOff && turnOff.mutate(mine?.id, { onSuccess: () => toast("Push is off for this device."), onError: () => toast.error("Couldn't turn off push. Try again.") })}>
             Turn off
           </Button>
         </div>
@@ -84,7 +86,7 @@ export function ThisDeviceCard() {
       {state === "off" && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-auto flex items-center gap-2 text-sm"><BellOffIcon aria-hidden="true" className="size-4" /> Push on this device: Off</p>
-          <Button variant="outline" size="sm" disabled={!online || turnOn.isPending} onClick={on}>Turn on</Button>
+          <Button variant="outline" size="sm" disabled={!online} aria-disabled={turningOn || undefined} onClick={on}>Turn on</Button>
         </div>
       )}
       {state === "blocked" && (
