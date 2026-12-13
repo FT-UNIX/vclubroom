@@ -151,7 +151,7 @@ public class OwnershipService {
         Instant now = clock.instant();
         if (clubBlocks.isBlocked(clubId, userId)) {                     // #1142: picked before a moderator blocked them
             throw new ForbiddenException("CLUB_BLOCKED", "A moderator blocked them from " + clubs.findById(clubId)
-                .map(ClubSnapshot::name).orElse("this club") + ". Unblock them in Members › Blocked first, or pick someone else.");
+                .map(ClubSnapshot::name).orElse("this club") + ". Unblock them in the club's Settings › Blocked first, or pick someone else.");
         }
         Membership membership = memberships.findActive(clubId, userId)
             .orElseGet(() -> admission.admit(clubId, userId, "ADMIN", now));

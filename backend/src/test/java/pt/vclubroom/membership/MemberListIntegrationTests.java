@@ -298,7 +298,7 @@ class MemberListIntegrationTests {
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"userId\":\"" + dan + "\"}"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"))
             .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(
-                ". Unblock them in Members › Blocked first, or pick someone else.")));
+                ". Unblock them in the club's Settings › Blocked first, or pick someone else.")));
     }
 
     /** #1185: a plain removal can carry a reason and note; with none, it says she can join again. */
