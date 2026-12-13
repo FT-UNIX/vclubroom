@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChatRoom, type ChatChannel } from "./ChatRoom";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } }));
 vi.mock("./typing", () => ({ sendChatTyping: vi.fn() }));      // E40-S01: its POST is tested on its own
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -30,7 +33,7 @@ function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentE
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/lounge" path="/lounge"><ChatRoom channel={channel} readFrom={readFrom} /></TestRouter></QueryClientProvider>);
 }
 
-const bodies = () => within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").map((li) => li.querySelector("p:last-child")?.textContent);
+const bodies = () => messageRows(screen.getByRole("list", { name: "Messages" })).map((li) => li.querySelector("p:last-child")?.textContent);
 const push = (type: string, payload: unknown) => act(() => live.handlers.get("/topic/channels/ch2/messages")?.({ type, payload }));
 const pushMine = (type: string, payload: unknown) => act(() => live.handlers.get("/user/queue/chat")?.({ type, payload }));
 const write = (text: string) => {
@@ -145,7 +148,7 @@ describe("ChatRoom", () => {
     vi.mocked(api.PUT).mockResolvedValue({} as never);
     renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, 2);
 
-    const divider = await screen.findByRole("heading", { name: "New messages" });
+    const divider = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-divider="new"]'); if (!found) throw new Error("no divider yet"); return found; });
     expect(divider.nextElementSibling?.textContent).toContain("third");          // E58-S01: right above it
     expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read",
       expect.objectContaining({ params: { path: { channelId: "ch2" } } }));
@@ -168,7 +171,7 @@ describe("ChatRoom", () => {
     renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, null);
 
     await screen.findByText("third");
-    expect(screen.queryByRole("heading", { name: "New messages" })).toBeNull();
+    expect(document.querySelector('[data-divider="new"]')).toBeNull();
   });
 
   it("hears who's typing on my own queue, for this channel only (#1334)", async () => {
