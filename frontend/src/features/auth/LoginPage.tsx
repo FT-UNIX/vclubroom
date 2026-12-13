@@ -23,7 +23,7 @@ import { useMe } from "./useMe";
 import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
 
 const loginSchema = z.object({
-  username: z.string().check(z.trim(), z.minLength(1, "Enter your username.")),
+  username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name.")),
   password: z.string().check(z.minLength(1, "Enter your password.")),
 });
 
@@ -135,7 +135,7 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
       // offline, or our side (a 5xx)
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
-          ? "Invalid username or password."
+          ? "That Clubroom name or password isn't right."
           : failureText(error, { action: "log in" }).text,
       });
     }
@@ -145,7 +145,7 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
     <form onSubmit={onSubmit} noValidate>
       <FieldGroup>
         <Field data-invalid={!!errors.username}>
-          <FieldLabel htmlFor="username">Username</FieldLabel>
+          <FieldLabel htmlFor="username">Clubroom name</FieldLabel>
           <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!errors.username} {...form.register("username")} />
           <FieldError errors={[errors.username]} />
         </Field>

@@ -85,7 +85,7 @@ describe("UsersPage", () => {
     const dialog = await screen.findByRole("dialog");
     const password = (within(dialog).getByLabelText("Temporary password") as HTMLInputElement).value;
     expect(password).toHaveLength(14);
-    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "Omar" } });
+    fireEvent.change(within(dialog).getByLabelText("Clubroom name"), { target: { value: "Omar" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
 
@@ -97,7 +97,7 @@ describe("UsersPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "omar" } });
+    fireEvent.change(within(dialog).getByLabelText("Clubroom name"), { target: { value: "omar" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
     fireEvent.click(within(dialog).getByRole("switch", { name: "Admin" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
@@ -117,7 +117,7 @@ describe("UsersPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "ana" } });
+    fireEvent.change(within(dialog).getByLabelText("Clubroom name"), { target: { value: "ana" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Ana Silva" } });
     fireEvent.change(within(dialog).getByLabelText("Their 42 login (optional)"), { target: { value: "ASilva" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
