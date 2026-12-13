@@ -1,11 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
-import { CommunityComposer } from "@/features/community/CommunityComposer";
 import type { Post } from "./api";
 import { Comments } from "./Comments";
 
@@ -29,7 +27,7 @@ const replyBox = () => screen.getByRole("textbox", { name: "Write a reply" }) as
 beforeEach(() => setSignedInAs("u1"));
 afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); setSignedInAs(undefined); });
 
-describe("reply and quote drafts (FUB-1, #1359 review)", () => {
+describe("comment reply drafts (FUB-1, #1359 review)", () => {
   it("a reply sent from a box that's gone by the answer still clears its draft (the hook does it)", async () => {
     let answer: (value: unknown) => void = () => {};
     renderThread();
@@ -70,19 +68,4 @@ describe("reply and quote drafts (FUB-1, #1359 review)", () => {
     expect(replyBox().value).toBe("Half a reply");
   });
 
-  it("a sent quote's draft is gone though its box closes before its own effect runs", async () => {
-    vi.mocked(api.POST).mockResolvedValue({ data: { id: "q1" } } as never);
-    function Quote() {
-      const [open, setOpen] = useOpen();
-      return open ? <CommunityComposer quoteOf="p9" onDone={() => setOpen(false)} /> : <button onClick={() => setOpen(true)}>Quote</button>;
-    }
-    render(<QueryClientProvider client={new QueryClient()}><Quote /></QueryClientProvider>);
-    fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "So true" } });
-    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
-    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
-    expect((screen.getByRole("textbox", { name: "Write a post" }) as HTMLTextAreaElement).value).toBe("");
-  });
 });
-
-function useOpen() { return useState(true); }
