@@ -143,7 +143,7 @@ export function ChatThread<M extends ThreadMessage>({
   // #1168: the message being answered was deleted meanwhile: it goes as a plain message (same nonce: no second copy)
   const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce).catch((error: unknown) =>
     item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error)),
-  (nonce) => known.has(nonce), resetKey);
+  (nonce) => known.has(nonce), resetKey, me?.id);                         // #1365: kept for me across a reload
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(me?.id, resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
@@ -177,7 +177,7 @@ export function ChatThread<M extends ThreadMessage>({
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
         <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
-          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
+          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Try all again</button>
         </p>
       )}
       <TypingLine names={typing?.names ?? []} />

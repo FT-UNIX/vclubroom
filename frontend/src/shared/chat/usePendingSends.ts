@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { newNonce } from "@/shared/lib/nonce";
+import { readOutbox, writeOutbox } from "./placeDrafts";
 
 /** A message I sent that the server hasn't confirmed yet, shown at once (E58-S02). */
 export type PendingSend<P> = {
@@ -21,10 +22,26 @@ const NONE: PendingSend<unknown>[] = [];
 /** Each message goes, and goes again on Retry, to the place it was written in: the `send` of that moment (#951). */
 const sendOf = new Map<string, (payload: never, nonce: string) => Promise<unknown>>();
 
+/** #1365: whose each place's outbox is, so it's kept in their storage (placeDrafts) and survives a reload. */
+const owners = new Map<string, string>();
+
 function update(place: string, change: (list: PendingSend<unknown>[]) => PendingSend<unknown>[]) {
   const next = change(outboxes.get(place) ?? NONE);
   if (next.length) outboxes.set(place, next); else outboxes.delete(place);
+  writeOutbox(owners.get(place), place, next.map(({ nonce, payload, createdAt }) => ({ nonce, payload, createdAt })));
   listeners.forEach((changed) => changed());
+}
+
+/**
+ * #1365: the first time this page shows a place, what its owner left unsent before a reload comes back as "Not sent",
+ * with Try again: nothing is sent again by itself (errors-offline.md: nothing replays silently).
+ */
+function restore(place: string, owner: string | undefined) {
+  if (!owner || owners.get(place) === owner) return;
+  owners.set(place, owner);
+  if (outboxes.has(place)) return;
+  const saved = readOutbox<PendingSend<unknown>>(owner, place);
+  if (saved.length) outboxes.set(place, saved.map((p) => ({ ...p, error: "" })));
 }
 function subscribe(changed: () => void) {
   listeners.add(changed);
@@ -86,6 +103,7 @@ if (typeof window !== "undefined") window.addEventListener("online", () => { for
 export function forgetOutboxes() {
   generation++;
   outboxes.clear();
+  owners.clear();
   sendOf.clear();
   sending.clear();
 }
@@ -102,9 +120,12 @@ export function forgetOutboxes() {
  */
 export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<unknown>, isKnown: (nonce: string) => boolean,
                                    /** The place's own key (a conversation, a channel); without one, the outbox lasts as long as the hook. */
-                                   place?: string) {
+                                   place?: string,
+                                   /** #1365: whose outbox it is; with a place, it's kept for them across a reload. */
+                                   owner?: string) {
   const own = useId();
   const at = place ?? own;
+  if (place) restore(place, owner);
   const pending = useSyncExternalStore(subscribe, () => outboxes.get(at) ?? NONE, () => NONE) as PendingSend<P>[];
   const latest = useRef(send);
   useEffect(() => { latest.current = send; });

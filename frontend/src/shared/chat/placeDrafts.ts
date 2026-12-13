@@ -10,7 +10,7 @@
  */
 const OLD_DRAFT = "clubroom.draft.";
 const OLD_REPLY = "clubroom.reply.";
-const key = (person: string, kind: "draft" | "reply", place: string) => `clubroom:u:${person}:${kind}.${place}`;
+const key = (person: string, kind: "draft" | "reply" | "outbox", place: string) => `clubroom:u:${person}:${kind}.${place}`;
 
 function storage(): Storage | null {
   try { return typeof sessionStorage === "undefined" ? null : sessionStorage; } catch { return null; }
@@ -75,6 +75,20 @@ export function readReply<M>(person: string | undefined, place: string | undefin
 }
 export const writeReply = (person: string | undefined, place: string | undefined, message: unknown) => {
   if (person && place) write(key(person, "reply", place), message ? JSON.stringify(message) : null);
+};
+
+/**
+ * #1365: a place's unsent messages, kept per person like its draft, so a reload (the "Clubroom was updated" bar, a
+ * crash) finds them again. JSON of the outbox's rows; an empty list removes the key.
+ */
+export function readOutbox<T>(person: string | undefined, place: string | undefined): T[] {
+  if (!person || !place) return [];
+  const saved = read(key(person, "outbox", place));
+  if (!saved) return [];
+  try { const list = JSON.parse(saved) as unknown; return Array.isArray(list) ? list as T[] : []; } catch { return []; }
+}
+export const writeOutbox = (person: string | undefined, place: string | undefined, list: readonly unknown[]) => {
+  if (person && place) write(key(person, "outbox", place), list.length ? JSON.stringify(list) : null);
 };
 
 /** Tests only: forget what this page load noted. */
