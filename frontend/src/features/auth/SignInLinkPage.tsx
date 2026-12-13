@@ -1,0 +1,61 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { Link, useSearchParams } from "@/shared/navigation";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Skeleton } from "@/shared/ui/skeleton";
+
+const USED = "This sign-in link has expired or was already used. Ask an admin for a new one.";
+
+/**
+ * /sign-in-link?token= (R7E-3, #1221): an admin's emailed sign-in link asks first, "Log in as @rui?". Opening the page
+ * uses nothing up, so mail scanners that open links can't spend it; only Log in does. Then on to wherever the server
+ * says (the second factor, or Security with restored=1), as a full load: the session is new.
+ */
+export function SignInLinkPage() {
+  usePageTitle("Log in with a link");
+  const [params] = useSearchParams();
+  const token = params.get("token") ?? "";
+  const preview = useQuery({
+    queryKey: ["sign-in-link", token],
+    queryFn: async () => (await api.GET("/api/public/sign-in-link/preview", { params: { query: { token } } })).data,
+    enabled: !!token,
+    retry: false,
+  });
+  const use = useMutation({
+    mutationFn: async () => (await api.POST("/api/public/sign-in-link", { body: { token } })).data,
+    onSuccess: (answer) => window.location.assign(answer?.next || "/"),
+  });
+  const failed = !token || (preview.error instanceof ApiError && preview.error.status === 404)
+    || (use.error instanceof ApiError && use.error.status === 404);
+
+  return (
+    <div className="mx-auto max-w-md py-10">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">{failed ? "This link doesn't work" : preview.data?.login ? `Log in as @${preview.data.login}?` : "Log in with a link"}</CardTitle>
+          {!failed && <CardDescription>An admin sent you this link. It works once.</CardDescription>}
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {failed ? (
+            <>
+              <p role="alert">{USED}</p>
+              <Link to="/login" className="text-link underline underline-offset-4">Go to Log in</Link>
+            </>
+          ) : preview.isPending ? <Skeleton className="h-10" /> : preview.isError ? (
+            <p role="alert">Couldn't check this link. <Button variant="link" className="h-auto p-0" onClick={() => void preview.refetch()}>Try again</Button></p>
+          ) : (
+            <>
+              {/* errors: shown under the button */}
+              <Button className="w-full" disabled={use.isPending || use.isSuccess} onClick={() => use.mutate()}>{use.isPending || use.isSuccess ? "Logging in…" : "Log in"}</Button>
+              {use.isError && <p role="alert" className="text-destructive">{use.error.message || "Couldn't log in. Try again."}</p>}
+              <p className="text-muted-foreground">Not you? Close this page; nothing happens until you press Log in.</p>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

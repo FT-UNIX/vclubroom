@@ -13,3 +13,4 @@ export { useMe, type Me } from "./useMe";
 export { UserMenu } from "./UserMenu";
 export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";
+export { SessionEndedBanner } from "./SessionEndedBanner";

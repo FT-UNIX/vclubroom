@@ -68,6 +68,10 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          {/* EF-1 (#1221): why they're here, after the session ended under a page */}
+          {params.get("ended") === "1" && !params.has("error") && (
+            <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Your session ended. Log in again to carry on.</p>
+          )}
           {params.has("error") && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {params.get("error") === "link"
