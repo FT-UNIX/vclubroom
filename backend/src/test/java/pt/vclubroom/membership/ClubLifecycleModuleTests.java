@@ -65,10 +65,13 @@ class ClubLifecycleModuleTests {
             .toArriveAndVerify(event -> {
                 assertThat(event.userId()).isEqualTo(founderId);
                 assertThat(event.reason()).isEqualTo("FOUNDER");
-                assertThat(roles.findByClubIdOrderByPositionAsc(clubId)).extracting(ClubRole::systemRole)
-                    .containsExactly(SystemRole.OWNER, SystemRole.MEMBER);
-                assertThat(authorization.isOwner(clubId, founderId)).isTrue();
-                assertThat(authorization.activeMemberIds(clubId)).containsExactly(founderId);
+                // The event is seen as it's published, inside the listener's transaction: wait for the commit (#1220).
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> {
+                    assertThat(roles.findByClubIdOrderByPositionAsc(clubId)).extracting(ClubRole::systemRole)
+                        .containsExactly(SystemRole.OWNER, SystemRole.MEMBER);
+                    assertThat(authorization.isOwner(clubId, founderId)).isTrue();
+                    assertThat(authorization.activeMemberIds(clubId)).containsExactly(founderId);
+                });
             });
     }
 

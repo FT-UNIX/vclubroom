@@ -76,10 +76,12 @@ class S3ObjectStorageTests {
         String key = "test/" + UUID.randomUUID() + ".txt";
         PresignedUpload upload = storage.presignUpload("media-private", key, "text/plain", Duration.ofMinutes(5));
 
-        HttpResponse<String> put = http.send(HttpRequest.newBuilder(URI.create(upload.url()))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(upload.url()))
             .header("Content-Type", "text/plain")                  // a signed header: must match exactly
-            .PUT(HttpRequest.BodyPublishers.ofString("hello clubroom")).build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(put.statusCode()).isEqualTo(200);
+            .PUT(HttpRequest.BodyPublishers.ofString("hello clubroom")).build();
+        HttpResponse<String> put = http.send(request, HttpResponse.BodyHandlers.ofString());
+        // The storage's own error, e.g. InternalError when the machine's disk is nearly full (#1220).
+        assertThat(put.statusCode()).as(put.body()).isEqualTo(200);
 
         assertThat(storage.head("media-private", key)).hasValueSatisfying(stored -> {
             assertThat(stored.sizeBytes()).isEqualTo(14);
