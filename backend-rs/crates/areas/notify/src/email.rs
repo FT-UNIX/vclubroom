@@ -90,9 +90,10 @@ impl Links {
         format!("{}/settings/notifications", self.public_url)
     }
 
-    /// Help & feedback: a new ticket (the account menu's entry).
+    /// Where a security email sends someone who didn't ask for it (#1166): "Can't log in?", which works signed out.
+    /// A new ticket (/support/new) needs a log-in, and whoever got this email may have just lost theirs.
     fn help(&self) -> String {
-        format!("{}/support/new", self.public_url)
+        format!("{}/cant-log-in", self.public_url)
     }
 }
 
@@ -131,7 +132,7 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         text.push_str(
             "--\nWe send this to every account, for its safety: it can't be turned off. Replies to this email ",
         );
-        text.push_str("don't reach us.\nSomething wrong? Help & feedback: ");
+        text.push_str("don't reach us.\nLocked out or something wrong? Tell us: ");
         text.push_str(&links.help());
         text.push('\n');
     } else {
@@ -452,13 +453,13 @@ mod tests {
     #[test]
     fn security_emails_offer_no_way_out_but_say_where_to_tell_us() {
         let links = Links::from_vars(|n| (n == "APP_PUBLIC_URL").then(|| "https://club.example".to_owned()));
-        let body = "An admin helped you get back into your account. If you didn't ask for this, tell us right away \
-                    through Help & feedback.";
+        let body = "An admin helped you get back into your account. If this wasn't you, change your password \
+                    and tell us.";
         let restored = compose(&due(Type::AccessRestored, Some(body), Some("/settings/security")), "a@x.org", &links);
         assert_eq!(restored.unsubscribe, None);
         assert!(!restored.text.contains("Choose which emails"), "{}", restored.text);
         assert!(!restored.text.to_lowercase().contains("reply to this email"), "{}", restored.text);
-        assert!(restored.text.ends_with("Something wrong? Help & feedback: https://club.example/support/new\n"));
+        assert!(restored.text.ends_with("Locked out or something wrong? Tell us: https://club.example/cant-log-in\n"));
         for kind in [Type::TwoFactorReset, Type::SignInMethodChanged, Type::PasswordResetLink, Type::SignInLink] {
             let email = compose(&due(kind, None, None), "a@x.org", &links);
             assert_eq!(email.unsubscribe, None, "{kind:?}");
