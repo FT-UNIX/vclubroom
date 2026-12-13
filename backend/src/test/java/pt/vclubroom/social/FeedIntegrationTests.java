@@ -87,7 +87,7 @@ class FeedIntegrationTests {
     /** An OPEN club founded by founder, with its first forum channel (in its public General space). */
     private String[] club(User founder, String name) throws Exception {
         UUID id = clubs.requestCreation(new Actor(founder.id(), false),
-            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), id);
         await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(id, founder.id()));
         tx.executeWithoutResult(s -> clubRepository.findById(id).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));

@@ -34,11 +34,15 @@ pub(crate) async fn club(owner: &Person, members: &[&Person]) -> String {
     let admin = &cast().await.admin;
     let n = CLUBS.fetch_add(1, Ordering::Relaxed);
     let name = format!("Goals {} {n}", *RUN);
-    let created = owner.browser.post("/api/clubs", json!({"name": name, "category": "Culture", "tags": []})).await;
+    // Open from the request (#1350): General follows the join setting at approval, so it's readable by anyone.
+    let created = owner
+        .browser
+        .post("/api/clubs", json!({"name": name, "category": "Culture", "tags": [], "joinPolicy": "OPEN"}))
+        .await;
     created.status(201);
     let id = created.body["id"].as_str().expect("the club's id").to_owned();
     admin.post(&format!("/api/admin/clubs/{id}/approve"), json!({})).await.status(200);
-    // The owner's role is given a moment after the approval: opening the club needs it.
+    // The owner's role is given a moment after the approval: managing the club needs it, so wait for it here.
     let mut opened = false;
     for _ in 0..50 {
         let open =
