@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -7,6 +6,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
@@ -39,7 +39,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
         setPickerKey((k) => k + 1);
         onDone?.();
       },
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toastError(e, "post"),
     });
   }
 

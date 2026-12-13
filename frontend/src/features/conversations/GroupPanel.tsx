@@ -12,6 +12,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * A group's people (E27-S03): anyone adds a friend, whoever started it removes people, anyone renames it or leaves.
@@ -37,7 +38,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const addable = (Array.isArray(friends) ? friends : []).filter((f) => f.person?.id && !inIt.has(f.person.id));
   const creator = !!meId && conversation.createdBy === meId;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
-    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) });
+    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "change the group") });
 
   return (
     <>
@@ -75,7 +76,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                            if (!ids[0]) return;
                            act.mutate({ kind: "picture", mediaId: ids[0] }, {
                              onSuccess: () => { toast.success("Picture changed."); setPickerKey((k) => k + 1); },
-                             onError: (e) => toast.error(e.message),
+                             onError: (e) => toastError(e, "change the picture"),
                            });
                          }} />
           </fieldset>
