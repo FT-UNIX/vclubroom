@@ -3,8 +3,8 @@ import { Button } from "@/shared/ui/button";
 import { busyUntilText, useMyStatus, useSaveStatus } from "./api";
 
 /**
- * While I'm Busy, where notifications live (Notifications, Settings › Notifications): what Busy does to email, and a
- * way out. Emails are skipped, not held: nothing is sent later, so the words say "aren't emailed".
+ * While I'm Busy, where notifications live (Notifications, Settings › Notifications): what Busy holds back, what
+ * still comes through (BB-2), and a way out.
  */
 export function BusyBanner({ admin = false }: { admin?: boolean }) {
   const { data: status } = useMyStatus();
