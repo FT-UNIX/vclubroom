@@ -2306,6 +2306,11 @@
           "description" : {
             "type" : "string"
           },
+          "endsOn" : {
+            "description" : "#1375: left out keeps it, null clears it",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "featured" : {
             "type" : "boolean"
           },
@@ -2355,6 +2360,10 @@
           },
           "ended" : {
             "type" : "boolean"
+          },
+          "endsOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
           },
           "featured" : {
             "type" : "boolean"
@@ -3294,6 +3303,10 @@
           "description" : {
             "type" : "string"
           },
+          "endsOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/NewItem"
@@ -3302,6 +3315,10 @@
           },
           "kind" : {
             "type" : "string"
+          },
+          "lengthDays" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "progress" : {
             "type" : "string"
