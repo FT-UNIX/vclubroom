@@ -15,6 +15,7 @@ import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
 import { readOnlyLine } from "./FeaturedGoalStrip";
 import { LeaderboardPanel } from "./LeaderboardPanel";
+import { FinishedCard } from "./FinishedCard";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
@@ -28,6 +29,7 @@ export function GoalPage() {
   const { data: goal, isPending, isError, error } = useGoal(goalId);
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const join = useJoinGoal(goalId);
   const change = useChangeGoal(goalId);
   const remove = useDeleteGoal(goalId);
@@ -73,7 +75,7 @@ export function GoalPage() {
         )}
         <div className="flex flex-wrap gap-2">
           {writable && (goal.joined
-            ? <Button variant="outline" size="sm" onClick={() => join.mutate(false, { onError })}>Leave goal</Button>
+            ? <Button variant="outline" size="sm" onClick={() => setLeaving(true)}>Leave goal…</Button>
             : <Button size="sm" onClick={() => join.mutate(true, { onError })}>Join this goal</Button>)}
           {personal && !goal.challenge && (
             <div role="group" aria-label="Show" className="inline-flex rounded-lg border p-0.5">
@@ -113,9 +115,14 @@ export function GoalPage() {
           </li>
         ))}
       </ol>}
+      {personal && !goal.challenge && goal.joined && total > 0 && done >= total && <FinishedCard goal={goal} />}
       {goal.challenge && <LeaderboardPanel goal={goal} />}
       {goal.canManage && clubOpen && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
+          {/* CG-5 (#1097): goals no longer end by themselves; managers are nudged when every date has passed */}
+          {writable && goal.allPastDue && (
+            <p role="status" className="basis-full rounded-lg bg-muted px-3 py-2 text-sm">All items are past their dates. End goal or add an end date.</p>
+          )}
           {writable && goal.challenge && (
             <Button variant="outline" size="sm" aria-pressed={!!goal.leaderboard}
                     onClick={() => change.mutate({ leaderboard: !goal.leaderboard }, { onError })}>
@@ -125,7 +132,8 @@ export function GoalPage() {
           {writable && (
             <Button variant="outline" size="sm" aria-pressed={!!goal.announceFinish}
                     onClick={() => change.mutate({ announceFinish: !goal.announceFinish }, { onError })}>
-              {goal.announceFinish ? "Don't announce in chat when finished" : "Announce in chat when finished"}
+              {/* CG-6: the goal's switch only allows sharing; each member chooses for themselves */}
+              {goal.announceFinish ? "Don't let members share finishes in chat" : "Let members share finishes in chat"}
             </Button>
           )}
           {writable && (
@@ -139,6 +147,11 @@ export function GoalPage() {
           <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>Delete</Button>
         </section>
       )}
+      {/* R2CG-29 (#1097): leaving used to drop your progress in one tap. It's kept 30 days now (U-125 A) */}
+      <ConfirmDialog open={leaving} title={`Leave ${goal.title}?`} tone="default" confirmLabel="Leave" busyLabel="Leaving…"
+                     description="Your progress is kept for 30 days: join again in that time to pick up where you left off."
+                     onClose={() => setLeaving(false)}
+                     onConfirm={() => join.mutateAsync(false).then(() => toast(`You left ${goal.title}.`))} />
       <ConfirmDialog open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
                      confirmLabel="Delete" onClose={() => setDeleting(false)}
                      onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />

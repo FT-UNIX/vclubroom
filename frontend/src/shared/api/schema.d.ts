@@ -3338,6 +3338,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/goals/{goalId}/me/announce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setMyGoalAnnounce"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}/finish/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["shareGoalFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/goals/{goalId}/join": {
         parameters: {
             query?: never;
@@ -4541,6 +4573,10 @@ export interface components {
             challenge?: components["schemas"]["GoalChallenge"];
             leaderboard?: boolean;
             announceFinish?: boolean;
+            /** @description Mine: whether my finish is announced in the club's chat; null until asked (#1097) */
+            myAnnounceFinish?: boolean | null;
+            /** @description Every item's due date has passed: managers are nudged to end the goal (#1097) */
+            allPastDue?: boolean;
         };
         GoalLeaderboardEntry: {
             /** Format: int32 */
@@ -4577,6 +4613,8 @@ export interface components {
             top?: components["schemas"]["GoalLeaderboardEntry"][];
             me?: components["schemas"]["GoalLeaderboardEntry"];
             hidden?: boolean;
+            /** Format: int32 */
+            notStartedCount?: number;
         };
         GoalChallenge: {
             checkedIn?: boolean;
@@ -8332,6 +8370,54 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["GoalTodayEntry"][];
                 };
+            };
+        };
+    };
+    setMyGoalAnnounce: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    on: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    shareGoalFinish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -163,3 +163,19 @@ export function useShowBadges(userId: string) {
 }
 
 export { goalKeys } from "./keys";
+
+/** #1097: my own "announce my finishes" answer for this goal (asked once, on the first finish). */
+export function useMyAnnounce(goalId: string) {
+  return useGoalAction((on: boolean) => api.PUT("/api/goals/{goalId}/me/announce", { params: { path: { goalId } }, body: { on } }),
+    "Couldn't change that.");
+}
+
+/** #1097 (CG-6): share my finish in the club's chat, once; sharing again does nothing. */
+export function useShareFinish(goalId: string) {
+  return useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST("/api/goals/{goalId}/finish/share", { params: { path: { goalId } } });
+      if (error) throw problem(error, "Couldn't share that.");
+    },
+  });
+}

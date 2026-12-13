@@ -57,7 +57,12 @@ describe("Club goals (E36-S01)", () => {
     expect(within(items).getByLabelText("Finished by Ana and 2 more")).toBeTruthy();
     expect(within(items).getByText("3 of 4")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Leave goal" }));
+    // R2CG-29: Leave asks first, and says the progress is kept for 30 days (U-125 A)
+    fireEvent.click(screen.getByRole("button", { name: "Leave goal…" }));
+    const confirm = await screen.findByRole("dialog");
+    expect(confirm.textContent).toContain("Your progress is kept for 30 days");
+    expect(api.DELETE).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Leave" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/goals/{goalId}/join", { params: { path: { goalId: "g1" } } }));
   });
 
