@@ -3,7 +3,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
-import { useCampusCalendar } from "@/features/calendar";
+import { useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
@@ -159,7 +159,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
     <section aria-label="Next up">
       <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
       {pending ? <Skeleton className="h-28" /> : failed ? <ErrorState compact what="your events" onRetry={onRetry} /> : events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing in the next two weeks. Your clubs' events show up here.</p>
+        <NothingSoon after={new Date(Date.now() + 14 * DAY).toISOString()} />
       ) : (
         <ul className="flex flex-col gap-3">
           {events.map((event) => {
@@ -190,3 +190,28 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
 const timeOf = (iso: string) => formatTime(iso);
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
 const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });
+
+const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+
+/**
+ * QS-2 (#1181): Next up with nothing in two weeks says what comes after: "Nothing in the next two weeks. Next: Robot
+ * night, Mon 14 Sep." With nothing in your clubs, the campus's events; with nothing anywhere, Browse clubs.
+ */
+function NothingSoon({ after }: { after: string }) {
+  const mine = useNextEvents({ scope: "mine" }, { after: after.slice(0, 13) + ":00:00Z", limit: 1 });
+  const all = useNextEvents({ scope: "all" }, { limit: 1, enabled: mine.isSuccess && mine.data.length === 0 });
+  const next = mine.data?.[0];
+  const elsewhere = (all.data?.length ?? 0) > 0;
+  const link = "text-sm font-semibold text-link hover:underline";
+  return (
+    <div className="space-y-1">
+      <p className="text-sm text-muted-foreground">
+        Nothing in the next two weeks.
+        {next?.start && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start))}.</>}
+      </p>
+      {next || elsewhere
+        ? <Link to="/calendar" className={link}>See campus events</Link>
+        : mine.isSuccess && all.isSuccess && <Link to="/clubs" className={link}>Browse clubs</Link>}
+    </div>
+  );
+}
