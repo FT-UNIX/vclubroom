@@ -146,7 +146,7 @@ describe("JoinButton", () => {
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
 
     // in the dialog, not in a toast behind it (E57-S03)
-    expect((await within(dialog).findByRole("alert")).textContent).toBe("A club must keep at least one owner. Invite a co-owner first.");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("A club always has an owner. Invite a co-owner in Settings › Ownership first.");
     expect(toast.error).not.toHaveBeenCalled();
   });
 

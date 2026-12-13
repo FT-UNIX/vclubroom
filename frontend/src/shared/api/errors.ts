@@ -81,6 +81,8 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
   TOO_MANY_ATTACHMENTS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many files for one message." : `You can attach up to ${n} files to one message.` }; },
   PROFILE_TOO_MANY_LINKS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many links." : `You can add up to ${n} links.` }; },
   COMMUNITY_TOO_MANY_IMAGES: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many pictures for one post." : `A post can have up to ${n} pictures.` }; },
+  TICKET_LIMIT_REACHED: () => ({ text: "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
+    link: { label: "Your requests", to: "/support" } }),
 };
 
 export const OFFLINE_TEXT = "You're offline. We'll try again when you're back.";
@@ -123,7 +125,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   INVITE_LINK_USED_UP: null,
   INVITE_LIMIT_REACHED: "This club has 20 working links. Turn one off to make another.",
   JOIN_REQUEST_NOT_PENDING: "Someone already answered this request.",
-  LAST_OWNER: null,                       // #1348 TO REVIEW: "A club must keep at least one owner. Invite a co-owner first."
+  LAST_OWNER: "A club always has an owner. Invite a co-owner in Settings › Ownership first.",
   LAST_SIGN_IN_METHOD: null,
   LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",       // DZ-6 (#1136): nginx's login limit, Retry-After 60
   MEDIA_TOO_LARGE: "This file is too big to upload. Try a smaller one: images up to 10 MB.",
@@ -139,7 +141,6 @@ export const APPROVED_CODES: Record<string, string | null> = {
   NO_UPLOADED_PICTURE: null,
   RSVP_CLOSED: "Answers are closed for this event.",
   TICKET_CLOSED: "This request is closed. Ask a new question if you still need help.",
-  TICKET_LIMIT_REACHED: "You've sent as many help requests as you can in a day. Try again tomorrow.",   // #1348 TO REVIEW
   USER_NOT_FOUND: "We couldn't find that person.",
   ACCOUNT_DELETED: null,
   ACCOUNT_IS_ADMIN: null,

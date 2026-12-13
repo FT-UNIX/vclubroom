@@ -74,6 +74,8 @@ describe("NewTicketPage", () => {
     fill("Title", "How do I leave a club?");
     fill("Details", "I can't find it.");
     fireEvent.click(send());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You've sent as many help requests as you can in a day. Try again tomorrow.", expect.anything()));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Your requests" }) })));
   });
 });
