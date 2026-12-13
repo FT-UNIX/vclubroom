@@ -8,6 +8,9 @@ import { writeDraft } from "@/shared/chat/placeDrafts";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 vi.mock("@/features/profiles", () => ({ BlockedContent: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/features/reports", () => ({ ReportDialog: () => null }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
@@ -35,7 +38,7 @@ describe("one chat thread (E58-S05)", () => {
       { id: 2, author: carol, body: "removed by a moderator", createdAt: at(2), hidden: true, deleted: true },
       { id: 3, author: me, body: "agreed", createdAt: at(3), replyTo: { id: 1, author: carol, body: "the first take" } },
     ]} />);
-    const rows = within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem");
+    const rows = messageRows(screen.getByRole("list", { name: "Messages" }));
     expect(rows).toHaveLength(1);
     expect(screen.queryByText(/deleted\.|removed by a moderator/)).toBeNull();
     expect(screen.queryByText("👍")).toBeNull();                                          // its reactions went with it
@@ -90,7 +93,7 @@ describe("one chat thread (E58-S05)", () => {
     fireEvent.change(box, { target: { value: "me!" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ body: "me!", replyTo: expect.objectContaining({ id: 1 }) }), expect.any(String)));
-    const rows = within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem");
+    const rows = messageRows(screen.getByRole("list", { name: "Messages" }));
     expect(within(rows[1]!).getByRole("button", { name: /Carol Silva: who's in tonight\?/ })).toBeTruthy();
     expect(screen.queryByText(/Replying to/)).toBeNull();
   });

@@ -5,6 +5,9 @@ import { ChatMessages, ChatView, MessageRow } from "./ChatView";
 import { ChatLayoutProvider } from "./chatLayout";
 import { placeMessages } from "./grouping";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 afterEach(cleanup);
 
 const dave = { id: "d", login: "dave", displayName: "Dave Costa" };
@@ -42,7 +45,7 @@ describe("ChatView (E58-S01)", () => {
   it("shows the name and avatar once per group, and keeps the author for screen readers on the rest", () => {
     render(<Frame />);
     const list = screen.getByRole("list", { name: "Messages" });
-    const rows = within(list).getAllByRole("listitem");
+    const rows = messageRows(list);
     expect(rows).toHaveLength(2);
     expect(within(rows[0]!).getByRole("link", { name: "Profile of Dave Costa" })).toBeTruthy();
     expect(within(rows[0]!).getByText("22:10").getAttribute("title")).toBe("8 Dec 2026, 22:10");

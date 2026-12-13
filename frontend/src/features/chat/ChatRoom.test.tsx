@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChatRoom, type ChatChannel } from "./ChatRoom";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } }));
 vi.mock("./typing", () => ({ sendChatTyping: vi.fn() }));      // E40-S01: its POST is tested on its own
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -30,7 +33,7 @@ function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentE
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/lounge" path="/lounge"><ChatRoom channel={channel} readFrom={readFrom} /></TestRouter></QueryClientProvider>);
 }
 
-const bodies = () => within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").map((li) => li.querySelector("p:last-child")?.textContent);
+const bodies = () => messageRows(screen.getByRole("list", { name: "Messages" })).map((li) => li.querySelector("p:last-child")?.textContent);
 const push = (type: string, payload: unknown) => act(() => live.handlers.get("/topic/channels/ch2/messages")?.({ type, payload }));
 const pushMine = (type: string, payload: unknown) => act(() => live.handlers.get("/user/queue/chat")?.({ type, payload }));
 const write = (text: string) => {

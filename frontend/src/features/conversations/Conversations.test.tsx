@@ -11,6 +11,9 @@ import { MessagingSettingsForm } from "./MessagingSettingsForm";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 setSignedInAs("u1");                       // drafts are kept per person (F408-1)
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
@@ -151,7 +154,7 @@ describe("ConversationPage (E27-S02)", () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(messageRows(list)).toHaveLength(3);
     // E58-S06: a phone shows the conversation on its own, so its name is the h1 (jsdom has no wide screen)
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Bob");
     // E58-S01: the divider is a list item of its own (CK-3), right above the first unread message (11)
@@ -238,7 +241,7 @@ describe("ConversationPage (E27-S02)", () => {
     backend({ ...answers, "/api/conversations/{conversationId}/messages": quoted });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    const third = within(list).getAllByRole("listitem")[2]!;
+    const third = messageRows(list)[2]!;
     expect(within(third).getByRole("button", { name: /You: hi Bob/ })).toBeTruthy();               // the quote; mine reads "You"
     const lost = [{ ...messages[2], replyTo: { id: 1, author: me, body: "long ago", deleted: false } }];
     cleanup();
@@ -250,11 +253,11 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     await screen.findByRole("list", { name: "Messages" });
 
-    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[2]!).getByRole("button", { name: /👍/ }));
+    fireEvent.click(within(messageRows(screen.getByRole("list", { name: "Messages" }))[2]!).getByRole("button", { name: /👍/ }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversation-messages/{messageId}/reactions/{emoji}",
       { params: { path: { messageId: 12, emoji: "👍" } } }));
 
-    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[1]!).getByRole("button", { name: "Reply" }));
+    fireEvent.click(within(messageRows(screen.getByRole("list", { name: "Messages" }))[1]!).getByRole("button", { name: "Reply" }));
     expect(screen.getByText(/Replying to/)).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "sure" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
