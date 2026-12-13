@@ -10,17 +10,34 @@ export const LISBON = "Europe/Lisbon";
 const LOCALE = "en-GB";
 
 const formats = new Map<string, Intl.DateTimeFormat>();
+/** A zone this browser can't format (an older ICU without "Europe/Kyiv", a typo) falls back to Lisbon (TZ-2). */
 function format(zone: string, withDay: boolean): Intl.DateTimeFormat {
   const key = `${zone}|${withDay}`;
   let f = formats.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat(LOCALE, {
-      timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    const options: Intl.DateTimeFormatOptions = {
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
       ...(withDay ? { weekday: "short", day: "numeric", month: "short" } : {}),
-    });
+    };
+    try {
+      f = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: zone });
+    } catch {
+      f = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: LISBON });
+    }
     formats.set(key, f);
   }
   return f;
+}
+
+const usable = new Map<string, boolean>();
+/** Whether this browser can show times in that zone. */
+function canFormat(zone: string): boolean {
+  let ok = usable.get(zone);
+  if (ok === undefined) {
+    try { new Intl.DateTimeFormat(LOCALE, { timeZone: zone }); ok = true; } catch { ok = false; }
+    usable.set(zone, ok);
+  }
+  return ok;
 }
 
 const toDate = (value: DateInput) => (value instanceof Date ? value : new Date(value));
@@ -28,10 +45,11 @@ const toDate = (value: DateInput) => (value instanceof Date ? value : new Date(v
 const wall = (at: Date, zone: string, withDay: boolean) => format(zone, withDay).format(at);
 const dayOf = (at: Date, zone: string) => format(zone, true).format(at).split(",")[0];
 
-/** The device's own zone, as the browser reports it ("Europe/London"); Lisbon when it can't tell. */
+/** The device's own zone, as the browser reports it ("Europe/London"); Lisbon when it can't tell, or can't format it. */
 export function deviceTimeZone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || LISBON;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone && canFormat(zone) ? zone : LISBON;
   } catch {
     return LISBON;
   }
@@ -39,7 +57,7 @@ export function deviceTimeZone(): string {
 
 /** Whether "your time" shows a different clock from Lisbon's at that instant (a zone with Lisbon's offset doesn't). */
 export function differsFromLisbon(value: DateInput, yourZone: string | null | undefined): boolean {
-  if (!yourZone || yourZone === LISBON) return false;
+  if (!yourZone || yourZone === LISBON || !canFormat(yourZone)) return false;      // an unusable zone counts as none
   const at = toDate(value);
   return wall(at, yourZone, true) !== wall(at, LISBON, true);
 }

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { differsFromLisbon, formatLisbonClock, formatYourTime } from "./yourTime";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { deviceTimeZone, differsFromLisbon, formatLisbonClock, formatYourTime } from "./yourTime";
 
 // 19 Dec 2026 is winter: Lisbon is UTC+0, the Azores UTC-1, London the same as Lisbon
 const AT = "2026-12-19T19:00:00Z";
@@ -33,5 +33,22 @@ describe("the one time formatter (TZ-1 to TZ-4, #1325)", () => {
     expect(differsFromLisbon(AT, "Europe/London")).toBe(false);
     expect(differsFromLisbon("2026-07-01T12:00:00Z", "Europe/London")).toBe(false);   // both on summer time
     expect(differsFromLisbon(AT, "Europe/Paris")).toBe(true);
+  });
+});
+
+describe("a zone this browser can't format (TZ-2: \"Europe/Kyiv\" on an older ICU)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows Lisbon only, and never throws", () => {
+    expect(() => formatYourTime(AT, "Not/AZone")).not.toThrow();
+    expect(formatYourTime(AT, "Not/AZone")).toBe("19:00");
+    expect(formatYourTime(AT, "Not/AZone", { outside: true })).toBe("19:00 (Lisbon time)");
+    expect(formatLisbonClock(AT, "Not/AZone")).toBe("19:00");
+    expect(differsFromLisbon(AT, "Not/AZone")).toBe(false);
+  });
+
+  it("isn't taken as the device's zone", () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Not/AZone" } as never);
+    expect(deviceTimeZone()).toBe("Europe/Lisbon");
   });
 });
