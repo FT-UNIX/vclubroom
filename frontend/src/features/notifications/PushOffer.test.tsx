@@ -92,15 +92,17 @@ describe("PushOffer (PU-1)", () => {
 
   it("isn't said while the phone keyboard hides it, and is said once it shows (PC-2)", async () => {
     state.keyboard = true;
-    const el = <QueryClientProvider client={new QueryClient()}>
+    const client = new QueryClient();
+    // a new element each time: rerendering the same one lets React skip PushOffer, which then never reads the keyboard
+    const el = () => <QueryClientProvider client={client}>
       <PushOffer moment="messages" text="Get a notification when Carol replies?" spoken="Spoken." />
     </QueryClientProvider>;
-    const view = render(el);
+    const view = render(el());
     const live = () => document.querySelector('[aria-live="polite"]');
     await new Promise((r) => setTimeout(r, 250));
     expect(live()?.textContent).toBe("");
     state.keyboard = false;
-    view.rerender(el);
+    view.rerender(el());
     await vi.waitFor(() => expect(live()?.textContent).toBe("Spoken."));
   });
 });
