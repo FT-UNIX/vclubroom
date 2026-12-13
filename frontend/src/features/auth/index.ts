@@ -14,3 +14,4 @@ export { EMAIL_NOT_SENT_KEY, notSentLine } from "./emailConfirmation";
 export { UserMenu } from "./UserMenu";
 export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";
+export { SessionEndedBanner } from "./SessionEndedBanner";

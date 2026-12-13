@@ -25,7 +25,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if ((me?.twoFactorSetupRequired || me?.adminSetup === "TWO_FACTOR") && !setupOpen && !setupDone) setSetupOpen(true);
   if (isPending) return <FullPageSpinner />;
   if (!me) {
-    const returnTo = encodeURIComponent(location.pathname + location.search);
+    const returnTo = encodeURIComponent(location.pathname + location.search + location.hash);   // F351-3: the #hash too
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
   }
   // FR-E1 (#1338): the first admin sets up their account, then two-factor login; a later login resumes where they were

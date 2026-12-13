@@ -1,9 +1,10 @@
+import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
-import { useCampusCalendar, useNextEvents } from "@/features/calendar";
+import { placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
@@ -61,7 +62,8 @@ export function HomePage() {
             </p>
             <p className="mt-1 text-[17px] font-bold">{event.title}</p>
             <p className="font-mono text-xs text-muted-foreground">
-              {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
+              {/* ED-3: where to go, first */}
+              {placeOf(event) ? `${placeOf(event)} · ` : ""}{event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
             </p>
             <Link to={`/events/${event.id}`} className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
           </section>
@@ -122,16 +124,19 @@ function MyClubs() {
 }
 
 function ClubTile({ club }: { club: MyClub }) {
-  const { data: chat } = useChatUnread(club.clubId ?? "");
-  const { data: forum } = useForumUnread(club.clubId ?? "");
+  const archived = club.status === "ARCHIVED";
+  // an archived club gets no new messages: no unread to ask for
+  const { data: chat } = useChatUnread(archived ? "" : club.clubId ?? "");
+  const { data: forum } = useForumUnread(archived ? "" : club.clubId ?? "");
   const unread = [...(chat ?? []), ...(forum ?? [])].reduce((sum, c) => sum + (c.unread ?? 0), 0);
   const name = club.name ?? "Club";
   return (
     <li className="w-20 shrink-0">
       <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-            aria-label={unread > 0 ? `${name}, ${unread} unread` : name}>
-        <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
+            aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
+        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
+        {archived && <span aria-hidden="true" className="font-mono text-[10px] leading-3 text-muted-foreground lowercase">Archived</span>}
         <CountBadge count={unread} className="absolute top-0 right-1" />
       </Link>
     </li>
@@ -174,7 +179,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
                   <span className="min-w-0">
                     <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
-                      {event.clubName} · {timeOf(event.start!)}{event.going ? ` · ${event.going} going` : ""}
+                      {event.clubName} · {timeOf(event.start!)}{placeOf(event) ? ` · ${placeOf(event)}` : ""}{event.going ? ` · ${event.going} going` : ""}
                     </span>
                   </span>
                 </Link>

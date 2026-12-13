@@ -2,5 +2,6 @@
 export { LoginPage } from "./LoginPage";
 export { ForgotPasswordPage, ResetPasswordPage } from "./PasswordResetPages";
 export { CantLogInPage } from "./CantLogInPage";
+export { SignInLinkPage } from "./SignInLinkPage";
 export { SecondFactorPage } from "./SecondFactorPage";
 export { ConfirmEmailPage } from "./ConfirmEmailPage";
