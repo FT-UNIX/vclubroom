@@ -63,13 +63,33 @@ class ForgejoTicketTracker implements TicketTracker {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record User(String login) { }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Permission(String permission) { }
+
+    /** A login's answer, kept STAFF_FOR. */
+    private record Staff(boolean staff, Instant until) { }
+
+    /** How long a login's access is trusted before asking again (#1428). */
+    static final Duration STAFF_FOR = Duration.ofMinutes(10);
+    private static final java.util.Set<String> WRITERS = java.util.Set.of("write", "admin", "owner");
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ForgejoTicketTracker.class);
+
     private final RestClient http;
     private final String repo;                                        // "/repos/vclubroom/support"
     private final String development;                                 // "vclubroom/vclubroom"
     private final Map<String, Long> labelIds = new ConcurrentHashMap<>();
     private volatile String botLogin;
+    private final Map<String, Staff> staff = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicBoolean warnedCollaborators = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.time.Clock clock;
 
+    @org.springframework.beans.factory.annotation.Autowired
     ForgejoTicketTracker(ForgejoProperties properties) {
+        this(properties, java.time.Clock.systemUTC());
+    }
+
+    ForgejoTicketTracker(ForgejoProperties properties, java.time.Clock clock) {
+        this.clock = clock;
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         requests.setReadTimeout(Duration.ofSeconds(10));               // never let the tracker hold the job up
@@ -132,12 +152,51 @@ class ForgejoTicketTracker implements TicketTracker {
                     linkedWork(i.number())))
                 .toList();
             List<TrackerChanges.Comment> comments = pages(repo + "/issues/comments?since=" + from + "&", COMMENTS).stream()
-                .map(c -> new TrackerChanges.Comment(c.id(), issueNumber(c.issueUrl()), c.user() != null && bot.equals(c.user().login()), c.body()))
+                .map(c -> new TrackerChanges.Comment(c.id(), issueNumber(c.issueUrl()), c.user() != null && bot.equals(c.user().login()),
+                    c.user() == null ? null : c.user().login(), c.body()))
                 .toList();
             List<LinkedWork> work = pages("/repos/" + development + "/issues?state=all&type=issues&since=" + from + "&", ISSUES)
                 .stream().map(ForgejoTicketTracker::work).toList();
             return new TrackerChanges(issues, comments, work);
         });
+    }
+
+    /**
+     * #1428: write access to the support repository (write, admin or owner), asked once per login every 10 minutes.
+     * Forgejo tells only repository admins; while the bot isn't one (403), anyone it lists as a collaborator counts,
+     * said once in the log.
+     */
+    @Override
+    public boolean isStaff(String login) {
+        if (login == null || login.isBlank()) {
+            return false;
+        }
+        Instant now = clock.instant();
+        Staff known = staff.get(login);
+        if (known != null && now.isBefore(known.until())) {
+            return known.staff();
+        }
+        boolean writes = call(() -> {
+            try {
+                Permission p = http.get().uri(repo + "/collaborators/{login}/permission", login).retrieve().body(Permission.class);
+                return p != null && WRITERS.contains(p.permission());
+            } catch (RestClientResponseException e) {
+                if (e.getStatusCode().value() == 404) {
+                    return false;                                       // no such user
+                }
+                if (e.getStatusCode().value() != 403) {
+                    throw e;
+                }
+                if (warnedCollaborators.compareAndSet(false, true)) {
+                    log.warn("The tracker's account can't read permissions on {} (make it an admin of it): any collaborator's /reply "
+                        + "reaches reporters until then", repo);
+                }
+                return http.get().uri(repo + "/collaborators/{login}", login).exchange((request, response) ->
+                    response.getStatusCode().value() == 204);
+            }
+        });
+        staff.put(login, new Staff(writes, now.plus(STAFF_FOR)));
+        return writes;
     }
 
     /** The development issues a support issue depends on; dependencies elsewhere aren't shown to reporters. */

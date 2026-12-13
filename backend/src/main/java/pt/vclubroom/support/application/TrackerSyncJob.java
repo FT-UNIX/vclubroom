@@ -134,6 +134,18 @@ class TrackerSyncJob {
             Optional<String> answer = TeamReplies.forReporter(comment.body());
             Optional<Ticket> ticket = tickets.findByTrackerIssue(comment.issue());
             if (answer.isPresent() && ticket.isPresent()) {
+                boolean staff;
+                try {
+                    staff = tracker.isStaff(comment.author());
+                } catch (TrackerException e) {
+                    log.warn("Could not check who wrote a reply on the tracker: {}", e.getMessage());
+                    cursor.failed(e.getMessage());
+                    return;                                             // read again next time; saved ones are skipped
+                }
+                if (!staff) {                                           // #1428: only the support team answers
+                    log.warn("Skipped a /reply on tracker issue {} by {}: not on the support team", comment.issue(), comment.author());
+                    continue;
+                }
                 Ticket t = ticket.get();
                 TicketMessage m = messages.save(TicketMessage.fromTeam(t.id(), answer.get(), comment.id(), now));
                 events.publishEvent(new TicketReplied(t.id(), t.number(), t.ref(), t.reporterId(), t.title(), m.id(), m.body(), now));

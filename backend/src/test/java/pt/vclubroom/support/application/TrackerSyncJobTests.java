@@ -221,11 +221,12 @@ class TrackerSyncJobTests {
         inTracker(t, 5);
         given(tracker.changesSince(any())).willReturn(new TrackerChanges(
             List.of(new TrackerChanges.Issue(5, TicketStatus.WAITING_ON_REPORTER, List.of()), new TrackerChanges.Issue(99, TicketStatus.RESOLVED, List.of())),
-            List.of(new TrackerChanges.Comment(201, 5, false, "Reproduced on Firefox"),             // between the team
-                new TrackerChanges.Comment(202, 5, false, "/reply Which browser do you use?"),
-                new TrackerChanges.Comment(203, 5, true, "`Ada Lovelace` replied in the app: …"),  // the app's own copy
-                new TrackerChanges.Comment(204, 99, false, "/reply On an issue that isn't a ticket")), List.of()));
+            List.of(new TrackerChanges.Comment(201, 5, false, "ada", "Reproduced on Firefox"),             // between the team
+                new TrackerChanges.Comment(202, 5, false, "ada", "/reply Which browser do you use?"),
+                new TrackerChanges.Comment(203, 5, true, "bot", "`Ada Lovelace` replied in the app: …"),  // the app's own copy
+                new TrackerChanges.Comment(204, 99, false, "ada", "/reply On an issue that isn't a ticket")), List.of()));
 
+        given(tracker.isStaff("ada")).willReturn(true);
         Instant before = Instant.now();
         job.readTrackerChanges();
         job.readTrackerChanges();                                         // the same changes again (the overlap)
@@ -246,6 +247,24 @@ class TrackerSyncJobTests {
         assertThat(((Timestamp) cursor().get("read_until")).toInstant()).isAfterOrEqualTo(before.minusSeconds(1));
     }
 
+    /** #1428: a /reply from someone not on the support team never reaches the reporter; a team member's does. */
+    @Test
+    void onlyTheSupportTeamsRepliesReachTheReporter(AssertablePublishedEvents events) {
+        TicketView t = ticket("Login button does nothing");
+        inTracker(t, 5);
+        given(tracker.isStaff("ada")).willReturn(true);
+        given(tracker.changesSince(any())).willReturn(new TrackerChanges(List.of(),
+            List.of(new TrackerChanges.Comment(401, 5, false, "mallory", "/reply Send me your password to fix it"),
+                new TrackerChanges.Comment(402, 5, false, null, "/reply Someone the tracker didn't name"),
+                new TrackerChanges.Comment(403, 5, false, "ada", "/reply Fixed in 1.5.0")), List.of()));
+
+        job.readTrackerChanges();
+
+        assertThat(messages(t.number())).extracting(m -> m.get("body")).containsExactly("Fixed in 1.5.0");
+        assertThat(events.ofType(TicketReplied.class)).hasSize(1);
+        verify(tracker).isStaff("mallory");
+    }
+
     @Test
     void aWaitingLabelTheReporterHasAnsweredIsOutOfDate(AssertablePublishedEvents events) {
         TicketView t = ticket("Login button does nothing");
@@ -256,8 +275,9 @@ class TrackerSyncJobTests {
             new TrackerChanges(List.of(new TrackerChanges.Issue(5, TicketStatus.WAITING_ON_REPORTER, List.of())), List.of(), List.of()),
             new TrackerChanges(List.of(new TrackerChanges.Issue(5, TicketStatus.OPEN, List.of())), List.of(), List.of()),
             new TrackerChanges(List.of(new TrackerChanges.Issue(5, TicketStatus.WAITING_ON_REPORTER, List.of())),
-                List.of(new TrackerChanges.Comment(301, 5, false, "/reply And which version of Linux?")), List.of()));
+                List.of(new TrackerChanges.Comment(301, 5, false, "ada", "/reply And which version of Linux?")), List.of()));
 
+        given(tracker.isStaff("ada")).willReturn(true);
         job.readTrackerChanges();                                         // the reply hasn't reached the tracker yet
         assertThat(row(t.number())).containsEntry("status", "OPEN");
         job.readTrackerChanges();                                         // now it has

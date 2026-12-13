@@ -149,8 +149,8 @@ class ForgejoTicketTrackerTests {
         assertThat(changes.issues()).extracting(TrackerChanges.Issue::number, TrackerChanges.Issue::status)
             .contains(tuple(working, TicketStatus.IN_PROGRESS), tuple(declined, TicketStatus.DECLINED));
         assertThat(changes.comments()).filteredOn(c -> c.issue() == working)
-            .extracting(TrackerChanges.Comment::byTracker, c -> c.body().lines().findFirst().orElse(""))
-            .containsExactly(tuple(false, "/reply On it!"), tuple(true, "**Ada** replied in the app: thanks"));
+            .extracting(TrackerChanges.Comment::byTracker, TrackerChanges.Comment::author, c -> c.body().lines().findFirst().orElse(""))
+            .containsExactly(tuple(false, "ada", "/reply On it!"), tuple(true, "bot", "**Ada** replied in the app: thanks"));
         assertThat(tracker.changesSince(Instant.now().plusSeconds(60)).issues()).isEmpty();
     }
 
@@ -175,6 +175,42 @@ class ForgejoTicketTrackerTests {
         api(owner, "PATCH", "/repos/owner/development/milestones/" + JsonPath.<Integer>read(release, "$.id"), "{\"state\":\"closed\"}");
         assertThat(tracker.changesSince(before).work()).filteredOn(w -> w.issue() == fix).singleElement()
             .isEqualTo(new LinkedWork(fix, "E09-S04 · Edit, delete, pin and moderate", WorkState.DONE, "v1.2.0", true));
+    }
+
+    /**
+     * #1428: write access to the support repository makes someone staff. Forgejo tells a repository admin (what
+     * tickets-setup.sh makes the bot); until the bot is one, a collaborator counts. Answers are kept 10 minutes.
+     */
+    @Test
+    void theSupportTeamIsWhoMayWriteToTheRepository() throws Exception {
+        token("rita", "all");
+        token("eve", "all");
+        api(owner, "POST", "/user/repos", "{\"name\":\"helpdesk\",\"private\":true}");
+        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/bot", "{\"permission\":\"admin\"}");
+        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/ada", "{\"permission\":\"write\"}");
+        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/rita", "{\"permission\":\"read\"}");
+        java.time.Instant[] now = {Instant.parse("2026-12-13T10:00:00Z")};
+        java.time.Clock clock = new java.time.Clock() {
+            public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            public Instant instant() { return now[0]; }
+        };
+        ForgejoTicketTracker admin = new ForgejoTicketTracker(new ForgejoProperties(url(), bot, "owner/helpdesk", "owner/development"), clock);
+        assertThat(admin.isStaff("ada")).isTrue();
+        assertThat(admin.isStaff("owner")).isTrue();
+        assertThat(admin.isStaff("rita")).as("read only").isFalse();
+        assertThat(admin.isStaff("eve")).as("not a collaborator").isFalse();
+        assertThat(admin.isStaff("nobody-" + UUID.randomUUID())).isFalse();
+        assertThat(admin.isStaff(null)).isFalse();
+
+        api(owner, "PUT", "/repos/owner/helpdesk/collaborators/rita", "{\"permission\":\"write\"}");
+        assertThat(admin.isStaff("rita")).as("kept for 10 minutes").isFalse();
+        now[0] = now[0].plus(ForgejoTicketTracker.STAFF_FOR);
+        assertThat(admin.isStaff("rita")).isTrue();
+
+        ForgejoTicketTracker writer = tracker(url(), bot);                 // write on owner/support: Forgejo says 403
+        assertThat(writer.isStaff("ada")).as("a collaborator, until the bot is an admin").isTrue();
+        assertThat(writer.isStaff("eve")).isFalse();
     }
 
     @Test

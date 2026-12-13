@@ -111,7 +111,8 @@ fi
 echo "✓ organisation $org"
 
 # The bot writes tickets in support, and only reads development: linked work (E18-S03).
-repository support "Support tickets from Clubroom" write deploy/forgejo
+# admin (#1428): only an admin may read who else can write, so /reply is trusted from the support team only.
+repository support "Support tickets from Clubroom" admin deploy/forgejo
 repository vclubroom "Development of Clubroom: epics, stories, tasks, bugs" read deploy/forgejo/development
 milestones vclubroom deploy/forgejo/development/milestones.txt
 
