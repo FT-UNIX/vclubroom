@@ -38,8 +38,8 @@ class CampusGroupSyncListener {
 
     @ApplicationModuleListener
     void on(UserProfileSynced event) {
-        if (!enabled) {
-            return;
+        if (!enabled || !event.campusKnown()) {
+            return;                                  // #1323 (F401-1): no primary campus from 42: nothing changes
         }
         Map<String, String> desired = rules.desiredGroups(event);
         desired.forEach((slug, name) -> groups.insertSyncedIfAbsent(slug, name));

@@ -50,6 +50,23 @@ export function useDecideReport() {
   });
 }
 
+/**
+ * OM-4 (#1185): Remove… right on a reported post or comment in the club's queue, with a reason; the author is told,
+ * and the report is marked handled (if removing already closed it, that's fine).
+ */
+export function useRemoveReported() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ report, removal }: { report: Report; removal: { reason: string; note?: string } }) => {
+      const id = report.targetId ?? "";
+      if (report.targetType === "POST") await api.DELETE("/api/posts/{postId}", { params: { path: { postId: id } }, body: removal });
+      else await api.DELETE("/api/comments/{commentId}", { params: { path: { commentId: id } }, body: removal });
+      await api.POST("/api/reports/{reportId}/handled", { params: { path: { reportId: report.id ?? "" } } }).catch(() => undefined);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reports"] }),
+  });
+}
+
 /** E42-S02: an admin removes a reported profile picture; the reason is for the audit log only. */
 export function useRemoveReportedPicture() {
   const queryClient = useQueryClient();

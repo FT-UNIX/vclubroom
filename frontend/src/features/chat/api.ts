@@ -51,14 +51,16 @@ export function useChatLive(channelId: string, onCreated?: (message: ChatMessage
                             onTyping?: (who: Typist | undefined) => void) {
   const queryClient = useQueryClient();
   useTopic<ChatMessage>(channelId ? `/topic/channels/${channelId}/messages` : null, ({ type, payload }) => {
-    if (type === "typing") {                                    // E40-S01: not a message
-      onTyping?.((payload as unknown as { user?: Typist }).user);
-    } else if (type === "message.created") {
+    if (type === "message.created") {
       addMessage(queryClient, channelId, payload);
       onCreated?.(payload);
-    } else {
+    } else if (type !== "typing") {                            // an older server's typing here isn't a message (#1334)
       replaceMessage(queryClient, channelId, payload);
     }
+  });
+  // E40-S01, #1334: who's typing comes on my own queue, so the server can leave out people across a block either way
+  useTopic<{ channelId?: string; user?: Typist }>(channelId && onTyping ? "/user/queue/chat" : null, ({ type, payload }) => {
+    if (type === "chat.typing" && payload?.channelId === channelId) onTyping?.(payload.user);
   });
 }
 

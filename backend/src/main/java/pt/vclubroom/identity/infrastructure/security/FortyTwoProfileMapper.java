@@ -20,6 +20,7 @@ class FortyTwoProfileMapper {
         long ftId = ((Number) a.get("id")).longValue();
         String login = (String) a.get("login");
         String displayName = a.get("displayname") instanceof String s && !s.isBlank() ? s : login;
+        Long campusId = primaryCampus(a.get("campus_users"));
         return new FortyTwoProfile(
             ftId,
             login,
@@ -30,9 +31,10 @@ class FortyTwoProfileMapper {
             (String) a.get("pool_month"),
             Boolean.TRUE.equals(a.get("alumni?")),
             Boolean.TRUE.equals(a.get("staff?")),
-            campusNames(a.get("campus")),
+            campusNames(a.get("campus"), campusId),
             cursusSlugs(a.get("cursus_users")),
-            active(a.get("cursus_users"), Boolean.TRUE.equals(a.get("staff?")), Instant.now()));
+            active(a.get("cursus_users"), Boolean.TRUE.equals(a.get("staff?")), Instant.now()),
+            campusId);
     }
 
     private static String avatar(Object image) {
@@ -57,13 +59,32 @@ class FortyTwoProfileMapper {
         return null;
     }
 
-    private static List<String> campusNames(Object campus) {
-        if (!(campus instanceof Collection<?> list)) {
+    /**
+     * #1323 (C-1, C-5): the person's primary campus, by 42's id: the campus_users entry with is_primary. /v2/me's
+     * "campus" lists every campus they ever had (past, exchange, and a staff account's other campuses), so it never
+     * decides; without a primary entry the campus is unknown.
+     */
+    static Long primaryCampus(Object campusUsers) {
+        if (campusUsers instanceof Collection<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m && Boolean.TRUE.equals(m.get("is_primary")) && m.get("campus_id") instanceof Number id) {
+                    return id.longValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The primary campus's name only (its "Campus {name}" group); none when it's unknown. */
+    static List<String> campusNames(Object campus, Long campusId) {
+        if (campusId == null || !(campus instanceof Collection<?> list)) {
             return List.of();
         }
         return list.stream()
             .filter(Map.class::isInstance)
-            .map(m -> ((Map<?, ?>) m).get("name"))
+            .map(m -> (Map<?, ?>) m)
+            .filter(m -> m.get("id") instanceof Number id && id.longValue() == campusId)
+            .map(m -> m.get("name"))
             .filter(String.class::isInstance)
             .map(String.class::cast)
             .toList();

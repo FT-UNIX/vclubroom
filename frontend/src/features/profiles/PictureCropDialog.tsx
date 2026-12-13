@@ -63,7 +63,7 @@ export function PictureCropDialog({ file, onCancel, onSave, saving }: {
         ) : (
           <div className="flex flex-col items-center gap-4">
             <div role="group" aria-roledescription="crop area" aria-label="Picture to crop. Arrow keys move it." tabIndex={0}
-                 className="relative cursor-move touch-none overflow-hidden rounded-lg bg-muted outline-none focus-visible:outline-2 focus-visible:outline-ring"
+                 className="relative cursor-move touch-none overflow-hidden rounded-lg bg-muted outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
                  style={{ width: frame, height: frame }}
                  onKeyDown={(e) => {
                    const d = { ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], ArrowUp: [0, STEP], ArrowDown: [0, -STEP] }[e.key];
