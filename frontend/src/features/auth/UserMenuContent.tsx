@@ -14,7 +14,7 @@ import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
 
 /**
- * Avatar in the top bar: My profile, Settings, Help & feedback, Admin console (admins only), Install app (when offered), Log out.
+ * Avatar in the top bar: My profile, Settings, Help & feedback, Admin (admins only), Install app (when offered), Log out.
  * Loaded on first use (UserMenu.tsx, E43-S03b); `defaultOpen` opens it at once when that use was a click.
  */
 export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boolean }) {
@@ -71,7 +71,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
         </DropdownMenuItem>
         {me.admin && (
           <DropdownMenuItem onClick={() => navigate("/admin")}>
-            <ShieldIcon /> Admin console
+            <ShieldIcon /> Admin
           </DropdownMenuItem>
         )}
         {canInstall && (

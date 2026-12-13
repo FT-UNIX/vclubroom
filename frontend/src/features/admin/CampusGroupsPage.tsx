@@ -16,6 +16,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import {
   type CampusGroup, useAdminCampusGroups, useCampusGroupMembers, useCampusGroupMembership, useDeleteCampusGroup, useSaveCampusGroup,
 } from "./api";
@@ -27,7 +28,7 @@ const memberCount = (n = 0) => `${n} ${n === 1 ? "member" : "members"}`;
  * created, renamed and filled here; synced ones follow 42 profiles at each login (E13-S04) and are read-only.
  */
 export function CampusGroupsPage() {
-  const { data: groups, isPending } = useAdminCampusGroups();
+  const { data: groups, isPending, isError, refetch, isFetching } = useAdminCampusGroups();
   const [editing, setEditing] = useState<CampusGroup | "new" | null>(null);
   const manual = groups?.filter((g) => !g.synced) ?? [];
   const synced = groups?.filter((g) => g.synced) ?? [];
@@ -36,6 +37,8 @@ export function CampusGroupsPage() {
     <>
       <PageHeader title="Campus groups" actions={<Button onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New group</Button>} />
   {isPending && <Skeleton className="h-24" />}
+  {/* #1064 AC-6: a failed load never reads as "No manual groups yet" */}
+  {isError && !groups && <ErrorState what="the campus groups" onRetry={refetch} retrying={isFetching} />}
   <section aria-labelledby="manual-heading" className="mb-8 space-y-3">
   <h2 id="manual-heading" className="text-lg font-semibold">Manual groups</h2>
   {groups && manual.length === 0 && <EmptyState icon={UsersIcon} title="No manual groups yet" description="Create one for staff, tutors or a student association." />}
@@ -86,7 +89,7 @@ export function CampusGroupsPage() {
 
       function Members({ group }: { group: CampusGroup }) {
         const groupId = group.id ?? "";
-        const { data: members = [] } = useCampusGroupMembers(groupId, true);
+        const { data: members = [], isPending: loadingMembers, isError: membersFailed, refetch: retryMembers, isFetching: retryingMembers } = useCampusGroupMembers(groupId, true);
         const membership = useCampusGroupMembership(groupId);
         const undo = useUndoable();                             // E57-S03: removing someone offers Undo
         const shown = members.filter(({ user }) => !undo.isHidden(user?.id ?? ""));
@@ -107,7 +110,10 @@ export function CampusGroupsPage() {
 
         return (
           <div className="space-y-3">
-            {shown.length === 0
+            {/* #1064 AC-6: "Nobody yet." only once the members have loaded */}
+            {loadingMembers ? <Skeleton className="h-8" />
+              : membersFailed ? <ErrorState compact what="the members" onRetry={retryMembers} retrying={retryingMembers} />
+              : shown.length === 0
                 ? <p className="text-sm text-muted-foreground">Nobody yet.</p>
       : (
           <ul aria-label={`Members of ${group.name}`} className="flex flex-wrap gap-2 pointer-coarse:gap-x-3 pointer-coarse:gap-y-4">

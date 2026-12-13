@@ -13,6 +13,8 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -24,8 +26,8 @@ const RULES_STYLE = "space-y-4 text-base [&_h2]:pt-4 [&_h2]:text-xl";
  * copy back into the editor. Flow and copy: design lead.
  */
 export function CommunityRulesPage() {
-  const { data: current } = useCommunityRules();
-  const { data: history } = useRulesHistory();
+  const { data: current, isError: rulesFailed, refetch: retryRules, isFetching: retryingRules } = useCommunityRules();
+  const { data: history, isError: historyFailed, refetch: retryHistory, isFetching: retryingHistory } = useRulesHistory();
   const publish = usePublishRules();
   const [editing, setEditing] = useState<{ base: number; draft: string } | null>(null);
   const [tab, setTab] = useState<"write" | "preview">("write");
@@ -35,13 +37,17 @@ export function CommunityRulesPage() {
   const [conflict, setConflict] = useState(false);
   const [viewing, setViewing] = useState<RulesVersion | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [replacing, setReplacing] = useState<number | null>(null);       // RU-3: a version waiting to replace a draft
   const leaving = useRef(false);                               // proceeded: the blocker mustn't be reset after that
 
   const dirty = !!editing && !!current && (editing.draft.trim() !== current.body.trim() || note.trim() !== "");
   const { pathname } = useLocation();
   const blocker = useLeaveGuard((next) => dirty && (!next || next.pathname !== pathname));
 
-  if (!current) return null;
+  // #1064 AC-6: never a blank page; a failure says so with Try again
+  if (!current) return rulesFailed
+    ? <ErrorState what="the rules" onRetry={retryRules} retrying={retryingRules} />
+    : <Skeleton className="h-64 max-w-prose" />;
   const draft = editing?.draft ?? "";
   const tooLong = draft.length > MAX_BODY;
   const unchanged = draft.trim() === current.body.trim();
@@ -72,14 +78,20 @@ export function CommunityRulesPage() {
     }
   }
 
-  async function copyToEditor(version: number) {
+  /** RU-3: unsaved edits are never replaced without asking. */
+  function copyToEditor(version: number) {
+    if (dirty) setReplacing(version);
+    else void copyNow(version);
+  }
+
+  async function copyNow(version: number) {
     try {
       const v = await fetchRulesVersion(version);
       startEditing(v.body);
       setViewing(null);
       toast.success(`Version ${version} is in the editor. Nothing changes until you publish.`);
-    } catch (error) {
-      toast.error((error as Error).message);
+    } catch {
+      toast.error(`Couldn't open version ${version}. Try again.`);
     }
   }
 
@@ -154,8 +166,10 @@ export function CommunityRulesPage() {
 
       <section aria-labelledby="rules-history" className="mt-10 max-w-prose">
         <h3 id="rules-history" className="mb-3 text-lg font-bold">History</h3>
-        <ol className="divide-y rounded-xl border">
-          {(history ?? []).map((v) => (
+        {historyFailed && !history && <ErrorState compact what="the history" onRetry={retryHistory} retrying={retryingHistory} />}
+        {!history && !historyFailed && <Skeleton className="h-24" />}
+        {history && <ol className="divide-y rounded-xl border">
+          {history.map((v) => (
             <li key={v.version} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm">
               <div className="min-w-0 flex-1">
                 <p><span className="font-medium">{formatDateTime(v.publishedAt)}</span>
@@ -163,11 +177,11 @@ export function CommunityRulesPage() {
                   {v.version === current.version && <span className="text-muted-foreground"> · current</span>}</p>
                 {v.note && <p className="text-muted-foreground">{v.note}</p>}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, (e: Error) => toast.error(e.message))}>View</Button>
-              <Button size="sm" variant="ghost" onClick={() => void copyToEditor(v.version)}>Copy to editor</Button>
+              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, () => toast.error(`Couldn't open version ${v.version}. Try again.`))}>View</Button>
+              <Button size="sm" variant="ghost" onClick={() => copyToEditor(v.version)}>Copy to editor</Button>
             </li>
           ))}
-        </ol>
+        </ol>}
       </section>
 
       <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
@@ -185,12 +199,16 @@ export function CommunityRulesPage() {
               <Markdown className={RULES_STYLE}>{viewing.body}</Markdown>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setViewing(null)}>Close</Button>
-                <Button variant="outline" onClick={() => void copyToEditor(viewing.version)}>Copy to editor</Button>
+                <Button variant="outline" onClick={() => copyToEditor(viewing.version)}>Copy to editor</Button>
               </DialogFooter>
             </>
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog open={replacing !== null} onClose={() => setReplacing(null)} tone="default" title="Replace your changes?"
+                     description={`Version ${replacing} takes the place of what's in the editor. Your changes are lost.`}
+                     confirmLabel="Replace" cancelLabel="Keep my changes" onConfirm={async () => { await copyNow(replacing!); }} />
 
       <ConfirmDialog open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
                      confirmLabel="Leave" cancelLabel="Stay"

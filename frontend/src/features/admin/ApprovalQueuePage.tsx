@@ -57,7 +57,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
             {club.tagline && <CardDescription>{club.tagline}</CardDescription>}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onReject}>Reject</Button>
+            <Button variant="outline" onClick={onReject}>Turn down</Button>
             <Button onClick={onApprove} disabled={approve.isPending}>Approve</Button>
           </div>
         </div>
@@ -80,11 +80,11 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
   const reject = useRejectClub();
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Reject ${shown?.name}?`}
-                   description="A rejection is final."
+    <ConfirmDialog open={club !== null} onClose={onClose} title={`Turn down ${shown?.name}?`}
+                   description="This is final."
                    reason={{ label: "Reason", hint: "The founder sees it in “My requests”.", required: true }}
-                   confirmLabel="Reject club" busyLabel="Rejecting…"
+                   confirmLabel="Turn down" busyLabel="Turning down…"
                    onConfirm={(reason) => reject.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
-                     .then(() => { toast.success(`${shown?.name} was rejected.`); })} />
+                     .then(() => { toast.success(`${shown?.name} was turned down.`); })} />
   );
 }

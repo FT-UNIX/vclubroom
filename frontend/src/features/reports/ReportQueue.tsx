@@ -21,8 +21,10 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
   if (isPending) return <Skeleton className="h-32" />;
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
-    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told it was dealt with."),
-    onError: (error) => toast.error(error.message),
+    // RP-3 (#1064): a dismissal isn't "dealt with". The reporter's own notice for it comes with #1353; until then the
+    // toast claims nothing about it
+    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed."),
+    onError: () => toast.error(handled ? "Couldn't mark the report handled. Try again." : "Couldn't dismiss the report. Try again."),
   });
   return (
     <ul aria-label="Reports" className="space-y-3">
@@ -47,7 +49,7 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
             <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => act(r.id ?? "", false)}>Dismiss</Button>
             {r.targetType === "PROFILE_PICTURE"
               ? <Button size="sm" variant="destructive" onClick={() => setRemoving(r)}>Remove picture</Button>
-              : <Button size="sm" disabled={decide.isPending} onClick={() => act(r.id ?? "", true)}>Handled</Button>}
+              : <Button size="sm" disabled={decide.isPending} onClick={() => act(r.id ?? "", true)}>Mark handled</Button>}
           </div>
         </li>
       ))}

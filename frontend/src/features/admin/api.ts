@@ -445,6 +445,17 @@ export type HealthService = {
 export type PlatformHealth = { checkedAt: string; deploy: { since: string; version: string | null } | null; services: HealthService[] };
 
 /** Asked every 15 s unless paused (SP-3). */
+/** HE-3 (#1064): the rail's and Overview's own look at the services, every 30 s, apart from the Health page's (which pauses). */
+export function useServicesDown() {
+  const { data } = useQuery({
+    queryKey: ["admin", "platform-health", "frame"],
+    queryFn: async () => (await api.GET("/api/admin/platform/health" as never)).data as unknown as PlatformHealth,
+    refetchInterval: 30_000,
+    select: (health) => (health?.services ?? []).some((service) => service.status === "DOWN"),
+  });
+  return data === true;
+}
+
 export function usePlatformHealth(paused: boolean) {
   return useQuery({
     queryKey: ["admin", "platform-health"],

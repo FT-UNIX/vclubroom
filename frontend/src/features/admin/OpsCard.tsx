@@ -1,7 +1,7 @@
 import { ActivityIcon, CircleAlertIcon, CircleCheckIcon, ExternalLinkIcon } from "lucide-react";
 import { formatRelative } from "@/shared/lib/dates";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
-import { useOps } from "./api";
+import { useOps, useServicesDown } from "./api";
 
 /** A listener whose oldest unfinished event is older than this is shown as stuck. */
 const STUCK_AFTER_MS = 5 * 60_000;
@@ -16,6 +16,8 @@ const TRACKER_LATE_MS = 10 * 60_000;
 /** How the platform is doing, as the health card judges it: late (look now), retrying (worth a look) or ok. */
 export function useHealthState(): "late" | "retrying" | "ok" | "unknown" {
   const { data } = useOps();
+  const down = useServicesDown();                     // HE-3 (#1064): a service that's down is late too, not only the jobs
+  if (down) return "late";
   if (!data) return "unknown";
   const now = Date.now();
   const stuck = (data.outbox ?? []).some((l) => l.oldest && now - new Date(l.oldest).getTime() > STUCK_AFTER_MS);

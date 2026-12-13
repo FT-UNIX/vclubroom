@@ -29,20 +29,25 @@ export function RevivalQueuePage() {
         <EmptyState icon={HistoryIcon} title="Nothing to review" description="Requests to revive archived clubs appear here." />
       )}
       <div className="space-y-4">
-        {data?.items?.map((request) => <RevivalCard key={request.id} request={request} onReject={() => setRejecting(request)} />)}
+        {data?.items?.map((request) => (
+          <RevivalCard key={request.id} request={request} onReject={() => setRejecting(request)}
+                       others={data.items!.filter((r) => r.clubId === request.clubId && r.id !== request.id).length} />
+        ))}
       </div>
       <RejectRevivalDialog request={rejecting} onClose={() => setRejecting(null)} />
     </>
   );
 }
 
-function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject: () => void }) {
+/** `others`: the club's other open requests, which approving this one turns down (#1064). */
+function RevivalCard({ request, onReject, others }: { request: RevivalRequest; onReject: () => void; others: number }) {
   const approve = useApproveRevival();
 
   function onApprove() {
     approve.mutate(request.id!, {
-      onSuccess: (club) => toast.success(`${club.name} is active again, in era ${club.currentEra}.`),
-      onError: (error) => toast.error(error.message),
+      onSuccess: (club) => toast.success(`${club.name} is active again, in era ${club.currentEra}.`
+        + (others === 0 ? "" : others === 1 ? " The other request for it is turned down." : ` The other ${others} requests for it are turned down.`)),
+      onError: () => toast.error("Couldn't approve the revival. Try again."),
     });
   }
 
@@ -58,7 +63,7 @@ function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject:
             </CardDescription>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onReject}>Reject</Button>
+            <Button variant="outline" onClick={onReject}>Turn down</Button>
             <Button onClick={onApprove} disabled={approve.isPending}>Approve</Button>
           </div>
         </div>

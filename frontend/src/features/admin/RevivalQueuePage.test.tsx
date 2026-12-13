@@ -49,7 +49,7 @@ describe("RevivalQueuePage", () => {
 
   it("turns a request down only with a reason", async () => {
     renderQueue();
-    fireEvent.click(within(await card()).getByRole("button", { name: "Reject" }));
+    fireEvent.click(within(await card()).getByRole("button", { name: "Turn down" }));
 
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Turn down" });

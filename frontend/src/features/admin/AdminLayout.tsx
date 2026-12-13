@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
-import { useAdminClubContentReports } from "@/features/reports";
+import { useAdminClubContentReports, useAdminReports, useCommunityReports } from "@/features/reports";
 import { cn } from "@/shared/lib/utils";
 import { useOwnerlessClubs, usePendingClubCount, usePendingRevivalCount } from "./api";
 import { useHealthState } from "./OpsCard";
@@ -36,12 +36,16 @@ export function AdminLayout() {
   const approvals = usePendingClubCount();
   const revivals = usePendingRevivalCount();
   const { data: reports } = useAdminClubContentReports();
+  const { data: peopleReports } = useAdminReports();
+  const { data: communityReports } = useCommunityReports();
   const { data: ownerless } = useOwnerlessClubs();
   const health = useHealthState();
   const orphans = ownerless?.items?.length ?? 0;
+  // #1064 AC-7: Reports adds up every queue on its page (AC-13); Clubs counts what waits for a decision, so it
+  // matches To approve and Revivals (AC-12): clubs with no owner keep their count on All clubs
   const counts: Record<string, number> = {
-    clubs: approvals + revivals + orphans,
-    reports: reports?.totalElements ?? reports?.items?.length ?? 0,
+    clubs: approvals + revivals,
+    reports: (reports?.totalElements ?? reports?.items?.length ?? 0) + (peopleReports?.length ?? 0) + (communityReports?.length ?? 0),
   };
   const clubCounts: Record<string, number> = { approvals, revivals, clubs: orphans };
   const current = SECTIONS.find(({ path, also }) => path === page || also?.includes(page))?.path ?? "";

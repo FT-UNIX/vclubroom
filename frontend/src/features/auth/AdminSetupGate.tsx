@@ -19,15 +19,15 @@ export function AdminSetupGate({ onDone }: { onDone: () => void }) {
     <div className="mx-auto max-w-lg py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Set up two-factor sign-in</CardTitle>
+          <CardTitle className="text-xl">Set up two-factor login</CardTitle>
           <CardDescription>
-            Administrators must sign in with a code from an authenticator app as well as their password. Your
-            administrator rights come back as soon as it's set up.
+            Admins must log in with a code from an authenticator app as well as their password. Your admin rights
+            come back as soon as it's set up.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <TwoFactorPanel onCodesSaved={onDone} />
-          <Button variant="link" className="h-auto px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
+          <Button variant="link" className="h-auto px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
         </CardContent>
       </Card>
     </div>

@@ -54,7 +54,9 @@ export function CommunityTopicsPage() {
         </p>
         <form className="flex gap-2" onSubmit={(e) => {
           e.preventDefault();
-          moderatorAction.mutate({ appoint: login.trim() }, { onSuccess: () => setLogin(""), onError });
+          const who = login.trim();
+          // CO-7 (#1064): appointing and dismissing say they're done (the person's own notice comes with #1353)
+          moderatorAction.mutate({ appoint: who }, { onSuccess: () => { setLogin(""); toast.success(`@${who} is a Community moderator.`); }, onError });
         }}>
           <Input aria-label="Login of the new moderator" placeholder="Their login" value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
           <Button type="submit" disabled={!login.trim() || moderatorAction.isPending}>Appoint</Button>
@@ -65,7 +67,8 @@ export function CommunityTopicsPage() {
               <li key={m.person?.id} className="flex items-center justify-between gap-2 p-3 text-sm">
                 <span>{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
                 <Button variant="outline" size="sm" disabled={moderatorAction.isPending}
-                        onClick={() => moderatorAction.mutate({ dismiss: m.person?.id ?? "" }, { onError })}>
+                        onClick={() => moderatorAction.mutate({ dismiss: m.person?.id ?? "" },
+                          { onSuccess: () => toast.success(`${m.person?.displayName ?? m.person?.login} is no longer a Community moderator.`), onError })}>
                   Dismiss
                 </Button>
               </li>

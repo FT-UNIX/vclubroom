@@ -56,7 +56,7 @@ describe("reports (E25-S02)", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. The reporter is told it was dealt with."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed."));
   });
 
   it("shows a reported picture as it was, and removes it only with a reason (E42-S02)", async () => {

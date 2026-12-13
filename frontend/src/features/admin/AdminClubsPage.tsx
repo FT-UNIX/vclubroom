@@ -6,7 +6,7 @@ import { formatDate } from "@/shared/lib/dates";
 import { UserPicker } from "@/features/membership";
 import type { components } from "@/shared/api/schema";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -17,6 +17,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import {
   type AdminClub, type ClubStatusFilter, useAdminClubs, useArchiveClub, useAssignOwner, useOwnerlessClubs,
 } from "./api";
@@ -40,7 +41,7 @@ export function AdminClubsPage() {
   const [status, setStatus] = useState<ClubStatusFilter>("ACTIVE");
   const all = useAdminClubs(status);
   const orphans = useOwnerlessClubs();
-  const { data, isPending } = ownerlessOnly ? orphans : all;
+  const { data, isPending, isError, refetch, isFetching } = ownerlessOnly ? orphans : all;
   const [archiving, setArchiving] = useState<AdminClub | null>(null);
   const [rescuing, setRescuing] = useState<AdminClub | null>(null);
   const orphanCount = orphans.data?.items?.length ?? 0;
@@ -59,7 +60,11 @@ export function AdminClubsPage() {
         </TabsList>
       </Tabs>
       {isPending && <Skeleton className="h-24" />}
-      {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title="No clubs with this status" />}
+      {/* CL-1 (#1064): a failed list is never a blank page or "No clubs" */}
+      {isError && !data && <ErrorState what="the clubs" onRetry={refetch} retrying={isFetching} />}
+      {data?.items?.length === 0 && (ownerlessOnly
+        ? <EmptyState icon={InboxIcon} title="Every club has an owner." />                  // CL-5
+        : <EmptyState icon={InboxIcon} title="No clubs with this status" />)}
       <div className="space-y-2">
         {data?.items?.map((club) => (
           <Card key={club.id}>
@@ -67,6 +72,8 @@ export function AdminClubsPage() {
               <div>
                 <Link to={`/c/${club.slug}`} className="font-medium hover:underline">{club.name}</Link>
                 {club.createdAt && <p className="text-xs text-muted-foreground">Created {formatDate(club.createdAt)}</p>}
+                {/* CL-4 (#1064): a turned-down club shows why */}
+                {club.status === "REJECTED" && club.reviewNote && <p className="text-sm text-muted-foreground">Turned down: {club.reviewNote}</p>}
               </div>
               <div className="flex items-center gap-2">
                 {club.ownerless && <Badge variant="destructive">No owner</Badge>}
@@ -76,6 +83,10 @@ export function AdminClubsPage() {
                 )}
                 {club.status === "ACTIVE" && (
                   <Button variant="outline" size="sm" onClick={() => setArchiving(club)}>Archive</Button>
+                )}
+                {/* CL-4 (#1064): a pending club is decided on To approve, one tap away, not a dead end here */}
+                {club.status === "PENDING_APPROVAL" && (
+                  <Link to="/admin/approvals" className={buttonVariants({ variant: "outline", size: "sm" })}>Review</Link>
                 )}
               </div>
             </CardContent>
