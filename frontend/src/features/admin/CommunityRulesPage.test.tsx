@@ -36,7 +36,7 @@ describe("CommunityRulesPage (E42-S10)", () => {
       ? Promise.reject(new ApiError(500, { status: 500 } as never)) : Promise.resolve({ data: HISTORY })) as never);
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter url="/admin/rules" path="/admin/rules"><CommunityRulesPage /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("heading", { name: "Community rules" })).toBeTruthy();
-    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the rules.");
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load the rules");
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     cleanup();
 
