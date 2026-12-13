@@ -45,10 +45,12 @@ describe("usePendingSends (E58-S02)", () => {
   });
 
   it("a failure stays as Not sent; Retry sends the same nonce again, Delete drops it", async () => {
-    const send = vi.fn().mockRejectedValueOnce(new Error("You can't message Carol.")).mockReturnValue(new Promise(() => {}));
+    const send = vi.fn().mockRejectedValueOnce(new Error("Failed to fetch, raw")).mockReturnValue(new Promise(() => {}));
     render(<Outbox send={send} />);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText(/failed: You can't message Carol\./)).toBeTruthy();
+    // MG-1: failureText's words, never the error's own text
+    expect(await screen.findByText(/failed: Couldn't send this\. Try again\./)).toBeTruthy();
+    expect(screen.queryByText(/raw/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText(/hello sending/)).toBeTruthy();
@@ -60,11 +62,11 @@ describe("usePendingSends (E58-S02)", () => {
 
   it("Retry sends to where it was written, even if the place has changed since (#951)", async () => {
     // the retry gets a promise too: a bare vi.fn() returns undefined, and the outbox's .then on it threw unhandled
-    const toA = vi.fn().mockRejectedValueOnce(new Error("offline")).mockReturnValue(new Promise(() => {}));
+    const toA = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockReturnValue(new Promise(() => {}));
     const toB = vi.fn(() => new Promise(() => {}));
     const { rerender } = render(<Outbox send={toA} />);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText(/failed: offline/)).toBeTruthy();
+    expect(await screen.findByText(/failed: You're offline\./)).toBeTruthy();
     rerender(<Outbox send={toB} />);                                   // the same outbox, now for another place
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -106,10 +108,10 @@ describe("usePendingSends (E58-S02)", () => {
   });
 
   it("sends again by itself when the browser is back online (PK-2)", async () => {
-    const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockReturnValue(new Promise(() => {}));
+    const send = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockReturnValue(new Promise(() => {}));
     render(<Outbox send={send} />);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText(/failed: offline/)).toBeTruthy();
+    expect(await screen.findByText(/failed: You're offline\./)).toBeTruthy();
     act(() => { window.dispatchEvent(new Event("online")); });
     expect(screen.getByText(/hello sending/)).toBeTruthy();
     expect(send).toHaveBeenCalledTimes(2);
