@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { z } from "zod/mini";   // the tree-shakable build (E43-S15)
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, failureText } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -120,10 +120,12 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
         navigate(`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`);
         return;
       }
+      // FC2 (#1222): past a wrong password, the shared words: too many tries (the proxy's LOGIN_RATE_LIMITED, DZ-6),
+      // offline, or "Couldn't log in. Try again."
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
           ? "Invalid username or password."
-          : "Login failed. Please try again.",
+          : failureText(error, { action: "log in" }).text,
       });
     }
   });

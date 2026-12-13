@@ -76,6 +76,8 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     expect(wait(60)).toBe("That's a lot at once. Try again in 1 minute.");
     expect(wait(125)).toBe("That's a lot at once. Try again in 3 minutes.");
     expect(wait()).toBe("That's a lot at once. Try again in a minute.");
+    // DZ-6 (#1136): the proxy's login limit has its own words, whatever the wait
+    expect(failureText(api(429, { code: "LOGIN_RATE_LIMITED", retryAfter: 60 }), { action: "send" }).text).toBe("Too many tries. Wait a minute and try again.");
     // the developer API's own limits keep the server's words
     expect(failureText(api(429, { code: "RATE_LIMIT_PUBLIC_BURST", detail: "Slow down: 10 a second." }), { action: "send" }).text).toBe("Slow down: 10 a second.");
   });

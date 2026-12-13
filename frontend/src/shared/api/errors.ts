@@ -124,6 +124,7 @@ export const APPROVED_CODES: Record<string, string | null> = {
   INVITE_LIMIT_REACHED: "This club has 20 working links. Turn one off to make another.",
   JOIN_REQUEST_NOT_PENDING: "Someone already answered this request.",
   LAST_SIGN_IN_METHOD: null,
+  LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",       // DZ-6 (#1136): nginx's login limit, Retry-After 60
   MEDIA_TOO_LARGE: "This file is too big to upload. Try a smaller one: images up to 10 MB.",
   MEDIA_TYPE_NOT_ALLOWED: "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
   MEMBERSHIP_NOT_ACTIVE: "You're no longer a member of this club.",

@@ -69,6 +69,16 @@ describe("LoginPage", () => {
     expect(await screen.findByText("Invalid username or password.")).toBeTruthy();
   });
 
+  it("says too many tries when the proxy's login limit answers (DZ-6), and the shared words otherwise", async () => {
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(429, { status: 429, code: "LOGIN_RATE_LIMITED" }))
+      .mockRejectedValueOnce(new ApiError(500, { status: 500 }));
+    renderLogin();
+    submit("admin", "wrong");
+    expect(await screen.findByText("Too many tries. Wait a minute and try again.")).toBeTruthy();
+    submit("admin", "wrong");
+    expect(await screen.findByText("Couldn't log in. Try again.")).toBeTruthy();
+  });
+
   it("logs in and goes back to the page in returnTo", async () => {
     vi.mocked(api.POST).mockResolvedValueOnce({
       data: { id: "u1", login: "admin", displayName: "Administrator", provider: "LOCAL", admin: true },
