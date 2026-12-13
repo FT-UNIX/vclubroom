@@ -183,7 +183,7 @@ export function CommunityRulesPage() {
         </ol>}
       </section>
 
-      <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
+      <ConfirmDialog action="publish the rules" open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
                      description={`Everyone sees them at once.${tell ? " Everyone also gets a notice with what changed." : ""}`}
                      confirmLabel="Publish" busyLabel="Publishing…" cancelLabel="Keep editing" onConfirm={confirmPublish} />
 
@@ -205,7 +205,7 @@ export function CommunityRulesPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
+      <ConfirmDialog action="leave" open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
                      confirmLabel="Leave" cancelLabel="Stay"
                      onConfirm={async () => { leaving.current = true; blocker.proceed(); }}
                      onClose={() => { if (!leaving.current) blocker.stay(); leaving.current = false; }} />

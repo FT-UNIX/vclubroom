@@ -87,11 +87,11 @@ export function AppsPanel() {
                      setSecret(registered.clientSecret ? registered : null);
                    }} />
       )}
-      <ConfirmDialog open={renewing !== null} tone="default" title={`A new secret for ${renewing?.name ?? ""}?`} confirmLabel="New secret"
+      <ConfirmDialog action="make a new secret" open={renewing !== null} tone="default" title={`A new secret for ${renewing?.name ?? ""}?`} confirmLabel="New secret"
                      description="The current secret stops working at once: put the new one on your server straight away."
                      onConfirm={async () => setSecret(await newSecret.mutateAsync(renewing?.id ?? ""))}
                      onClose={() => setRenewing(null)} />
-      <ConfirmDialog open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
+      <ConfirmDialog action="delete the app" open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
                      description="Nobody can log in to it any more, and everyone's access through it ends. This can't be undone."
                      onConfirm={async () => {
                        await remove.mutateAsync(deleting?.id ?? "");

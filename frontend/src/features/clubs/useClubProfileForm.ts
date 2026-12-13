@@ -1,5 +1,5 @@
 import { type FormEvent, useRef, useState } from "react";
-import type { ErrorOption, FieldPath } from "react-hook-form";
+import type { ErrorNamespacePath, ErrorOption, FieldPath } from "react-hook-form";
 import type { ClubFormValues } from "./clubForm";
 
 type Name = keyof ClubFormValues;
@@ -56,8 +56,9 @@ export function useClubProfileForm(initial: ClubFormValues) {
   const setValue = (name: Name, value: string) => register(name).onChange({ target: { value } });
 
   // the caller's words, as react-hook-form takes them (showServerErrors gives failureText's)
-  function setError(name: FieldPath<ClubFormValues> | "root" | `root.${string}`, { message }: ErrorOption, options?: { shouldFocus?: boolean }) {
-    const key = (name.startsWith("root") ? "root" : name) as Name | "root";
+  function setError(name: FieldPath<ClubFormValues> | ErrorNamespacePath, { message }: ErrorOption, options?: { shouldFocus?: boolean }) {
+    // react-hook-form's form-wide names ("root", "form" and their sub-paths) are the line at the form
+    const key = (name.startsWith("root") || name.startsWith("form") ? "root" : name) as Name | "root";
     setErrors((was) => ({ ...was, [key]: { message } }));
     if (options?.shouldFocus && key !== "root") document.getElementById(key)?.focus();
   }

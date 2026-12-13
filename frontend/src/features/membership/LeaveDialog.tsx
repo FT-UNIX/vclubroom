@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { formatDate } from "@/shared/lib/dates";
 import { holdSend } from "@/shared/lib/heldSends";
@@ -72,7 +72,7 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   })();
 
   return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
+    <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    description={owner ? (
                      <>You own {club.name}. If you're its only owner, invite a co-owner or transfer ownership in{" "}
                        {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
@@ -118,14 +118,10 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
   };
   const attempt = () => {
     send().catch((error: unknown) => {
-      // LD-3: with Try again, except where trying again can't help. TO REVIEW: LAST_OWNER's words, and the swap to
-      // failureText now that #440 is on main.
-      const known: Record<string, string> = {
+      // LD-3, through toastError (#452): Try again where it may help; LAST_OWNER says where to go instead
+      toastError(error, `leave ${name}`, { retry: attempt, known: {
         LAST_OWNER: `Couldn't leave ${name}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,
-      };
-      const own = error instanceof ApiError && error.code ? known[error.code] : undefined;
-      if (own) toast.error(own);
-      else toast.error(`Couldn't leave ${name}.`, { action: { label: "Try again", onClick: attempt } });
+      } });
     });
   };
   const commit = () => { if (settle()) attempt(); };

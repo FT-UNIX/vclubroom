@@ -2,7 +2,6 @@ import { ImageIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { fileProblem, IMAGE_ACCEPT, type MediaPurpose, PICTURE_HINT, tooBig, uploadMedia, UploadTooLarge } from "@/features/media";
-import { ApiError } from "@/shared/api/errors";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -16,6 +15,7 @@ import { parseTags, type ClubFormValues } from "./clubForm";
 import { useClubProfileForm } from "./useClubProfileForm";
 import { ClubAddressForm } from "./ClubAddressForm";
 import { useCurrentClub } from "./currentClub";
+import { showServerErrors } from "@/shared/api/formErrors";
 
 
 function formValues(club: Club): ClubFormValues {
@@ -68,7 +68,7 @@ export function ClubSettingsProfile() {
       setBanner(null);
       toast.success(body.joinPolicy === "OPEN" ? "Saved. Anyone can join now, and everyone waiting is in." : "Saved.");
     } catch (error) {
-      form.setError("root", { message: error instanceof ApiError && error.problem?.detail ? error.problem.detail : "Saving didn't work. Try again." });
+      showServerErrors<ClubFormValues>(form, error, "save the profile");  // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 

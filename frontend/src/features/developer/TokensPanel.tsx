@@ -72,7 +72,7 @@ export function TokensPanel() {
         <CreateTokenDialog onClose={() => setCreating(false)}
                            onCreated={(token) => { setCreated(token); setCreating(false); }} />
       )}
-      <ConfirmDialog open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
+      <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
                      description="The scripts and apps using it stop working at once. This can't be undone."
                      onConfirm={async () => {
                        await revoke.mutateAsync(revoking?.id ?? "");
