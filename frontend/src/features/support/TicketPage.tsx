@@ -16,6 +16,7 @@ import { isClosed, requestStatus } from "./requestStatus";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { toastError } from "@/shared/ui/toastError";
 import { ApiError } from "@/shared/api/errors";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { requestRef } from "./requestRef";
@@ -30,7 +31,7 @@ function MessageItem({ message }: { message: Message }) {
         {message.createdAt && ` · ${formatDateTime(message.createdAt)}`}
         {!team && !message.delivered && " · on its way to the team"}
       </p>
-      {team ? <Markdown>{message.body ?? ""}</Markdown> : <p className="whitespace-pre-wrap text-sm">{message.body}</p>}
+      {team ? <Markdown>{message.body ?? ""}</Markdown> : <p className="whitespace-pre-wrap text-sm wrap-anywhere">{message.body}</p>}
     </li>
   );
 }
@@ -109,7 +110,7 @@ export function TicketPage() {
   const waiting = ticket.status === "WAITING_ON_REPORTER";
   const send = (body: string, done: () => void) => reply.mutate(body, {
     onSuccess: done,
-    onError: () => toast.error("Couldn't send your reply. Try again."),
+    onError: (error) => toastError(error, "send your reply"),
   });
 
   return (

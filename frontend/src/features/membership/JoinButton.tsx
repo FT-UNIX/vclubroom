@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
 import { LeaveDialog } from "./LeaveDialog";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
+import { toastError } from "@/shared/ui/toastError";
 
 export interface JoinableClub {
   id: string;
@@ -78,7 +79,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
         <DropdownMenuItem
           onClick={() => cancel.mutate(undefined, {
             onSuccess: () => toast.success("Request cancelled."),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toastError(error, "cancel the request"),
           })}
         >
           <XIcon /> Cancel request
@@ -111,7 +112,7 @@ function joinFeedback(clubName: string, arrived = false) {
       if (arrived) arriveThenSay(() => toast.success(line));   // F388-3: waits for the club's name, then speaks
       else toast.success(line);
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: Error) => toastError(error, `join ${clubName}`),
   };
 }
 

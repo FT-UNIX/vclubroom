@@ -11,6 +11,9 @@ export const appleKeys = () => typeof navigator !== "undefined" && /Mac|iPhone|i
 /** R7F-10: what the emoji shortcut is called here, Cmd+E on Apple devices (AO-2, PT-11). */
 const EMOJI_SHORTCUT = appleKeys() ? "Meta+E" : "Control+E";
 
+/** The emoji popover's height with its search and tabs: less room above the button than this, and it's a sheet. */
+const POPOVER_ROOM_PX = 440;
+
 /** Enter, not while an input method is composing (there Enter confirms a character; Safari reports keyCode 229). */
 export function isPlainEnter(event: KeyboardEvent) {
   return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
@@ -106,7 +109,12 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
   const field = () => fieldBox.current?.querySelector<HTMLElement>("textarea, input");
 
   function open() {
-    setPicker(window.matchMedia?.("(pointer: coarse)").matches ? "sheet" : "popover");
+    // TL-10 (#1089): the popover opens above the button, inside the chat's frame; where it wouldn't fit there (a
+    // short screen, 200% zoom, a chat scrolled low) it's the sheet, as on touch
+    const box = button.current?.getBoundingClientRect();
+    const room = box && box.height > 0 ? box.top : Infinity;       // no layout (not drawn yet): assume room
+    const touch = !!window.matchMedia?.("(pointer: coarse)").matches;
+    setPicker(touch || room < POPOVER_ROOM_PX ? "sheet" : "popover");
   }
   function close(how: "escape" | "outside" | "picked") {
     setPicker(null);

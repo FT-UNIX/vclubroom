@@ -257,7 +257,7 @@ export function ChatThread<M extends ThreadMessage>({
                   <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
                 )}
                 {moderate && (
-                  <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
+                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
                                  confirmLabel="Remove message" busyLabel="Removing…"
                                  description="It disappears for everyone, including them."
                                  onConfirm={() => moderate.run(removing!)} />
@@ -299,7 +299,7 @@ export function ChatThread<M extends ThreadMessage>({
                             // #1176: straight to writing; in the tap itself, so a phone opens its keyboard
                             document.querySelector<HTMLElement>("[data-composer]")?.focus();
                           } : undefined}
-                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), {
+                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), { action: "delete the message",
                             message: "Message deleted.", keepHidden: true, commit: () => remove.run(message),
                           }) : moderate?.can(message) ? () => setRemoving(message) : undefined}
                           deleteLabel={remove?.can(message) ? "Delete" : "Remove…"}
