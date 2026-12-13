@@ -304,13 +304,13 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
   const text = message.body ? plainText(message.body, message.mentions) : undefined;
 
   // CK-1: an edit that ends (Cancel, Escape, a confirmed Save) gives focus back to this message's Edit button, or to
-  // its row when the toolbar is hidden, never to the page's top
+  // its row when the toolbar is hidden (phones, F1347-1: a button with no boxes can't take focus), never to the top
   function endEdit() {
     setDraft(null);
     requestAnimationFrame(() => {
       const row = document.getElementById(`message-${message.id}`);
       const editButton = row?.querySelector<HTMLElement>('[aria-label="Edit"]');
-      if (editButton) { editButton.focus(); return; }
+      if (editButton && editButton.getClientRects().length > 0) { editButton.focus(); return; }
       if (row) { row.tabIndex = -1; row.focus(); }
     });
   }

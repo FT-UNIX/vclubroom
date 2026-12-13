@@ -43,6 +43,8 @@ describe("one chat thread (E58-S05)", () => {
   it("gives focus back to the message's Edit when an edit ends, and Save stays focusable while it saves (CK-1, CK-4)", async () => {
     let finish!: () => void;
     const save = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    // jsdom lays nothing out: the toolbar counts as shown once its buttons have boxes, as on a laptop
+    const boxes = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
     render(<Thread messages={[{ id: 1, author: me, body: "teh plan", createdAt: at(1) }]} edit={{ can: () => true, save }} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
@@ -57,6 +59,14 @@ describe("one chat thread (E58-S05)", () => {
     expect((saveButton as HTMLButtonElement).disabled).toBe(false);
     finish();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" })));
+    boxes.mockRestore();
+  });
+
+  it("gives focus to the message's row when its toolbar is hidden, as on phones (F1347-1)", async () => {
+    render(<Thread messages={[{ id: 1, author: me, body: "teh plan", createdAt: at(1) }]} edit={{ can: () => true, save: vi.fn() }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Edit your message" }), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-1"));             // no boxes: hidden, so the row
   });
 
   it("says failed sends once, politely, not an alert per row (CK-2)", async () => {
