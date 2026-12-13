@@ -33,6 +33,11 @@ describe("RequireAuth", () => {
     expect(screen.getByText("login page ?returnTo=%2Fclubs%2Fnew%3Fdraft%3D1")).toBeTruthy();
   });
 
+  it("keeps the part after # too, so an email's /settings/developer#tokens lands on Tokens (LO-1)", () => {
+    renderAt("/settings/developer#tokens", null, <RequireAuth>secret</RequireAuth>);
+    expect(screen.getByText("login page ?returnTo=%2Fsettings%2Fdeveloper%23tokens")).toBeTruthy();
+  });
+
   it("shows an administrator without a second factor only its setup (E23-S03)", async () => {
     renderAt("/clubs/new", { ...student, admin: true, twoFactorSetupRequired: true }, <RequireAuth>secret</RequireAuth>);
     expect(await screen.findByText("Set up two-factor login", {}, { timeout: 5000 })).toBeTruthy();   // E21-S02: loads on demand

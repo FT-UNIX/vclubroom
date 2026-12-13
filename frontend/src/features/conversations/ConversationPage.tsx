@@ -105,6 +105,8 @@ export function ConversationPage() {
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
     <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={header}
+                // #1223: DMs and groups were silent for screen readers
+                announceWhere={group ? `in ${name}` : `from ${name}`}
                 // #1084 (LU-9): read only once seen, at the bottom of a visible tab; never behind the pill
                 onSeen={markRead}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}

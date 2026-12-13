@@ -13,9 +13,9 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
-import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { copyText } from "@/shared/lib/copyText";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -27,8 +27,10 @@ const RULES_STYLE = "space-y-4 text-base [&_h2]:pt-4 [&_h2]:text-xl";
  * copy back into the editor. Flow and copy: design lead.
  */
 export function CommunityRulesPage() {
-  const { data: current, isError: rulesFailed, refetch: retryRules, isFetching: retryingRules } = useCommunityRules();
-  const { data: history, isError: historyFailed, refetch: retryHistory, isFetching: retryingHistory } = useRulesHistory();
+  const rules = useCommunityRules();
+  const current = rules.data;
+  const historyQuery = useRulesHistory();
+  const history = historyQuery.data;
   const publish = usePublishRules();
   const [editing, setEditing] = useState<{ base: number; draft: string } | null>(null);
   const [tab, setTab] = useState<"write" | "preview">("write");
@@ -45,10 +47,15 @@ export function CommunityRulesPage() {
   const { pathname } = useLocation();
   const blocker = useLeaveGuard((next) => dirty && (!next || next.pathname !== pathname));
 
-  // #1064 AC-6: never a blank page; a failure says so with Try again
-  if (!current) return rulesFailed
-    ? <ErrorState what="the rules" onRetry={retryRules} retrying={retryingRules} />
-    : <Skeleton className="h-64 max-w-prose" />;
+  // AD-2 (#1430): the heading always, then the rules once they're in, or why they aren't
+  if (!current) {
+    return (
+      <>
+        <div className="max-w-prose"><PageHeader title="Community rules" level={2} /></div>
+        {failedLoad(rules, "the rules") ?? <Skeleton className="h-64 max-w-prose" aria-hidden="true" />}
+      </>
+    );
+  }
   const draft = editing?.draft ?? "";
   const tooLong = draft.length > MAX_BODY;
   const unchanged = draft.trim() === current.body.trim();
@@ -167,10 +174,8 @@ export function CommunityRulesPage() {
 
       <section aria-labelledby="rules-history" className="mt-10 max-w-prose">
         <h3 id="rules-history" className="mb-3 text-lg font-bold">History</h3>
-        {historyFailed && !history && <ErrorState compact what="the history" onRetry={retryHistory} retrying={retryingHistory} />}
-        {!history && !historyFailed && <Skeleton className="h-24" />}
-        {history && <ol className="divide-y rounded-xl border">
-          {history.map((v) => (
+        {failedLoad(historyQuery, "the earlier versions", { compact: true }) ?? <ol className="divide-y rounded-xl border">
+          {(history ?? []).map((v) => (
             <li key={v.version} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm">
               <div className="min-w-0 flex-1">
                 <p><span className="font-medium">{formatDateTime(v.publishedAt)}</span>

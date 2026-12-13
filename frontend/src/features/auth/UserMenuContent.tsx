@@ -30,7 +30,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
     try {
       await logout();
     } catch {
-      toast.error("Logout failed. Please try again.");
+      toast.error("Logging out didn't work. Try again.");
       return;
     }
     queryClient.clear();                     // nothing cached for this user survives
