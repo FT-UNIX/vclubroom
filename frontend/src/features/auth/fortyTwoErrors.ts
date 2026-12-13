@@ -37,3 +37,20 @@ export function fortyTwoFailure(code: string | null): FortyTwoFailure | null {
   if (code === null) return null;
   return FAILURES[code] ?? FAILED;
 }
+
+/**
+ * LF-1 (#1363): Settings › Ways to log in, back from linking 42 (?link-error=forty-two&reason=…). No reason says the
+ * neutral line, never that the login is linked elsewhere: only that real conflict says so (errors-offline: "42 linking
+ * failures"). The other reasons read as Log in's.
+ */
+const LINK_FAILURES: Record<string, string> = {
+  link_expired: "That took too long, so 42 isn't linked. Try again.",
+  cancelled: "You cancelled at 42. Nothing changed.",
+  unavailable: "42 isn't answering. Try again in a few minutes.",
+};
+const LINK_FAILED = "Linking 42 didn't work. Try again, or tell us if it keeps happening.";
+
+export function fortyTwoLinkFailure(reason: string | null): string {
+  if (!reason) return LINK_FAILED;
+  return LINK_FAILURES[reason] ?? FAILURES[reason]?.line ?? LINK_FAILED;
+}

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { writeDraft } from "@/shared/chat/placeDrafts";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
 vi.mock("@/features/profiles", () => ({ BlockedContent: ({ children }: { children: ReactNode }) => children }));
@@ -24,6 +25,7 @@ function Thread({ messages, ...rest }: { messages: ThreadMessage[] } & Partial<P
   );
 }
 
+setSignedInAs("u1");                       // drafts are kept per person (F408-1)
 afterEach(cleanup);
 
 describe("one chat thread (E58-S05)", () => {
@@ -125,6 +127,13 @@ describe("races (WA-7, #1168)", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This message isn't available."));
   });
 
+  it("a failed un-react says it couldn't remove the reaction, not add it (F340-1)", async () => {
+    const react = vi.fn().mockRejectedValue(problem(500, "INTERNAL"));
+    render(<Thread messages={[{ id: 1, author: carol, body: "hi", createdAt: at(1), reactionCounts: { "👍": 1 }, myReactions: ["👍"] }]} react={react} />);
+    fireEvent.click(screen.getByRole("button", { name: /👍/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't remove that reaction. Try again."));
+  });
+
   it("closed under me with a draft: the reason, the draft kept with Copy, and no Retry", async () => {
     writeDraft("c", "half a thought");
     const send = vi.fn().mockRejectedValue(new Error("offline"));
@@ -132,13 +141,13 @@ describe("races (WA-7, #1168)", () => {
     const box = screen.getByRole("textbox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "lost?" } });
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "half a thought" } });
 
     rerender(<Thread messages={[]} closed="This channel was archived." />);
     expect(screen.getByText("This channel was archived. Your draft is kept.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();               // the failed one can still go
   });
 });
