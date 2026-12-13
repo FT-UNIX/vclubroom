@@ -3,6 +3,7 @@ import { useOutletContext, useParams } from "@/shared/navigation";
 import { ChatRoom, useChatUnread } from "@/features/chat";
 import { ChannelFeed } from "@/features/forum";
 import { Badge } from "@/shared/ui/badge";
+import { buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useArchivedNotice, useChannel, useClubSpaces, useManagedSpaces } from "./api";
@@ -44,7 +45,7 @@ export function ChannelPage() {
     return (
       <EmptyState icon={ArchiveIcon} title="This channel was archived"
                   description={`${notice.data.name} in ${notice.data.spaceName}${club.name ? `, ${club.name}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
-                  action={club.slug && <Link to={`/c/${club.slug}`} className="text-sm text-link underline-offset-4 hover:underline">Open the club</Link>} />
+                  action={club.slug && <Link to={`/c/${club.slug}`} className={buttonVariants({ variant: "outline" })}>Open the club</Link>} />
     );
   }
   if (!listed) return <ChannelUnavailable clubSlug={club.slug} />;
@@ -73,10 +74,13 @@ export function ChannelPage() {
   );
 }
 
-/** S-3: missing, deleted or not yours to read all say the same, with the way back to the club. */
+/**
+ * S-3: missing, deleted or not yours to read all say the same, with the way back to the club as the empty state's
+ * outline button (DO-7: 44 px on touch, never an inline link).
+ */
 function ChannelUnavailable({ clubSlug }: { clubSlug?: string }) {
   return (
     <EmptyState icon={SearchXIcon} title="This channel isn't available."
-                action={clubSlug && <Link to={`/c/${clubSlug}`} className="text-sm text-link underline-offset-4 hover:underline">Open the club</Link>} />
+                action={clubSlug && <Link to={`/c/${clubSlug}`} className={buttonVariants({ variant: "outline" })}>Open the club</Link>} />
   );
 }
