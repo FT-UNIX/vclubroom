@@ -338,15 +338,21 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
 
   // CK-1: an edit that ends (Cancel, Escape, a confirmed Save) gives focus back to this message's Edit button, or to
   // its row when the toolbar is hidden (phones, F1347-1: a button with no boxes can't take focus), never to the top
+  // #470 CI: chosen once the row has rendered without the editor and without saving (the toolbar is back), not on a
+  // timer that a slow machine can run first
+  const refocus = useRef(false);
   function endEdit() {
+    refocus.current = true;
     setDraft(null);
-    requestAnimationFrame(() => {
-      const row = document.getElementById(`message-${message.id}`);
-      const editButton = row?.querySelector<HTMLElement>('[aria-label="Edit"]');
-      if (editButton && editButton.getClientRects().length > 0) { editButton.focus(); return; }
-      if (row) { row.tabIndex = -1; row.focus(); }
-    });
   }
+  useEffect(() => {
+    if (!refocus.current || draft !== null || saving) return;
+    refocus.current = false;
+    const row = document.getElementById(`message-${message.id}`);
+    const editButton = row?.querySelector<HTMLElement>('[aria-label="Edit"]');
+    if (editButton && editButton.getClientRects().length > 0) { editButton.focus(); return; }
+    if (row) { row.tabIndex = -1; row.focus(); }
+  }, [draft, saving, message.id]);
 
   function commit() {
     const body = draft?.trim();
