@@ -99,11 +99,18 @@ pub struct Told {
     pub device_pushes: usize,
 }
 
-/// Whether Busy holds this kind back: everything but security notices (and the locked types), support, and what the
-/// sender says must get through (reminders and cancellations of events you're going to, U-19).
+/// Whether Busy holds this kind back (focus-and-catch-up FC-3, #1178's R4D-14). Through: security notices and the
+/// locked types; things waiting on your decision or answering your own request (an ownership invitation is locked;
+/// a join request decided, a club you asked for rejected); a Help & feedback reply and the confirmation of a request
+/// just sent (not every status update); and what the sender says must get through (reminders and cancellations of
+/// events you're going to, U-19).
 #[must_use]
 pub fn held_by_busy(kind: Type, through_busy: bool) -> bool {
-    !through_busy && !kind.support() && !kind.security() && !kind.locked()
+    let answers_you = matches!(
+        kind,
+        Type::JoinRequestDecided | Type::ClubRejected | Type::SupportTicketReplied | Type::SupportTicketReceived
+    );
+    !through_busy && !answers_you && !kind.security() && !kind.locked()
 }
 
 /// What reaches someone, from their choices (push.md PU-3's precedence, one rule for email and push):
@@ -131,16 +138,28 @@ async fn not_told(
     request: &Request,
     recipients: &[Uuid],
 ) -> Result<HashSet<Uuid>, sqlx::Error> {
-    let Some(actor) = request.actor_id else { return Ok(HashSet::new()) };
-    Ok(sqlx::query_scalar!(
-        "SELECT blocker_id FROM identity.blocks WHERE blocked_id = $1 AND blocker_id = ANY($2)",
-        actor,
-        recipients
-    )
-    .fetch_all(tx)
-    .await?
-    .into_iter()
-    .collect())
+    // #1178 (R4D-16): a disabled account collects nothing (it would face a stale pile, admin queues too), except that
+    // its accounts were merged: the one notice about the account itself.
+    let mut out: HashSet<Uuid> = if request.draft.kind == Type::AccountMerged {
+        HashSet::new()
+    } else {
+        sqlx::query_scalar!("SELECT id FROM identity.users WHERE id = ANY($1) AND status <> 'ACTIVE'", recipients)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect()
+    };
+    let Some(actor) = request.actor_id else { return Ok(out) };
+    out.extend(
+        sqlx::query_scalar!(
+            "SELECT blocker_id FROM identity.blocks WHERE blocked_id = $1 AND blocker_id = ANY($2)",
+            actor,
+            recipients
+        )
+        .fetch_all(tx)
+        .await?,
+    );
+    Ok(out)
 }
 
 /// The worker's handler for [`REQUESTED`]: one transaction, idempotent.

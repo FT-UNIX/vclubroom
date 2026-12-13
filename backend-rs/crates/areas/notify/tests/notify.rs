@@ -122,6 +122,21 @@ async fn defaults_choices_busy_and_blocks_decide_who_hears_and_how() {
     .unwrap();
     dispatch::handle(&pool, &tell(Type::SignInLink, "K4", &[rui]), NOW).await.unwrap();
     assert_eq!(row(&pool, rui, "K4").await, Some((false, true)), "email only, as its defaults");
+
+    // #1178 (R4D-14, FC-3): an answer to your own request reaches a Busy person's email; a support status update waits.
+    dispatch::handle(&pool, &tell(Type::JoinRequestDecided, "K5", &[eva]), NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K5").await, Some((true, true)), "an answer to my request");
+    dispatch::handle(&pool, &tell(Type::SupportTicketReplied, "K6", &[eva]), NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K6").await, Some((true, true)), "a Help & feedback reply");
+    dispatch::handle(&pool, &tell(Type::SupportTicketClosed, "K7", &[eva]), NOW).await.unwrap();
+    assert_eq!(row(&pool, eva, "K7").await, Some((true, false)), "a status update waits for the Busy summary");
+
+    // #1178 (R4D-16): a disabled account collects nothing, except the notice that its accounts were merged.
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = $1").bind(ana).execute(&pool).await.unwrap();
+    dispatch::handle(&pool, &tell(Type::ClubApproved, "K8", &[ana]), NOW).await.unwrap();
+    assert_eq!(row(&pool, ana, "K8").await, None, "disabled: nothing piles up");
+    dispatch::handle(&pool, &tell(Type::AccountMerged, "K9", &[ana]), NOW).await.unwrap();
+    assert!(row(&pool, ana, "K9").await.is_some(), "but told about the merge");
 }
 
 #[tokio::test]
