@@ -4,7 +4,6 @@ import { useDeferredValue, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
-import type { components } from "@/shared/api/schema";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -12,9 +11,9 @@ import { Card, CardContent } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { type MergeCount, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
+import { type MergeCount, type MergeSide, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
 
-type Side = components["schemas"]["MergeSide"];
+type Side = MergeSide;
 
 /** How each key of the dry run reads (the backend's AccountMergeStep keys). Keys not here aren't shown. */
 const MOVES: Record<string, (n: number) => string> = {

@@ -153,8 +153,20 @@ export function useRestoreAccess() {
   });
 }
 
-export type MergePreview = components["schemas"]["MergePreview"];
-export type MergeCount = components["schemas"]["MergeCount"];
+/*
+ * E37-S04's merge dry run, hand-typed: the snapshot names these Preview and Side (Java's inner records) and marks no
+ * field required, though the server always sends them. Back to the generated types once the backend names and marks
+ * them (MergePreview, MergeSide).
+ */
+export type MergeCount = { key: string; count: number; names: string[] };
+export type MergeSide = {
+  id: string; login: string; handle: string; displayName?: string; avatarUrl?: string; email?: string; fortyTwoLogin?: string;
+  password: boolean; twoFactor: boolean; role: string;
+  /** ACTIVE, DISABLED or MERGED */
+  status: string;
+  owns: MergeCount[];
+};
+export type MergePreview = { keep: MergeSide; mergeIn: MergeSide; moves: MergeCount[]; blockers: string[] };
 
 /** E37-S04: the dry run of merging mergeIn into keep (the same code as the merge, rolled back). */
 export function useMergePreview(keepId: string, mergeInId: string | null) {
