@@ -25,6 +25,17 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
   );
 }
 
+/** FC-2: Busy that lasts more than a day from now, the only Busy Home shows (LY-8's card 3). */
+export function busyForDays(status: { mode?: string; busyUntil?: string }, now = Date.now()): boolean {
+  return status.mode === "BUSY" && !!status.busyUntil && Date.parse(status.busyUntil) - now > 86_400_000;
+}
+
+/** Whether Home's Busy card shows now (LY-8 picks the cards in one place). */
+export function useBusyForDays(now = Date.now()): boolean {
+  const { data: status } = useMyStatus();
+  return !!status && busyForDays(status, now);
+}
+
 /**
  * FC-2 (#1190): Busy for more than a day shows on Home, so nobody forgets they turned it on before exams: "You're Busy
  * until Fri 20 Dec. Notifications wait until then." with End now. Shorter Busy stays in the status menu only.
@@ -32,7 +43,7 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
 export function BusyHomeCard({ now = Date.now() }: { now?: number }) {
   const { data: status } = useMyStatus();
   const save = useSaveStatus();
-  if (status?.mode !== "BUSY" || !status.busyUntil || Date.parse(status.busyUntil) - now <= 86_400_000) return null;
+  if (!status || !busyForDays(status, now)) return null;
   return (
     <section aria-label="Busy" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
       <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications wait until then.</p>
