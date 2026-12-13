@@ -50,6 +50,7 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
     let wake: (() => void) | undefined;                           // RT-2: cuts the wait before the next connect short
     let hiddenAt: number | null = null;
     let forced = false;                                           // RT-2: the next close is ours, not a failure
+    let refetchOnView = false;                                    // RT-1: reconnected while hidden; refetch once seen
     // The chunk can fail to load (a flaky network, or a deploy that replaced it): try again a few times, then give up
     // until the next login rather than leave realtime off without a word.
     const load = (attempt: number) => {
@@ -62,7 +63,7 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
         retry = setTimeout(() => load(attempt + 1), RETRY_DELAYS[attempt]);
       });
     };
-    const open = ({ Client: StompClient }: typeof import("@stomp/stompjs")) => {
+    const open = ({ Client: StompClient, TickerStrategy }: typeof import("@stomp/stompjs")) => {
       if (gone) return;
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       let failures = 0;                                         // closes since the last connect
@@ -78,11 +79,19 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
         }),
         heartbeatIncoming: 10_000,
         heartbeatOutgoing: 10_000,
+        // RT-1 (#1358): Chrome runs a hidden tab's timers once a minute after 5 minutes, so a timer heartbeat came late
+        // and the server dropped the socket again and again (measured: a hidden tab reconnected, the Worker one never).
+        // A Worker's ticks aren't throttled like that.
+        heartbeatStrategy: TickerStrategy.Worker,
       });
       opened.onConnect = () => {
         failures = 0;
         setState({ client: opened, connected: true });
-        if (hasConnectedBefore.current) void queryClient.invalidateQueries();
+        // RT-1: a reconnect refetches what may have changed meanwhile; while the tab is hidden, only once it's seen
+        if (hasConnectedBefore.current) {
+          if (document.visibilityState === "hidden") refetchOnView = true;
+          else void queryClient.invalidateQueries();
+        }
         hasConnectedBefore.current = true;
       };
       opened.onWebSocketClose = () => {
@@ -105,6 +114,7 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+      if (refetchOnView) { refetchOnView = false; void queryClient.invalidateQueries(); }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
       if (away > LONG_HIDDEN_MS) reconnectNow();

@@ -20,6 +20,7 @@ const stomp = vi.hoisted(() => ({
   }[],
 }));
 vi.mock("@stomp/stompjs", () => ({
+  TickerStrategy: { Interval: "interval", Worker: "worker" },
   Client: class {
     brokerURL: string;
     onConnect?: () => void;
@@ -30,8 +31,10 @@ vi.mock("@stomp/stompjs", () => ({
     forceDisconnect = vi.fn();
     connected = false;
     beforeConnect?: () => Promise<void>;
-    constructor(config: { brokerURL: string; beforeConnect?: () => Promise<void> }) {
+    heartbeatStrategy?: string;
+    constructor(config: { brokerURL: string; beforeConnect?: () => Promise<void>; heartbeatStrategy?: string }) {
       this.brokerURL = config.brokerURL;
+      this.heartbeatStrategy = config.heartbeatStrategy;
       this.beforeConnect = config.beforeConnect;
       stomp.clients.push(this);
     }
@@ -159,6 +162,7 @@ describe("RealtimeProvider", () => {
     act(() => client.onWebSocketClose?.());
     act(() => client.onConnect?.());
     expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(client.heartbeatStrategy).toBe("worker");                 // RT-1: not throttled in a hidden tab
   });
 
   it("opens nothing when logged out before the client has loaded (E21-S02)", async () => {
