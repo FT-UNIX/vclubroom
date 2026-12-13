@@ -68,7 +68,10 @@ export function GoalPage() {
     onError,
     onSuccess: () => toast.success(`${goal.title} is open again.`, { duration: UNDO_MS, action: {
       // GL-1: undoing ends it again, and nobody is told twice (the server sends GOAL_ENDED once), so no Undo of that
-      label: "Undo", onClick: () => change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${goal.title} ended.`) }),
+      label: "Undo", onClick: () => {
+        if (change.isPending) return;                                     // GL-1 review: no race with a Reopen still out
+        change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${goal.title} ended.`) });
+      },
     } }),
   });
   const shareFinish = () => share.mutate(undefined, {
@@ -182,14 +185,17 @@ export function GoalPage() {
             </Button>
           )}
           {/* GL-1: ending tells everyone who joined (#1391), so it asks first; reopening is a quiet correction, with Undo */}
-          <Button variant="outline" size="sm" onClick={() => goal.archived ? reopen() : setEnding(true)}>
+          <Button variant="outline" size="sm" aria-disabled={change.isPending || undefined}
+                  onClick={() => { if (change.isPending) return; if (goal.archived) reopen(); else setEnding(true); }}>
             {goal.archived ? "Reopen goal" : "End goal"}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
-      <ConfirmDialog open={ending} title={`End ${goal.title}?`}
-                     description="Everyone who joined is told it ended. You can reopen it within 7 days."
+      {/* GL-1: once it has ended, the server tells nobody again, and the confirm says so */}
+      <ConfirmDialog open={ending} title={goal.endedBefore ? `End ${goal.title} again?` : `End ${goal.title}?`}
+                     description={goal.endedBefore ? "Everyone who joined was told when it first ended, so nobody is told again."
+                       : "Everyone who joined is told it ended. You can reopen it within 7 days."}
                      confirmLabel="End goal" onClose={() => setEnding(false)}
                      // no Undo: the notices have gone (GL-1)
                      onConfirm={() => change.mutateAsync({ archived: true }).then(() => { toast.success(`${goal.title} ended.`); })} />

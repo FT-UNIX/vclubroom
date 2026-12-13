@@ -95,6 +95,19 @@ describe("Club goals (E36-S01)", () => {
     expect(api.PATCH).toHaveBeenLastCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: true } });
   });
 
+  it("ending a goal that ended before says nobody is told again (GL-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, endedBefore: true } } as never);
+    vi.mocked(api.PATCH).mockResolvedValue({ data: { ...dune, archived: true, ended: true, endedBefore: true } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "End goal" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("End Read Dune again?")).toBeTruthy();
+    expect(within(dialog).getByText("Everyone who joined was told when it first ended, so nobody is told again.")).toBeTruthy();
+    vi.mocked(api.GET).mockReturnValue(new Promise(() => {}) as never);                // the refetch never answers
+    fireEvent.click(within(dialog).getByRole("button", { name: "End goal" }));
+    expect(await screen.findByRole("button", { name: "Reopen goal" })).toBeTruthy();   // from the PATCH's answer
+  });
+
   it("the featured strip's I'm done ticks my next unfinished item", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [dune] } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: dune } as never);

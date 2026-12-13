@@ -58,8 +58,19 @@ export function useCreateGoal(clubId: string) {
 }
 
 export function useChangeGoal(goalId: string) {
-  return useGoalAction((change: components["schemas"]["GoalChange"]) =>
-    api.PATCH("/api/goals/{goalId}", { params: { path: { goalId } }, body: change }), "Couldn't change the goal.");
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (change: components["schemas"]["GoalChange"]) => {
+      const { data, error } = await api.PATCH("/api/goals/{goalId}", { params: { path: { goalId } }, body: change });
+      if (error) throw problem(error, "Couldn't change the goal.");
+      return data as Goal | undefined;
+    },
+    // GL-1 review: the answer is the goal, so its page (End goal or Reopen goal) changes at once, before the refetch
+    onSuccess: (goal) => {
+      if (goal?.id) queryClient.setQueryData(goalKeys.one(goalId), goal);
+      return queryClient.invalidateQueries({ queryKey: goalKeys.all });
+    },
+  });
 }
 
 export function useDeleteGoal(goalId: string) {

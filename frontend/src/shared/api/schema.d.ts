@@ -4650,6 +4650,8 @@ export interface components {
              * @description #1375 (GO-2, hand-typed until the snapshot): the last club day of the goal; ended once it's over. Null: until a manager ends it
              */
             endsOn?: string | null;
+            /** @description GL-1 (#1391, hand-typed until #489's snapshot): the goal has ended before, so ending it again tells nobody */
+            endedBefore?: boolean;
         };
         GoalLeaderboardEntry: {
             /** Format: int32 */
