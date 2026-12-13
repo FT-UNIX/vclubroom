@@ -183,7 +183,7 @@ class ForgejoTicketTracker implements TicketTracker {
         }
         Long id = labelIds.get(name);
         if (id == null) {
-            throw new TrackerException("Label " + name + " is missing in " + repo.substring(7) + ": run scripts/tickets-setup.sh", null);
+            throw new TrackerException("Label " + name + " is missing in " + repo.substring(7) + ": run scripts/tickets-setup.sh", null, true);
         }
         return id;
     }
@@ -196,7 +196,8 @@ class ForgejoTicketTracker implements TicketTracker {
         try {
             return call.run();
         } catch (RestClientResponseException e) {
-            throw new TrackerException("Forgejo answered " + e.getStatusCode().value() + " " + e.getStatusText(), e);
+            int code = e.getStatusCode().value();                  // #1200: 400/404/422 are about this item, not Forgejo
+            throw new TrackerException("Forgejo answered " + code + " " + e.getStatusText(), e, code == 400 || code == 404 || code == 422);
         } catch (RestClientException e) {
             throw new TrackerException("Forgejo unreachable: " + e.getMessage(), e);
         }
