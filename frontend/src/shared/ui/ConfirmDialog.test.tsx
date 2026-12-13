@@ -76,7 +76,7 @@ describe("ConfirmDialog (E57-S03)", () => {
     expect(field.hasAttribute("maxlength")).toBe(false);
     fireEvent.change(field, { target: { value: "x".repeat(320) } });
     expect(field.value).toHaveLength(320);                                       // nothing cut
-    expect(screen.getByText("20 characters over")).toBeTruthy();
+    expect(screen.getAllByText("20 characters over")).toHaveLength(2);       // the counter, and said once
     fireEvent.click(screen.getByRole("button", { name: "Disable" }));
     expect(screen.getByText("Use 300 characters or fewer.")).toBeTruthy();
     expect(field.getAttribute("aria-invalid")).toBe("true");
