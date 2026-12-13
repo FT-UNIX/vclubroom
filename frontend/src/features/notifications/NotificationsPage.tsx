@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { useMe } from "@/features/auth";
 import { BusyBanner } from "@/features/presence";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -14,6 +15,7 @@ import { SegmentedControl } from "@/shared/ui/segmented-control";
 /** /notifications: the whole inbox, newest first; All or Unread; a click opens the target and marks it read. */
 export function NotificationsPage() {
   const navigate = useNavigate();
+  const { data: me } = useMe();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useNotifications(unreadOnly);
   const { data: unread = 0 } = useUnreadCount();
@@ -30,7 +32,7 @@ export function NotificationsPage() {
   return (
     <>
       <PageHeader title="Notifications" />
-      <div className="mb-4"><BusyBanner /></div>
+      <div className="mb-4"><BusyBanner admin={!!me?.admin} /></div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <SegmentedControl label="Show" value={unreadOnly ? "unread" : "all"} onValueChange={(value) => setUnreadOnly(value === "unread")}
                           options={[{ value: "all", label: "All" }, { value: "unread", label: unread > 0 ? `Unread (${unread})` : "Unread" }]} />
