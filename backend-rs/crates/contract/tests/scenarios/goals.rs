@@ -412,7 +412,13 @@ fn finishing_announces_in_chat_and_earns_badges() {
         outside.status(200).matches_schema("/api/users/{userId}/badges");
         let badges = outside.body["badges"].as_array().cloned().unwrap_or_default();
         assert!(badges.iter().all(|b| b["clubId"] != club.as_str()), "{}", outside.body);
-        assert!(badges.iter().filter(|b| b["clubId"].is_null() && b["clubName"].is_null() && b["goalTitle"].is_null()).count() >= 2);
+        assert!(
+            badges
+                .iter()
+                .filter(|b| b["clubId"].is_null() && b["clubName"].is_null() && b["goalTitle"].is_null())
+                .count()
+                >= 2
+        );
         let inside = owner.browser.get(&format!("/api/users/{}/badges", member.id)).await;
         assert_eq!(kinds(&inside.body).len(), 2, "a member still sees it named");
 
