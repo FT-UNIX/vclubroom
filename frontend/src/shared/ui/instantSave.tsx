@@ -4,7 +4,7 @@ import { Switch } from "@/shared/ui/switch";
 
 /** SM-2: a failed instant save. The control still shows the saved value; Retry tries the same change again. */
 export function savingFailed(retry: () => void) {
-  toast.error("Couldn't save. Try again", { action: { label: "Retry", onClick: retry } });
+  toast.error("Couldn't save. Try again.", { action: { label: "Retry", onClick: retry } });
 }
 
 /**
