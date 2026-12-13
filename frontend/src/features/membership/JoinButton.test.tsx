@@ -90,12 +90,32 @@ describe("JoinButton", () => {
     fireEvent.click(menu);
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
     const dialog = await screen.findByRole("dialog");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
-
+    // LC-2: said at once with Undo; sent when the 10 s are up
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+    expect(api.DELETE).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
     await waitFor(() => expect(vi.mocked(api.DELETE).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/members/me"));
     expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("undoing a leave within 10 s sends nothing (LC-2)", async () => {
+    backend(member, visitor);
+    renderButton(open);
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const options = vi.mocked(toast.success).mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    options.action.onClick();
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    expect(api.DELETE).not.toHaveBeenCalled();
   });
 
   it("explains why the last owner cannot leave", async () => {
@@ -143,7 +163,7 @@ describe("JoinButton", () => {
 
     backend(member);                                                            // nothing to lose
     let dialog = await openDialog();
-    expect(await within(dialog).findByText("You keep your messages, posts and direct messages.")).toBeTruthy();
+    expect(await within(dialog).findByText("You keep your messages and posts. Direct messages with members stay.")).toBeTruthy();
     await waitFor(() => expect(within(dialog).queryByLabelText("Checking what leaving removes")).toBeNull());
     expect(within(dialog).queryByText(/RSVP|progress/)).toBeNull();
     cleanup();
@@ -152,7 +172,7 @@ describe("JoinButton", () => {
     backend(member);
     dialog = await openDialog();
     expect(await within(dialog).findByText("Your RSVP to Blitz night is removed (the host sees you're not going).")).toBeTruthy();
-    expect(within(dialog).getByText("Your progress on Run 5k is removed and can't be brought back.")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on Run 5k is kept for 30 days in case you come back. Badges you earned stay.")).toBeTruthy();
     cleanup();
 
     leaving = {
@@ -162,7 +182,7 @@ describe("JoinButton", () => {
     backend({ ...member, owner: true });
     dialog = await openDialog();
     expect(await within(dialog).findByText("Your 5 upcoming RSVPs are removed (the hosts see you're not going): A, B, C and 2 more.")).toBeTruthy();
-    expect(within(dialog).getByText("Your progress on 2 goals is removed and can't be brought back: Run 5k and Read 3 books.")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on 2 goals is kept for 30 days in case you come back. Badges you earned stay.")).toBeTruthy();
     expect(within(dialog).getByText(/If you're its only owner/)).toBeTruthy();
   });
 });
