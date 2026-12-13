@@ -345,7 +345,7 @@ pub async fn queue(
         let body = if never_body {
             None
         } else if hidden.contains(recipient) {
-            Some("Open Clubroom to read it.".to_owned())
+            draft.body.as_ref().map(|_| "Open Clubroom to read it.".to_owned())   // nothing to hide: no line
         } else {
             draft.body.as_deref().map(first_chars)
         };
