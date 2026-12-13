@@ -66,7 +66,7 @@ export function HomePage() {
                 <p className="font-mono text-xs text-muted-foreground">
                   {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
                 </p>
-                <Link to={`/events/${event.id}`} aria-label={`Open ${event.title}`}
+                <Link to={`/events/${event.id}`} aria-label={`Open event: ${event.title}`}
                       className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
               </div>
             ))}
