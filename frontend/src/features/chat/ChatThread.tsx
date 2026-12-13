@@ -136,6 +136,12 @@ export function ChatThread<M extends ThreadMessage>({
 
   const footer = writing ? (
     <>
+      {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
+        <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
+          {outbox.failed} messages not sent ·
+          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
+        </p>
+      )}
       <TypingLine names={typing?.names ?? []} />
       <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}

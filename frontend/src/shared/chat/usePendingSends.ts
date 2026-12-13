@@ -26,20 +26,76 @@ function update(place: string, change: (list: PendingSend<unknown>[]) => Pending
   if (next.length) outboxes.set(place, next); else outboxes.delete(place);
   listeners.forEach((changed) => changed());
 }
-/** Tests only: every place's outbox empty again, as after a reload. */
-export function forgetOutboxes() {
-  outboxes.clear();
-  sendOf.clear();
-}
 function subscribe(changed: () => void) {
   listeners.add(changed);
   return () => { listeners.delete(changed); };
+}
+
+/** PK-2: a send with no answer by then shows "Not sent", with Retry (the same nonce: never a second copy). */
+export const SEND_TIMEOUT_MS = 15_000;
+/** Places with a message on its way: one at a time each, in order (PK-2). */
+const sending = new Set<string>();
+/** Bumped by forgetOutboxes, so a send from before it can't touch what came after. */
+let generation = 0;
+
+function timed<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("")), SEND_TIMEOUT_MS);   // no reason to give: just "Not sent."
+    promise.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
+  });
+}
+
+/** Sends the place's first waiting message, then the next, in order. A failure holds the ones after it, also "Not sent". */
+function pump(place: string) {
+  if (sending.has(place)) return;
+  const next = (outboxes.get(place) ?? NONE).find((p) => p.error === undefined);
+  const to = next && sendOf.get(next.nonce);
+  if (!next || !to) return;
+  sending.add(place);
+  const mine = generation;
+  timed(to(next.payload as never, next.nonce)).then(() => {
+    if (mine !== generation) return;
+    sendOf.delete(next.nonce);
+    // The place has put the server's copy among its messages by now: the pending row can go, nonce echoed or not.
+    update(place, (list) => list.filter((p) => p.nonce !== next.nonce));
+  }, (e: unknown) => {
+    if (mine !== generation) return;
+    const error = (e as Error)?.message ?? "";
+    let after = false;
+    update(place, (list) => list.map((p) => {
+      if (p.nonce === next.nonce) { after = true; return { ...p, error }; }
+      return after && p.error === undefined ? { ...p, error: "" } : p;     // held: sending it now would jump the queue
+    }));
+  }).finally(() => {
+    if (mine !== generation) return;
+    sending.delete(place);
+    pump(place);
+  });
+}
+
+/** Retry all of a place's unsent messages, in their order. */
+function retryAll(place: string) {
+  update(place, (list) => list.map((p) => (p.error === undefined ? p : { ...p, error: undefined })));
+  pump(place);
+}
+
+// PK-2: back online, every outbox sends again by itself, in order.
+if (typeof window !== "undefined") window.addEventListener("online", () => { for (const place of [...outboxes.keys()]) retryAll(place); });
+
+/** Tests only: every place's outbox empty again, as after a reload. */
+export function forgetOutboxes() {
+  generation++;
+  outboxes.clear();
+  sendOf.clear();
+  sending.clear();
 }
 
 /**
  * Optimistic sending (E58-S02, AUDIT P-3): a message shows at once, at 60% with a small clock, until the server's copy
  * arrives with the same client nonce (the POST's answer or the live push, whichever is first). On failure it stays,
  * marked "Not sent", for Retry (the same nonce, so the server never makes a second copy) or Delete.
+ * PK-2: one message at a time per place, in order; no answer in 15 s is "Not sent"; a failure holds the later ones;
+ * Retry all, and by itself when the browser is back online.
  *
  * `send` posts the message with its nonce and resolves once the server's copy is among the place's messages; `isKnown`
  * says whether a nonce is already there (the push can come before the answer).
@@ -54,18 +110,11 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
   useEffect(() => { latest.current = send; });
 
   function deliver(item: PendingSend<P>) {
-    const where = at;                                         // a later switch doesn't move it
     if (!sendOf.has(item.nonce)) sendOf.set(item.nonce, latest.current as (payload: never, nonce: string) => Promise<unknown>);
-    const to = sendOf.get(item.nonce)! as (payload: P, nonce: string) => Promise<unknown>;
-    update(where, (list) => [...list.filter((p) => p.nonce !== item.nonce), { ...item, error: undefined }]);
-    to(item.payload, item.nonce).then(() => {
-      sendOf.delete(item.nonce);
-      // The place has put the server's copy among its messages by now: the pending row can go, nonce echoed or not.
-      update(where, (list) => list.filter((p) => p.nonce !== item.nonce));
-    }, (e: unknown) => {
-      const error = (e as Error)?.message || "Couldn't send it.";
-      update(where, (list) => list.map((p) => (p.nonce === item.nonce ? { ...p, error } : p)));
-    });
+    update(at, (list) => list.some((p) => p.nonce === item.nonce)
+      ? list.map((p) => (p.nonce === item.nonce ? { ...item, error: undefined } : p))        // Retry: where it was
+      : [...list, { ...item, error: undefined }]);
+    pump(at);
   }
 
   const waiting = pending.filter((p) => !isKnown(p.nonce));
@@ -75,6 +124,9 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
     /** The messages still sending, for useChatScroll's pendingKey: "" once each has been sent or has failed. */
     settlingKey: waiting.filter((p) => p.error === undefined).map((p) => p.nonce).join(" "),
     send: (payload: P) => deliver({ nonce: newNonce(), payload, createdAt: new Date().toISOString() }),
+    /** "3 messages not sent · Retry all" (PK-2). */
+    failed: waiting.filter((p) => p.error !== undefined).length,
+    retryAll: () => retryAll(at),
     retry: (nonce: string) => {
       const item = pending.find((p) => p.nonce === nonce);
       if (item) deliver(item);
