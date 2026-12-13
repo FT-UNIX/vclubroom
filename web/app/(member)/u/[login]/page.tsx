@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { HydrationBoundary } from "../../../../query/HydrationBoundary";
 import { ProfilePage } from "../../../../client/profile";
 import { peoplePage, profileOf } from "../../../../server/people";
-import { profileTitle } from "@/features/profiles/profileTitle";
+import { profileTitle } from "@/features/profiles";
 
 type Props = { params: Promise<{ login: string }> };
 
