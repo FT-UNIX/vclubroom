@@ -7,7 +7,6 @@ import { ApiError } from "@/shared/api/errors";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
@@ -19,6 +18,8 @@ import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -55,12 +56,15 @@ export function ConversationPage() {
 
   if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
   if (error instanceof ApiError && error.status === 404) {
-    return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
+    // LS-1 (NX-3): gone, or never mine, reads as not available, with the way back
+    return <NotFoundState pageTitle="Conversation isn't available" icon={MessageSquareOffIcon} title="This conversation isn't available."
+                          action={<Link to="/messages" className={buttonVariants({ variant: "outline" })}>Back to Messages</Link>} />;
   }
   // IV2-2: anything but a 404 says it couldn't load, with Try again; so do its messages
   const failed = failedLoad([conversationQuery, messages], "this conversation");
   if (failed) return failed;
-  if (!conversation) return <EmptyState icon={MessageSquareOffIcon} title="Couldn't load this conversation" description="Please try again." />;
+  // LS-1: no conversation and no error is still a failed load, said the one way
+  if (!conversation) return <ErrorState what="this conversation" retrying={conversationQuery.isRefetching} onRetry={() => conversationQuery.refetch()} />;
 
   const stopped = stoppedAt?.id === id ? stoppedAt.at : undefined;
   const firstNewId = stopped === undefined ? undefined

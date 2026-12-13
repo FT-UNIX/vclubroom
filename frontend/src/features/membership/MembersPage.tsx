@@ -22,6 +22,7 @@ import { can } from "./can";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { JoinButton } from "./JoinButton";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -29,7 +30,7 @@ import { failedLoad } from "@/shared/ui/failedLoad";
  * outlet context (see JoinRequestsPage).
  */
 export function MembersPage() {
-  const club = useOutletContext<{ id?: string; name?: string }>();
+  const club = useOutletContext<{ id?: string; name?: string; status?: string; joinPolicy?: string; slug?: string; hidden?: boolean }>();
   const clubId = club.id ?? "";
   const [text, setText] = useState("");
   const query = useDebounce(text, 300);
@@ -44,7 +45,9 @@ export function MembersPage() {
   const total = data?.pages[0]?.totalElements ?? 0;
 
   if (error instanceof ApiError && error.status === 403) {
-    return <EmptyState icon={LockIcon} title="Members only" description="Join the club to see who is in it." />;
+    // LS-2: the way in, right where it's needed
+    return <EmptyState icon={LockIcon} title="Members only" description="Join the club to see who is in it."
+                       action={<JoinButton club={{ id: clubId, name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug, hidden: club.hidden }} />} />;
   }
   return (
     <>

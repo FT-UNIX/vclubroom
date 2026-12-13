@@ -26,7 +26,8 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
     onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told it was dealt with."),
-    onError: (error) => toast.error(error.message),
+    // LS-3: FC2-7's fallback words; this moves to toastError(error, "update the report") when FC2-7 lands
+    onError: () => toast.error("Couldn't update the report. Try again."),
   });
   return (
     <ul aria-label="Reports" className="space-y-3">
