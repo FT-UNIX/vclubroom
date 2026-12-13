@@ -33,3 +33,4 @@
 /rules
 /settings/security
 /settings/developer
+/settings/calendar
