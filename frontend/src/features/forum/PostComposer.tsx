@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/shared/ui/card";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreatePost } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
 
 /** Write a post: Markdown text and/or attachments; publishing waits until every upload is done. */
 export function PostComposer({ channelId }: { channelId: string }) {
@@ -13,6 +14,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
   const [body, setBody] = useState("");
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [mediaIds, setMediaIds] = useState<string[]>([]);
+  useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after publishing
 

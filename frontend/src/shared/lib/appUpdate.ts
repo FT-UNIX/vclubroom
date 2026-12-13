@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { readDraft, writeDraft } from "@/shared/chat/placeDrafts";
 import { keepUnsentAsDrafts } from "@/shared/chat/usePendingSends";
 
@@ -52,6 +52,27 @@ export function useAppUpdate(): AppUpdate {
 /** For tests. */
 export function resetAppUpdate() {
   set({ behind: false, required: false, hidden: false });
+}
+
+/**
+ * Composers holding a file not sent yet (UP-1 copy, design lead): a reload loses those, so the bar says so. Each
+ * composer counts itself while it holds one.
+ */
+let holdingFiles = 0;
+const fileListeners = new Set<() => void>();
+const fileChanged = () => fileListeners.forEach((l) => l());
+
+export function useHoldsUnsentFiles(holding: boolean) {
+  useEffect(() => {
+    if (!holding) return;
+    holdingFiles += 1;
+    fileChanged();
+    return () => { holdingFiles -= 1; fileChanged(); };
+  }, [holding]);
+}
+
+export function useUnsentFiles(): boolean {
+  return useSyncExternalStore((l) => { fileListeners.add(l); return () => fileListeners.delete(l); }, () => holdingFiles > 0, () => false);
 }
 
 /** A failed dynamic import of one of our code files, in Vite's, Next's and the browsers' words. */

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ErrorView } from "@/app/ErrorView";
 import { TestRouter } from "@/shared/navigation/testing";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
-import { isStaleCodeError, noteServerVersion, noteStaleCode, resetAppUpdate } from "./appUpdate";
+import { isStaleCodeError, noteServerVersion, noteStaleCode, resetAppUpdate, useHoldsUnsentFiles } from "./appUpdate";
 
 afterEach(() => {
   cleanup();
@@ -28,15 +28,26 @@ describe("the update bar (UP-1, EF-4)", () => {
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
     expect(screen.getByRole("status").textContent).toContain("Clubroom was updated. Reload to get the new version.");
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Hide until the next page load" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("adds that unsent files need adding again only while a composer holds one", () => {
+    function Composer({ holding }: { holding: boolean }) { useHoldsUnsentFiles(holding); return null; }
+    const { rerender } = render(<><UpdateBar /><Composer holding={false} /></>);
+    act(() => noteServerVersion("v1.5.1", "v1.5.0"));
+    expect(screen.getByRole("status").textContent).not.toContain("Files you haven't sent");
+    rerender(<><UpdateBar /><Composer holding /></>);
+    expect(screen.getByRole("status").textContent).toContain("Reload to get the new version. Files you haven't sent will need adding again.");
+    rerender(<><UpdateBar /><Composer holding={false} /></>);
+    expect(screen.getByRole("status").textContent).not.toContain("Files you haven't sent");
   });
 
   it("can't be hidden while the server is a major version ahead", () => {
     render(<UpdateBar />);
     act(() => noteServerVersion("v2.0.0", "v1.5.0"));
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Hide until the next page load" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
 
   it("comes up when a page's code file is gone", () => {
