@@ -33,7 +33,7 @@ public enum NotificationType {
     CLUBROOM_NAME_ASSIGNED(true, true),         // U-15: 42 logins were hidden, so your Clubroom name was made up
     FT_LOGIN_SHOWN_AGAIN(true, false),          // U-15: 42 logins show for everyone again
     FT_LOGIN_HIDDEN_BY_ADMIN(true, true),       // U-15: an admin hid your 42 login
-    FT_LOGIN_SHOWN_BY_ADMIN(true, false),       // U-15: an admin made your 42 login visible again
+    FT_LOGIN_SHOWN_BY_ADMIN(true, true),        // U-15: an admin made your 42 login visible again (locked: emailed, #407)
     PROFILE_PICTURE_REMOVED(true, true),        // E42-S02: an admin removed your profile picture after a report
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
@@ -45,7 +45,9 @@ public enum NotificationType {
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
     COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone
     GOAL_DUE_SOON(true, false),                 // E36-S02: an item of a goal you joined is due tomorrow
-    EVENT_HOST_CHANGED(true, true);             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
+    EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
+    GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
+    GROUP_REMOVED(true, false);                 // #1203: whoever started a group removed you (never says who)
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
@@ -58,26 +60,32 @@ public enum NotificationType {
     public boolean defaultInApp() { return defaultInApp; }
     public boolean defaultEmail() { return defaultEmail; }
 
-    /** The areas of the preferences form (E34-S05), each switched on or off at once. */
-    public enum Group { CLUBS, EVENTS, MESSAGES, GOALS, PEOPLE, ACCOUNT }
+    /** The areas of the preferences form (E34-S05, #1328's NT-9), each switched on or off at once. */
+    public enum Group { CLUBS, EVENTS, MESSAGES, GOALS, PEOPLE, BADGES, MODERATION, ACCOUNT, ADMIN }
 
-    /** Which area a type belongs to, by its name, so new types land in the right area without a list to keep. */
+    /** #1328 (NT-9): which area a type belongs to, named per type like the Rust service's, so none lands in Clubs by default. */
     public Group group() {
-        String n = name();
-        if (n.startsWith("EVENT_")) return Group.EVENTS;
-        if (n.startsWith("GOAL_")) return Group.GOALS;
-        if (n.equals("NEW_DIRECT_MESSAGE") || n.equals("DIRECT_MESSAGE_MENTION")) return Group.MESSAGES;
-        if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
-        if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
-            || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")
-            || n.startsWith("CLUBROOM_NAME_") || n.startsWith("FT_LOGIN_")
-            || n.equals("ACCOUNT_MERGED") || n.equals("PROFILE_PICTURE_REMOVED")) return Group.ACCOUNT;
-        return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
+        return switch (this) {
+            case NEW_POST, NEW_COMMENT, NEW_REPLY, JOIN_REQUEST_RECEIVED, JOIN_REQUEST_DECIDED, OWNERSHIP_INVITATION_RECEIVED,
+                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED -> Group.CLUBS;
+            case EVENT_SCHEDULED, EVENT_UPDATED, EVENT_CANCELLED, EVENT_REMINDER, EVENT_HOST_CHANGED -> Group.EVENTS;
+            case NEW_DIRECT_MESSAGE, DIRECT_MESSAGE_MENTION, GROUP_INVITED, GROUP_REMOVED -> Group.MESSAGES;
+            case GOAL_DUE_SOON -> Group.GOALS;
+            case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_RULES_UPDATED -> Group.PEOPLE;
+            case REPORT_RECEIVED, REPORT_HANDLED -> Group.MODERATION;
+            case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS -> Group.ADMIN;
+            default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices
+        };
     }
 
-    /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
+    /**
+     * Always sent in-app and by email: not in the form, and no switch or stored choice turns it off. Security alerts,
+     * an ownership offer, and SM-6's admin actions on your account (#1328).
+     */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
-        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED; }
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED
+        || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
+        || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED; }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }

@@ -117,11 +117,44 @@ export function useMembers(clubId: string, query: string) {
   });
 }
 
-export function useRemoveMember(clubId: string) {
+export type BlockedMember = components["schemas"]["BlockedMember"];
+
+/** #1185: "Remove and block…": out of the club, and kept out (a non-member's pending request is cancelled too). */
+export function useBlockMember(clubId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, removal }: { userId: string; removal?: { reason?: string; note?: string } }) => {
+      await api.POST("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId, userId } }, body: removal });
+    },
+    onSuccess: () => Promise.all([refreshClub(queryClient, clubId), queryClient.invalidateQueries({ queryKey: ["club-blocked", clubId] })]),
+  });
+}
+
+export function useUnblockMember(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (userId: string) => {
-      await api.DELETE("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId, userId } } });
+      await api.DELETE("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId, userId } } });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["club-blocked", clubId] }),
+  });
+}
+
+/** "Blocked from {club}", newest first. */
+export function useBlockedMembers(clubId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["club-blocked", clubId],
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/blocked-members", { params: { path: { clubId } } })).data ?? [],
+    enabled: enabled && !!clubId,
+  });
+}
+
+export function useRemoveMember(clubId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, removal }: { userId: string; removal?: { reason?: string; note?: string } }) => {
+      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't
+      await api.DELETE("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId, userId } }, body: removal });
     },
     onSuccess: () => refreshClub(queryClient, clubId),
   });
@@ -212,6 +245,34 @@ export function useJoinClub(clubId: string) {
       (await api.POST("/api/clubs/{clubId}/join", { params: { path: { clubId } }, body: {} })).data as JoinResponse,
     onSuccess: () => refreshClub(queryClient, clubId),
   });
+}
+
+/**
+ * #985 (JR-7): what leaving would remove, asked when the leave dialog opens: my upcoming RSVPs and the goals I have
+ * progress on, each with a count and the first few titles.
+ */
+export function useLeavingCounts(clubId: string, enabled: boolean) {
+  const rsvps = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "rsvps"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-upcoming-rsvps", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your RSVPs.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  const goals = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "goals"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-goal-progress", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your goals.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  return { rsvps, goals };
 }
 
 export function useLeaveClub(clubId: string) {

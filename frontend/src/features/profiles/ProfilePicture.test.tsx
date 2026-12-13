@@ -9,7 +9,8 @@ import { ProfilePictureForm } from "./ProfilePictureForm";
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me", login: "ana", displayName: "Ana Lopes" } }) }));
-vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
+// the real limits (#1370: IMAGE_ACCEPT, PICTURE_HINT and the checks), only the upload mocked
+vi.mock("@/features/media", async () => ({ ...(await vi.importActual<typeof import("@/features/media/limits")>("@/features/media/limits")), uploadMedia: vi.fn() }));
 
 afterEach(() => {
   cleanup();

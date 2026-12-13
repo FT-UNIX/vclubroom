@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { BadgeList, BadgeSettings, describeBadge } from "./BadgeList";
+import type { components } from "@/shared/api/schema";
+
+type GoalBadge = components["schemas"]["GoalBadge"];
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 
@@ -27,6 +30,20 @@ describe("Badges and system rows (E36-S03)", () => {
     expect(await screen.findByText("Finished 5 goals in Chess Club")).toBeTruthy();
     expect(screen.getByText("Early bird")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Chess Club" })).toHaveLength(2);
+  });
+
+  it("names no club, links nowhere and shows no goal for a club the viewer can't see (#1092)", async () => {
+    const badges: GoalBadge[] = [                                  // F409-2: the schema now allows these nulls
+      { kind: "FINISHER", clubId: null, clubSlug: null, clubName: null, goalTitle: null },
+      { kind: "STREAK_7", clubId: null, clubSlug: null, clubName: null, goalTitle: null, cadence: "DAILY" },
+      { kind: "FIRST_FINISH", clubId: "c1", clubSlug: "chess", clubName: "Chess Club" },
+    ];
+    vi.mocked(api.GET).mockResolvedValue({ data: { badges } } as never);   // the mock's own type, as everywhere
+    wrap(<BadgeList userId="u1" />);
+    expect(await screen.findByText("Finished 5 goals in a club")).toBeTruthy();
+    expect(screen.getByText("7 days in a row")).toBeTruthy();
+    expect(screen.getAllByText("· A club badge", { exact: false })).toHaveLength(1);   // F409-3: not after "in a club"
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/c/chess"]);
   });
 
   it("words follow the design: the goal when known, days or weeks for streaks", () => {
