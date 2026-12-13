@@ -1,5 +1,5 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TestRouter } from "@/shared/navigation/testing";
 import { isPlainText, Markdown, MarkdownWords } from "./Markdown";
 import { ownPage } from "./MarkdownRenderer";
@@ -30,14 +30,21 @@ describe("Markdown", () => {
     expect(ownPage("/community?topic=lounge#p1")).toBe("/community?topic=lounge#p1");
   });
 
-  it("lets the keyboard reach wide code and tables, which scroll sideways (PH-2, #1360)", async () => {
+  it("lets the keyboard reach code and tables that scroll sideways, and only those (PH-2, F1360-1)", async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);   // wider than the post
     render(<TestRouter><Markdown>{"```\nconst x = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"}</Markdown></TestRouter>);
-    const code = await screen.findByRole("region", { name: "Code" }, { timeout: 5000 });
+    const code = await screen.findByRole("group", { name: "Code" }, { timeout: 5000 });
     expect(code.tagName).toBe("PRE");
     expect(code.getAttribute("tabindex")).toBe("0");
-    const table = screen.getByRole("region", { name: "Table" });
+    const table = screen.getByRole("group", { name: "Table" });
     expect(table.querySelector("table")).toBeTruthy();
-    expect(table.getAttribute("tabindex")).toBe("0");
+    wide.mockRestore();
+    cleanup();
+
+    render(<TestRouter><Markdown>{"```\nshort\n```"}</Markdown></TestRouter>);       // fits: no stop, no group
+    const pre = (await screen.findByText("short", {}, { timeout: 5000 })).closest("pre")!;
+    expect(pre.getAttribute("tabindex")).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
   });
 
   it("nests its headings under the heading it sits beneath, at most h6", async () => {
