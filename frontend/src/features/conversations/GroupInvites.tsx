@@ -35,3 +35,26 @@ export function GroupInvites() {
     </ul>
   );
 }
+
+/**
+ * #1203, #349: Join / No thanks under a GROUP_INVITED notice ("Ana wants to add you back to Study 02."), for the
+ * pending invitation it's about. Notices carry no invitation id yet, so it's the pending one whose group the title
+ * names; with none pending (answered already), nothing.
+ */
+export function GroupInviteActions({ title }: { title: string }) {
+  const { data } = useConversationInvites();
+  const answer = useAnswerInvite();
+  const navigate = useNavigate();
+  const invite = (Array.isArray(data) ? data : []).find((i) => !!i.title && title.includes(i.title));
+  if (!invite) return null;
+  const reply = (join: boolean) => answer.mutate({ inviteId: invite.id ?? "", join }, {
+    onSuccess: (group) => { if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`); },
+    onError: (error) => toast.error(error.message || "Couldn't answer. Try again."),
+  });
+  return (
+    <div className="flex gap-2 px-3 pb-3 pl-7">
+      <Button size="sm" disabled={answer.isPending} onClick={() => reply(true)}>Join</Button>
+      <Button size="sm" variant="outline" disabled={answer.isPending} onClick={() => reply(false)}>No thanks</Button>
+    </div>
+  );
+}
