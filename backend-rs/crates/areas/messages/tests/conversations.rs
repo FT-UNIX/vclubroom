@@ -283,10 +283,31 @@ async fn a_reply_doesn_t_show_what_came_before_you_joined() {
     assert!(quoted.before_you_joined && quoted.body.is_none() && quoted.author.is_none());
     let seen = m::page(&mut conn, f, bob, g.id, None, later).await.unwrap();
     let quoted = seen.iter().find(|x| x.id == reply.id).unwrap().reply_to.clone().unwrap();
-    assert!(!quoted.before_you_joined && quoted.body.as_deref() == Some("Dan's gift: a bike") && quoted.author.is_some());
+    assert!(
+        !quoted.before_you_joined && quoted.body.as_deref() == Some("Dan's gift: a bike") && quoted.author.is_some()
+    );
 
     let live = w.pushes(dan, "message.created").await;
     let pushed = live.iter().find(|p| p["payload"]["id"] == reply.id).expect("pushed to Dan");
     assert_eq!(pushed["payload"]["replyTo"]["beforeYouJoined"], true);
     assert!(pushed["payload"]["replyTo"]["body"].is_null() && pushed["payload"]["replyTo"]["author"].is_null());
+
+    // Deleted since: still nothing of it, not even that it was deleted.
+    m::delete(&mut conn, f, ada, secret.id, later).await.unwrap();
+    let seen = m::page(&mut conn, f, dan, g.id, None, later).await.unwrap();
+    let quoted = seen.iter().find(|x| x.id == reply.id).unwrap().reply_to.clone().unwrap();
+    assert!(quoted.before_you_joined && !quoted.deleted);
+
+    // Left and added again: what they read starts again then, so a reply to something said meanwhile hides it too.
+    let meanwhile =
+        m::send(&mut conn, f, ada, g.id, says("Dan's cake: chocolate"), t + time::Duration::seconds(4)).await.unwrap();
+    c::remove(&mut conn, f, dan, g.id, dan, t + time::Duration::seconds(5)).await.unwrap();
+    c::add(&mut conn, f, ada, g.id, Some(dan), t + time::Duration::seconds(6)).await.unwrap(); // invited back
+    let invite = invites::mine(&mut conn, dan).await.unwrap().remove(0);
+    invites::join(&mut conn, f, dan, invite.id, t + time::Duration::seconds(6)).await.unwrap();
+    let again = NewMessage { reply_to_id: Some(meanwhile.id), ..says("Back to the cake") };
+    let again = m::send(&mut conn, f, ada, g.id, again, t + time::Duration::seconds(7)).await.unwrap();
+    let seen = m::page(&mut conn, f, dan, g.id, None, t + time::Duration::seconds(8)).await.unwrap();
+    let quoted = seen.iter().find(|x| x.id == again.id).unwrap().reply_to.clone().unwrap();
+    assert!(quoted.before_you_joined && quoted.body.is_none() && quoted.author.is_none());
 }
