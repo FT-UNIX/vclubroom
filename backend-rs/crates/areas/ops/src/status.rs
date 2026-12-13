@@ -52,7 +52,7 @@ pub const NOT_DELIVERED: &str = "Some emails aren't being delivered.";
 pub const REPLIES_SLOW: &str = "Replies to requests may be slow.";
 /// #1200: a ticket the tracker refused waits for the team (it no longer counts as late, but isn't fine either).
 /// #1363 (LG-5): 42 is a soft dependency of logging in: refused or down makes the row Partly working, never Down.
-pub const FORTY_TWO_LOGIN: &str = "Log in with 42 isn't working right now. Logging in with a password still works.";
+pub const FORTY_TWO_LOGIN: &str = "Log in with 42 isn't working right now. If you've set a password, you can use it.";
 pub const TICKETS_NEED_ATTENTION: &str = "Requests may take longer to reach the team, and topic statuses may be late.";
 
 /// #1363: what Java's 42 app check says, worst last (so `max` is the worst said).
@@ -673,7 +673,10 @@ mod tests {
             assert_eq!(row(&s, "signing-in"), (State::Degraded, Some(FORTY_TWO_LOGIN)), "{said}");
             assert_eq!(row(&s, "clubs").0, State::Operational);
         }
-        assert_eq!(FORTY_TWO_LOGIN, "Log in with 42 isn't working right now. Logging in with a password still works.");
+        assert_eq!(
+            FORTY_TWO_LOGIN,
+            "Log in with 42 isn't working right now. If you've set a password, you can use it."
+        );
         let mut s = healthy();
         assert_eq!(row(&s, "signing-in").0, State::Operational); // unknown: fine
         s.beats.as_mut().unwrap()[0].signals.insert("fortyTwoLogin".into(), "working".into());

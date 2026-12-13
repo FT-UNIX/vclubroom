@@ -426,13 +426,10 @@ mod tests {
     /// #1363: an admin's 42 app notice, as Java's `EmailDispatchJob` writes it.
     #[test]
     fn the_42_app_notice_reads_as_an_admin_email() {
+        const BODY: &str = "Since 10:05, nobody can log in with 42 and the 42 sync is paused. If someone replaced or revoked the secret in the 42 intra, paste the current one in Settings › 42 app.";
         let links = Links { public_url: "https://club.example".into() };
         let mail = compose(
-            &due(
-                Type::FortyTwoAppRejected,
-                Some("Since 10:05, nobody can log in."),
-                Some("/admin/settings#forty-two-app"),
-            ),
+            &due(Type::FortyTwoAppRejected, Some(BODY), Some("/admin/settings#forty-two-app")),
             "admin@x.org",
             &links,
         );
@@ -441,9 +438,10 @@ mod tests {
         assert_eq!(mail.unsubscribe, None);
         assert_eq!(
             mail.text,
-            "Since 10:05, nobody can log in.\n\nLogging in with a password still works for people who set one.\n\nCheck \
-             the 42 app: https://club.example/admin/settings#forty-two-app\n\n--\nYou get this because you're a \
-             Clubroom admin.\n"
+            format!(
+                "{BODY}\n\nLogging in with a password still works for people who set one.\n\nCheck the 42 app: \
+                 https://club.example/admin/settings#forty-two-app\n\n--\nYou get this because you're a Clubroom admin.\n"
+            )
         );
     }
 
