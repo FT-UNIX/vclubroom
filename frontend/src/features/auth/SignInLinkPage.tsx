@@ -7,7 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
 
-const USED = "This sign-in link has expired or was already used. Ask an admin for a new one.";
+const USED = "This login link has expired or was already used. Ask an admin for a new one.";
 
 /**
  * /sign-in-link?token= (R7E-3, #1221): an admin's emailed sign-in link asks first, "Log in as @rui?". Opening the page
@@ -36,7 +36,7 @@ export function SignInLinkPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">{failed ? "This link doesn't work" : preview.data?.login ? `Log in as @${preview.data.login}?` : "Log in with a link"}</CardTitle>
-          {!failed && <CardDescription>An admin sent you this link. It works once.</CardDescription>}
+          {!failed && <CardDescription>This link logs you in to Clubroom once. If you didn't ask for it, close this page.</CardDescription>}
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           {failed ? (
@@ -50,8 +50,7 @@ export function SignInLinkPage() {
             <>
               {/* errors: shown under the button */}
               <Button className="w-full" disabled={use.isPending || use.isSuccess} onClick={() => use.mutate()}>{use.isPending || use.isSuccess ? "Logging in…" : "Log in"}</Button>
-              {use.isError && <p role="alert" className="text-destructive">{use.error.message || "Couldn't log in. Try again."}</p>}
-              <p className="text-muted-foreground">Not you? Close this page; nothing happens until you press Log in.</p>
+              {use.isError && <p role="alert" className="text-destructive">Couldn't log in. Try again.</p>}
             </>
           )}
         </CardContent>

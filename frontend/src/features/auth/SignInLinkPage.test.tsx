@@ -30,7 +30,7 @@ describe("an admin's sign-in link (R7E-3, #1221)", () => {
   it("says when the link is spent or expired", async () => {
     vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404, code: "SIGN_IN_LINK_INVALID" } as never));
     renderPage();
-    expect(await screen.findByText("This sign-in link has expired or was already used. Ask an admin for a new one.")).toBeTruthy();
+    expect(await screen.findByText("This login link has expired or was already used. Ask an admin for a new one.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
   });
 });
