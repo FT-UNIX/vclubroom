@@ -105,14 +105,21 @@ final class RateLimitFilter extends OncePerRequestFilter {
             if (!anonymous || !path.startsWith("/api/public/") || isLoopback(request.getRemoteAddr())) {
                 return List.of();
             }
-            String recovery = path.startsWith("/api/public/password-reset") ? "password-resets:"           // E37-S03
-                : path.startsWith("/api/public/support/") ? "cant-log-in:" : null;                        // E37-S06
+            String recovery = recoveryBucket(path);
             if (recovery != null) {         // #1238: each form its own campus-sized bucket, refused while Redis is down
                 return List.of(new Bucket("ip:" + request.getRemoteAddr(), limits.anonymous(), true),
                     new Bucket(recovery + request.getRemoteAddr(), limits.passwordResets(), true));
             }
             return List.of(new Bucket("ip:" + request.getRemoteAddr(), limits.anonymous()));
         });
+    }
+
+    /** The recovery form a public path belongs to, as its bucket's key prefix; null for any other path. */
+    static String recoveryBucket(String path) {
+        if (path.startsWith("/api/public/password-reset")) return "password-resets:";                  // E37-S03
+        if (path.startsWith("/api/public/support/")) return "cant-log-in:";                            // E37-S06
+        if (path.startsWith("/api/public/sign-in-link")) return "sign-in-link:";                       // #1221's links
+        return null;
     }
 
     @Override
