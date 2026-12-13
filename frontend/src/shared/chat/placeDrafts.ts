@@ -14,7 +14,7 @@ const REPLY = "reply.";
  * RD-8 (#1359): before F408-1 drafts were keyed by place alone ("clubroom.draft.<place>", "clubroom.reply.<place>"). A
  * tab still belongs to whoever wrote them (a reload for the update keeps the same person), so the first time this tab
  * knows who's logged in, each moves to that person's key, unless they already have a newer one there. Until then,
- * nothing is touched.
+ * nothing is touched. Then (#1436) reply drafts saved whole are rewritten to the message's id.
  */
 let adopted = false;
 function adoptUnowned() {
@@ -29,7 +29,27 @@ function adoptUnowned() {
       if (mine && value && sessionStorage.getItem(mine) === null) sessionStorage.setItem(mine, value);
       sessionStorage.removeItem(key);
     }
+    // #1436: before, a reply draft kept the whole message (another person's text and name) as JSON; it becomes its id
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (!key || !/^clubroom:u:[^:]+:reply\./.test(key)) continue;
+      const saved = sessionStorage.getItem(key) ?? "";
+      if (/^\d+$/.test(saved)) continue;
+      const id = replyId(saved);
+      if (id === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, String(id));
+    }
   } catch { /* storage off */ }
+}
+
+/** The replied message's id in a saved reply: a bare id, or (from before #1436) the whole message as JSON. */
+function replyId(saved: string): number | null {
+  try {
+    const value: unknown = JSON.parse(saved);
+    const id = typeof value === "object" && value !== null ? (value as { id?: unknown }).id : value;
+    return typeof id === "number" && Number.isFinite(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 function read(name: string): string | null {
@@ -57,14 +77,7 @@ export const writeDraft = (place: string | undefined, body: string) => { if (pla
  */
 export function readReply(place: string | undefined): number | null {
   const saved = place ? read(REPLY + place) : null;
-  if (!saved) return null;
-  try {
-    const value: unknown = JSON.parse(saved);
-    const id = typeof value === "object" && value !== null ? (value as { id?: unknown }).id : value;
-    return typeof id === "number" && Number.isFinite(id) ? id : null;
-  } catch {
-    return null;
-  }
+  return saved ? replyId(saved) : null;
 }
 export const writeReply = (place: string | undefined, messageId: number | null | undefined) => {
   if (place) write(REPLY + place, typeof messageId === "number" ? String(messageId) : null);
