@@ -251,6 +251,34 @@ class ConversationIntegrationTests {
             .get("id").asText();
     }
 
+    /** #1405: someone added later doesn't read an earlier message through another person's reply to it. */
+    @Test
+    void aReplyDoesntShowWhatCameBeforeYouJoined() throws Exception {
+        User ada = person("Ada Early");
+        User bob = person("Bob Early");
+        User cy = person("Cy Early");
+        User dan = person("Dan Late");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        befriend(ada, dan);
+        String id = group(ada, "Surprise", bob, cy);
+        long secret = say(ada, id, "Dan's birthday gift: a bike");
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + dan.id() + "\"}").andExpect(status().isOk());
+        String reply = "{\"body\":\"Shh, he's here\",\"replyToId\":" + secret + "}";
+        as(ada, post("/api/conversations/{id}/messages", id), reply).andExpect(status().isCreated());
+
+        as(dan, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.beforeYouJoined").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.body").value(org.hamcrest.Matchers.contains((Object) null)))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.author").value(org.hamcrest.Matchers.contains((Object) null)));
+        as(bob, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.body").value(org.hamcrest.Matchers.contains("Dan's birthday gift: a bike")))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.beforeYouJoined").value(org.hamcrest.Matchers.contains(false)));
+        verify(realtime).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.created"),
+            org.mockito.ArgumentMatchers.<Object>argThat(v -> v instanceof pt.vclubroom.conversation.application.DirectMessageView m
+                && m.replyTo() != null && m.replyTo().beforeYouJoined() && m.replyTo().body() == null && m.replyTo().author() == null));
+    }
+
     @Test
     void aGroupOfFriendsTalksAndChangesWithSystemLines() throws Exception {
         User ada = person("Ada");

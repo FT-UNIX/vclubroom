@@ -21,5 +21,9 @@ public record DirectMessageView(long id, UUID conversationId, UserSummary author
                                 UUID clientNonce) {
 
     /** What a reply quotes: who and the start of what they said (null once deleted). */
-    public record ReplyPreview(long id, UserSummary author, String body, boolean deleted) { }
+    /**
+     * The message mine answers. #1405: one written before the viewer joined shows neither its author nor its words
+     * ({@code beforeYouJoined}), as the rest of the conversation from then.
+     */
+    public record ReplyPreview(long id, UserSummary author, String body, boolean deleted, boolean beforeYouJoined) { }
 }
