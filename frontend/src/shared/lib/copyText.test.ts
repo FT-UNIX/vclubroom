@@ -34,8 +34,19 @@ describe("copyText (#1366, CP-1, CP-2)", () => {
 
   it("when the browser refuses, says ⌘C on a Mac", async () => {
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("NotAllowedError")) }, platform: "MacIntel" });
-    expect(await copyText("x", "Link")).toBe(false);
+    field("x");
+    expect(await copyText("x", "Link", { select: "secret" })).toBe(false);
     expect(toast).toHaveBeenCalledWith("Press ⌘C to copy.");
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("on a touch screen says to touch and hold, and with nothing to select just says it didn't copy (F1366-1, -2)", async () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: undefined, platform: "iPhone" });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }));
+    field("x");
+    await copyText("x", "Link", { select: "secret" });
+    expect(toast).toHaveBeenLastCalledWith("Touch and hold the selected text, then choose Copy.");
+    await copyText("Cluster 2", "Place");
+    expect(toast).toHaveBeenLastCalledWith("Couldn't copy the place.");
   });
 });

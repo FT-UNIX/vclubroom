@@ -7,6 +7,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
@@ -25,23 +26,26 @@ export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidd
   CLUBS: { title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
   EVENTS: { title: "Events", about: "New events, changes, reminders" },
   MESSAGES: { title: "Messages", about: "Direct and group messages, mentions" },
-  GOALS: { title: "Goals", about: "Things due" },
-  PEOPLE: { title: "People", about: "Community" },
+  GOALS: { title: "Goals", about: "Things due, and goals that start and end" },          // NS-5
+  PEOPLE: { title: "People", about: "Friends and the Community rules" },                  // NS-2
   BADGES: { title: "Badges", about: "Badges you earn", hidden: true },
-  MODERATION: { title: "Moderation", about: "Reports to review, and what happened to yours" },
+  MODERATION: { title: "Moderation", about: "Reports to review, and what moderators decide about your posts and reports" },
   ACCOUNT: { title: "Account", about: "Help & feedback requests, tokens, security" },
   ADMIN: { title: "Admin", about: "Clubs to approve, revivals, two-factor lockouts" },
 };
 
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
 function areaOf(p: Preference): PreferenceGroup {
+  const t: string = p.type ?? "";      // a string: COMMUNITY_CONTENT_RESTORED isn't in the type union until #1185
+  // NS-2: Community removals and put-backs are Moderation's, even while the server still says People. Drop this
+  // override once Rust's group() moves them there (NS-1).
+  if (t === "COMMUNITY_CONTENT_REMOVED" || t === "COMMUNITY_CONTENT_RESTORED") return "MODERATION";
   if (p.group) return p.group;
-  const t = p.type ?? "";
   if (t.startsWith("EVENT_")) return "EVENTS";
   if (t.startsWith("GOAL_")) return "GOALS";
   if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
-  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
+  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_") || t.startsWith("ADMIN_RIGHTS_")) return "ACCOUNT";
   return "CLUBS";
 }
 
@@ -82,7 +86,8 @@ function choice(p: Preference, change: Partial<Record<Channel, boolean>>): Prefe
  */
 export function PreferencesForm() {
   const { data: me } = useMe();
-  const { data: preferences } = usePreferences();
+  const preferencesQuery = usePreferences();
+  const preferences = preferencesQuery.data;
   const save = useSavePreferences();
   const saveGroup = useSavePreferenceGroup();
   const [open, setOpen] = useState<ReadonlySet<PreferenceGroup>>(new Set());
@@ -90,6 +95,9 @@ export function PreferencesForm() {
   const { data: devices } = usePushDevices();
   const pushOnSomewhere = (devices?.length ?? 0) > 0;
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([preferencesQuery], "your notification settings");
+  if (failed) return failed;
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
@@ -106,8 +114,23 @@ export function PreferencesForm() {
       <p role="status" className="sr-only">{saved}</p>
       {/* SM-6 (N-2): what no switch here turns off */}
       <p className="text-sm text-muted-foreground">
-        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, and invitations to co-own a club.
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, invitations to co-own a club, and being removed from a club.
       </p>
+      {/* ST-1: once, above the groups, not in every table's Push column */}
+      {!pushOnSomewhere && (
+        <p className="text-sm text-muted-foreground">
+          Push applies once a device has push on. Turn it on under{" "}
+          <a href="#this-device" className="text-link underline underline-offset-4"
+             onClick={(event) => {
+               const heading = document.getElementById("this-device");
+               if (!heading) return;
+               event.preventDefault();                         // there, and focus with it, so the keyboard is there too
+               heading.tabIndex = -1;
+               heading.scrollIntoView({ block: "start" });
+               heading.focus();
+             }}>This device</a>.
+        </p>
+      )}
       {[...new Set(visible.map(areaOf))].map((group) => {
         const area = AREAS[group];
         if (!area || area.hidden) return null;
@@ -156,7 +179,7 @@ export function PreferencesForm() {
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
                   <th scope="col" className="w-16 font-normal">In app</th>
                   <th scope="col" className="w-16 font-normal">Email</th>
-                  <th scope="col" className="w-16 font-normal">Push{!pushOnSomewhere && <span className="block text-[11px]">Applies once a device has push on.</span>}</th>
+                  <th scope="col" className="w-16 font-normal">Push</th>
                 </tr>
                 </thead>
                 <tbody className="divide-y">

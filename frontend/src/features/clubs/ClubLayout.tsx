@@ -49,7 +49,7 @@ export function ClubLayout() {
   const inChannel = rest.startsWith("s/");
   const missing = error instanceof ApiError && error.status === 404;
   // a fallback: a channel names itself more precisely ("#random · Chess Club")
-  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
+  usePageTitle(missing ? "Club isn't available" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
@@ -57,7 +57,7 @@ export function ClubLayout() {
       return (
         <EmptyState
           icon={SearchXIcon}
-          title="Club not found"
+          title="This club isn't available."
           description="This club does not exist, or it is still waiting for approval."
           action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
         />
@@ -83,6 +83,13 @@ export function ClubLayout() {
         <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
           <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · Channels
         </Link>
+      )}
+      {/* CM2-7 (#1206): on phones a channel hides the club's banner, so it says why it's read-only */}
+      {inChannel && club.status === "ARCHIVED" && (
+        // F371-2: static, so a plain note (role=status would be read on some channel opens and never on others)
+        <p className="-mt-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm md:hidden">
+          <span className="font-medium">This club is archived.</span> Everything stays readable, but nothing new can be posted.
+        </p>
       )}
       <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />

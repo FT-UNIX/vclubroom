@@ -15,7 +15,7 @@ const DEFAULTS: [string, boolean][] = [
   ["OWNERSHIP_INVITATION_RECEIVED", true], ["OWNERSHIP_CHANGED", false], ["NEW_POST", false], ["NEW_COMMENT", false],
   ["NEW_REPLY", false], ["EVENT_SCHEDULED", false], ["EVENT_UPDATED", false], ["EVENT_CANCELLED", true], ["EVENT_REMINDER", true],
   ["NEW_DIRECT_MESSAGE", false], ["FRIEND_REQUEST_RECEIVED", false], ["FRIEND_REQUEST_ACCEPTED", false],
-  ["REPORT_RECEIVED", false], ["REPORT_HANDLED", false],
+  ["REPORT_RECEIVED", false], ["REPORT_HANDLED", false], ["ADMIN_RIGHTS_CHANGED", true],
 ];
 
 /** The backend's areas (NotificationType.group). */
@@ -23,6 +23,7 @@ function groupOf(type: string) {
   if (type.startsWith("EVENT_")) return "EVENTS";
   if (type === "NEW_DIRECT_MESSAGE") return "MESSAGES";
   if (type.startsWith("FRIEND_") || type.startsWith("COMMUNITY_")) return "PEOPLE";
+  if (type.startsWith("ADMIN_RIGHTS_")) return "ACCOUNT";
   return "CLUBS";
 }
 
@@ -125,7 +126,7 @@ describe("PreferencesForm", () => {
     await expandAll();
 
     expect((await toggle("Messages: push")).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getAllByText("Applies once a device has push on.").length).toBeGreaterThan(0);   // no device yet
+    expect(screen.getAllByText(/^Push applies once a device has push on\. Turn it on under/)).toHaveLength(1);   // no device yet; ST-1: once
     expect(screen.getByText("Default: in-app and push")).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "A report I made is dealt with: push" })).toBeNull();
     expect(screen.getAllByText("Email only").length).toBe(1);
@@ -139,6 +140,7 @@ describe("PreferencesForm", () => {
     await expandAll();
 
     expect(await screen.findByText("Someone asks for a new club", {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText("An admin's rights change")).toBeTruthy();                                   // #1251
     expect((await toggle("A club I asked for isn't approved: email")).getAttribute("aria-checked")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Restore the defaults" }));
 
@@ -162,8 +164,19 @@ describe("PreferencesForm", () => {
     const shown = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(shown).toEqual(["Clubs", "Events", "Messages", "Goals", "People", "Moderation", "Account", "Admin"]);
     expect(groups.filter((g) => g !== "BADGES").length).toBe(shown.length);
-    expect(screen.getByText("Reports to review, and what happened to yours")).toBeTruthy();
-    expect(screen.getByText(/changes an admin makes to your account, and invitations to co-own a club\.$/)).toBeTruthy();   // F407-4
+    expect(screen.getByText("Reports to review, and what moderators decide about your posts and reports")).toBeTruthy();
+    expect(screen.getByText(/changes an admin makes to your account, invitations to co-own a club, and being removed from a club\.$/)).toBeTruthy();   // F407-4, NS-4
+  });
+
+  it("puts Community removals in Moderation, even while the server says People (NS-2)", async () => {
+    const row = (type: string, group: string) => ({ type, group, inApp: true, email: false, defaultInApp: true, defaultEmail: false });
+    const rows = [row("COMMUNITY_CONTENT_REMOVED", "PEOPLE"), row("COMMUNITY_CONTENT_RESTORED", "PEOPLE")];
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/me" ? { id: "u1", login: "erin" } : rows,
+    })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><PreferencesForm /></QueryClientProvider>);
+    await screen.findByRole("heading", { name: "Moderation" }, { timeout: 3000 });
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Moderation"]);
   });
 });
 

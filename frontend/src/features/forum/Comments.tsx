@@ -16,6 +16,7 @@ import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -24,7 +25,8 @@ import { useClearPushTag } from "@/shared/lib/useClearPushTag";
  */
 export function Comments({ post }: { post: Post }) {
   const postId = post.id ?? "";
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useComments(postId);
+  const commentsQuery = useComments(postId);
+  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = commentsQuery;
   usePostLive(postId);                                      // other people's comments and reactions, live
   useClearPushTag(postId ? `post:${postId}` : undefined);    // PE-3b: where a forum post is read, its pushes go
   // One mutation for the thread: it stays mounted when the reply box closes, so the error toast still runs.
@@ -53,7 +55,7 @@ export function Comments({ post }: { post: Post }) {
     <div className="space-y-3 border-t pt-3">
       {isPending ? (
         <Skeleton className="h-12" aria-hidden="true" />
-      ) : topLevel.length === 0 ? (
+      ) : failedLoad(commentsQuery, "the comments", { compact: true }) ?? (topLevel.length === 0 ? (
         <p className="text-sm text-muted-foreground">No comments yet.</p>
       ) : (
         <ul aria-label="Comments" className="space-y-3">
@@ -79,7 +81,7 @@ export function Comments({ post }: { post: Post }) {
             );
           })}
         </ul>
-      )}
+      ))}
       {hasNextPage && (
         <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
           {isFetchingNextPage ? "Loading…" : "Load more comments"}
