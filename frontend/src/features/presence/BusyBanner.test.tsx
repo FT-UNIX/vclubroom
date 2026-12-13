@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { busyUntilText } from "./api";
-import { BusyBanner } from "./BusyBanner";
+import { BusyBanner, BusyHomeCard } from "./BusyBanner";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -16,6 +16,25 @@ function renderWith(mode: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><BusyBanner /></QueryClientProvider>);
 }
+
+describe("BusyHomeCard (FC-2, #1190)", () => {
+  it("shows Busy for days on Home with End now, and stays away for shorter Busy", async () => {
+    const now = Date.parse("2026-12-13T12:00:00Z");
+    vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY", busyUntil: "2026-12-20T04:00:00Z", text: "Exams" } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { mode: "AUTO", text: "Exams" } } as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><BusyHomeCard now={now} /></QueryClientProvider>);
+    expect((await screen.findByRole("region", { name: "Busy" })).textContent).toContain("You're Busy until Sun 20 Dec, 04:00. Notifications wait until then.");
+    fireEvent.click(screen.getByRole("button", { name: "End now" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "AUTO", text: "Exams" } }));
+    view.unmount();
+
+    vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY", busyUntil: "2026-12-13T18:00:00Z" } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><BusyHomeCard now={now} /></QueryClientProvider>);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("region", { name: "Busy" })).toBeNull();
+  });
+});
 
 describe("BusyBanner", () => {
   it("says what Busy does to email and turns it off, keeping the custom status", async () => {

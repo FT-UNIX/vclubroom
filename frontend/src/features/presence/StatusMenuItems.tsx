@@ -6,14 +6,13 @@ import { type BusyDuration, busyUntilText, type MyStatus, useMyStatus, useSaveSt
 const MODES = [
   { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
   { mode: "BUSY", label: "Busy", hint: "People see you're busy. Notifications aren't emailed, except security, support and events you're going to", className: "text-rose-500" },
-  { mode: "INVISIBLE", label: "Invisible", hint: "Appear offline", className: "text-muted-foreground" },
+  { mode: "INVISIBLE", label: "Invisible", hint: "You'll look offline. Your status is hidden too.", className: "text-muted-foreground" },
 ] as const;
 
 /** How long Busy lasts (U-18): by default until the day ends at 4 a.m. (U-04). */
 const BUSY_FOR: { duration: BusyDuration; label: string }[] = [
   { duration: "1H", label: "For 1 hour" },
-  { duration: "4H", label: "For 4 hours" },
-  { duration: "UNTIL_4AM", label: "Until 4 a.m." },
+  { duration: "UNTIL_4AM", label: "Until 04:00" },
   { duration: "UNTIL_TURNED_OFF", label: "Until I turn it off" },
 ];
 
@@ -34,7 +33,8 @@ export function StatusMenuItems({ onEditCustomStatus }: { onEditCustomStatus: ()
     <DropdownMenuGroup>
       <DropdownMenuLabel className="text-xs">Status</DropdownMenuLabel>
       {MODES.map((m) => (
-        <DropdownMenuItem key={m.mode} onClick={() => choose({ mode: m.mode, text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, ...(m.mode === "BUSY" ? { duration: "UNTIL_4AM" as const } : {}) })} aria-checked={current === m.mode} role="menuitemradio">
+        <DropdownMenuItem key={m.mode} // FC-1 (#1190): tapping a row never sends a duration; only picking how long does, so Busy keeps its end
+                          onClick={() => choose({ mode: m.mode, text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt })} aria-checked={current === m.mode} role="menuitemradio">
           <CircleIcon className={`fill-current ${m.className}`} />
           <span className="flex-1">{m.label}{m.mode === "BUSY" && current === "BUSY" ? ` ${busyUntilText(status)}` : ""}
             <span className="block text-xs text-muted-foreground">{m.hint}</span></span>
