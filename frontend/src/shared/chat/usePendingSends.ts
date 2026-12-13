@@ -32,13 +32,14 @@ function subscribe(changed: () => void) {
 }
 
 /**
- * UP-1 (U-142 A): before a reload for an update, each place's messages still sending or not sent go back into its
+ * UP-1 (U-142 A): before a reload for an update, each place's messages that weren't sent (failed) go back into its
  * draft (the composer's text, kept in sessionStorage), oldest first above what was being written, so no text is lost.
+ * Not those still sending: the server may already have them, and a draft would send them twice (code review, #1359).
  * Attachments can't be kept that way; their text is.
  */
 export function keepUnsentAsDrafts(readDraft: (place: string) => string, writeDraft: (place: string, body: string) => void) {
   for (const [place, list] of outboxes) {
-    const bodies = list.map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
+    const bodies = list.filter((p) => p.error !== undefined).map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
     if (!bodies.length) continue;
     writeDraft(place, [...bodies, readDraft(place)].filter((b) => b.trim()).join("\n\n"));
   }

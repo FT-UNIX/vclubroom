@@ -117,16 +117,19 @@ describe("usePendingSends (E58-S02)", () => {
 });
 
 describe("keepUnsentAsDrafts (UP-1, U-142 A)", () => {
-  function Place({ place }: { place: string }) {
-    const outbox = usePendingSends<{ body: string }>(() => new Promise(() => {}), () => false, place);
-    return <button onClick={() => outbox.send({ body: "still sending" })}>Send in {place}</button>;
+  function Place({ place, fails, body }: { place: string; fails: boolean; body: string }) {
+    const outbox = usePendingSends<{ body: string }>(() => (fails ? Promise.reject(new Error("offline")) : new Promise(() => {})), () => false, place);
+    return <button onClick={() => outbox.send({ body })}>Send in {place}</button>;
   }
 
-  it("puts a place's unsent text back above its draft before a reload", () => {
-    render(<Place place="dm-upd" />);
-    fireEvent.click(screen.getByRole("button", { name: "Send in dm-upd" }));
-    const drafts = new Map([["dm-upd", "half a thought"]]);
+  it("puts a place's failed text back above its draft before a reload, but not what's still sending", async () => {
+    render(<><Place place="dm-failed" fails body="not sent" /><Place place="dm-sending" fails={false} body="still sending" /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Send in dm-failed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send in dm-sending" }));
+    await act(async () => { await Promise.resolve(); });
+    const drafts = new Map([["dm-failed", "half a thought"]]);
     keepUnsentAsDrafts((place) => drafts.get(place) ?? "", (place, body) => { drafts.set(place, body); });
-    expect(drafts.get("dm-upd")).toBe("still sending\n\nhalf a thought");
+    expect(drafts.get("dm-failed")).toBe("not sent\n\nhalf a thought");
+    expect(drafts.has("dm-sending")).toBe(false);                       // the server may have it already
   });
 });

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { personalKey } from "@/shared/lib/signedInAs";
 
 /**
@@ -48,3 +49,31 @@ export function readReply<M>(place: string | undefined): M | null {
 export const writeReply = (place: string | undefined, message: unknown) => {
   if (place) write(REPLY + place, message ? JSON.stringify(message) : null);
 };
+
+/**
+ * FUB-1 (UP-1, SO-1): a composer's text kept as this person's draft for `place` (a channel's new post, a Community
+ * topic, a post's comment or reply), so a reload for an update, or leaving and coming back, finds it again. Set the
+ * text to "" after a successful send to clear the draft. Without a place (or without storage) it's plain state.
+ */
+export function useDraftText(place: string | undefined): [string, (next: string | ((previous: string) => string)) => void] {
+  const [shown, setShown] = useState({ place, text: readDraft(place) });
+  // another place in the same composer (a topic switch): its own draft
+  const current = shown.place === place ? shown : { place, text: readDraft(place) };
+  if (current !== shown) setShown(current);
+  useEffect(() => { writeDraft(current.place, current.text); }, [current.place, current.text]);
+  const setText = (next: string | ((previous: string) => string)) =>
+    setShown((was) => ({ place: was.place, text: typeof next === "function" ? next(was.text) : next }));
+  return [current.text, setText];
+}
+
+/** Whether drafts can be kept at all (sessionStorage off or full: a reload loses unsent text). */
+export function draftsKept(): boolean {
+  try {
+    const probe = "clubroom.probe";
+    sessionStorage.setItem(probe, "1");
+    sessionStorage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}

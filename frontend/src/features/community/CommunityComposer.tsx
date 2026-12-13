@@ -8,6 +8,7 @@ import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
+import { useDraftText } from "@/shared/chat/placeDrafts";
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
@@ -22,7 +23,8 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   onDone?: () => void;
 }) {
   const publish = usePublish();
-  const [body, setBody] = useState("");
+  // FUB-1: kept across a reload, per person, for this reply, quote or topic
+  const [body, setBody] = useDraftText(replyTo ? `community.reply.${replyTo}` : quoteOf ? `community.quote.${quoteOf}` : `community.post.${topicId ?? "any"}`);
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
