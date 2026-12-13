@@ -56,6 +56,25 @@ describe("uploadMedia", () => {
     expect(vi.mocked(api.POST).mock.calls[1]).toEqual(["/api/media/{mediaId}/complete", { params: { path: { mediaId: "m1" } } }]);
   });
 
+  it("sends a photo without its GPS and camera data, but a profile picture as its dialog made it (#1468)", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    const exif = [0xff, 0xe1, 0x00, 0x10, ...Array.from("Exif\0\0GPS 38N", (c) => c.charCodeAt(0))];
+    const photo = new File([new Uint8Array([0xff, 0xd8, ...exif, 0xff, 0xda, 0x00, 0x02, 0x55, 0xff, 0xd9])], "beach.jpg", { type: "image/jpeg" });
+    vi.mocked(api.POST).mockResolvedValue({ data: slot } as never);
+    await uploadMedia(photo, "POST_ATTACHMENT");
+    const sent = FakeXhr.last.body as File;
+    const bytes = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String.fromCharCode(...new Uint8Array(reader.result as ArrayBuffer)));
+      reader.readAsArrayBuffer(sent);
+    });
+    expect(bytes).not.toContain("GPS");
+    expect(vi.mocked(api.POST).mock.calls[0]![1]).toMatchObject({ body: { sizeBytes: sent.size, contentType: "image/jpeg" } });
+
+    await uploadMedia(photo, "PROFILE_PICTURE");
+    expect(FakeXhr.last.body).toBe(photo);
+  });
+
   it("stops when storage refuses the upload", async () => {
     vi.stubGlobal("XMLHttpRequest", FakeXhr);
     FakeXhr.status = 403;
