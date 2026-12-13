@@ -8,7 +8,7 @@ import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
-import { useDraftText, writeDraft } from "@/shared/chat/placeDrafts";
+import { useDraftText } from "@/shared/chat/placeDrafts";
 
 /** FUB-1: where Community's composer keeps its text: per reply, quote or topic. */
 export const communityDraft = ({ replyTo, quoteOf, topicId }: { replyTo?: string; quoteOf?: string; topicId?: string }) =>
@@ -43,9 +43,9 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const ready = (body.trim() || mediaIds.length > 0) && length <= MAX_LENGTH && (replyTo || topic || quoteOf) && !uploading;
 
   function send() {
-    publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }) }, {
+    // the hook clears the draft, even if the box or the page is gone by then (#1359 review)
+    publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }), draft: place }, {
       onSuccess: () => {
-        writeDraft(place, "");                 // #1359 review: a quote's box closes (onDone) before its own effect runs
         setBody("");
         setMediaIds([]);
         setPickerKey((k) => k + 1);

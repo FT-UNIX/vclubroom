@@ -30,6 +30,18 @@ beforeEach(() => setSignedInAs("u1"));
 afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); setSignedInAs(undefined); });
 
 describe("reply and quote drafts (FUB-1, #1359 review)", () => {
+  it("a reply sent from a box that's gone by the answer still clears its draft (the hook does it)", async () => {
+    let answer: (value: unknown) => void = () => {};
+    renderThread();
+    vi.mocked(api.POST).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }) as never);
+    fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
+    fireEvent.change(replyBox(), { target: { value: "Agreed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+    cleanup();                                                              // left the page mid-send
+    await act(async () => { answer({ data: { id: "new" } }); });
+    expect(Object.values(sessionStorage)).not.toContain("Agreed");
+  });
+
   it("a sent reply's draft is gone: Reply again on the same comment opens an empty box", async () => {
     renderThread();
     fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
@@ -46,6 +58,7 @@ describe("reply and quote drafts (FUB-1, #1359 review)", () => {
     fireEvent.change(replyBox(), { target: { value: "Half a reply" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("textbox", { name: "Write a reply" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Reply" }));   // PT-6: back where it opened
     expect(toast).toHaveBeenCalledWith("Reply discarded.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     expect(replyBox().value).toBe("");                                       // discarded, not just hidden

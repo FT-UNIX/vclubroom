@@ -22,7 +22,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
   const empty = !body.trim() && mediaIds.length === 0;
 
   function publish() {
-    create.mutate({ body, mediaIds }, {
+    create.mutate({ body, mediaIds, draft: `post.${channelId}` }, {
       onSuccess: () => {
         setBody("");
         setMediaIds([]);

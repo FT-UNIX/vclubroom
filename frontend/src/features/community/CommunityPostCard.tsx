@@ -1,5 +1,5 @@
 import { MessageCircleIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { MediaGallery } from "@/features/media";
@@ -40,6 +40,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const repost = useRepost();
   const pin = usePinToProfile();
   const [quoting, setQuoting] = useState(false);
+  const quoteButton = useRef<HTMLButtonElement>(null);                // PT-6: Cancel gives focus back to Quote
   const remove = useDeletePost();
   const moderate = useRemovePost();
   const react = useReactToPost();
@@ -89,7 +90,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
                     className={post.repostedByMe ? "text-emerald-600" : undefined}>
               <Repeat2Icon aria-hidden="true" className="size-3.5" /> {post.repostCount ? post.repostCount : ""}
             </Button>
-            <Button variant="ghost" size="sm" aria-label="Quote" onClick={() => setQuoting((q) => !q)}>
+            <Button ref={quoteButton} variant="ghost" size="sm" aria-label="Quote" onClick={() => setQuoting((q) => !q)}>
               <QuoteIcon aria-hidden="true" className="size-3.5" />
             </Button>
           </>
@@ -123,7 +124,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
       {quoting && (
         <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)}
                            onCancel={(text) => discardDraft(communityDraft({ quoteOf: post.id }), text, "Quote discarded.",
-                             { close: () => setQuoting(false), reopen: () => setQuoting(true) })} />
+                             { close: () => { setQuoting(false); quoteButton.current?.focus(); }, reopen: () => setQuoting(true) })} />
       )}
     </li>
   );
