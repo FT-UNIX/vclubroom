@@ -21,7 +21,7 @@ class CalendarNotificationTextTests {
     private static final UUID CHESS = UUID.randomUUID();
 
     private final CalendarNotificationListener listener = new CalendarNotificationListener(null, null, null, null, clubs(),
-        ZoneId.of("Europe/Lisbon"));
+        ZoneId.of("Europe/Lisbon"), null);
 
     private static ClubCatalog clubs() {
         ClubCatalog clubs = Mockito.mock(ClubCatalog.class);
@@ -48,6 +48,20 @@ class CalendarNotificationTextTests {
             .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club · Lab 2 and online");
         assertThat(listener.whenAndWhere(reminder(" ", false))).as("an older row: no place")
             .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club");
+    }
+
+    /** #1325 (TZ-1, TZ-2): someone on another clock gets theirs in brackets, with the day when it's another one. */
+    @Test
+    void aReminderAddsTheirOwnTime() {
+        assertThat(listener.whenAndWhere(reminder(null, false), ZoneId.of("Europe/Lisbon")))
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club");
+        assertThat(listener.whenAndWhere(reminder(null, false), ZoneId.of("Europe/London")))
+            .as("the same clock in December: nothing to add")
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time) · Chess Club");
+        assertThat(listener.whenAndWhere(reminder(null, false), ZoneId.of("Europe/Paris")))
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time; 19:00 your time) · Chess Club");
+        assertThat(listener.whenAndWhere(reminder(null, false), ZoneId.of("Asia/Tokyo")))
+            .isEqualTo("Saturday 19 Dec, 18:00 (Lisbon time; Sun 20 Dec, 03:00 your time) · Chess Club");
     }
 
     @Test

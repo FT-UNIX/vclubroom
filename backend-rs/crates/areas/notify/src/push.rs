@@ -232,34 +232,66 @@ pub async fn signed_out(pool: &PgPool, event: &SignedOut) -> Result<u64, sqlx::E
     Ok(done.rows_affected())
 }
 
-/// Settings that aren't per type (U-39).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Settings that aren't per type (U-39), and "your time" (#1325, TZ-1): an IANA zone, or null for Lisbon's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub show_message_text: bool,
+    pub time_zone: Option<String>,
+}
+
+/// A change: `time_zone` left out keeps it, null resets it to Lisbon's.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsChange {
+    #[serde(default)]
+    pub show_message_text: bool,
+    #[serde(default, deserialize_with = "present")]
+    pub time_zone: Option<Option<String>>,
+}
+
+/// A field that's there, null or not (`Some`), as opposed to left out (`None`, by `default`).
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
+}
+
+/// Whether `zone` is a time zone the tz database knows (`Europe/Lisbon`).
+#[must_use]
+pub fn known_zone(zone: &str) -> bool {
+    !zone.is_empty() && zone.len() <= 64 && jiff::tz::TimeZone::get(zone).is_ok()
 }
 
 /// # Errors
 /// A database error.
 pub async fn settings(conn: &mut PgConnection, me: Uuid) -> Result<Settings, sqlx::Error> {
-    let show = sqlx::query_scalar!("SELECT show_message_text FROM notification.settings WHERE user_id = $1", me)
+    let row = sqlx::query!("SELECT show_message_text, time_zone FROM notification.settings WHERE user_id = $1", me)
         .fetch_optional(conn)
         .await?;
-    Ok(Settings { show_message_text: show.unwrap_or(true) })
+    Ok(row.map_or(Settings { show_message_text: true, time_zone: None }, |r| Settings {
+        show_message_text: r.show_message_text,
+        time_zone: r.time_zone,
+    }))
 }
 
+/// Saves a change (the zone already checked with [`known_zone`]).
+///
 /// # Errors
 /// A database error.
-pub async fn save_settings(conn: &mut PgConnection, me: Uuid, new: Settings) -> Result<Settings, sqlx::Error> {
+pub async fn save_settings(conn: &mut PgConnection, me: Uuid, new: SettingsChange) -> Result<Settings, sqlx::Error> {
+    let keep_zone = new.time_zone.is_none();
+    let zone = new.time_zone.flatten();
     sqlx::query!(
-        "INSERT INTO notification.settings (user_id, show_message_text) VALUES ($1, $2)
-         ON CONFLICT (user_id) DO UPDATE SET show_message_text = EXCLUDED.show_message_text",
+        "INSERT INTO notification.settings (user_id, show_message_text, time_zone) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id) DO UPDATE SET show_message_text = EXCLUDED.show_message_text,
+             time_zone = CASE WHEN $4 THEN notification.settings.time_zone ELSE EXCLUDED.time_zone END",
         me,
-        new.show_message_text
+        new.show_message_text,
+        zone,
+        keep_zone
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(new)
+    settings(conn, me).await
 }
 
 /// The grouping tag (PU-5): a new push with the same tag replaces the old one on the device.
