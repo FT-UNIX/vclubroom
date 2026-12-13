@@ -69,10 +69,12 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
           </Button>
         </div>
       </div>
-      {/* CO-2 / CF2-1 (#1209): the rules stay in reach after the first-post sheet */}
-      <p className="text-xs text-muted-foreground">
-        By posting you agree to the <Link to="/rules" className="text-link underline underline-offset-4">Community rules</Link>
-      </p>
+      {/* CO-2 / CF2-1 (#1209): the rules stay in reach after the first-post sheet; not under every reply */}
+      {!replyTo && (
+        <p className="text-xs text-muted-foreground">
+          By posting you agree to the <Link to="/rules" className="text-link underline underline-offset-4">Community rules</Link>
+        </p>
+      )}
     </div>
   );
 }
