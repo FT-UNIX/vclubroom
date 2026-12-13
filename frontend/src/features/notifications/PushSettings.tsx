@@ -149,7 +149,7 @@ export function PushDevices() {
                 </span>
               </span>
               <Button variant="ghost" size="sm" aria-label={`Remove ${deviceName(device)}`}
-                      onClick={() => undo.run(device.id, { message: "Device removed.", commit: () => remove.mutateAsync(device) })}>
+                      onClick={() => undo.run(device.id, { message: "Device removed.", action: "remove the device", commit: () => remove.mutateAsync(device) })}>
                 Remove
               </Button>
             </li>
