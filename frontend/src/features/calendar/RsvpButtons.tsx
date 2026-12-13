@@ -106,7 +106,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
             onClick={() => answer(status)} className={cn(pressed && "shadow-sm")}>
             {tapped === status ? <Loader2Icon aria-hidden="true" className="animate-spin" /> : <Icon aria-hidden="true" />}
             {label}
-            {counts[status] !== undefined && <span className="tabular-nums opacity-80">{counts[status]}</span>}
+            {counts[status] !== undefined && <span className="tabular-nums">{counts[status]}</span>}
           </Button>
         );
       })}
