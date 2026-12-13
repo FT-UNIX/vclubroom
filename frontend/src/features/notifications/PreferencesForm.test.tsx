@@ -101,7 +101,7 @@ describe("PreferencesForm", () => {
 
     const inApp = await toggle("Comments on my posts: in-app");
     fireEvent.click(inApp);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save your preferences. Try again.", expect.anything()));
     expect(inApp.getAttribute("aria-checked")).toBe("true");
   });
 

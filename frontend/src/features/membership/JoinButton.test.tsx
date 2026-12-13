@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { JoinButton, type JoinableClub } from "./JoinButton";
+import { ApiError } from "@/shared/api/errors";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -136,7 +137,7 @@ describe("JoinButton", () => {
 
   it("explains why the last owner cannot leave", async () => {
     backend({ ...member, owner: true });
-    vi.mocked(api.DELETE).mockRejectedValue(new Error("A club must keep at least one owner. Invite a co-owner first."));
+    vi.mocked(api.DELETE).mockRejectedValue(new ApiError(409, { status: 409, code: "LAST_OWNER", detail: "A club must keep at least one owner. Invite a co-owner first." }));
     renderButton(open);
 
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));

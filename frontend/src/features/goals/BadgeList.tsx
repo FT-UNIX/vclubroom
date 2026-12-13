@@ -8,7 +8,6 @@ import streak100 from "./badges/badge-streak-100.svg";
 import streak30 from "./badges/badge-streak-30.svg";
 import streak7 from "./badges/badge-streak-7.svg";
 import { useBadges, useShowBadges } from "./api";
-import { toast } from "sonner";
 import { assetUrl, type BundledImage } from "@/shared/lib/assetUrl";
 import { toastError } from "@/shared/ui/toastError";
 
@@ -67,6 +66,7 @@ export function BadgeList({ userId }: { userId?: string }) {
 export function BadgeSettings({ userId }: { userId: string }) {
   const { data } = useBadges(userId);
   const show = useShowBadges(userId);
+  const change = (on: boolean) => show.mutate(on, { onError: (e) => toastError(e, "change who sees your badges", { retry: () => change(on) }) });
   return (
     <label className="flex items-center justify-between gap-4 text-sm">
       <span>
@@ -74,7 +74,7 @@ export function BadgeSettings({ userId }: { userId: string }) {
         <span className="block text-xs text-muted-foreground">Badges come from club goals. When hidden, only you see them.</span>
       </span>
       <Switch checked={data?.shown ?? true} busy={show.isPending}
-              onCheckedChange={(on) => show.mutate(on, { onError: (e) => toastError(e, "change who sees your badges", { retry: () => show.mutate(on) }) })} />
+              onCheckedChange={change} />
     </label>
   );
 }

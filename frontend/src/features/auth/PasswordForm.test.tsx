@@ -40,17 +40,6 @@ describe("PasswordForm", () => {
     await waitFor(() => expect((screen.getByLabelText("Current password") as HTMLInputElement).value).toBe(""));
   });
 
-  it("says when the current password is wrong", async () => {
-    vi.mocked(api.PUT).mockRejectedValue(new Error("Your current password is not right."));
-    renderForm();
-
-    fill("Current password", "nope-nope-nope");
-    fill("New password", "my-own-secret");
-    fill("New password, again", "my-own-secret");
-    fireEvent.click(submit());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Your current password is not right."));
-  });
-
   it("says a wrong current password under that field, focused, not in a toast (#1146, FC2-4)", async () => {
     vi.mocked(api.PUT).mockRejectedValue(new ApiError(422, { status: 422, code: "WRONG_PASSWORD", detail: "Your current password is not right." }));
     renderForm();

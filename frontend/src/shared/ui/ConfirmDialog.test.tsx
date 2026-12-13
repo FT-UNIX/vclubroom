@@ -32,13 +32,13 @@ describe("ConfirmDialog (E57-S03)", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it("shows a failure inside the dialog and stays open", async () => {
+  it("shows a failure inside the dialog, in our words, and stays open", async () => {
     const onClose = vi.fn();
     render(<ConfirmDialog action="do it" open title="Delete it?" description="Gone for good." confirmLabel="Delete"
-                          onConfirm={() => Promise.reject(new Error("You can't delete the last owner."))} onClose={onClose} />);
+                          onConfirm={() => Promise.reject(new Error("raw: the last owner"))} onClose={onClose} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("You can't delete the last owner.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't do it. Try again.");   // #1348: never the error's text
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
   });

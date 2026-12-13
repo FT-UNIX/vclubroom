@@ -56,13 +56,13 @@ describe("useUndoable (E57-S03)", () => {
   });
 
   it("a failed call brings it back with the error", async () => {
-    const commit = vi.fn().mockRejectedValue(new Error("Couldn't remove it."));
+    const commit = vi.fn().mockRejectedValue(new Error("raw words"));
     render(<List commit={commit} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
     lastUndoToast(toast).expire();
 
     expect(await screen.findByRole("button", { name: "Remove a" })).toBeTruthy();
-    expect(toast.error).toHaveBeenCalledWith("Couldn't remove it.");
+    expect(toast.error).toHaveBeenCalledWith("Couldn't remove it. Try again.", expect.anything());   // #1348: the action's words
   });
 
   it("leaving the page does what's waiting at once", () => {

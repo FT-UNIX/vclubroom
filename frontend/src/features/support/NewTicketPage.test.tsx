@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { NewTicketPage } from "./NewTicketPage";
+import { ApiError } from "@/shared/api/errors";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -66,13 +67,13 @@ describe("NewTicketPage", () => {
   });
 
   it("says when sending failed", async () => {
-    vi.mocked(api.POST).mockRejectedValue(new Error("You have sent 10 tickets in the last 24 hours. Please try again tomorrow."));
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(409, { status: 409, code: "TICKET_LIMIT_REACHED", detail: "You have sent 10 tickets in the last 24 hours. Please try again tomorrow." }));
     renderPage("/support/new");
 
     fireEvent.click(screen.getByRole("radio", { name: /Question/ }));
     fill("Title", "How do I leave a club?");
     fill("Details", "I can't find it.");
     fireEvent.click(send());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You have sent 10 tickets in the last 24 hours. Please try again tomorrow."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You've sent as many help requests as you can in a day. Try again tomorrow.", expect.anything()));
   });
 });
