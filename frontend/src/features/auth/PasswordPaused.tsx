@@ -9,7 +9,7 @@ export function PasswordPaused({ minutes, id }: { minutes: number; id?: string }
   return (
     <p id={id} role="alert" className="text-sm text-destructive-ink">
       Too many tries. Wait {minutes === 1 ? "1 minute" : `${minutes} minutes`} and try again, or{" "}
-      <Link to="/forgot-password" className="underline underline-offset-4">reset your password</Link>.
+      <Link to="/forgot-password" className="text-link underline underline-offset-4">reset your password</Link>.
     </p>
   );
 }

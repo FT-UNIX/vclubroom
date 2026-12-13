@@ -54,8 +54,7 @@ export function SessionsCard() {
         ))}
       </ul>
       {others.length > 0 && (
-        <Button variant="outline" aria-disabled={logOutOthers.isPending || undefined}
-                onClick={() => { if (!logOutOthers.isPending) logOutOthers.mutate(); }}>
+        <Button variant="outline" busy={logOutOthers.isPending} onClick={() => logOutOthers.mutate()}>
           {logOutOthers.isPending ? "Logging out…" : "Log out other devices"}
         </Button>
       )}
