@@ -56,7 +56,7 @@ export function CantLogInPage() {
               <Field>
                 <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
                 <Input id="cli-email" type="email" required value={form.email} onChange={set("email")} maxLength={320} />
-                <p className="text-xs text-muted-foreground">We only use it to answer this ticket.</p>
+                <p className="text-xs text-muted-foreground">We only use it to answer this request.</p>
               </Field>
               <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
                 {WHAT.map(([value, label]) => <RadioOption key={value} value={value} label={label} />)}
