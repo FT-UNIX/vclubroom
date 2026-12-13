@@ -25,11 +25,11 @@ function hostOf(url: string): string {
  * what the app is for, E31-S01). Consent is remembered per app and set of scopes; it's asked again only for new ones.
  */
 export function ConsentPage() {
-  usePageTitle("Allow an app");                              // PT-3 (#1335)
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
   const { data: request, isPending, isError } = useConsentRequest(clientId, params.get("scope") ?? "");
+  usePageTitle(request?.name ? `Allow ${request.name}` : "Allow an app");    // PT-3 (#1335): the app's name once known
   const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
