@@ -4575,6 +4575,11 @@ export interface components {
             announceFinish?: boolean;
             /** @description #1097 (CG-6, hand-typed from #457 until the snapshot): I chose to announce my finishes of this goal */
             announceMyFinishes?: boolean;
+            /**
+             * Format: date
+             * @description #1375 (GO-2, hand-typed until the snapshot): the last club day of the goal; ended once it's over. Null: until a manager ends it
+             */
+            endsOn?: string | null;
         };
         GoalLeaderboardEntry: {
             /** Format: int32 */
@@ -4670,6 +4675,16 @@ export interface components {
                 dueOn?: string;
             }[];
             cadence?: string;
+            /**
+             * Format: date
+             * @description #1375: the club day it ends after
+             */
+            endsOn?: string;
+            /**
+             * Format: int32
+             * @description #1375: a challenge's length, 7, 30 or 100 days from today
+             */
+            lengthDays?: number;
         };
         GoalChange: {
             title?: string;
@@ -4680,6 +4695,11 @@ export interface components {
             threadPostId?: string;
             leaderboard?: boolean;
             announceFinish?: boolean;
+            /**
+             * Format: date
+             * @description #1375: left out keeps the end date, null clears it
+             */
+            endsOn?: string | null;
         };
         MediaView: {
             name?: string;

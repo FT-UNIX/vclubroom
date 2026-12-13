@@ -11,6 +11,7 @@ import { NewGoalForm } from "./NewGoalForm";
 import { CheckInButton } from "./CheckInButton";
 import { StreakCount } from "./StreakCount";
 import { SegmentedBar } from "./SegmentedBar";
+import { endsLine } from "./endsOn";
 
 type Club = { id?: string; slug?: string; status?: string };
 
@@ -26,12 +27,13 @@ function GoalCard({ goal, slug }: { goal: Goal; slug?: string }) {
           <span className="text-xs text-muted-foreground">{goal.ended ? "Ended" : due ? `Next due ${formatDate(due)}` : ""}</span>
         </div>
         {goal.challenge ? (
-          <p className="text-sm text-muted-foreground"><StreakCount value={goal.challenge.currentStreak} /> · {goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in</p>
+          <p className="text-sm text-muted-foreground"><StreakCount value={goal.challenge.currentStreak} /> · {goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in{endsLine(goal.endsOn) && ` · ${endsLine(goal.endsOn)}`}</p>
         ) : (
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <SegmentedBar done={done} total={total} />
           <span>{goal.progress === "SHARED" ? `${done} of ${total} done` : goal.joined ? `You: ${done} of ${total}` : "Not joined"}</span>
           {goal.progress === "PERSONAL" && <span>{goal.joiners ?? 0} joined</span>}
+          {endsLine(goal.endsOn) && <span>{endsLine(goal.endsOn)}</span>}
         </div>
         )}
       </Link>

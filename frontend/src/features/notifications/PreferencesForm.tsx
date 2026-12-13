@@ -24,7 +24,7 @@ export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidd
   CLUBS: { title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
   EVENTS: { title: "Events", about: "New events, changes, reminders" },
   MESSAGES: { title: "Messages", about: "Direct and group messages, mentions" },
-  GOALS: { title: "Goals", about: "Things due" },
+  GOALS: { title: "Goals", about: "Things due, and goals that end" },
   PEOPLE: { title: "People", about: "Community" },
   BADGES: { title: "Badges", about: "Badges you earn", hidden: true },
   MODERATION: { title: "Moderation", about: "Reports to review, and what happened to yours" },
