@@ -4,7 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { formatDate } from "@/shared/lib/dates";
-import { Switch } from "@/shared/ui/switch";
+import { SettingSwitch } from "@/shared/ui/instantSave";
 import { useChangeName, useMyName, useShowFortyTwoLogin } from "./api";
 
 /** Settings › Profile (U-15): my Clubroom name, and whether my 42 login shows while admins hide them. Copy: design lead. */
@@ -41,20 +41,14 @@ export function ClubroomNameForm() {
       </form>
 
       {mine.fortyTwoLogin && (
-        <div className="space-y-1">
-          {/* While locked, the switch shows what profiles actually show, not the stored choice. */}
-          <label className="flex items-center justify-between gap-4 text-sm font-medium">
-            <Switch checked={mine.lockedBy === "PLATFORM" ? true : mine.lockedBy === "ADMIN" ? false : !!mine.showFortyTwoLogin} disabled={!!mine.lockedBy || show.isPending}
-                    aria-describedby="show-ft-login-hint"
-                    onCheckedChange={(on) => show.mutate(on, { onError: (error) => toast.error(error.message) })} className="order-last" />
-            Show my 42 login on my profile
-          </label>
-          <p id="show-ft-login-hint" className="text-xs text-muted-foreground">
-            {mine.lockedBy === "PLATFORM" ? "Admins show 42 logins for everyone."
-              : mine.lockedBy === "ADMIN" ? "An admin hid your 42 login."
-              : `${mine.fortyTwoLogin}. People can look you up on the intra with it.`}
-          </p>
-        </div>
+        // While locked, the switch shows what profiles actually show, not the stored choice.
+        // errors: SettingSwitch says so, with Retry (SM-2)
+        <SettingSwitch label="Show my 42 login on my profile" disabled={!!mine.lockedBy}
+                       checked={mine.lockedBy === "PLATFORM" ? true : mine.lockedBy === "ADMIN" ? false : !!mine.showFortyTwoLogin}
+                       save={(on) => /* errors: SettingSwitch, with Retry */ show.mutateAsync(on)}
+                       help={mine.lockedBy === "PLATFORM" ? "Admins show 42 logins for everyone."
+                         : mine.lockedBy === "ADMIN" ? "An admin hid your 42 login."
+                         : `${mine.fortyTwoLogin}. People can look you up on the intra with it.`} />
       )}
     </div>
   );
