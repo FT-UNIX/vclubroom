@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { communityKeys as keys } from "./keys";
+import { writeDraft } from "@/shared/chat/placeDrafts";
 
 export type Topic = components["schemas"]["TopicView"];
 export type AdminTopic = components["schemas"]["AdminTopicView"];
@@ -47,12 +48,16 @@ export type NewPost = { topicId?: string; body: string; mediaIds: string[]; repl
 export function usePublish() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (post: NewPost) => {
+    mutationFn: async ({ draft: _draft, ...post }: NewPost & { draft?: string }) => {
       const { data, error } = await api.POST("/api/community/posts", { body: post });
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't post.");
       return data as CommunityPost;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+    // FUB-1 (#1359 review): the draft it came from goes here, so leaving the page mid-send still clears it
+    onSuccess: (_post, { draft }) => {
+      if (draft) writeDraft(draft, "");
+      return queryClient.invalidateQueries({ queryKey: keys.all });
+    },
   });
 }
 
