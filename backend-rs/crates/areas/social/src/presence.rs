@@ -135,7 +135,8 @@ pub async fn of(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let hidden = identity::blocked_either_way(pool, me).await?;
+    let blocked = identity::blocked_either_way(pool, me).await?;
+    let audience = seen_by(pool, me, &ids).await?;
     let beats: Vec<Option<String>> =
         redis::cmd("MGET").arg(ids.iter().map(|id| key(*id)).collect::<Vec<_>>()).query_async(redis).await?;
     let chosen = status::of_people(pool, &ids, now).await?;
@@ -144,9 +145,33 @@ pub async fn of(
         .enumerate()
         .map(|(i, id)| {
             let beat = beats.get(i).and_then(Option::as_deref);
-            see(*id, beat, chosen.get(id).unwrap_or(&Status::AUTO), hidden.contains(id))
+            let hidden = blocked.contains(id) || !audience.contains(id);
+            see(*id, beat, chosen.get(id).unwrap_or(&Status::AUTO), hidden)
         })
         .collect())
+}
+
+/// Who among `ids` lets me see their presence (U-153 A; #1110, #1246 R9V-1): myself, my friends and the people in a
+/// club I'm in too, unless they turned "Show my status" off. Everyone else looks offline with nothing more, exactly as
+/// the invisible do, so nothing tells a stranger from someone away. One query, whatever the number asked.
+async fn seen_by(pool: &PgPool, me: Uuid, ids: &[Uuid]) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let rows = sqlx::query_scalar!(
+        r#"SELECT u.id AS "id!" FROM unnest($2::uuid[]) AS u(id)
+           LEFT JOIN social.settings s ON s.user_id = u.id
+           WHERE COALESCE(s.show_status, true)
+             AND (u.id = $1
+                  OR EXISTS (SELECT 1 FROM social.friendships f
+                             WHERE f.user_a = LEAST($1, u.id) AND f.user_b = GREATEST($1, u.id))
+                  OR EXISTS (SELECT 1 FROM membership.memberships mine
+                             JOIN membership.memberships theirs ON theirs.club_id = mine.club_id
+                             WHERE mine.user_id = $1 AND mine.status = 'ACTIVE'
+                               AND theirs.user_id = u.id AND theirs.status = 'ACTIVE'))"#,
+        me,
+        ids
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// Someone around now, with how lists show them.
@@ -157,7 +182,8 @@ pub struct Around {
 }
 
 /// Who's around now (E32-S05), most recent heartbeat first: people with a heartbeat, minus the invisible and anyone
-/// across a block, up to [`ACTIVE_LIMIT`]. Myself left out.
+/// across a block, and only those who let me see them (U-153 A, through [`of`]), up to [`ACTIVE_LIMIT`]. Myself left
+/// out.
 pub async fn around_now(
     pool: &PgPool,
     redis: &mut ConnectionManager,
@@ -241,6 +267,8 @@ mod tests {
         }
         heartbeat(&mut redis, gone, true, now - time::Duration::minutes(5)).await.unwrap();
         status::store(&pool, eva, &Status { mode: Mode::Invisible, ..Status::AUTO }).await.unwrap();
+        // U-153 A: they all share a club with me, so they may see each other.
+        clubs::testing::club(&pool, me, &[ana, rui, eva, gone]).await;
 
         let seen = of(&pool, &mut redis, me, &[ana, rui, eva, ana, Uuid::now_v7()], now).await.unwrap();
         let states: Vec<State> = seen.iter().map(|s| s.state).collect();
@@ -262,5 +290,85 @@ mod tests {
             .unwrap();
         assert_eq!(of(&pool, &mut redis, me, &[ana], now).await.unwrap()[0].state, State::Offline);
         assert!(!around_now(&pool, &mut redis, me, now).await.unwrap().iter().any(|a| a.person.id == ana));
+    }
+
+    /// U-153 A (#1110, #1246 R9V-1): friends and people in a shared club see my presence; strangers see me offline with
+    /// nothing else, as they would someone invisible, and nobody does once I turn "Show my status" off.
+    #[tokio::test]
+    async fn only_friends_and_clubmates_see_me() {
+        let (Some(pool), Some(mut redis)) = (platform::testing::database().await, platform::testing::redis().await)
+        else {
+            return;
+        };
+        let now = OffsetDateTime::now_utc();
+        let [me, friend, mate, stranger, former] = [
+            identity::test_person(&pool, "aud-me", None).await,
+            identity::test_person(&pool, "aud-friend", None).await,
+            identity::test_person(&pool, "aud-mate", None).await,
+            identity::test_person(&pool, "aud-stranger", None).await,
+            identity::test_person(&pool, "aud-former", None).await,
+        ];
+        let busy = Status {
+            mode: Mode::Busy,
+            text: Some("Exams".into()),
+            busy_until: Some(now + time::Duration::days(2)),
+            ..Status::AUTO
+        };
+        for who in [me, friend, mate, stranger, former] {
+            heartbeat(&mut redis, who, true, now).await.unwrap();
+            status::store(&pool, who, &busy).await.unwrap();
+        }
+        let (a, b) = if me < friend { (me, friend) } else { (friend, me) };
+        sqlx::query("INSERT INTO social.friendships (user_a, user_b, since) VALUES ($1, $2, now())")
+            .bind(a)
+            .bind(b)
+            .execute(&pool)
+            .await
+            .unwrap();
+        clubs::testing::club(&pool, mate, &[me]).await;
+        let club = clubs::testing::club(&pool, former, &[me]).await;
+        sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+            .bind(club)
+            .bind(me)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let seen = of(&pool, &mut redis, me, &[me, friend, mate, stranger, former], now).await.unwrap();
+        let states: Vec<State> = seen.iter().map(|s| s.state).collect();
+        assert_eq!(
+            states,
+            [State::Busy, State::Busy, State::Busy, State::Offline, State::Offline],
+            "a club I left counts no more"
+        );
+        let stranger_sees = &seen[3];
+        assert_eq!(
+            (stranger_sees.text.as_deref(), stranger_sees.emoji.as_deref(), stranger_sees.busy_until),
+            (None, None, None),
+            "nothing more for a stranger"
+        );
+        assert_eq!(seen[1].text.as_deref(), Some("Exams"));
+        let around: Vec<Uuid> =
+            around_now(&pool, &mut redis, me, now).await.unwrap().iter().map(|a| a.person.id).collect();
+        assert!(around.contains(&friend) && around.contains(&mate), "{around:?}");
+        assert!(!around.contains(&stranger) && !around.contains(&former), "Active now: only those who let me");
+        // The stranger sees me as I see them.
+        assert_eq!(of(&pool, &mut redis, stranger, &[me], now).await.unwrap()[0].state, State::Offline);
+
+        assert!(crate::show_status::shown(&pool, friend).await.unwrap(), "on by default");
+        crate::show_status::choose(&pool, friend, false).await.unwrap();
+        let hidden = &of(&pool, &mut redis, me, &[friend], now).await.unwrap()[0];
+        assert_eq!(
+            (hidden.state, hidden.text.as_deref(), hidden.busy_until),
+            (State::Offline, None, None),
+            "switched off"
+        );
+        assert_eq!(
+            of(&pool, &mut redis, friend, &[friend], now).await.unwrap()[0].state,
+            State::Offline,
+            "as others see me"
+        );
+        crate::show_status::choose(&pool, friend, true).await.unwrap();
+        assert_eq!(of(&pool, &mut redis, me, &[friend], now).await.unwrap()[0].state, State::Busy);
     }
 }

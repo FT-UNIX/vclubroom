@@ -1,6 +1,12 @@
 //! Presence and status (social's `PresenceController`), moving in E61-S05.
 
-use contract::{Client, cast, run};
+use contract::{Cast, Client, cast, person, run};
+
+/// U-153 A (#1110): presence shows only to friends and people in a shared club, so the cast shares one (made once).
+async fn together(c: &Cast) {
+    static CLUB: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    CLUB.get_or_init(|| crate::goals::club(&c.ana, &[&c.rui, &c.eva])).await;
+}
 use serde_json::json;
 
 #[test]
@@ -8,6 +14,7 @@ use serde_json::json;
 fn heartbeats_make_people_online_or_away_and_silence_offline() {
     run(async {
         let c = cast().await;
+        together(c).await;
         c.ana.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);
         c.rui.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);
         c.ana.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
@@ -20,6 +27,20 @@ fn heartbeats_make_people_online_or_away_and_silence_offline() {
         // Ana's and Rui's states are this run's own.
         assert_eq!((state(0), state(1)), ("ONLINE".to_owned(), "AWAY".to_owned()), "{}", seen.body);
         assert_eq!(seen.body[0]["userId"], c.ana.id.as_str());
+
+        // A stranger (no friendship, no shared club) sees Ana offline, with nothing more.
+        let stranger = person("prs").await;
+        let theirs = stranger.browser.get(&format!("/api/presence?userIds={}", c.ana.id)).await;
+        assert_eq!((theirs.body[0]["state"].as_str(), theirs.body[0]["text"].is_null()), (Some("OFFLINE"), true));
+
+        // "Show my status" off: Ana looks offline to Eva too, until it's back on.
+        let shown = c.ana.browser.get("/api/me/show-status").await;
+        assert_eq!(shown.status(200).body, json!({"show": true}));
+        c.ana.browser.put("/api/me/show-status", json!({"show": false})).await.status(200);
+        let off = c.eva.browser.get(&path).await;
+        assert_eq!(off.body[0]["state"], "OFFLINE", "{}", off.body);
+        let back = c.ana.browser.put("/api/me/show-status", json!({"show": true})).await;
+        assert_eq!(back.status(200).body, json!({"show": true}));
     });
 }
 
@@ -28,6 +49,7 @@ fn heartbeats_make_people_online_or_away_and_silence_offline() {
 fn a_custom_status_shows_and_busy_ends_by_itself() {
     run(async {
         let c = cast().await;
+        together(c).await;
         let set = c.rui.browser.put("/api/me/status", json!({"mode": "BUSY", "text": "Exams", "emoji": "📚"})).await;
         set.status(200).matches_schema("/api/me/status");
         assert_eq!((set.body["mode"].as_str(), set.body["text"].as_str()), (Some("BUSY"), Some("Exams")));
@@ -56,6 +78,7 @@ fn a_custom_status_shows_and_busy_ends_by_itself() {
 fn invisible_people_look_offline_without_their_status() {
     run(async {
         let c = cast().await;
+        together(c).await;
         c.eva.browser.put("/api/me/status", json!({"mode": "INVISIBLE", "text": "secret"})).await.status(200);
         c.eva.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
         let seen = c.ana.browser.get(&format!("/api/presence?userIds={}", c.eva.id)).await;
@@ -123,6 +146,7 @@ fn presence_needs_a_session() {
 fn nothing_shows_across_a_block_either_way() {
     run(async {
         let c = cast().await;
+        together(c).await;
         for p in [&c.ana, &c.eva] {
             p.browser.put("/api/me/status", json!({"mode": "AUTO", "text": "around"})).await.status(200);
             p.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
@@ -164,6 +188,7 @@ pub(crate) const PNG: [u8; 70] = [
 fn people_around_now_come_with_their_names_and_pictures() {
     run(async {
         let c = cast().await;
+        together(c).await;
         let rui = &c.rui;
         let picture = upload_picture(&rui.browser).await;
         rui.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);

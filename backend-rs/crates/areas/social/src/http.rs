@@ -80,6 +80,12 @@ pub struct Typing {
     pub show: bool,
 }
 
+/// "Show my status" (#1110), answered.
+#[derive(Debug, Serialize)]
+pub struct Shown {
+    pub show: bool,
+}
+
 /// Someone's presence as I see it (Java's `PresenceView`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -6,6 +6,7 @@ pub mod icon_fetch;
 pub mod icon_images;
 pub mod link_icons;
 pub mod presence;
+pub mod show_status;
 pub mod status;
 pub mod typing;
 
@@ -55,6 +56,8 @@ pub fn routes() -> ApiRoutes<AppState> {
         .put("/api/me/status", Access::SessionOnly, change_my_status)
         .get("/api/me/typing", Access::SessionOnly, typing_shown)
         .put("/api/me/typing", Access::SessionOnly, change_typing)
+        .get("/api/me/show-status", Access::SessionOnly, status_shown)
+        .put("/api/me/show-status", Access::SessionOnly, change_status_shown)
         .get("/api/presence", Access::SessionOnly, presence_of)
         .get("/api/presence/active", Access::SessionOnly, around_now)
         .get("/api/link-icons/{host}", Access::SessionOnly, link_icon)
@@ -101,6 +104,20 @@ async fn change_typing(
 ) -> Result<Json<http::Typing>, ApiProblem> {
     let show = typing.and_then(|t| t.show).unwrap_or(false);
     Ok(Json(http::Typing { show: typing::choose(&state.pool, me.0, show).await? }))
+}
+
+async fn status_shown(State(state): State<AppState>, Me(me): Me) -> Result<Json<http::Shown>, ApiProblem> {
+    Ok(Json(http::Shown { show: show_status::shown(&state.pool, me.0).await? }))
+}
+
+/// "Show my status" (#1110): `{show}`; a missing or null `show` turns it off, as `/api/me/typing` does.
+async fn change_status_shown(
+    State(state): State<AppState>,
+    Me(me): Me,
+    Body(wanted): Body<Option<http::TypingIn>>,
+) -> Result<Json<http::Shown>, ApiProblem> {
+    let show = wanted.and_then(|t| t.show).unwrap_or(false);
+    Ok(Json(http::Shown { show: show_status::choose(&state.pool, me.0, show).await? }))
 }
 
 /// `?userIds=a,b` or `?userIds=a&userIds=b`, as Spring reads a list.

@@ -27,6 +27,7 @@ tracing.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
+clubs = { workspace = true, features = ["testing"] }
 identity = { workspace = true, features = ["testing"] }
 platform = { workspace = true, features = ["testing"] }
 time = { workspace = true, features = ["macros"] }
