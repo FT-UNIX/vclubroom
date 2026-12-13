@@ -127,7 +127,8 @@ class SecurityConfig {
                                             SecurityContextRepository securityContextRepository,
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
-                                            SessionRevocationService revocation, TemporaryPasswords temporary, java.time.Clock clock,
+                                            SessionRevocationService revocation, TemporaryPasswords temporary,
+                                            FortyTwoAppCheck fortyTwoApp, java.time.Clock clock,
                                             @org.springframework.beans.factory.annotation.Value("${app.session.idle:14d}") java.time.Duration idle,
                                             @org.springframework.beans.factory.annotation.Value("${app.session.absolute:14d}") java.time.Duration absolute)
         throws Exception {
@@ -155,15 +156,20 @@ class SecurityConfig {
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))
-                .successHandler((request, response, authentication) -> {
-                    if (FortyTwoLinkIntent.finish(request.getSession(false))) {          // E37-S01: back to Settings
-                        response.sendRedirect(AppLinks.securitySettings() + "?linked=forty-two");   // already signed in, second factor included
-                        return;
+                .successHandler(new FortyTwoLoginSuccess(secondFactor))              // E37-S01, E23-S02, #1414
+                .failureHandler((request, response, exception) -> {
+                    // #1363 (LG-1): say why, as the login page and Settings read it (fortyTwoErrors.ts); LF-1's
+                    // expired link is Settings' own reason
+                    java.util.Optional<String> reason = FortyTwoLoginFailure.reason(exception);
+                    reason.ifPresent(fortyTwoApp::loginFailed);
+                    if (FortyTwoLinkIntent.finish(request.getSession(false))) {
+                        String expired = FortyTwoLinkIntent.reason(exception);
+                        response.sendRedirect(AppLinks.securitySettings() + "?link-error=forty-two"
+                            + (expired.isEmpty() ? reason.map(r -> "&reason=" + r).orElse("") : expired));
+                    } else {
+                        response.sendRedirect(AppLinks.login() + "?error" + reason.map(r -> "=" + r).orElse(""));
                     }
-                    response.sendRedirect(secondFactor.signIn(authentication, request, response) ? AppLinks.secondFactor() : AppLinks.home());   // E23-S02
-                })
-                .failureHandler((request, response, exception) -> response.sendRedirect(
-                    FortyTwoLinkIntent.finish(request.getSession(false)) ? AppLinks.securitySettings() + "?link-error=forty-two" : AppLinks.login() + "?error")))
+                }))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
                 .addLogoutHandler((request, response, authentication) -> {       // E46-S01: its pushes stop

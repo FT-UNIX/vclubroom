@@ -44,7 +44,7 @@ class DefaultSpaceIntegrationTests {
     @Test
     void inTheGeneralSpaceEveryoneReadsAndMembersPost() {
         UUID clubId = clubs.requestCreation(founder,
-            new CreateClubCommand("Climbing " + TestRequests.suffix(), null, null, "Sports", List.of())).id();
+            new CreateClubCommand("Climbing " + TestRequests.suffix(), null, null, "Sports", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() ->        // two listeners: membership and space
             authorization.isActiveMember(clubId, founder.userId()) && !access.readableForumChannels(clubId, founder).isEmpty());

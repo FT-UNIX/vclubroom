@@ -55,11 +55,11 @@ export function PictureCropDialog({ file, onCancel, onSave, saving }: {
           <DialogDescription>Drag it, or use the arrow keys, to choose what shows in the circle.</DialogDescription>
         </DialogHeader>
         {failed ? (
-          <p role="alert" className="text-sm text-destructive">This file isn't a picture we can open. Try a PNG, JPEG, WebP or GIF.</p>
+          <p role="alert" className="text-sm text-destructive">This file isn't a picture we can open. Use JPG, PNG, GIF or WebP.</p>
         ) : (
           <div className="flex flex-col items-center gap-4">
             <div role="group" aria-roledescription="crop area" aria-label="Picture to crop. Arrow keys move it." tabIndex={0}
-                 className="relative cursor-move touch-none overflow-hidden rounded-lg bg-muted outline-none focus-visible:outline-2 focus-visible:outline-ring"
+                 className="relative cursor-move touch-none overflow-hidden rounded-lg bg-muted outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
                  style={{ width: FRAME, height: FRAME }}
                  onKeyDown={(e) => {
                    const d = { ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], ArrowUp: [0, STEP], ArrowDown: [0, -STEP] }[e.key];

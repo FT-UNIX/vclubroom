@@ -1,0 +1,7 @@
+# Every API answer says which release the stack runs: X-Clubroom-Version, set here and only here (default.conf adds
+# it and hides any an upstream sent). The image's entrypoint fills APP_VERSION in (entrypoint/17-version.envsh: the
+# release deploy/deploy.sh runs, else "local"). Pages and files don't carry it.
+map $request_uri $clubroom_version {
+    ~^/api/  "${APP_VERSION}";
+    default  "";
+}

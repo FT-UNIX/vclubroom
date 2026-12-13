@@ -11,7 +11,7 @@ import { OpsCard } from "./OpsCard";
 
 /**
  * /admin/health (E34-S06, E61-S14 SP-3): one table per service in the public page's order, one row per instance, with
- * the same state words and shapes; then the background jobs, emails and ticket tracker (E15-S04). Every 15 s unless
+ * the same state words and shapes; then the background jobs, emails and issue tracker (E15-S04). Every 15 s unless
  * paused. No graphs in v1.
  */
 export function HealthPage() {
@@ -19,7 +19,7 @@ export function HealthPage() {
   const { data, isPending, isError, refetch, isRefetching } = usePlatformHealth(paused);
   return (
     <>
-      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the ticket tracker." />
+      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the issue tracker." />
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>{data?.checkedAt ? <>Checked at <span className="font-mono text-xs tabular-nums">{formatTime(data.checkedAt)}</span>. {paused ? "Paused." : "Every 15 seconds."}</> : " "}</span>
@@ -76,7 +76,8 @@ function ServiceTable({ service, now }: { service: HealthService; now: number })
         </dl>
       )}
       {instances.length > 0 && (
-        <div className="overflow-x-auto">
+        // PH-2 (#1360): a scroll region the keyboard can reach
+        <div tabIndex={0} role="region" aria-label="Instances" className="overflow-x-auto rounded outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
           <table className="w-full min-w-[44rem] table-fixed text-sm">
             {/* the same columns in every service's table, so they line up down the page */}
             <colgroup><col className="w-[23%]" /><col className="w-[14%]" /><col className="w-[22%]" /><col className="w-[9%]" /><col className="w-[21%]" /><col className="w-[11%]" /></colgroup>

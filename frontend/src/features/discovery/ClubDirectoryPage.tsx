@@ -107,8 +107,16 @@ export function ClubDirectoryPage() {
           )}
         </div>
 
-        <Tabs value={filters.sort} onValueChange={(sort) => update({ sort: sort === "active" ? undefined : String(sort) })}>
-          <TabsList aria-label="Sort">
+        {/* MD-3 (#1074): a select on phones, where the segmented control pushed the page sideways at 320 */}
+        <label className="flex items-center gap-2 text-sm font-medium sm:hidden">
+          Sort:
+          <select value={filters.sort} onChange={(event) => update({ sort: event.target.value === "active" ? undefined : event.target.value })}
+                  className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-muted px-2.5 text-base outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
+            {SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <Tabs value={filters.sort} className="max-sm:hidden" onValueChange={(sort) => update({ sort: sort === "active" ? undefined : String(sort) })}>
+          <TabsList aria-label="Sort" className="flex-wrap">
             {SORTS.map(({ value, label }) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}
           </TabsList>
         </Tabs>
@@ -164,7 +172,7 @@ function Chip({ pressed, onClick, label, children }: { pressed: boolean; onClick
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
         // a state, not an action: the muted fill and border of the sort control beside it
         pressed ? "border-input bg-muted font-medium text-foreground" : "hover:border-primary/50 hover:bg-accent/40",
       )}

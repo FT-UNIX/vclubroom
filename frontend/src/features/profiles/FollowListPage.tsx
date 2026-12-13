@@ -21,6 +21,9 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
+import { holdSend } from "@/shared/lib/heldSends";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 const PAGE = 30;
 
@@ -30,15 +33,19 @@ const PAGE = 30;
 export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const { login = "" } = useParams();
   const { data: me } = useMe();
-  const { data: profile, isPending: loadingProfile, error: profileError } = useProfile(login);
+  const profileQuery = useProfile(login);
+  const { data: profile, isPending: loadingProfile, error: profileError } = profileQuery;
   const person = profile?.person;
   if (loadingProfile) return <Skeleton className="h-48" />;
+  // EO-28: a failure that isn't a 404 never reads as "Nobody by that name"
+  const failed = profileError instanceof ApiError && profileError.status === 404 ? null : failedLoad(profileQuery, "this profile");
+  if (failed) return failed;
   if (profileError instanceof ApiError && profileError.status === 404 || !person?.id) {
     return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
   }
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (
-    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
+    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring pointer-coarse:min-h-11",
       isActive ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
   );
   return (
@@ -84,7 +91,8 @@ export function FollowList({ person, kind, isMine, me }: {
       pending.current.clear();
     };
     window.addEventListener("pagehide", flush);
-    return () => { window.removeEventListener("pagehide", flush); flush(); };
+    const release = holdSend(() => pending.current.clear());         // #1398: another person now: none of these go
+    return () => { window.removeEventListener("pagehide", flush); release(); flush(); };
   }, []);
 
   const name = person.displayName ?? person.login ?? "";
@@ -97,7 +105,7 @@ export function FollowList({ person, kind, isMine, me }: {
     const id = entry.person?.id ?? "";
     pending.current.add(id);
     setRemoved((r) => new Set(r).add(id));
-    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
+    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toastError(e, `remove ${entry.person?.displayName || "them"} from your followers`); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
     toast("Removed. They can follow you again; block them to stop that.", {
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },
@@ -144,7 +152,7 @@ function emptyText(kind: "followers" | "following", mine: boolean, name: string,
 }
 
 function emptyHint(kind: "followers" | "following"): string {
-  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in Discover.";
+  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in People › Find people.";
 }
 
 /** One person: the shared row with presence, label and "Follows you", Follow/Following (or "You"); my followers also get "…". */
@@ -154,7 +162,7 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
   return (
     <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} />} name={name} login={p.login ?? undefined}
                tags={<AccountLabel label={p.label} className="ml-0" />} hint={entry.followsMe && p.id !== me ? "Follows you" : undefined}
-               line={presenceLine(presence)}
+               line={presenceLine(presence)} actionsBelow        // PW-155 (#1074): the name keeps the row on phones
                actions={<>
                  {p.id === me ? <span className="min-w-28 text-center text-sm text-muted-foreground">You</span>
                    : p.id && <FollowButton userId={p.id} name={name} following={!!entry.followedByMe} />}

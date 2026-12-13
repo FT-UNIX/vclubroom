@@ -59,13 +59,22 @@ class EmailDispatchJob {
             try {
                 emailSender.send(n.type().support()
                     ? new OutgoingEmail(contact.email(), "[Clubroom Support] " + n.title(), supportText(n), supportFrom)
-                    : new OutgoingEmail(contact.email(), "[Clubroom] " + n.title(), text(n)));
+                    : new OutgoingEmail(contact.email(), "[Clubroom] " + n.title(), n.type().admin() ? adminText(n) : text(n)));
                 n.emailSent(now);
             } catch (EmailDeliveryException e) {
                 log.warn("Email for notification {} failed (attempt {}): {}", n.id(), n.emailAttempts() + 1, e.getMessage());
                 n.emailFailed(e.getMessage(), now);
             }
         }
+    }
+
+    /** #1363 (AC-15): about Clubroom itself, to its admins, as the Rust mail role writes it. */
+    private String adminText(Notification n) {
+        StringBuilder text = new StringBuilder();
+        if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
+        text.append("Logging in with a password still works for people who set one.\n\n");
+        if (n.link() != null) text.append("Check the 42 app: ").append(publicUrl).append(n.link()).append("\n\n");
+        return text.append("--\nYou get this because you're a Clubroom admin.\n").toString();
     }
 
     private String text(Notification n) {
@@ -78,9 +87,10 @@ class EmailDispatchJob {
     private String supportText(Notification n) {
         StringBuilder text = new StringBuilder("Clubroom Support\n================\n\n");
         if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
-        if (n.link() != null) text.append("Your ticket: ").append(publicUrl).append(n.link()).append("\n\n");
-        return text.append("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n")
-            .append("replies to this email don't reach the team.\n")
-            .append("Choose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
+        if (n.link() != null) text.append("Your request: ").append(publicUrl).append(n.link()).append("\n\n");
+        text.append("--\nReplies to this email aren't read.");                      // #1352 (RC-1): as the Rust mail role
+        text.append(n.link() != null ? " Answer on the request page: " + publicUrl + n.link()
+            : " To reach us, use Help & feedback in Clubroom.");
+        return text.append("\nChoose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
     }
 }

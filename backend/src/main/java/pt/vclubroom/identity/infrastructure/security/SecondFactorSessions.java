@@ -72,6 +72,15 @@ public class SecondFactorSessions {
         return false;
     }
 
+    /**
+     * #1414: nobody is signed in on this session any more, whatever was saved in it (the login filter saves the full
+     * authentication before its success handler runs).
+     */
+    public void discard(HttpServletRequest request, HttpServletResponse response) {
+        holder.clearContext();
+        repository.saveContext(holder.createEmptyContext(), request, response);
+    }
+
     /** The session's waiting sign-in, if there is one and it hasn't timed out. */
     public Optional<SecondFactorPending> waiting() {
         Authentication current = holder.getContext().getAuthentication();
@@ -109,18 +118,25 @@ public class SecondFactorSessions {
         return pd;
     }
 
+    /** #1221: signed out, or the session ended; the app tells this apart from other failures and offers to log in again. */
+    static ProblemDetail sessionEndedProblem() {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Log in to continue.");
+        pd.setTitle("You're not logged in");
+        pd.setProperty("code", "SESSION_ENDED");
+        return pd;
+    }
+
     /**
-     * The API's 401 (SecurityConfig): plain for someone signed out, TWO_FACTOR_REQUIRED for a session waiting for a
+     * The API's 401 (SecurityConfig): SESSION_ENDED for someone signed out (#1221), TWO_FACTOR_REQUIRED for a session waiting for a
      * code, so the app can send them to the code page.
      */
     static AuthenticationEntryPoint apiEntryPoint(ObjectMapper json) {
         return (request, response, exception) -> {
             response.setStatus(HttpStatus.UNAUTHORIZED.value());
             // The context is already cleared here; the exception still carries the authentication that was refused.
-            if (exception.getAuthenticationRequest() instanceof SecondFactorPending) {
-                response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                json.writeValue(response.getOutputStream(), requiredProblem());
-            }
+            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+            json.writeValue(response.getOutputStream(),
+                exception.getAuthenticationRequest() instanceof SecondFactorPending ? requiredProblem() : sessionEndedProblem());
         };
     }
 }

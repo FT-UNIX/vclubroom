@@ -1,7 +1,7 @@
 import { ScrollTextIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
-import { formatDateTime } from "@/shared/lib/dates";
+import { formatDateTime, fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
@@ -41,12 +41,19 @@ export function AuditLogPage() {
   const [params, setParams] = useSearchParams();
   const person = params.get("person") ?? undefined;                    // U-21: from People › See audit log
   const [filters, setFilters] = useState<AuditFilters>({});
+  // load-state: filter options; the log itself is guarded
   const { data: actions = [] } = useAuditActions();
+  // load-state: filter options
   const { data: actors = [] } = useAuditActors();                       // U-21: every admin, not only those on this page
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useAuditLog({ ...filters, target: person });
   const entries = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   const { data: names } = usePeopleNames([...entries.map((e) => e.actorId ?? ""), ...actors, person ?? ""].filter(Boolean));
   const set = (patch: AuditFilters) => setFilters((f) => ({ ...f, ...patch }));
+  const filtered = Object.values(filters).some(Boolean);
+  const clearFilters = () => {
+    setFilters({});
+    if (person) { params.delete("person"); setParams(params, { replace: true }); }
+  };
 
   return (
     <>
@@ -62,25 +69,31 @@ export function AuditLogPage() {
                       options={[{ value: "", label: "Every action" }, ...actions.map((a) => ({ value: a, label: describe(a) }))]} />
         <ChoiceSelect aria-label="Admin" value={filters.actor ?? ""} onValueChange={(actor) => set({ actor: actor || undefined })}
                       options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: names?.get(id) ?? id }))]} />
+        {/* AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
         <label className="flex items-center gap-1">From
-          <Input type="date" aria-label="From" className="h-8 w-36"
-                 onChange={(e) => set({ from: e.target.value ? new Date(`${e.target.value}T00:00:00`).toISOString() : undefined })} />
+          <Input type="date" aria-label="From" className="h-8 w-36" value={filters.from ? lisbonDay(filters.from) : ""}
+                 onChange={(e) => set({ from: e.target.value ? dayStart(e.target.value) : undefined })} />
         </label>
         <label className="flex items-center gap-1">To
-          <Input type="date" aria-label="To" className="h-8 w-36"
-                 onChange={(e) => set({ to: e.target.value ? new Date(`${e.target.value}T23:59:59`).toISOString() : undefined })} />
+          <Input type="date" aria-label="To" className="h-8 w-36" value={filters.to ? lisbonDay(filters.to) : ""}
+                 onChange={(e) => set({ to: e.target.value ? dayEnd(e.target.value) : undefined })} />
         </label>
       </div>
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
         <ErrorState what="the audit log" onRetry={refetch} retrying={isRefetching} />
+      ) : entries.length === 0 && (filtered || person) ? (
+        // AD-3 (#1430): the filters hid everything, not an empty log
+        <EmptyState icon={ScrollTextIcon} title="Nothing matches these filters."
+                    action={<Button variant="outline" onClick={clearFilters}>Clear filters</Button>} />
       ) : entries.length === 0 ? (
         <EmptyState icon={ScrollTextIcon} title="Nothing recorded" description="Admin actions show up here as they happen." />
       ) : (
         <div className="space-y-4">
           <ul aria-label="Audit log" className="divide-y rounded-xl border">
             {entries.map((entry) => {
-              const link = linkFor(entry);
-              const target = entry.targetLabel || `${entry.targetType?.toLowerCase().replaceAll("_", " ")} ${entry.targetId}`;
+              // AD-5 (#1430): what's gone has no name to show and no page to open: "a deleted club", never an id
+              const link = entry.targetLabel ? linkFor(entry) : undefined;
+              const target = entry.targetLabel || goneWords(entry.targetType);
               return (
                 <li key={entry.id} className="p-3 text-sm">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -105,4 +118,21 @@ export function AuditLogPage() {
       )}
     </>
   );
+}
+
+/** AD-5: a target that no longer has a name. */
+function goneWords(type: string | undefined): string {
+  if (type === "CLUB") return "a deleted club";
+  if (type === "USER" || type === "PERSON") return "a deleted person";
+  return type ? `a deleted ${type.toLowerCase().replaceAll("_", " ")}` : "something deleted";
+}
+
+/** AD-4: the first and the last moment of a Lisbon calendar day ("2026-12-08"), as instants. */
+function dayStart(day: string): string {
+  return fromLisbonInput(`${day}T00:00`);
+}
+function dayEnd(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const next = new Date(Date.UTC(year!, month! - 1, date! + 1)).toISOString().slice(0, 10);
+  return new Date(Date.parse(fromLisbonInput(`${next}T00:00`)) - 1).toISOString();
 }

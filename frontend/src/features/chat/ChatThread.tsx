@@ -3,11 +3,11 @@ import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { MediaGallery, type MediaItem } from "@/features/media";
-import { BlockedContent } from "@/features/profiles";
+import { BlockedContent, useBlockedIds } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
   ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
-  plainText, readDraft, readReply, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
+  plainText, readDraft, readReply, useChatAnnouncer, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
 } from "@/shared/chat";
 import { TypingLine } from "@/shared/realtime/typing";
 import { Button } from "@/shared/ui/button";
@@ -18,6 +18,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
+import { copyText } from "@/shared/lib/copyText";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -59,8 +60,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
   return (
     <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
       <p className="mr-auto">{reason ?? note} Your draft is kept.</p>
-      <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(draft).then(
-        () => toast("Copied."), () => toast.error("Couldn't copy. Select the text in your draft instead."))}>Copy</Button>
+      <Button variant="outline" size="sm" onClick={() => void copyText(draft, "Draft")}>Copy</Button>
     </div>
   );
 }
@@ -76,8 +76,8 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty,
-  hideTabsOnPhone, scrollProps, announce,
+  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty, onSeen,
+  hideTabsOnPhone, scrollProps, announceWhere = "in this chat",
 }: {
   label: string;
   header?: ReactNode;
@@ -125,8 +125,16 @@ export function ChatThread<M extends ThreadMessage>({
   empty: ReactNode;
   hideTabsOnPhone?: boolean;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
-  /** For screen readers, other people's new messages (a live region). */
-  announce?: string;
+  /**
+   * AO-3 (#1223): where screen readers hear others' new messages are, in a burst: "in the lounge channel"; false while nothing
+   * new arrives (an earlier era).
+   */
+  announceWhere?: string | false;
+  /**
+   * #1084 (LU-9): the newest message, each time it's actually seen: the reader is at the bottom of a visible tab (not
+   * scrolled up behind the "new messages" pill). What marks a chat read.
+   */
+  onSeen?: (newestId: number) => void;
 }) {
   const undo = useUndoable();
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
@@ -136,13 +144,31 @@ export function ChatThread<M extends ThreadMessage>({
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
   const writing = write && "send" in write ? write : undefined;
+  // what this thread sent: its echo is never announced, even before the author is known
+  const sentHere = useRef(new Set<string>());
   // #1168: the message being answered was deleted meanwhile: it goes as a plain message (same nonce: no second copy)
-  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce).catch((error: unknown) =>
-    item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error)),
-  (nonce) => known.has(nonce), resetKey);
+  const outbox = usePendingSends<Outgoing>((item, nonce) => {
+    sentHere.current.add(nonce);
+    return writing!.send(item, nonce).catch((error: unknown) =>
+      item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
+  }, (nonce) => known.has(nonce), resetKey);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
+  // F375-1 (safety): someone I blocked is never read out, nor counted in a burst; their message stays collapsed
+  const blocked = useBlockedIds();
+  const said = useChatAnnouncer(messages.map((m) => {
+    const name = m.author?.displayName ?? m.author?.login ?? "Someone";
+    const text = plainText(m.body, m.mentions).trim();
+    const files = m.media?.length ?? 0;
+    return {
+      id: m.id, authorId: m.author?.id,
+      skip: m.deleted || m.hidden || sentHere.current.has(m.clientNonce ?? "") || !!system?.(m)
+        || !!(m as { fromBlocked?: boolean }).fromBlocked || blocked.has(m.author?.id ?? ""),
+      // F375-2: no text and no files (a sticker, a poll, something this app can't show) reads "Ana Silva sent a message"
+      line: text ? `${name}: ${text}` : files ? `${name}: ${files === 1 ? "1 attachment" : `${files} attachments`}` : `${name} sent a message`,
+    };
+  }), me?.id, resetKey, announceWhere);
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
@@ -156,6 +182,12 @@ export function ChatThread<M extends ThreadMessage>({
     oldestKey: rows[0] && keyOf(rows[0]), newestKey: rows.at(-1) && keyOf(rows.at(-1)!), count: rows.length,
     hasOlder: older.has, loadingOlder: older.loading, loadOlder: older.load, resetKey, pendingKey: outbox.settlingKey,
   });
+  const newestId = messages.at(-1)?.id;
+  const seen = useRef(onSeen);
+  useEffect(() => { seen.current = onSeen; });
+  useEffect(() => {
+    if (scroll.seeing && !loading && typeof newestId === "number") seen.current?.(newestId);
+  }, [scroll.seeing, loading, newestId]);
   const placed = placeMessages(rows, (row) => row.kind === "message"
     ? { id: row.message.id ?? 0, authorId: row.message.author?.id, createdAt: row.message.createdAt, system: !!system?.(row.message), reply: !!row.message.replyTo }
     : { id: row.item.nonce, authorId: me?.id, createdAt: row.item.createdAt, reply: !!row.item.payload.replyTo },
@@ -173,7 +205,7 @@ export function ChatThread<M extends ThreadMessage>({
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
         <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
-          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
+          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Try all again</button>
         </p>
       )}
       <TypingLine names={typing?.names ?? []} />
@@ -211,13 +243,14 @@ export function ChatThread<M extends ThreadMessage>({
                   <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
                 )}
                 {moderate && (
-                  <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
+                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
                                  confirmLabel="Remove message" busyLabel="Removing…"
                                  description="It disappears for everyone, including them."
                                  onConfirm={() => moderate.run(removing!)} />
                 )}
               </>}>
-      {announce !== undefined && <p aria-live="polite" className="sr-only">{announce}</p>}
+      {/* AO-3: one polite region per chat; a new node per announcement, so the same line twice is read twice */}
+      <p aria-live="polite" className="sr-only"><span key={said.seq}>{said.text}</span></p>
       <OlderMessages topRef={scroll.topRef} hasOlder={older.has} loading={older.loading} onLoad={() => void older.load()} />
       {loading ? (
         <Skeleton className="h-16" aria-hidden="true" />
@@ -252,10 +285,10 @@ export function ChatThread<M extends ThreadMessage>({
                             // #1176: straight to writing; in the tap itself, so a phone opens its keyboard
                             document.querySelector<HTMLElement>("[data-composer]")?.focus();
                           } : undefined}
-                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), {
+                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), { action: "delete the message",
                             message: "Message deleted.", keepHidden: true, commit: () => remove.run(message),
                           }) : moderate?.can(message) ? () => setRemoving(message) : undefined}
-                          deleteLabel={remove?.can(message) ? "Delete" : "Remove as moderator"}
+                          deleteLabel={remove?.can(message) ? "Delete" : "Remove…"}
                           onReport={report && !mine ? () => setReporting(message) : undefined} />
             );
           }}
@@ -310,7 +343,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
       .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
       .finally(() => { busy.current = false; setSaving(false); });
   }
-  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, "Couldn't add that reaction. Try again."))); });
+  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, add ? "Couldn't add that reaction. Try again." : "Couldn't remove that reaction. Try again."))); });
 
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>

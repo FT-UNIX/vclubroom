@@ -52,9 +52,9 @@ describe("ChatView (E58-S01)", () => {
 
   it("puts the day and the New divider right above their messages", () => {
     render(<Frame newId={2} />);
-    const separators = screen.getAllByRole("separator");
-    expect(separators.map((s) => s.getAttribute("aria-label"))).toEqual([expect.any(String), "New messages"]);
-    expect(separators[1]!.nextElementSibling?.textContent).toContain("quotes still break");
+    expect(screen.getAllByRole("separator")).toHaveLength(1);                       // the day
+    // R7F-4 (#1223): the New divider is a heading, so H jumps to it
+    expect(screen.getByRole("heading", { name: "New messages" }).nextElementSibling?.textContent).toContain("quotes still break");
   });
 
   it("calls my own messages You", () => {
@@ -67,16 +67,14 @@ describe("a message that wasn't sent (PT-12)", () => {
     <MessageRow author={dave} first mine status={{ error, onRetry: () => {}, onDiscard: () => {} }}>hi</MessageRow>
   </ul></TestRouter>);
 
-  it("doesn't show people a bare status code", () => {
-    failed("HTTP 500");
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toMatch(/^Not sent\.Retry/);
-    expect(alert.textContent).not.toContain("500");
+  it("shows why, in the words it was given (MG-1: usePendingSends stores failureText's)", () => {
+    failed("You're offline. We'll try again when you're back.");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Not sent\. You're offline\./);
   });
 
-  it("shows the server's own reason", () => {
-    failed("You can't message this person.");
-    expect(screen.getByRole("alert").textContent).toContain("You can't message this person.");
+  it("says just Not sent when there are no words", () => {
+    failed("");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Not sent\.Try again/);
   });
 });
 });

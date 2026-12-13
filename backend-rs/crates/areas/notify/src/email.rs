@@ -112,6 +112,9 @@ struct Due {
 /// The email for a row, as Java writes it. A security email (one nobody can turn off) doesn't offer to choose which
 /// emails come, and has no `List-Unsubscribe`; it says where to tell us instead (#1019).
 fn compose(due: &Due, to: &str, links: &Links) -> Email {
+    if due.kind.is_some_and(Type::admin) {
+        return compose_admin(due, to, links);
+    }
     let support = due.kind.is_some_and(Type::support);
     let locked = due.kind.is_some_and(Type::locked);
     let mut text = String::new();
@@ -123,7 +126,7 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         text.push_str("\n\n");
     }
     if let Some(link) = &due.link {
-        text.push_str(if support { "Your ticket: " } else { "Open: " });
+        text.push_str(if support { "Your request: " } else { "Open: " });
         text.push_str(&links.public_url);
         text.push_str(link);
         text.push_str("\n\n");
@@ -137,9 +140,16 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         text.push('\n');
     } else {
         if support {
-            text.push_str("--\nYou get this email because you sent this ticket. Please answer on the ticket's page:\n");
-            text.push_str("replies to this email don't reach the team.\n");
-            text.push_str("Choose which emails you get: ");
+            // #1352 (RC-1, help-requests): one whole sentence, and the page to answer on.
+            text.push_str("--\nReplies to this email aren't read.");
+            if let Some(link) = &due.link {
+                text.push_str(" Answer on the request page: ");
+                text.push_str(&links.public_url);
+                text.push_str(link);
+            } else {
+                text.push_str(" To reach us, use Help & feedback in Clubroom.");
+            }
+            text.push_str("\nChoose which emails you get: ");
         } else {
             text.push_str("--\nChoose which emails you get: ");
         }
@@ -152,6 +162,30 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         subject: format!("{} {}", if support { "[Clubroom Support]" } else { "[Clubroom]" }, due.title),
         text,
         unsubscribe: (!locked).then(|| links.settings()),
+    }
+}
+
+/// #1363 (admin-console AC-15): about Clubroom itself, to its admins. Locked, so no unsubscribe.
+fn compose_admin(due: &Due, to: &str, links: &Links) -> Email {
+    let mut text = String::new();
+    if let Some(body) = due.body.as_deref().filter(|b| !b.trim().is_empty()) {
+        text.push_str(body);
+        text.push_str("\n\n");
+    }
+    text.push_str("Logging in with a password still works for people who set one.\n\n");
+    if let Some(link) = &due.link {
+        text.push_str("Check the 42 app: ");
+        text.push_str(&links.public_url);
+        text.push_str(link);
+        text.push_str("\n\n");
+    }
+    text.push_str("--\nYou get this because you're a Clubroom admin.\n");
+    Email {
+        to: to.to_owned(),
+        sender: Sender::Default,
+        subject: format!("[Clubroom] {}", due.title),
+        text,
+        unsubscribe: None,
     }
 }
 
@@ -389,6 +423,28 @@ async fn listen(pool: &PgPool) -> Option<PgListener> {
 mod tests {
     use super::*;
 
+    /// #1363: an admin's 42 app notice, as Java's `EmailDispatchJob` writes it.
+    #[test]
+    fn the_42_app_notice_reads_as_an_admin_email() {
+        const BODY: &str = "Since 10:05, nobody can log in with 42 and the 42 sync is paused. If someone replaced or revoked the secret in the 42 intra, paste the current one in Settings › 42 app.";
+        let links = Links { public_url: "https://club.example".into() };
+        let mail = compose(
+            &due(Type::FortyTwoAppRejected, Some(BODY), Some("/admin/settings#forty-two-app")),
+            "admin@x.org",
+            &links,
+        );
+        assert_eq!(mail.subject, "[Clubroom] Title");
+        assert_eq!(mail.sender, Sender::Default);
+        assert_eq!(mail.unsubscribe, None);
+        assert_eq!(
+            mail.text,
+            format!(
+                "{BODY}\n\nLogging in with a password still works for people who set one.\n\nCheck the 42 app: \
+                 https://club.example/admin/settings#forty-two-app\n\n--\nYou get this because you're a Clubroom admin.\n"
+            )
+        );
+    }
+
     #[test]
     fn waits_add_up_to_about_two_hours() {
         assert_eq!(wait_after(1), time::Duration::minutes(1));
@@ -434,12 +490,19 @@ mod tests {
         assert_eq!(ticket.sender, Sender::Support);
         assert_eq!(
             ticket.text,
-            "Clubroom Support\n================\n\nYour ticket: https://club.example/support/1\n\n--\nYou get this email \
-             because you sent this ticket. Please answer on the ticket's page:\nreplies to this email don't reach the \
-             team.\nChoose which emails you get: https://club.example/settings/notifications\n"
+            "Clubroom Support\n================\n\nYour request: https://club.example/support/1\n\n--\nReplies to this \
+             email aren't read. Answer on the request page: https://club.example/support/1\nChoose which emails you \
+             get: https://club.example/settings/notifications\n"
         );
         assert_eq!(club.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
         assert_eq!(ticket.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
+        // #1352: with no request to link, the footer says where to reach us instead.
+        let unlinked = compose(&due(Type::SupportTicketReplied, None, None), "a@x.org", &links);
+        assert_eq!(
+            unlinked.text,
+            "Clubroom Support\n================\n\n--\nReplies to this email aren't read. To reach us, use Help & \
+             feedback in Clubroom.\nChoose which emails you get: https://club.example/settings/notifications\n"
+        );
     }
 
     #[test]

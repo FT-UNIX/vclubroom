@@ -37,8 +37,11 @@ public class RsvpService implements RsvpQuery {
     private final UserDirectory users;
     private final Clock clock;
 
+    private final pt.vclubroom.identity.api.Blocks blocks;
+
     RsvpService(RsvpRepository rsvps, ClubEventRepository events, EventService eventService, SpaceAccessPolicy spaceAccess,
-                UserDirectory users, Clock clock) {
+                UserDirectory users, Clock clock, pt.vclubroom.identity.api.Blocks blocks) {
+        this.blocks = blocks;
         this.rsvps = rsvps;
         this.events = events;
         this.eventService = eventService;
@@ -72,7 +75,11 @@ public class RsvpService implements RsvpQuery {
     public List<AttendeeView> attendees(Actor actor, UUID eventId, Set<RsvpStatus> statuses) {
         ClubEvent event = load(eventId);
         spaceAccess.forSpace(event.spaceId(), actor).requireRead();
-        List<Rsvp> answers = rsvps.findByEventIdAndStatusIn(eventId, statuses);
+        // #1334 (VS-1): nobody across a block from the reader, either way; the event's counts stay the same.
+        Set<UUID> hidden = new java.util.HashSet<>(blocks.blockedBy(actor.userId()));
+        hidden.addAll(blocks.blockersOf(actor.userId()));
+        List<Rsvp> answers = rsvps.findByEventIdAndStatusIn(eventId, statuses).stream()
+            .filter(r -> !hidden.contains(r.userId())).toList();
         Map<UUID, UserSummary> people = users.findByIds(answers.stream().map(Rsvp::userId).toList());
         return answers.stream()
             .filter(r -> people.containsKey(r.userId()))

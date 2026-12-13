@@ -18,6 +18,9 @@ public final class AppLinks {
 
     public static String secondFactor() { return "/login/two-factor"; }
 
+    /** #1221: the page that asks "Log in as @rui?" before an admin's sign-in link is used. */
+    public static String signInLink(String token) { return "/sign-in-link?token=" + token; }
+
     public static String resetPassword(String token) { return "/reset-password?token=" + token; }
 
     public static String oauthConsent() { return "/oauth/consent"; }
@@ -49,6 +52,12 @@ public final class AppLinks {
 
     public static String conversation(UUID conversationId) { return "/messages/" + conversationId; }
 
+    /** The messages list, where invitations back into groups wait (#1203). */
+    public static String messages() { return "/messages"; }
+
+    /** #1203: a group invitation, answered on the Messages page. */
+    public static String groupInvite(java.util.UUID inviteId) { return "/messages?invite=" + inviteId; }
+
     public static String supportTicket(long number) { return "/support/" + number; }
 
     public static String community() { return "/community"; }
@@ -64,6 +73,9 @@ public final class AppLinks {
     public static String adminReports() { return "/admin/reports"; }
 
     public static String adminPerson(UUID userId) { return "/admin/people/" + userId; }
+
+    /** #1363 (AC-15): Admin › Settings › 42 app, its "Next 42 secret" field focused. */
+    public static String adminFortyTwoApp() { return "/admin/settings#forty-two-app"; }
 
     public static String profileSettings() { return "/settings/profile"; }
 

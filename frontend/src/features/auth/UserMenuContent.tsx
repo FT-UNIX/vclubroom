@@ -12,6 +12,7 @@ import {
 import { logout } from "./logout";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
+import { pageForReport } from "@/shared/lib/pageForReport";
 
 /**
  * Avatar in the top bar: My profile, Settings, Help & feedback, Admin console (admins only), Install app (when offered), Log out.
@@ -30,7 +31,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
     try {
       await logout();
     } catch {
-      toast.error("Logout failed. Please try again.");
+      toast.error("Logging out didn't work. Try again.");
       return;
     }
     queryClient.clear();                     // nothing cached for this user survives
@@ -66,7 +67,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
         <DropdownMenuItem onClick={() => navigate("/settings")}>
           <SettingsIcon /> Settings
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate(`/support/new?from=${encodeURIComponent(location.pathname + location.search)}`)}>
+        <DropdownMenuItem onClick={() => navigate(`/support/new?from=${encodeURIComponent(pageForReport(location.pathname, location.search))}`)}>
           <LifeBuoyIcon /> Help & feedback
         </DropdownMenuItem>
         {me.admin && (

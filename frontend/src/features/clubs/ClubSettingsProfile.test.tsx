@@ -8,7 +8,8 @@ import { api } from "@/shared/api/client";
 import { ClubSettingsProfile } from "./ClubSettingsProfile";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() } }));
-vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
+// the real limits (#1370: IMAGE_ACCEPT, PICTURE_HINT and the checks), only the upload mocked
+vi.mock("@/features/media", async () => ({ ...(await vi.importActual<typeof import("@/features/media/limits")>("@/features/media/limits")), uploadMedia: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("./currentClub", () => ({
   useCurrentClub: () => ({
@@ -47,6 +48,16 @@ describe("ClubSettingsProfile", () => {
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/clubs/{clubId}",
       { params: { path: { clubId: "c1" } }, body: { tagline: "Every season", joinPolicy: "OPEN" } }));
     expect(toast.success).toHaveBeenCalledWith("Saved. Anyone can join now, and everyone waiting is in.");
+  });
+
+  it("saves once when Save is pressed twice while the club rules still load", async () => {
+    renderProfile();
+    fireEvent.change(await screen.findByLabelText("Tagline"), { target: { value: "Every season" } });
+    const save = screen.getByRole("button", { name: "Save changes" });
+    fireEvent.click(save);
+    fireEvent.click(save);                                       // the first Save still waits for zod
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(api.PATCH).toHaveBeenCalledTimes(1);
   });
 
   it("checks the form with the club rules, loaded on first use (#744), and sends nothing that breaks them", async () => {

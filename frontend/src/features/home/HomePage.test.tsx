@@ -12,6 +12,7 @@ vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { login: "ana" } }) })
 vi.mock("@/features/calendar", () => ({
   useCampusCalendar: () => ({ data: [], isPending: false, isError: false }),
   useNextEvents: () => ({ data: [], isPending: false, isError: false, isSuccess: true }),
+  placeOf: (event: { location?: string; online?: boolean }) => event.location || (event.online ? "Online" : undefined),
 }));
 vi.mock("@/features/chat", () => ({ useChatUnread: () => ({ data: [] }) }));
 vi.mock("@/features/forum", () => ({ useForumUnread: () => ({ data: [] }) }));

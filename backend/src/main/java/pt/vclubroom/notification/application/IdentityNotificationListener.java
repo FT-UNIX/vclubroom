@@ -70,7 +70,7 @@ class IdentityNotificationListener {
         if (e.token() != null) {
             dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom sign-in link",
                 "An admin sent you this link to get back into your account. It works once, for 30 minutes.",
-                "/api/public/sign-in-link?token=" + e.token(), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
+                pt.vclubroom.shared.web.AppLinks.signInLink(e.token()), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
                 Set.of(e.userId()));
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
