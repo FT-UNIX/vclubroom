@@ -68,7 +68,9 @@ public class RevivalService {
         if (club.status() != ClubStatus.ARCHIVED) {
             throw new BusinessRuleException("CLUB_NOT_ARCHIVED", "Only archived clubs can be revived.");
         }
-        refuseBlocked(club, actor.userId());
+        if (guard.isBlocked(club.id(), actor.userId())) {
+            refuseBlocked(club);
+        }
         if (requests.existsByClubIdAndRequesterIdAndStatus(clubId, actor.userId(), RevivalStatus.PENDING)) {
             throw new ConflictException("REVIVAL_ALREADY_REQUESTED", "You already asked to revive this club.");
         }
@@ -85,7 +87,9 @@ public class RevivalService {
         RevivalRequest request = load(requestId);
         Club club = clubs.findWithErasById(request.clubId())
             .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
-        refuseBlocked(club, request.requesterId());                       // #1142: blocked after they asked
+        if (guard.isBlockedLocked(club.id(), request.requesterId())) {   // #1142: blocked after they asked; under the
+            refuseBlocked(club);                                           // lock, so no ClubRevived for them
+        }
         Instant now = clock.instant();
 
         request.approve(actor.userId(), now);
@@ -138,10 +142,8 @@ public class RevivalService {
     }
 
     /** #1142 (design lead): someone blocked from the club can't revive it, nor be approved to. */
-    private void refuseBlocked(Club club, UUID requester) {
-        if (guard.isBlocked(club.id(), requester)) {
-            throw new ForbiddenException("CLUB_BLOCKED", "You can't revive " + club.name() + ".");
-        }
+    private void refuseBlocked(Club club) {
+        throw new ForbiddenException("CLUB_BLOCKED", "You can't revive " + club.name() + ".");
     }
 
     private RevivalRequest load(UUID requestId) {

@@ -160,7 +160,7 @@ class AccountMergeIntegrationTests {
         jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, false)", dup.id());
         jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, true)", keep.id());
         // #1142: dup's club blocks carry over (not from a club keep will own), and blocks dup gave are keep's.
-        UUID blockedFrom = club(cy);
+        UUID blockedFrom = club(cy, keep);                 // keep is in it: dup's block ends that, as a removal does
         String clubBlock = "insert into membership.club_blocks (club_id, user_id, blocked_by, blocked_at) values (?, ?, ?, now())";
         jdbc.update(clubBlock, blockedFrom, dup.id(), cy.id());
         jdbc.update(clubBlock, owned, dup.id(), cy.id());
@@ -173,7 +173,7 @@ class AccountMergeIntegrationTests {
             .andExpect(jsonPath("$.mergeIn.fortyTwoLogin").value(dup.login()))
             .andExpect(jsonPath("$.moves[?(@.key == 'CLUBS_BOTH')].count", hasItem(2)))
             .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(1)))
-            .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(2)))   // the removal and the block
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_JOINED')].count", hasItem(1)))
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_BETWEEN')].count", hasItem(1)))
             .andExpect(jsonPath("$.moves[?(@.key == 'SIGN_IN_42')].names[0]").value(dup.login()));
@@ -209,6 +209,9 @@ class AccountMergeIntegrationTests {
         assertThat(count("select count(*) from identity.blocks where blocker_id = ? and blocked_id = ?", keep.id(), eve.id())).isEqualTo(1);
         assertThat(count("select count(*) from notification.push_subscriptions where user_id = ?", keep.id())).isEqualTo(1);
         assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), blockedFrom)).isEqualTo(1);
+        assertThat(activeMemberships(keep.id(), blockedFrom)).isZero();
+        assertThat(count("select count(*) from membership.memberships where user_id = ? and club_id = ? and status = 'REMOVED' and ended_by = ?",
+            keep.id(), blockedFrom, cy.id())).isEqualTo(1);
         assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), owned)).isZero();
         assertThat(count("select count(*) from membership.club_blocks where user_id = ? and blocked_by = ?", eve.id(), keep.id())).isEqualTo(1);
         assertThat(count("select count(*) from membership.club_blocks where user_id = ? or blocked_by = ?", dup.id(), dup.id())).isZero();

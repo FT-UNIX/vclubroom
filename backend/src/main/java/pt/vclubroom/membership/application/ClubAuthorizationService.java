@@ -105,6 +105,13 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean isBlockedLocked(UUID clubId, UUID userId) {
+        roles.findSystemRoleForUpdate(clubId, pt.vclubroom.membership.domain.SystemRole.OWNER);   // as blocking takes (BR-04)
+        return blocks.isBlocked(clubId, userId);
+    }
+
+    @Override
     public java.util.Set<UUID> blockedAmong(UUID clubId, java.util.Collection<UUID> userIds) {
         return blocks.among(clubId, userIds);
     }

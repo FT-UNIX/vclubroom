@@ -67,6 +67,28 @@ class MembershipMergeStep implements AccountMergeStep {
             restricted.add(club);
         }
 
+        // #1142: blocks carry over like removals: except from a club the account that stays owns (BR-05), and none
+        // between the two accounts.
+        jdbc.update("""
+            delete from membership.club_blocks b where (b.user_id = ? and b.blocked_by = ?) or (b.user_id = ? and b.blocked_by = ?)
+               or (b.user_id = ? and exists (
+                   select 1 from membership.memberships ms
+                   join membership.membership_roles mr on mr.membership_id = ms.id
+                   join membership.club_roles r on r.id = mr.role_id and r.system_role = 'OWNER'
+                   where ms.user_id = ? and ms.club_id = b.club_id and ms.status = 'ACTIVE'))""",
+            from, into, into, from, from, into);
+        // ... and, as a removal's does, a block ends the staying account's membership there, by whoever blocked.
+        for (var block : jdbc.queryForList("select club_id, blocked_by from membership.club_blocks where user_id = ?", from)) {
+            UUID club = (UUID) block.get("club_id");
+            int ended = jdbc.update("""
+                update membership.memberships set status = 'REMOVED', ended_at = ?, ended_by = ?
+                where user_id = ? and club_id = ? and status = 'ACTIVE'""",
+                java.sql.Timestamp.from(now), block.get("blocked_by"), into, club);
+            if (ended > 0 && !restricted.contains(club)) {
+                restricted.add(club);
+            }
+        }
+
         List<UUID> both = jdbc.queryForList("""
             select f.club_id from membership.memberships f
             join membership.memberships i on i.club_id = f.club_id and i.user_id = ? and i.status = 'ACTIVE'
@@ -96,16 +118,6 @@ class MembershipMergeStep implements AccountMergeStep {
         m.move("membership.ownership_invitations", "invitee_id");
         m.move("membership.ownership_invitations", "invited_by");
         m.move("membership.invite_links", "created_by");
-        // #1142: blocks carry over like removals: except from a club the account that stays owns (BR-05), and none
-        // between the two accounts.
-        jdbc.update("""
-            delete from membership.club_blocks b where (b.user_id = ? and b.blocked_by = ?) or (b.user_id = ? and b.blocked_by = ?)
-               or (b.user_id = ? and exists (
-                   select 1 from membership.memberships ms
-                   join membership.membership_roles mr on mr.membership_id = ms.id
-                   join membership.club_roles r on r.id = mr.role_id and r.system_role = 'OWNER'
-                   where ms.user_id = ? and ms.club_id = b.club_id and ms.status = 'ACTIVE'))""",
-            from, into, into, from, from, into);
         m.moveDistinct("membership.club_blocks", "user_id", null, "club_id");
         m.move("membership.club_blocks", "blocked_by");
         m.moveDistinct("membership.invite_link_uses", "user_id", null, "link_id");
