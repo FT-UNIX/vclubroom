@@ -145,6 +145,59 @@ pub async fn post_published(pool: &PgPool, p: PostPublished) -> Result<(), sqlx:
     Ok(())
 }
 
+/// #1180 (QS-1, R4E-22): what counts as a club being active: forum posts, chat messages people wrote, events planned,
+/// answers to events, and goal check-ins and ticks. Each card's last activity rises to the latest of them since
+/// `since` (never falls: a deleted message doesn't make a club look older). Returns how many cards moved.
+pub async fn refresh_activity(pool: &PgPool, since: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let moved = sqlx::query!(
+        r#"WITH latest AS (
+               SELECT club_id, created_at AS at FROM forum.posts WHERE created_at > $1 AND status = 'PUBLISHED'
+               UNION ALL
+               SELECT club_id, created_at FROM chat.messages WHERE created_at > $1 AND system_kind IS NULL
+               UNION ALL
+               SELECT club_id, created_at FROM calendar.events WHERE created_at > $1
+               UNION ALL
+               SELECT e.club_id, r.updated_at FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id
+                WHERE r.updated_at > $1
+               UNION ALL
+               SELECT g.club_id, c.at FROM goals.checkins c JOIN goals.goals g ON g.id = c.goal_id WHERE c.at > $1
+               UNION ALL
+               SELECT g.club_id, m.at FROM goals.milestone_marks m JOIN goals.items i ON i.id = m.item_id
+                 JOIN goals.goals g ON g.id = i.goal_id WHERE m.at > $1
+           ), per_club AS (SELECT club_id, max(at) AS at FROM latest GROUP BY club_id)
+           UPDATE discovery.club_cards c SET last_activity_at = p.at
+           FROM per_club p
+           WHERE c.club_id = p.club_id AND (c.last_activity_at IS NULL OR c.last_activity_at < p.at)"#,
+        since
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(moved)
+}
+
+/// How often the activity is brought up to date, and how far back each pass looks (overlapping, so nothing is missed
+/// between passes or while the worker restarts briefly).
+pub const ACTIVITY_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+const ACTIVITY_LOOKBACK: time::Duration = time::Duration::minutes(15);
+
+/// Runs [`refresh_activity`] every minute until `stop`.
+pub async fn refresh_activity_periodically(pool: PgPool, stop: impl std::future::Future<Output = ()>) {
+    tokio::pin!(stop);
+    let mut every = tokio::time::interval(ACTIVITY_EVERY);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = &mut stop => return,
+            _ = every.tick() => {
+                if let Err(error) = refresh_activity(&pool, OffsetDateTime::now_utc() - ACTIVITY_LOOKBACK).await {
+                    tracing::warn!(%error, "couldn't bring the clubs' last activity up to date");
+                }
+            }
+        }
+    }
+}
+
 /// A URL without its scheme and host (Java's `hostFree`): the path and query, or the text as it was if it has no host.
 #[must_use]
 pub fn host_free(url: &str) -> String {

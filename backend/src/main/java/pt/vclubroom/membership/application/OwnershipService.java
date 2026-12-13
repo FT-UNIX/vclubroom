@@ -40,10 +40,15 @@ public class OwnershipService {
     private final MembershipAdmission admission;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.identity.api.Blocks blocks;
+    private final pt.vclubroom.identity.api.UserDirectory users;
 
     public OwnershipService(ClubCatalog clubs, MembershipRepository memberships, ClubRoleRepository roles,
                             OwnershipInvitationRepository invitations, MembershipAdmission admission,
-                            ApplicationEventPublisher events, Clock clock) {
+                            ApplicationEventPublisher events, Clock clock, pt.vclubroom.identity.api.Blocks blocks,
+                            pt.vclubroom.identity.api.UserDirectory users) {
+        this.blocks = blocks;
+        this.users = users;
         this.clubs = clubs;
         this.memberships = memberships;
         this.roles = roles;
@@ -62,6 +67,11 @@ public class OwnershipService {
             .orElseThrow(() -> new BusinessRuleException("INVITEE_NOT_MEMBER", "Only members can become owners."));
         if (invitee.holds(owner.id())) {
             throw new ConflictException("ALREADY_OWNER", "This member is already an owner.");
+        }
+        if (blocks.eitherBlocked(actor.userId(), inviteeId)) {                              // #1212: never says who blocked whom
+            String name = users.findById(inviteeId)
+                .map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : u.login()).orElse("This person");
+            throw new pt.vclubroom.shared.error.ForbiddenException("OWNERSHIP_INVITE_NOT_ALLOWED", name + " can't be invited.");
         }
         if (invitations.findPending(clubId, inviteeId).isPresent()) {                       // BR-06
             throw new ConflictException("INVITATION_PENDING", "An invitation is already pending.");
@@ -82,6 +92,10 @@ public class OwnershipService {
         ClubRole owner = ownerRole(clubId, true);                                        // lock (BR-04)
         Instant now = clock.instant();
 
+        boolean inviterOwns = memberships.findActive(clubId, invitation.invitedBy()).filter(m -> m.holds(owner.id())).isPresent();
+        if (!inviterOwns) {                                                              // removed or stepped down since
+            throw new BusinessRuleException("INVITATION_NO_LONGER_VALID", "Whoever invited you is no longer an owner of this club.");
+        }
         invitation.accept(now);                                                          // PENDING + 7-day expiry (R-11)
         Membership invitee = memberships.findActive(clubId, actor.userId())
             .orElseThrow(() -> new BusinessRuleException("INVITEE_NOT_MEMBER", "You are no longer a member."));
@@ -121,6 +135,7 @@ public class OwnershipService {
             .orElseThrow(() -> new ForbiddenException("NOT_OWNER", "You are not an owner of this club."));
         ClubOwnership.ensureAnotherOwnerRemains(memberships.countActiveWithRole(clubId, owner.id()));   // LAST_OWNER
         me.revokeRole(owner.id());
+        invitations.expireSentBy(clubId, actor.userId(), clock.instant());              // #1173
         events.publishEvent(new OwnerSteppedDown(clubId, actor.userId(), clock.instant()));
     }
 
@@ -149,6 +164,7 @@ public class OwnershipService {
             .orElseThrow(() -> new NotFoundException("OWNER_NOT_FOUND", "This user is not an owner of the club."));
         ClubOwnership.ensureAnotherOwnerRemains(memberships.countActiveWithRole(clubId, owner.id()));
         membership.revokeRole(owner.id());
+        invitations.expireSentBy(clubId, userId, clock.instant());                     // #1173
         events.publishEvent(new OwnerRemoved(clubId, userId, "ADMIN", actor.userId(), clock.instant()));
     }
 

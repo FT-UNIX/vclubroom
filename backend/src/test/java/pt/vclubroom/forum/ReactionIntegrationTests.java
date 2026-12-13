@@ -77,7 +77,7 @@ class ReactionIntegrationTests {
     @BeforeEach
     void aPostWithAComment() throws Exception {
         clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Karaoke " + TestRequests.suffix(), null, null, "Music", List.of())).id();
+            new CreateClubCommand("Karaoke " + TestRequests.suffix(), null, null, "Music", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() ->
             authorization.isOwner(clubId, founder) && !spaceAccess.readableForumChannels(clubId, new Actor(founder, false)).isEmpty());
@@ -172,8 +172,12 @@ class ReactionIntegrationTests {
         mvc.perform(post("/api/reports").with(user(member, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"targetType\":\"EMOJI\",\"targetId\":\"" + emojiId + "\",\"reason\":\"INAPPROPRIATE\"}"))
             .andExpect(status().isCreated());
+        // #1215: the founder added the emoji, so it's about them: not in their queue, and with no other moderator, admins get it.
         mvc.perform(get("/api/clubs/{id}/reports", clubId).with(user(founder, false)))
-            .andExpect(jsonPath("$[?(@.targetType == 'EMOJI')].excerpt", contains(":parrot:")));
+            .andExpect(jsonPath("$[?(@.targetType == 'EMOJI')]", org.hamcrest.Matchers.empty()));
+        mvc.perform(get("/api/admin/reports/club-content").param("size", "100").with(user(UUID.randomUUID(), true)))
+            .andExpect(jsonPath("$.items[?(@.report.targetType == 'EMOJI' && @.report.targetId == '" + emojiId + "')].report.excerpt",
+                contains(":parrot:")));
     }
 
     @Autowired

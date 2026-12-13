@@ -20,6 +20,8 @@ import pt.vclubroom.calendar.persistence.EventReminderRepository;
 class ReminderScheduler {
 
     static final int BATCH = 100;
+    /** #1257 (R9E): a reminder this far past its moment (the backends were down) is skipped, not sent late; Rust's too. */
+    static final java.time.Duration LATE = java.time.Duration.ofMinutes(10);
 
     private final EventReminderRepository reminders;
     private final ClubEventRepository events;
@@ -39,9 +41,9 @@ class ReminderScheduler {
         Instant now = clock.instant();
         for (EventReminder reminder : reminders.claimDue(now, BATCH)) {
             events.findById(reminder.eventId())
-                .filter(e -> e.acceptsRsvp(now))
+                .filter(e -> e.acceptsRsvp(now) && reminder.remindAt().isAfter(now.minus(LATE)))
                 .ifPresent(e -> publisher.publishEvent(new EventReminderDue(e.id(), e.clubId(), e.spaceId(), e.title(),
-                    e.startsAt(), reminder.kind().name(), now)));
+                    e.startsAt(), reminder.kind().name(), now, e.location(), e.onlineUrl() != null)));
             reminder.markSent(now);
         }
     }

@@ -181,7 +181,9 @@ async fn choices_equal_to_the_defaults_are_not_stored_and_areas_switch_at_once()
     let me = someone(&pool, "ana").await;
     let mut c = pool.acquire().await.unwrap();
     let form = preferences::all_for(&mut c, me).await.unwrap();
-    assert!(form.iter().all(|v| !v.kind.locked()) && form.len() == Type::ALL.len() - 6);
+    let hidden = Type::ALL.iter().filter(|t| t.locked() || !t.shown_to(false, false)).count();
+    assert!(form.iter().all(|v| !v.kind.locked()) && form.len() == Type::ALL.len() - hidden);
+    assert!(form.iter().all(|v| v.group != Group::Admin && v.kind != Type::ReportReceived), "#1328: not theirs");
     preferences::save(&mut c, me, &[Choice { kind: Type::NewPost, in_app: true, email: true, push: None }])
         .await
         .unwrap();
@@ -285,6 +287,50 @@ async fn emails_are_sent_and_marked_one_by_one() {
     assert!(email::send_due(&pool, &mailer, &links(), NOW).await.unwrap().is_empty(), "nothing left");
 }
 
+/// #1019: a reminder whose event has started, or was cancelled, isn't sent late; one still to come is.
+#[tokio::test]
+async fn a_reminder_is_not_sent_once_its_event_has_started() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "rem").await;
+    let mut rows = Vec::new();
+    for (key, starts_in, status) in [
+        ("R1", time::Duration::minutes(30), "SCHEDULED"),
+        ("R2", -time::Duration::minutes(5), "SCHEDULED"),
+        ("R3", time::Duration::minutes(30), "CANCELLED"),
+    ] {
+        let event = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status,
+                                          created_at, updated_at)
+             VALUES ($1, $2, $2, 1, $3, 'Chess night', $4, $4 + interval '1 hour', $5, $6, $6)",
+        )
+        .bind(event)
+        .bind(Uuid::now_v7())
+        .bind(ana)
+        .bind(NOW + starts_in)
+        .bind(status)
+        .bind(NOW)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let id = email_requested(&pool, ana, Type::EventReminder, key).await;
+        sqlx::query("UPDATE notification.notifications SET link = $2 WHERE id = $1")
+            .bind(id)
+            .bind(format!("/events/{event}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        rows.push(id);
+    }
+    let (mailer, _) = Mailer::memory();
+    email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
+    assert!(state(&pool, rows[0]).await.sent, "still to come");
+    for (id, why) in [(rows[1], "started"), (rows[2], "cancelled")] {
+        let s = state(&pool, id).await;
+        assert!(!s.sent && !s.email_requested && !s.claimed, "{why}: {s:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_failing_server_is_tried_8_times_over_about_two_hours() {
     let Some(pool) = db().await else { return };
@@ -368,4 +414,40 @@ async fn a_claimed_email_waits_for_its_lease() {
         email::send_due(&pool, &mailer, &links(), NOW + time::Duration::minutes(5)).await.unwrap(),
         [Mark::Sent]
     );
+}
+
+/// #1328: admins see the Admin rows; people who moderate (here, the Community) see reports to review.
+#[tokio::test]
+async fn admin_rows_for_admins_and_reports_to_review_for_moderators() {
+    let Some(pool) = db().await else { return };
+    let eva = someone(&pool, "pref-admin-eva").await;
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(eva)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mo = someone(&pool, "pref-mod-mo").await;
+    sqlx::query("INSERT INTO community.moderators (user_id, appointed_by, appointed_at) VALUES ($1, $1, now())")
+        .bind(mo)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    let admin = preferences::all_for(&mut c, eva).await.unwrap();
+    assert!(admin.iter().any(|v| v.kind == Type::TwoFactorLockouts && v.group == Group::Admin));
+    // F407-2: admins get every report, so the row is theirs too, even with nothing to moderate.
+    assert!(admin.iter().any(|v| v.kind == Type::ReportReceived && v.group == Group::Moderation));
+    let moderator = preferences::all_for(&mut c, mo).await.unwrap();
+    assert!(moderator.iter().any(|v| v.kind == Type::ReportReceived && v.group == Group::Moderation));
+    assert!(moderator.iter().all(|v| v.group != Group::Admin));
+    // Saving a row that isn't yours is ignored.
+    preferences::save(&mut c, mo, &[Choice { kind: Type::TwoFactorLockouts, in_app: false, email: false, push: None }])
+        .await
+        .unwrap();
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM notification.preferences WHERE user_id = $1")
+        .bind(mo)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 0);
 }

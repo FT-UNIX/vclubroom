@@ -1,7 +1,9 @@
 import { SearchIcon, UsersRoundIcon } from "lucide-react";
+import { NoResults } from "@/shared/ui/NoResults";
 import { useDeferredValue, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMe } from "@/features/auth";
+import { useSearchParams } from "@/shared/navigation";
 import { MessageButton } from "@/features/conversations";
 import { FollowButton, FriendButton } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, useActiveNow, usePresence } from "@/features/presence";
@@ -42,7 +44,8 @@ function Person({ person, presence, me }: { person: PersonSummary; presence?: Pr
 /** The Community tab's People view (E32-S05): find anyone by name or login, and see who's around now. */
 export function PeopleView() {
   const { data: me } = useMe();
-  const [query, setQuery] = useState("");
+  const [params] = useSearchParams();
+  const [query, setQuery] = useState(() => params.get("q") ?? "");   // "Search everyone for …" from a club's members
   const deferred = useDeferredValue(query);
   const searching = deferred.trim().length >= 2;
   const { data: found = [], isFetching, isError: searchFailed, refetch: retrySearch } = useUserSearch(deferred);
@@ -59,7 +62,7 @@ export function PeopleView() {
       {searching ? (
         searchFailed && found.length === 0 ? <ErrorState compact what="the people found" onRetry={retrySearch} /> :
         found.length === 0 ? (isFetching ? <Skeleton className="h-16" />
-          : <p className="text-sm text-muted-foreground">Nobody matches “{deferred.trim()}”.</p>) : (
+          : <NoResults compact query={deferred} onClear={() => setQuery("")} />) : (
           <ul aria-label="People found" className="divide-y rounded-xl border bg-card">
             {found.map((p) => <Person key={p.id} person={p} presence={foundPresence?.get(p.id ?? "")} me={me?.id} />)}
           </ul>

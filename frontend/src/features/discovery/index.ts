@@ -2,7 +2,7 @@
 export { ClubCard } from "./ClubCard";
 
 // The web server sends the public pages' first data under the same keys and query (E43-S04)
-export { directoryQuery, discoveryKeys, type PublicClub, readFilters } from "./api";
+export { directoryQuery, discoveryKeys, type PublicClub, readFilters, usePublicClub } from "./api";
 
 export { LandingPage } from "./LandingPage";
 

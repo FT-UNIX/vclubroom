@@ -23,7 +23,7 @@ class CommunityNotificationListener {
         String what = "POST".equals(e.kind()) ? "post" : "message";
         dispatcher.dispatch(new NotificationDraft(NotificationType.COMMUNITY_CONTENT_REMOVED,
             "A moderator removed your " + what + " in " + e.topicName(),
-            e.excerpt() == null ? "It broke the community's rules." : "“" + e.excerpt() + "”",
+            (e.excerpt() == null ? "It broke the community's rules." : "“" + e.excerpt() + "”") + " " + Recourse.LINE,
             AppLinks.community(),
             Map.of("kind", e.kind(), "contentId", e.contentId()),
             "COMMUNITY_CONTENT_REMOVED:" + e.kind() + ":" + e.contentId()), Set.of(e.authorId()));

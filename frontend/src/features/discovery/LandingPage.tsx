@@ -40,7 +40,7 @@ function Hero({ loggedIn }: { loggedIn: boolean }) {
         Find your people, build things together.
       </h1>
       <p className="mt-4 max-w-xl text-muted-foreground sm:text-lg">
-        Discover the clubs on campus, join in one click, and follow their posts, chats and events in one place.
+        Find clubs on campus, join them, and follow their posts, chats and events in one place.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link to="/clubs" className={buttonVariants({ size: "lg", className: "px-4" })}>

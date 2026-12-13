@@ -1,12 +1,14 @@
 import { FileTextIcon, HashIcon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "@/shared/navigation";
-import { UpcomingEvents } from "@/features/calendar";
+import { LazyEventDialog, UpcomingEvents } from "@/features/calendar";
 import { ClubFeed } from "@/features/forum";
-import { FeaturedGoalStrip } from "@/features/goals";
-import { useMyMembership } from "@/features/membership";
+import { FeaturedGoalStrip, readOnlyLine } from "@/features/goals";
+import { can, useMyMembership } from "@/features/membership";
 import { useBusyChannels, useClubSpaces } from "@/features/spaces";
 import { Markdown } from "@/shared/ui/Markdown";
 import { useCurrentClub } from "./currentClub";
+import { QuietClubNudge } from "./QuietClubNudge";
 
 /**
  * /c/:slug, the club Home (E34-S04, U-08): the featured goal, where people are talking now, the next events, then
@@ -29,10 +31,23 @@ export function ClubHome() {
 
   const { data: membership } = useMyMembership(club.id ?? "", !!club.id);
   const member = !!membership?.member;
+  const [planning, setPlanning] = useState(false);
+  const canPlan = club.status === "ACTIVE" && can(membership, "EVENT_MANAGE");
+  const all = [...channels.values()].filter(({ channel }) => !channel.archived);
+  const pathOf = (found?: (typeof all)[number]) => found && `/c/${club.slug}/s/${found.space.slug}/${found.channel.slug}`;
+  const firstForum = pathOf(all.find(({ channel }) => channel.type === "FORUM"));
+  // QS-3: where members can suggest something; a chat channel first, as it's where people talk
+  const talk = all.find(({ channel }) => channel.type === "CHAT") ?? all[0];
 
   return (
     <div className="space-y-8">
-      {open && club.id && club.slug && <FeaturedGoalStrip clubId={club.id} slug={club.slug} />}
+      {club.status === "ACTIVE" && membership?.owner && club.id && club.slug && (
+        <QuietClubNudge clubId={club.id} slug={club.slug} name={club.name ?? "This club"} writeTo={firstForum}
+                        onPlan={canPlan ? () => setPlanning(true) : undefined} />
+      )}
+      {open && club.id && club.slug && (
+        <FeaturedGoalStrip clubId={club.id} slug={club.slug} readOnly={club.status === "ACTIVE" ? undefined : readOnlyLine(club.name, club.status)} />
+      )}
       {/* Newcomers first meet what the club is about; members already know, and find it under About. */}
       {!member && (
         <section aria-labelledby="intro-heading" className="space-y-3 rounded-xl border bg-card p-4">
@@ -50,7 +65,8 @@ export function ClubHome() {
             <h2 id="next-heading" className="font-display text-[26px] leading-none font-normal">Next events</h2>
             <Link to={`/c/${club.slug}/events`} className="text-sm font-semibold text-link hover:underline">All events</Link>
           </div>
-          <UpcomingEvents clubId={club.id} />
+          <UpcomingEvents clubId={club.id}
+            suggest={member && club.status === "ACTIVE" && talk ? { name: talk.channel.name ?? "", to: pathOf(talk)! } : undefined} />
         </section>
       )}
       {open && club.id && (
@@ -60,6 +76,7 @@ export function ClubHome() {
             empty={{ title: "No posts yet", description: "Posts from the club's channels show up here." }} />
         </section>
       )}
+      {canPlan && club.id && <LazyEventDialog clubId={club.id} open={planning} onOpenChange={setPlanning} />}
     </div>
   );
 }

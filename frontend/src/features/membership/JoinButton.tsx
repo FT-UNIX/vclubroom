@@ -13,7 +13,10 @@ export interface JoinableClub {
   name: string;
   status: string;
   joinPolicy: string;
+  /** For the landing after leaving (#1288); without it the page stays where it is. */
   slug?: string;
+  /** A hidden club's home is for members only (#888): leaving lands on Clubs instead (F392-2). */
+  hidden?: boolean;
 }
 
 /**

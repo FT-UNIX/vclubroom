@@ -18,12 +18,14 @@ use crate::events::{load, micros};
 const BATCH: i64 = 100;
 /// How often, as Java's `app.calendar.reminder-interval`.
 const EVERY: StdDuration = StdDuration::from_secs(60);
+/// #1257 (R9E): a reminder this far past its moment (the backends were down) is skipped, not sent late. Java's too.
+pub const LATE: time::Duration = time::Duration::minutes(10);
 
 /// Sends the reminders due at `now`; how many went out.
 pub async fn send_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, crate::Error> {
     let mut tx = pool.begin().await?;
     let due = sqlx::query!(
-        "SELECT id, event_id, kind FROM calendar.event_reminders
+        "SELECT id, event_id, kind, remind_at FROM calendar.event_reminders
          WHERE sent_at IS NULL AND remind_at <= $1
          ORDER BY remind_at LIMIT $2
          FOR UPDATE SKIP LOCKED",
@@ -35,7 +37,7 @@ pub async fn send_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, crate
     let mut sent = 0;
     for r in due {
         let event = load(&mut tx, r.event_id, false).await?;
-        if event.accepts_answers(now) {
+        if event.accepts_answers(now) && r.remind_at > now - LATE {
             let reminder = ReminderDue {
                 event_id: event.id,
                 club_id: event.club_id,
@@ -44,6 +46,8 @@ pub async fn send_due(pool: &PgPool, now: OffsetDateTime) -> Result<usize, crate
                 starts_at: event.starts_at,
                 kind: r.kind,
                 occurred_at: micros(now),
+                location: event.location.clone(),
+                online: event.online_url.is_some(),
             };
             bridge::raise(&mut tx, bridge::REMINDER_DUE, &reminder).await?;
             sent += 1;

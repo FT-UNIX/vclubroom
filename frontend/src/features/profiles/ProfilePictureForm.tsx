@@ -9,6 +9,7 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useChoosePicture, useDeleteUploadedPicture, useMyPicture, useUploadPicture } from "./api";
 import { PictureCropDialog } from "./PictureCropDialog";
+import { UNDO_MS } from "@/shared/ui/useUndoable";
 
 const SOURCE_TEXT = { FORTY_TWO: "From your 42 profile", UPLOAD: "Uploaded by you", INITIALS: "Initials" } as const;
 
@@ -35,7 +36,7 @@ export function ProfilePictureForm() {
     choose.mutate("INITIALS", {
       onError: failed,
       onSuccess: () => toast("Picture removed.", {
-        duration: 5000, action: { label: "Undo", onClick: () => choose.mutate(before, { onError: failed }) },
+        duration: UNDO_MS, action: { label: "Undo", onClick: () => choose.mutate(before, { onError: failed }) },
       }),
     });
   }

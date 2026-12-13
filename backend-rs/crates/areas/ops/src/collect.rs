@@ -208,11 +208,15 @@ async fn signals(pool: &PgPool) -> Result<DbSignals, sqlx::Error> {
             (SELECT count(*) FROM notification.push_deliveries WHERE sent_at > now() - interval '1 hour')
                 AS "pushes_sent_last_hour!",
             (SELECT min(created_at) FROM (
-                SELECT created_at FROM support.tickets WHERE tracker_issue IS NULL
+                SELECT created_at FROM support.tickets WHERE tracker_issue IS NULL AND tracker_refused_at IS NULL
                 UNION ALL
                 SELECT created_at FROM support.ticket_messages
                 WHERE author = 'REPORTER' AND tracker_comment_id IS NULL) u) AS tracker_oldest_unsent,
             (SELECT read_until FROM support.tracker_cursor WHERE id = 1) AS tracker_read_until,
+            (SELECT count(*) FROM support.tickets WHERE tracker_issue IS NULL AND tracker_refused_at IS NOT NULL)
+                AS "tracker_refused!",
+            (SELECT tracker_last_error FROM support.tickets WHERE tracker_issue IS NULL AND tracker_refused_at IS NOT NULL
+             ORDER BY tracker_refused_at DESC LIMIT 1) AS tracker_refused_error,
             (SELECT extract(epoch FROM now() - min(created_at))::float8 FROM media.media_objects
              WHERE status = 'PENDING') AS oldest_pending_upload_secs,
             (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()) AS "connections!",
@@ -241,6 +245,8 @@ async fn signals(pool: &PgPool) -> Result<DbSignals, sqlx::Error> {
         pushes_sent_last_hour: r.pushes_sent_last_hour,
         tracker_oldest_unsent: r.tracker_oldest_unsent,
         tracker_read_until: r.tracker_read_until,
+        tracker_refused: r.tracker_refused,
+        tracker_refused_error: r.tracker_refused_error,
         oldest_pending_upload_secs: r.oldest_pending_upload_secs,
         connections: r.connections,
         max_connections: r.max_connections,
@@ -298,6 +304,11 @@ fn row_signals(snapshot: &Snapshot, id: &str) -> serde_json::Value {
             "failedLastHour": db.map(|d| d.emails_failing_last_hour + d.outbox_dead_last_hour + d.pushes_failed_last_hour),
             "emailsGivenUp": db.map(|d| d.emails_given_up),
             "pushesFailedLastHour": db.map(|d| d.pushes_failed_last_hour),
+        }),
+        // #1200: tickets the tracker refused (they're retried, and don't make the sync look late).
+        "tickets" => json!({
+            "refused": db.map(|d| d.tracker_refused),
+            "refusedReason": db.and_then(|d| d.tracker_refused_error.clone()),
         }),
         "pictures" => json!({
             "storageReachable": snapshot.storage(),

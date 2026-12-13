@@ -113,25 +113,30 @@ describe("TwoFactorPanel", () => {
     expect(await screen.findByRole("button", { name: "Turn on two-factor sign-in" })).toBeTruthy();
   });
 
-  it("turns off with a recovery code when the phone is lost, and makes new codes with one (#957)", async () => {
+  it("turns off with a recovery code when the phone is lost, and makes new codes with one (#957, #1147)", async () => {
     status = { available: true, enabled: true, enabledAt: "2026-11-01T10:00:00Z", recoveryCodesLeft: 2 };
     backend();
     renderPanel();
 
     fireEvent.click(await screen.findByRole("button", { name: "New recovery codes" }));
-    const field = () => screen.getByRole("textbox", { name: /A code from your app/ });
-    expect(field().getAttribute("inputmode")).toBeNull();                       // letters too: not the number pad
-    expect(screen.getByText("Lost your phone? Use one of your recovery codes.")).toBeTruthy();
-    for (const half of ["12345", "abcde-fgh"]) {                                // neither kind yet
-      fireEvent.change(field(), { target: { value: half } });
-      expect(screen.getByRole("button", { name: "Make new codes" }).hasAttribute("disabled")).toBe(true);
-    }
+    // PW-C: the number keypad by default (#329 had dropped it), the recovery code one tap away
+    expect(screen.getByRole("textbox", { name: /A code from your app/ }).getAttribute("inputmode")).toBe("numeric");
+    expect(screen.getByRole("link", { name: "Lost your phone and codes?" }).getAttribute("href")).toBe("/cant-log-in");
+    fireEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
+    const field = () => screen.getByRole("textbox", { name: /A recovery code/ });
+    expect(field().getAttribute("inputmode")).toBe("text");
+    expect(field().getAttribute("autocorrect")).toBe("off");
+    fireEvent.change(field(), { target: { value: "abcde-fgh" } });             // not all of it yet: says why
+    fireEvent.click(screen.getByRole("button", { name: "Make new codes" }));
+    expect(screen.getByRole("alert").textContent).toBe("Enter the whole recovery code: 10 letters and digits.");
+    expect(api.POST).not.toHaveBeenCalledWith("/api/me/two-factor/recovery-codes", expect.anything());
     fireEvent.change(field(), { target: { value: "abcde-fghjk" } });
     fireEvent.click(screen.getByRole("button", { name: "Make new codes" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/recovery-codes", { body: { code: "abcde-fghjk" } }));
     fireEvent.click(await screen.findByRole("button", { name: "I've saved them" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
     fireEvent.change(field(), { target: { value: "KMNPQ RSTUV" } });            // typed loosely: the server reads it so
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/two-factor", { body: { code: "KMNPQ RSTUV" } }));

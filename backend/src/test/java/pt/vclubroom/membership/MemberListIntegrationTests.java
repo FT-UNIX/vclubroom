@@ -117,6 +117,22 @@ class MemberListIntegrationTests {
         members(admin, "").andExpect(status().isOk());                                       // R-08
     }
 
+    /** #1212: pickers leave out people with a block either way; an ownership invitation across one is refused. */
+    @Test
+    void pickersAndOwnershipInvitationsRespectBlocks() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/me/blocks/{id}", founder)
+            .with(user(bob, false)).with(xsrf(mvc))).andExpect(status().isNoContent());     // Bob blocked Ada
+        mvc.perform(get("/api/clubs/{id}/members", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.items[*].userId", org.hamcrest.Matchers.hasItem(bob.toString())));   // the list shows everyone
+        mvc.perform(get("/api/clubs/{id}/members", clubId).param("excludeBlocked", "true").with(user(founder, false)))
+            .andExpect(jsonPath("$.items[*].userId", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(bob.toString()))))
+            .andExpect(jsonPath("$.items[*].userId", org.hamcrest.Matchers.hasItem(carol.toString())));
+        mvc.perform(post("/api/clubs/{id}/ownership-invitations", clubId).with(user(founder, false)).with(xsrf(mvc))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"inviteeId\":\"" + bob + "\",\"transfer\":false}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("OWNERSHIP_INVITE_NOT_ALLOWED"))
+            .andExpect(jsonPath("$.detail").value("Bob Martins can't be invited."));
+    }
+
     @Test
     void ownersRemoveMembersButNobodyRemovesAnOwner() throws Exception {
         remove(bob, carol).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));

@@ -81,19 +81,33 @@ public class RoleService {
         }
         if (permissions != null) {
             ensureNoEscalation(actor, clubId, permissions);
+            boolean changed = !permissions.equals(role.effectivePermissions());
             role.changePermissions(permissions);                                // SYSTEM_ROLE_IMMUTABLE for Owner
+            if (changed) {                                                      // #1367 (R2C-7): holders refetch
+                Set<UUID> holders = memberships.findActiveWithRole(clubId, roleId).stream().map(Membership::userId)
+                    .collect(Collectors.toSet());
+                events.publishEvent(new pt.vclubroom.membership.events.RolePermissionsChanged(clubId, roleId, holders,
+                    actor.userId(), clock.instant()));
+            }
         }
         return view(clubId, role);
     }
 
-    /** Whoever held it simply loses it (membership_roles rows go with it). */
+    /** Whoever held it loses it (membership_roles rows go with it), and each is told (#1367, R2C-16). */
     @Transactional
     public void delete(Actor actor, UUID clubId, UUID roleId) {
         authorization.require(clubId, actor, ClubPermission.ROLE_MANAGE);
         ClubRole role = load(clubId, roleId);
         role.ensureDeletable();                                                 // SYSTEM_ROLE_IMMUTABLE
         ensureNoEscalation(actor, clubId, role.effectivePermissions());
+        List<Membership> holders = memberships.findActiveWithRole(clubId, roleId);
         roles.delete(role);
+        Instant now = clock.instant();
+        holders.forEach(m -> {
+            Set<UUID> left = new HashSet<>(m.roleIds());
+            left.remove(roleId);
+            events.publishEvent(new MemberRolesChanged(clubId, m.userId(), left, actor.userId(), now));
+        });
     }
 
     /**

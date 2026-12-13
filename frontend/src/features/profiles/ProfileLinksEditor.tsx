@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
 import { hostOf, LinkIcon, type LinkStyle, ProfileLinks, withScheme } from "./ProfileLinks";
+import { UNDO_MS } from "@/shared/ui/useUndoable";
 
 const MAX_LINKS = 5;
 const STYLES: { value: LinkStyle; label: string }[] = [
@@ -47,7 +48,7 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
     const before = links;
     const label = links[i]?.label || hostOf(links[i]?.url);
     store(links.filter((_, j) => j !== i), style, () =>
-      toast(`Removed ${label}.`, { duration: 5000, action: { label: "Undo", onClick: () => store(before) } }));
+      toast(`Removed ${label}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => store(before) } }));
   }
 
   return (

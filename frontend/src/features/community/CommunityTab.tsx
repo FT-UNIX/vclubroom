@@ -76,7 +76,8 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
           <SegmentedControl label="View" value={view} onValueChange={setView} options={VIEWS} />
         </div>
       )}
-      {inRoom ? <CommunityRoom topic={current} /> : (<>
+      {/* One room per topic (#951): its live messages and draft stay its own */}
+      {inRoom ? <CommunityRoom key={current.slug} topic={current} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
@@ -110,12 +111,12 @@ function RoomBar({ topics, current, onTopic, onPosts, onPeople }: {
   onTopic: (slug: string) => void; onPosts: () => void; onPeople: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted";
+  const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-hidden hover:bg-muted focus-visible:bg-muted";
   const choose = (action: () => void) => () => { setOpen(false); action(); };
   return (
     <div className="sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4 sm:hidden">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
         <span className="truncate">{current.name}</span>
         <span className="sr-only">, change topic</span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

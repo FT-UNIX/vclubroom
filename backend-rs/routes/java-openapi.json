@@ -405,24 +405,24 @@
       "Badge" : {
         "properties" : {
           "cadence" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "clubId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "clubName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "clubSlug" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "earnedAt" : {
             "format" : "date-time",
             "type" : "string"
           },
           "goalTitle" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "kind" : {
             "type" : "string"
@@ -851,6 +851,27 @@
         },
         "type" : "object"
       },
+      "Club" : {
+        "properties" : {
+          "memberCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pictureUrl" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "tagline" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ClubCardResponse" : {
         "properties" : {
           "avatarUrl" : {
@@ -928,6 +949,9 @@
           "memberCount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "mine" : {
+            "type" : "boolean"
           },
           "name" : {
             "type" : "string"
@@ -1306,9 +1330,18 @@
           "description" : {
             "type" : "string"
           },
+          "hasBlockedParticipant" : {
+            "type" : "boolean"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "invited" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UserSummary"
+            },
+            "type" : "array"
           },
           "kind" : {
             "type" : "string"
@@ -1323,6 +1356,13 @@
           "lastReadMessageId" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "mentionable" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "people" : {
             "items" : {
@@ -1367,6 +1407,10 @@
           "description" : {
             "maxLength" : 5000,
             "minLength" : 0,
+            "type" : "string"
+          },
+          "joinPolicy" : {
+            "enum" : [ "OPEN", "APPROVAL" ],
             "type" : "string"
           },
           "name" : {
@@ -1794,6 +1838,9 @@
           "editedAt" : {
             "format" : "date-time",
             "type" : "string"
+          },
+          "fromBlocked" : {
+            "type" : "boolean"
           },
           "id" : {
             "format" : "int64",
@@ -2356,6 +2403,29 @@
         },
         "type" : "object"
       },
+      "GroupInviteView" : {
+        "properties" : {
+          "conversationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invitedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "invitedBy" : {
+            "$ref" : "#/components/schemas/UserSummary"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "GroupMemberView" : {
         "properties" : {
           "addedAt" : {
@@ -2447,7 +2517,20 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "inviterName" : {
+            "type" : "string"
+          },
+          "memberCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pictureUrl" : {
+            "type" : "string"
+          },
           "state" : {
+            "type" : "string"
+          },
+          "tagline" : {
             "type" : "string"
           }
         },
@@ -2590,6 +2673,9 @@
       },
       "JoinedThroughLink" : {
         "properties" : {
+          "landingPath" : {
+            "type" : "string"
+          },
           "membershipId" : {
             "format" : "uuid",
             "type" : "string"
@@ -2732,6 +2818,10 @@
         "properties" : {
           "allowed" : {
             "type" : "boolean"
+          },
+          "reason" : {
+            "enum" : [ "FRIENDS_ONLY", "NO_SHARED_CLUB" ],
+            "type" : [ "string", "null" ]
           }
         },
         "type" : "object"
@@ -2887,6 +2977,12 @@
           "memberCount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "ownerSince" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OwnerSince"
+            },
+            "type" : "array"
           },
           "owners" : {
             "items" : {
@@ -3045,6 +3141,32 @@
           },
           "status" : {
             "enum" : [ "PENDING_APPROVAL", "ACTIVE", "REJECTED", "ARCHIVED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MyJoinRequest" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "clubId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "slug" : {
             "type" : "string"
           }
         },
@@ -3262,7 +3384,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED" ],
             "type" : "string"
           }
         },
@@ -3289,6 +3411,19 @@
           },
           "tickets" : {
             "$ref" : "#/components/schemas/TrackerBacklog"
+          }
+        },
+        "type" : "object"
+      },
+      "OwnerSince" : {
+        "properties" : {
+          "since" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3607,7 +3742,7 @@
             "type" : "boolean"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED" ],
             "type" : "string"
           }
         },
@@ -3626,14 +3761,14 @@
             "type" : "boolean"
           },
           "group" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           },
           "inApp" : {
             "type" : "boolean"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED" ],
             "type" : "string"
           }
         },
@@ -3759,6 +3894,17 @@
       "Proof" : {
         "properties" : {
           "password" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PublicInvite" : {
+        "properties" : {
+          "club" : {
+            "$ref" : "#/components/schemas/Club"
+          },
+          "state" : {
             "type" : "string"
           }
         },
@@ -3995,6 +4141,12 @@
           },
           "reason" : {
             "type" : "string"
+          },
+          "sentToAdmins" : {
+            "type" : "boolean"
+          },
+          "snapshot" : {
+            "$ref" : "#/components/schemas/Snapshot"
           },
           "targetAuthor" : {
             "$ref" : "#/components/schemas/UserSummary"
@@ -4441,6 +4593,27 @@
       "SlugRequest" : {
         "properties" : {
           "slug" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Snapshot" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "changed" : {
+            "type" : "string"
+          },
+          "pictures" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MediaView"
+            },
+            "type" : "array"
+          },
+          "text" : {
             "type" : "string"
           }
         },
@@ -5020,6 +5193,9 @@
             "type" : "string"
           },
           "reason" : {
+            "type" : "string"
+          },
+          "removePosts" : {
             "type" : "string"
           },
           "status" : {
@@ -8377,6 +8553,14 @@
             "format" : "int32",
             "type" : "integer"
           }
+        }, {
+          "in" : "query",
+          "name" : "excludeBlocked",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -10013,6 +10197,74 @@
           },
           "required" : true
         },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      }
+    },
+    "/api/conversations/invites" : {
+      "get" : {
+        "operationId" : "groupInvites",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/GroupInviteView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      }
+    },
+    "/api/conversations/invites/{inviteId}/decline" : {
+      "post" : {
+        "operationId" : "declineGroupInvite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "inviteId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "conversation-controller" ]
+      }
+    },
+    "/api/conversations/invites/{inviteId}/join" : {
+      "post" : {
+        "operationId" : "joinGroupInvite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "inviteId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -11918,6 +12170,33 @@
         "tags" : [ "goal-calendar-controller" ]
       }
     },
+    "/api/me/join-requests" : {
+      "get" : {
+        "description" : "Token scope: `clubs:read`.",
+        "operationId" : "myJoinRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyJoinRequest"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "bearer" : [ "clubs:read" ]
+        } ],
+        "tags" : [ "membership-controller" ]
+      }
+    },
     "/api/me/look" : {
       "put" : {
         "operationId" : "changeProfileLook",
@@ -12092,7 +12371,7 @@
           "name" : "group",
           "required" : true,
           "schema" : {
-            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "ACCOUNT" ],
+            "enum" : [ "CLUBS", "EVENTS", "MESSAGES", "GOALS", "PEOPLE", "BADGES", "MODERATION", "ACCOUNT", "ADMIN" ],
             "type" : "string"
           }
         } ],
@@ -13797,6 +14076,58 @@
         "tags" : [ "community-rules-controller" ]
       }
     },
+    "/api/public/invites/{token}" : {
+      "get" : {
+        "operationId" : "publicInvite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicInvite"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "invite-link-controller" ]
+      }
+    },
+    "/api/public/invites/{token}/preview.html" : {
+      "get" : {
+        "operationId" : "preview_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/html" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "invite-preview-controller" ]
+      }
+    },
     "/api/public/landing" : {
       "get" : {
         "operationId" : "landing",
@@ -14018,6 +14349,33 @@
       "post" : {
         "description" : "Token scope: `clubs:write`.",
         "operationId" : "reportHandled",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "reportId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "csrf" : [ ],
+          "session" : [ ]
+        }, {
+          "bearer" : [ "clubs:write" ]
+        } ],
+        "tags" : [ "report-controller" ]
+      }
+    },
+    "/api/reports/{reportId}/send-to-admins" : {
+      "post" : {
+        "description" : "Token scope: `clubs:write`.",
+        "operationId" : "sendToAdmins",
         "parameters" : [ {
           "in" : "path",
           "name" : "reportId",

@@ -20,6 +20,7 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { UNDO_MS } from "@/shared/ui/useUndoable";
 
 const PAGE = 30;
 
@@ -37,7 +38,7 @@ export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   }
   const name = person.displayName ?? person.login ?? "";
   const tab = (to: string, label: string) => (
-    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
+    <NavLink to={to} end className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring pointer-coarse:min-h-11",
       isActive ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
   );
   return (
@@ -98,7 +99,7 @@ export function FollowList({ person, kind, isMine, me }: {
     setRemoved((r) => new Set(r).add(id));
     const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
     toast("Removed. They can follow you again; block them to stop that.", {
-      duration: 5000,
+      duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },
       onAutoClose: commit,
       onDismiss: commit,

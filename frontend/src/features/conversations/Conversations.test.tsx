@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -8,7 +8,10 @@ import { ConversationPage } from "./ConversationPage";
 import { MessageButton } from "./MessageButton";
 import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
-import { TestRouter } from "@/shared/navigation/testing";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
+
+setSignedInAs("u1");                       // drafts are kept per person (F408-1)
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -126,6 +129,24 @@ describe("MessagesPage (E27-S02)", () => {
 describe("ConversationPage (E27-S02)", () => {
   const answers = { "/api/conversations/{conversationId}": conversation, "/api/conversations/{conversationId}/messages": messages, "/api/me": me };
 
+  it("marks nothing read while the tab is in the background, and what's there once it's seen (#1084)", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      backend(answers);
+      renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+      await screen.findByRole("list", { name: "Messages" });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.PUT).not.toHaveBeenCalledWith("/api/conversations/{conversationId}/read", expect.anything());
+
+      visibility.mockReturnValue("visible");
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
+        { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
   it("shows the messages with a New divider where I had stopped, marks what's shown as read, and sends", async () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
@@ -143,6 +164,72 @@ describe("ConversationPage (E27-S02)", () => {
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
       { params: { path: { conversationId: "c1" } }, body: { body: "on my way", mediaIds: [], clientNonce: expect.any(String) } }));
+  });
+
+  it("keeps each conversation's draft, reply and unsent message to itself, and brings them back (#951, WA-2, #1155)", async () => {
+    backend(answers);
+    vi.mocked(api.POST).mockImplementation(((path: string) => path.endsWith("/messages")         // only the send fails
+      ? Promise.reject(new Error("offline")) : Promise.resolve({ data: {} })) as never);
+    let router!: TestRouterHandle;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/messages/c2" path="/messages/:id" onReady={(r) => { router = r; }}><ConversationPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    const box = () => screen.getByRole("textbox", { name: "Write a message" });
+    await screen.findByRole("list", { name: "Messages" });               // c2 first: it's cached when we come back,
+    await router.navigate("/messages/c1");                                // so the page goes straight to it, no loading
+    await screen.findByRole("list", { name: "Messages" });
+    fireEvent.change(box(), { target: { value: "for c1 only" } });
+    fireEvent.keyDown(box(), { key: "Enter" });                          // fails: stays, marked not sent, with Retry
+    expect(await screen.findByRole("button", { name: /retry/i })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("button", { name: /reply/i })[0]!);
+    fireEvent.change(box(), { target: { value: "half a thought" } });   // a draft, replying to someone
+
+    await router.navigate("/messages/c2");
+    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe(""));
+    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();   // c1's failed send isn't c2's to retry
+    expect(screen.queryByText("for c1 only")).toBeNull();
+    expect(screen.queryByText(/replying to/i)).toBeNull();
+    fireEvent.change(box(), { target: { value: "c2's own words" } });
+
+    await router.navigate("/messages/c1");                                // back: all of c1's is there again
+    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe("half a thought"));
+    expect(screen.getByText(/replying to/i)).toBeTruthy();
+    expect(screen.getByText("for c1 only")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));      // and Retry still sends to c1
+    const toC1 = () => (vi.mocked(api.POST).mock.calls as unknown as [string, { params?: { path?: { conversationId?: string } } }][])
+      .filter(([path, init]) => path.endsWith("/messages") && init.params?.path?.conversationId === "c1");
+    await waitFor(() => expect(toC1()).toHaveLength(2));
+
+    await router.navigate("/messages/c2");
+    await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe("c2's own words"));
+  });
+
+  it("keeps a send that fails while I'm in another conversation, marked not sent, in its own (#1155)", async () => {
+    backend(answers);
+    let fail!: (e: Error) => void;
+    vi.mocked(api.POST).mockImplementation(((path: string) => path.endsWith("/messages")
+      ? new Promise((_, reject) => { fail = reject; }) : Promise.resolve({ data: {} })) as never);
+    let router!: TestRouterHandle;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/messages/c2" path="/messages/:id" onReady={(r) => { router = r; }}><ConversationPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    const box = () => screen.getByRole("textbox", { name: "Write a message" });
+    await screen.findByRole("list", { name: "Messages" });
+    await router.navigate("/messages/c1");
+    await screen.findByRole("list", { name: "Messages" });
+    fireEvent.change(box(), { target: { value: "sent on the way out" } });
+    fireEvent.keyDown(box(), { key: "Enter" });                          // still sending when I leave
+    await router.navigate("/messages/c2");
+    await waitFor(() => expect(screen.queryByText("sent on the way out")).toBeNull());
+    fail(new Error("offline"));                                           // fails while c1 is off screen
+
+    await router.navigate("/messages/c1");
+    expect(await screen.findByText("sent on the way out")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /retry/i })).toBeTruthy();
   });
 
   it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {
@@ -286,6 +373,10 @@ describe("groups (E27-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
     fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
+    const removed = lastUndoToast(toast);                                                            // DC-1: Undo first
+    expect(removed.message).toBe("Cy was removed.");
+    expect(api.DELETE).not.toHaveBeenCalled();
+    removed.expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",
       { params: { path: { conversationId: "c1", userId: "u-cy" } } }));
     const addable = screen.getByRole("list", { name: "Friends to add" });
@@ -313,6 +404,8 @@ describe("groups (E27-S03)", () => {
       { params: { path: { conversationId: "c1" } }, body: { description: "Sunday hikes" } }));
     expect(screen.getByRole("img", { name: "The group's current picture" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("group", { name: "Picture" })).getByRole("button", { name: "Remove" }));
+    expect(screen.queryByRole("img", { name: "The group's current picture" })).toBeNull();      // DC-1: gone at once, with Undo
+    lastUndoToast(toast).expire();
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/picture",
       { params: { path: { conversationId: "c1" } }, body: { mediaId: null } }));
   });

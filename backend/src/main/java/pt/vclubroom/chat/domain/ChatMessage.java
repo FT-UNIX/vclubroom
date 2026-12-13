@@ -136,6 +136,9 @@ public class ChatMessage {
     }
 
     public boolean isDeleted() { return deletedAt != null; }
+
+    /** #365 (F365-1): deleted by someone other than its author, i.e. a moderator. */
+    public boolean deletedByModerator() { return isDeleted() && deletedBy != null && !deletedBy.equals(authorId); }
     public Long id() { return id; }
     public UUID channelId() { return channelId; }
     public UUID clubId() { return clubId; }

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUndoable } from "./useUndoable";
 import { lastUndoToast } from "./undoTesting";
 
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(() => "toast-1"), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 
 function List({ commit, keepHidden }: { commit: (id: string) => Promise<unknown>; keepHidden?: boolean }) {
   const undo = useUndoable();
@@ -33,7 +33,7 @@ describe("useUndoable (E57-S03)", () => {
     expect(screen.queryByText("Remove a")).toBeNull();
     const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Removed a.");
-    expect(vi.mocked(toast).mock.calls[0]?.[1]).toMatchObject({ duration: 5000 });              // neutral, no success icon
+    expect(vi.mocked(toast).mock.calls[0]?.[1]).toMatchObject({ duration: 10_000 });            // neutral, no success icon
     expect(toast.success).not.toHaveBeenCalled();
     expect(commit).not.toHaveBeenCalled();
 
@@ -71,6 +71,7 @@ describe("useUndoable (E57-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
     unmount();
     expect(commit).toHaveBeenCalledWith("a");
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");              // no Undo left that can't undo (#1168)
     lastUndoToast(toast).expire();
     expect(commit).toHaveBeenCalledTimes(1);
   });

@@ -4,7 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
-import { EventPage } from "./EventPage";
+import { EventPage, isStreetAddress } from "./EventPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -40,11 +40,31 @@ describe("EventPage", () => {
     expect(await screen.findByRole("heading", { name: "Blitz night" })).toBeTruthy();
     expect(screen.getByText("23 Oct 2026, 18:00 – 21:00")).toBeTruthy();
     expect(screen.getByText("Cluster 2")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /in Maps/ })).toBeNull();          // a campus room, not an address (design QA)
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true, writable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Copy the place: Cluster 2" }));
+    expect(writeText).toHaveBeenCalledWith("Cluster 2");
     expect((await screen.findByText("clock")).tagName).toBe("STRONG");
     expect(screen.getByRole("link", { name: "Chess Club" }).getAttribute("href")).toBe("/c/chess");
     expect(await screen.findByText("Ada Lopes")).toBeTruthy();                              // who's coming (E11-S03)
-    expect(screen.getByText("Interested")).toBeTruthy();
+    expect(screen.getByText("Maybe")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("tells someone not going that the link comes with Going (#1119)", async () => {
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, canRsvp: true, endsAt: "2099-10-23T20:00:00Z" });
+    expect(await screen.findByText("Answer Going to see the link")).toBeTruthy();
+    cleanup();
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, onlineUrl: "https://meet.example/blitz" });
+    expect((await screen.findByRole("link", { name: "https://meet.example/blitz" })).getAttribute("href")).toBe("https://meet.example/blitz");
+    expect(screen.queryByText("Answer Going to see the link")).toBeNull();
+  });
+
+  it("says only Online once answering can't get the link (F352-1)", async () => {
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, canRsvp: false });
+    expect(await screen.findByText("Online")).toBeTruthy();
+    expect(screen.queryByText("Answer Going to see the link")).toBeNull();
   });
 
   it("lets a manager cancel it with a reason; it stays, struck through", async () => {
@@ -65,5 +85,19 @@ describe("EventPage", () => {
   it("says when the event is in a space you cannot read", async () => {
     renderPage(new ApiError(403, { status: 403, code: "SPACE_READ_DENIED" }));
     expect(await screen.findByText("You cannot see this event")).toBeTruthy();
+  });
+});
+
+describe("Maps beside a place (design QA, #343)", () => {
+  it("is offered for a street address, never for a room on campus", () => {
+    for (const address of ["Rua Augusta 24, Lisboa", "R. do Ouro 5", "Av. da Liberdade 110", "avenida de Roma 3", "Praça do Comércio",
+      "Largo do Carmo", "Tv. da Glória 2", "Calçada do Combro 30", "Rotunda do Relógio", "Beco do Forno", "Abbey Road",
+      "Baker Street", "1100-148 Lisboa", "Fábrica 12, Lisboa"]) {
+      expect(isStreetAddress(address), address).toBe(true);
+    }
+    for (const room of ["Cluster 2", "Auditorium", "Lab 2", "Kitchen", "Room 3.14", "Ruaxyz hall", "Broadway Lab", "", "  ",
+      "https://meet.example/rua-augusta", "www.largo.pt"]) {
+      expect(isStreetAddress(room), room).toBe(false);
+    }
   });
 });

@@ -60,14 +60,24 @@ class RateLimiter implements ApiThrottling {
         this.clock = clock;
     }
 
-    record Bucket(String key, Limit limit) {
+    /** failClosed (#1238, PF-12): refused, not let through, when Redis can't be asked (sign-in and recovery). */
+    record Bucket(String key, Limit limit, boolean failClosed) {
+        Bucket(String key, Limit limit) {
+            this(key, limit, false);
+        }
     }
+
+    /** How long a refusal for an unreachable Redis asks to wait. */
+    static final long CLOSED_RETRY_SECONDS = 60;
 
     /** What the RateLimit-* headers say: about the bucket closest to empty. */
     record Decision(boolean allowed, long limit, long remaining, long resetSeconds, long retryAfterSeconds) {
     }
 
-    /** One request against these buckets. Without Redis, everything is let through rather than refused. */
+    /**
+     * One request against these buckets. Without Redis, everything is let through rather than refused, unless a bucket
+     * fails closed: then it's refused for a minute.
+     */
     Decision take(List<Bucket> buckets) {
         List<String> keys = buckets.stream().map(b -> "ratelimit:" + b.key()).toList();
         List<String> args = new ArrayList<>();
@@ -84,8 +94,9 @@ class RateLimiter implements ApiThrottling {
             }
             return decision;
         } catch (DataAccessException e) {
-            log.warn("Rate limits not checked, Redis failed: {}", e.getMessage());
-            return new Decision(true, 0, 0, 0, 0);
+            boolean closed = buckets.stream().anyMatch(Bucket::failClosed);
+            log.warn("Rate limits not checked, Redis failed ({}): {}", closed ? "refused" : "let through", e.getMessage());
+            return closed ? new Decision(false, 0, 0, 0, CLOSED_RETRY_SECONDS) : new Decision(true, 0, 0, 0, 0);
         }
     }
 
