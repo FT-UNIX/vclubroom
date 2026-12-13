@@ -405,24 +405,24 @@
       "Badge" : {
         "properties" : {
           "cadence" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "clubId" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "clubName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "clubSlug" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "earnedAt" : {
             "format" : "date-time",
             "type" : "string"
           },
           "goalTitle" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "kind" : {
             "type" : "string"
