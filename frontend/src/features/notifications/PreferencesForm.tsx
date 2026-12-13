@@ -51,6 +51,7 @@ const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined>
   SUPPORT_TICKET_CLOSED: { label: "One of my tickets is closed" },
   ACCESS_TOKEN_EXPIRING: { label: "One of my tokens expires within a week" },
   TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
+  ADMIN_RIGHTS_CHANGED: { label: "An admin's rights change", adminOnly: true },        // #1251: told to the other admins
 };
 
 /** The six areas (E34-S05, U-09), in the order the page shows them, with what each covers. */
@@ -71,7 +72,7 @@ function areaOf(p: Preference): PreferenceGroup {
   if (t.startsWith("GOAL_")) return "GOALS";
   if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
-  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
+  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_") || t.startsWith("ADMIN_RIGHTS_")) return "ACCOUNT";
   return "CLUBS";
 }
 

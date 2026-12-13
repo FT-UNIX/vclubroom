@@ -1,0 +1,33 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { CharacterCount, overLimitError } from "./CharacterCount";
+
+afterEach(cleanup);
+
+describe("PT-31 counter", () => {
+  it("shows nothing until 80% of the limit, then what's left, then what's over", () => {
+    const { rerender } = render(<CharacterCount id="c" length={399} limit={500} />);
+    expect(screen.queryByText(/characters/)).toBeNull();
+    rerender(<CharacterCount id="c" length={458} limit={500} />);
+    expect(screen.getByText("42 characters left")).toBeTruthy();
+    rerender(<CharacterCount id="c" length={523} limit={500} />);
+    expect(screen.getAllByText("23 characters over")).toHaveLength(2);       // shown, and said once on going over
+  });
+
+  it("speaks only at 20 left, at 0 and on going over", () => {
+    const { rerender } = render(<CharacterCount id="c" length={470} limit={500} />);
+    const spoken = screen.getByRole("status");
+    expect(spoken.textContent).toBe("");
+    act(() => rerender(<CharacterCount id="c" length={481} limit={500} />));
+    expect(spoken.textContent).toBe("19 characters left");
+    act(() => rerender(<CharacterCount id="c" length={485} limit={500} />));
+    expect(spoken.textContent).toBe("19 characters left");                    // not on every keystroke
+    act(() => rerender(<CharacterCount id="c" length={500} limit={500} />));
+    expect(spoken.textContent).toBe("0 characters left");
+  });
+
+  it("words the field error with a thousands separator", () => {
+    expect(overLimitError(5023, 5000)).toBe("Use 5,000 characters or fewer. You're 23 over.");
+    expect(overLimitError(500, 500)).toBeNull();
+  });
+});
