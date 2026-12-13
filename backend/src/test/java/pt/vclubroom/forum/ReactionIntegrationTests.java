@@ -77,7 +77,7 @@ class ReactionIntegrationTests {
     @BeforeEach
     void aPostWithAComment() throws Exception {
         clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Karaoke " + TestRequests.suffix(), null, null, "Music", List.of())).id();
+            new CreateClubCommand("Karaoke " + TestRequests.suffix(), null, null, "Music", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() ->
             authorization.isOwner(clubId, founder) && !spaceAccess.readableForumChannels(clubId, new Actor(founder, false)).isEmpty());

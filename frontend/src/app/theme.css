@@ -241,6 +241,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* TW-2 (#1354): Tailwind 4 dropped preflight's pointer on buttons. One rule for what can be pressed, instead of
+     one-off cursor-pointer classes: buttons, button roles and options, summaries, and labels around a live checkbox or radio (not the search boxes' wrappers) */
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), summary,
+  label:has(:is(input[type="checkbox"], input[type="radio"], [role="radio"], [role="checkbox"]):not(:disabled, [aria-disabled="true"], [data-disabled])) {
+    cursor: pointer;
+  }
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;

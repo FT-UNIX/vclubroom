@@ -36,6 +36,9 @@ import pt.vclubroom.shared.security.Actor;
 class JoinRequestModuleTests {
 
     @MockitoBean
+    pt.vclubroom.realtime.api.RealtimePublisher realtime;     // #1367: membership pushes
+
+    @MockitoBean
     ClubCatalog clubCatalog;
 
     @MockitoBean

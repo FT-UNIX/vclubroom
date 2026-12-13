@@ -77,8 +77,10 @@ export function useEditPost(channelId: string) {
 export function useDeletePost(channelId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (postId: string) => {
-      await api.DELETE("/api/posts/{postId}", { params: { path: { postId } } });
+    mutationFn: async (target: string | { postId: string; removal: { reason?: string; note?: string } }) => {
+      // #1185: a moderator's removal of someone else's post carries a reason; my own delete doesn't
+      const { postId, removal } = typeof target === "string" ? { postId: target, removal: undefined } : target;
+      await api.DELETE("/api/posts/{postId}", { params: { path: { postId } }, body: removal });
     },
     onSuccess: () => refreshPosts(queryClient, channelId),
   });
@@ -135,8 +137,9 @@ export function useEditComment(postId: string) {
 export function useDeleteComment(postId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (commentId: string) => {
-      await api.DELETE("/api/comments/{commentId}", { params: { path: { commentId } } });
+    mutationFn: async (target: string | { commentId: string; removal: { reason?: string; note?: string } }) => {
+      const { commentId, removal } = typeof target === "string" ? { commentId: target, removal: undefined } : target;
+      await api.DELETE("/api/comments/{commentId}", { params: { path: { commentId } }, body: removal });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: forumKeys.comments(postId) }),
   });
