@@ -12,7 +12,7 @@ afterEach(cleanup);
 
 describe("event day (#1197)", () => {
   it("says who a cancellation tells (ED-2)", () => {
-    expect(told({ going: 40, interested: 10 } as ClubEvent)).toMatch(/^40 going and 10 interested are told now by notification and email\./);
+    expect(told({ going: 40, interested: 10 } as ClubEvent)).toMatch(/^40 going and 10 who said Maybe are told now by notification and email\./);
     expect(told({ going: 1 } as ClubEvent)).toMatch(/^1 going is told now/);
     expect(told({} as ClubEvent)).toMatch(/^The event stays visible/);
   });
