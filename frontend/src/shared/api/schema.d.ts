@@ -231,6 +231,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    // #1363: the Rust backend's login status (LG-3), typed by hand until #1340 generates it
+    "/api/public/login-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether Log in with 42 works right now (FD-3). */
+        get: operations["loginStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/welcome-seen": {
         parameters: {
             query?: never;
@@ -4273,6 +4291,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LoginStatus: {
+            /** @enum {string} */
+            fortyTwo?: "working" | "refused" | "down";
+        };
         BlockedMember: {
             /** Format: uuid */
             userId?: string;
@@ -6281,6 +6303,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    loginStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginStatus"];
+                };
+            };
+        };
+    };
     publish: {
         parameters: {
             query?: never;

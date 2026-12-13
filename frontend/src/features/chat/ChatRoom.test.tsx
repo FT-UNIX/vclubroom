@@ -145,7 +145,7 @@ describe("ChatRoom", () => {
     vi.mocked(api.PUT).mockResolvedValue({} as never);
     renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, 2);
 
-    const divider = await screen.findByRole("separator", { name: "New messages" });
+    const divider = await screen.findByRole("heading", { name: "New messages" });
     expect(divider.nextElementSibling?.textContent).toContain("third");          // E58-S01: right above it
     expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read",
       expect.objectContaining({ params: { path: { channelId: "ch2" } } }));
@@ -168,7 +168,7 @@ describe("ChatRoom", () => {
     renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, null);
 
     await screen.findByText("third");
-    expect(screen.queryByRole("separator", { name: "New messages" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "New messages" })).toBeNull();
   });
 
   it("hears who's typing on my own queue, for this channel only (#1334)", async () => {
