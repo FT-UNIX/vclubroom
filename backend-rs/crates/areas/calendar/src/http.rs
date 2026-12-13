@@ -160,6 +160,14 @@ pub struct RangeParams {
     pub scope: Option<String>,
 }
 
+/// #1180: a "next events" lookup's start (`after`, default now), `limit` (1 to 10, default 3) and `scope`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct NextParams {
+    pub after: Option<String>,
+    pub limit: Option<String>,
+    pub scope: Option<String>,
+}
+
 /// The attendee list's `status` filter.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct AttendeeParams {
