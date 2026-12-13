@@ -152,7 +152,7 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
   const p = entry.person ?? {};
   const name = p.displayName ?? p.login ?? "";
   return (
-    <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} />} name={name} login={p.login ?? undefined}
+    <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} withLine />} name={name} login={p.login ?? undefined}
                tags={<AccountLabel label={p.label} className="ml-0" />} hint={entry.followsMe && p.id !== me ? "Follows you" : undefined}
                line={presenceLine(presence)}
                actions={<>

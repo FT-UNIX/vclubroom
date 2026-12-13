@@ -128,7 +128,8 @@ export function ClubDirectoryPage() {
                    clearLabel={[...params.keys()].some((name) => name !== "q") ? "Clear filters" : undefined} />
       ) : (
         <section aria-label="Results" className="space-y-4">
-          <p className="text-sm text-muted-foreground">{total} {total === 1 ? "club" : "clubs"}</p>
+          {/* R7F-25: the results' heading, so H goes h1 "Clubs" → h2 "12 clubs" → h3 cards */}
+          <h2 className="text-sm font-normal text-muted-foreground">{total} {total === 1 ? "club" : "clubs"}</h2>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {result?.items?.map((club) => <li key={club.clubId}><ClubCard club={club} /></li>)}
           </ul>
