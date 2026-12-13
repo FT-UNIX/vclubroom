@@ -18,6 +18,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
+import { announce as say } from "@/shared/lib/announce";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -193,6 +194,7 @@ export function ChatThread<M extends ThreadMessage>({
                        onSend={(body, mediaIds) => {
                          scroll.stickToBottom();
                          outbox.send({ body, mediaIds, replyTo: replyGone ? undefined : replyingTo ?? undefined });
+                         if (replyingTo) say("Reply sent.");                  // AX-8
                          setReplyingTo(null);
                        }} />
     </>

@@ -9,7 +9,7 @@ import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
 import { TodayStrip } from "@/features/goals";
 import { useForumUnread } from "@/features/forum";
-import { formatTime } from "@/shared/lib/dates";
+import { formatDayLabel, formatTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -167,7 +167,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
             const start = new Date(event.start!);
             return (
               <li key={event.id}>
-                <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring">
+                <Link to={`/events/${event.id}`} aria-label={nextUpLabel(event)} className="group flex items-center gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
                     <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
@@ -189,6 +189,14 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
 }
 
 const timeOf = (iso: string) => formatTime(iso);
+
+/** R7F-12, AX-8: "Today, 18:00, Robot Night, Robot Lab, 3 going" ("Tomorrow, …", else "Sun 20 Dec, …"): no date sums by ear. */
+export function nextUpLabel(event: { start?: string; title?: string; clubName?: string; going?: number }, now = new Date()): string {
+  const start = event.start!;
+  const day = formatDayLabel(start, now) === "Today" ? "Today"
+    : formatDayLabel(start, new Date(now.getTime() + 86_400_000)) === "Today" ? "Tomorrow" : formatDayLabel(start, now);
+  return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;
+}
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
 const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });
 
