@@ -8,7 +8,8 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
-import { type Report, useDecideReport, useRemoveReportedPicture } from "./api";
+import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture } from "./api";
+import { RemoveWithReasonDialog } from "./RemoveWithReasonDialog";
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
 const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE: "Chat message", USER: "Person", DIRECT_MESSAGE: "Direct message",
@@ -18,10 +19,12 @@ const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE
 export function ReportQueue({ reports, isPending }: { reports: Report[] | undefined; isPending: boolean }) {
   const decide = useDecideReport();
   const [removing, setRemoving] = useState<Report | null>(null);
+  const [removingContent, setRemovingContent] = useState<Report | null>(null);
   if (isPending) return <Skeleton className="h-32" />;
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
-    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told it was dealt with."),
+    // AC-9 (#1185): a dismissal tells the reporter no rule was broken, not that it was "dealt with"
+    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told we didn't find a rule broken."),
     onError: (error) => toast.error(error.message),
   });
   return (
@@ -48,11 +51,30 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
             {r.targetType === "PROFILE_PICTURE"
               ? <Button size="sm" variant="destructive" onClick={() => setRemoving(r)}>Remove picture</Button>
               : <Button size="sm" disabled={decide.isPending} onClick={() => act(r.id ?? "", true)}>Handled</Button>}
+            {/* OM-4 (#1185): one step from the queue, no trip to the post */}
+            {(r.targetType === "POST" || r.targetType === "COMMENT") && !r.deleted && r.clubId && (
+              <Button size="sm" variant="destructive" onClick={() => setRemovingContent(r)}>Remove…</Button>
+            )}
           </div>
         </li>
       ))}
       <RemovePictureDialog report={removing} onClose={() => setRemoving(null)} />
+      <RemoveContentDialog report={removingContent} onClose={() => setRemovingContent(null)} />
     </ul>
+  );
+}
+
+function RemoveContentDialog({ report, onClose }: { report: Report | null; onClose: () => void }) {
+  const remove = useRemoveReported();
+  const shown = useLastNonNull(report);
+  const name = shown?.targetAuthor?.displayName;
+  const what = shown?.targetType === "COMMENT" ? "comment" : "post";
+  return (
+    <RemoveWithReasonDialog open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
+                            title={`Remove ${name ? `${name}'s` : "this"} ${what}?`}
+                            description="It disappears for members. They're told the reason and your note, never who removed it."
+                            onConfirm={(removal) => remove.mutateAsync({ report: report!, removal })
+                              .then(() => { toast.success(`${what === "post" ? "Post" : "Comment"} removed. The author is told.`); })} />
   );
 }
 

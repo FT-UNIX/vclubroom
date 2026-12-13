@@ -28,6 +28,9 @@ import pt.vclubroom.membership.persistence.MembershipRepository;
 @Import(TestcontainersConfiguration.class)
 class ClubLifecycleModuleTests {
 
+    @MockitoBean
+    pt.vclubroom.realtime.api.RealtimePublisher realtime;     // #1367: membership pushes
+
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     pt.vclubroom.audit.api.AuditTrail audit;
 

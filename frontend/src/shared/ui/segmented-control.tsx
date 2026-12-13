@@ -33,9 +33,9 @@ function SegmentedControl<T extends string>({ value, onValueChange, options, lab
           title={option.title}
           data-slot="segmented-control-item"
           className={cn(
-            "inline-flex items-center justify-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none",
+            "inline-flex items-center justify-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-hidden",
             size === "sm" ? "h-7 pointer-coarse:h-10" : "h-8 pointer-coarse:h-10",
-            "hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+            "hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
             "data-pressed:bg-muted data-pressed:font-medium data-pressed:text-foreground",
             "[&_svg]:size-4 [&_svg]:shrink-0"
           )}
