@@ -22,6 +22,8 @@ function appPath(value: string | null): string | null {
 export function NewTicketPage() {
   const [params] = useSearchParams();
   const from = appPath(params.get("from"));
+  // "Ask a new question" on a closed request (HR-7): the new one follows it
+  const follows = Number(params.get("follows")) || undefined;
   const navigate = useNavigate();
   const submit = useSubmitTicket();
   const [type, setType] = useState<TicketType | null>(null);
@@ -37,6 +39,7 @@ export function NewTicketPage() {
       type, title, description,
       pageUrl: from && includePage ? from : undefined,
       userAgent: chosen?.withBrowser ? navigator.userAgent : undefined,
+      follows,
     }, {
       onSuccess: (ticket) => {
         toast.success(`Request ${ticket.ref} sent. The team answers on its page.`);
@@ -51,6 +54,7 @@ export function NewTicketPage() {
       <PageHeader title="New request" description="Tell the team what's going on. You'll get their answers here and by email."
                   actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>Your requests</Link>} />
       <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
+        {follows && <p className="text-sm text-muted-foreground">Follows <Link to={`/support/${follows}`} className="text-link underline underline-offset-4">#{follows}</Link></p>}
         <RadioFieldset legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
                        value={type} onValueChange={(next) => setType(next as typeof type)}>
             {TICKET_TYPES.map(({ type: value, label, description: hint, icon: Icon }) => (

@@ -1103,6 +1103,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/support/tickets/{number}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** #1201 (hand-written): reopens a Done request as Open with what's still wrong; once per request, 14 days */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/support/tickets/{number}/messages": {
         parameters: {
             query?: never;
@@ -4586,6 +4603,8 @@ export interface components {
             description: string;
             pageUrl?: string;
             userAgent?: string;
+            /** #1201: "Ask a new question" from a closed request: the new one says "Follows #214" (HR-7) */
+            follows?: number;
         };
         TicketView: {
             /** Format: int64 */
@@ -4602,6 +4621,12 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
         };
         ReplyRequest: {
             body: string;
@@ -5310,8 +5335,16 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
             messages?: components["schemas"]["MessageView"][];
             canReply?: boolean;
+            /** #1201: closed as Done within 14 days and never reopened (HR-7) */
+            canReopen?: boolean;
             linkedWork?: components["schemas"]["LinkedWorkView"][];
         };
         ChannelView: {
