@@ -11,7 +11,8 @@ const SAVE_FAILED = "Couldn't save. Try again.";
 /**
  * Settings › Notifications › Quiet hours (#1315, U-127 A, U-225 A; settings-map.md SM-3): off by default, 23:00 to
  * 08:00. During them push and sounds wait until the end and the bell still collects; only security notices (and the
- * on-call admin's alerts, U-224) come through (FB-2). Saved as you go.
+ * on-call admin's alerts, U-224) come through (FB-2). Saved as you go. The on-call admin's extra line, "Urgent admin
+ * alerts still reach you this week.", waits until the client can tell who's on call.
  */
 export function QuietHoursCard() {
   const { data } = usePushSettings();
@@ -40,7 +41,7 @@ export function QuietHoursCard() {
         <span className="grid gap-0.5">
           <span id="quiet-hours" className="font-bold">Quiet hours</span>
           <span id="quiet-hours-help" className="text-sm text-muted-foreground">
-            Push and sounds wait until they end. Your notifications still collect here. Security notices still come through.
+            Phone notifications and sounds wait until quiet hours end. Everything still shows in the bell. Security notices still come through.
           </span>
         </span>
         <Switch aria-describedby="quiet-hours-help" checked={quiet.enabled} onCheckedChange={(enabled) => change({ ...quiet, enabled })} />
@@ -74,7 +75,9 @@ export function useQuietHoursOffer(): () => Promise<void> {
       action: {
         label: "Turn on",
         onClick: () => save.mutate({ enabled: true, from: "23:00", to: "08:00" }, {
-          onSuccess: () => toast("Quiet hours are on, 23:00 to 08:00. Change them in Settings › Notifications."),
+          // the way to change them only when not already there (notifications-cold.md, "Quiet hours copy")
+          onSuccess: () => toast(window.location.pathname.startsWith("/settings/notifications")
+            ? "Quiet hours are on, 23:00 to 08:00." : "Quiet hours are on, 23:00 to 08:00. Change them in Settings › Notifications."),
           onError: () => toast.error(SAVE_FAILED),
         }),
       },

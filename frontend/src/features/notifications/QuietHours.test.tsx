@@ -26,7 +26,7 @@ describe("Quiet hours in Settings (#1315)", () => {
     wrap(<QuietHoursCard />);
     const toggle = await screen.findByRole("switch", { name: /Quiet hours/ });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
-    expect(screen.getByText(/Security notices still come through\./)).toBeTruthy();
+    expect(screen.getByText("Phone notifications and sounds wait until quiet hours end. Everything still shows in the bell. Security notices still come through.")).toBeTruthy();
     expect(screen.queryByLabelText("From")).toBeNull();
     fireEvent.click(toggle);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-settings",
@@ -63,6 +63,7 @@ describe("the offer after turning push on (#1315)", () => {
     options.action.onClick();
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-settings",
       { body: { quietHours: { enabled: true, from: "23:00", to: "08:00" } } }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Quiet hours are on, 23:00 to 08:00. Change them in Settings › Notifications."));
 
     vi.mocked(toast).mockClear();
     fireEvent.click(screen.getByRole("button", { name: "push turned on" }));
