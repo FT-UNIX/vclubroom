@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { preloadRemoveWithReasonDialog, RemoveWithReasonDialog, ReportButton } from "@/features/reports";
@@ -16,7 +16,7 @@ import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { useDraftText, writeDraft } from "@/shared/chat/placeDrafts";
+import { useDraftText } from "@/shared/chat/placeDrafts";
 import { discardDraft } from "@/shared/chat/discardDraft";
 
 /** FUB-1: where a post's new comment, or a reply to one of its comments, is kept as a draft. */
@@ -35,6 +35,7 @@ export function Comments({ post }: { post: Post }) {
   // One mutation for the thread: it stays mounted when the reply box closes, so the error toast still runs.
   const add = useAddComment(postId, post.channelId ?? "");
   const [replyTo, setReplyTo] = useState<string | null>(null);
+  const refocus = useRef<string | null>(null);
   const remove = useDeleteComment(postId);
   const undo = useUndoable();              // E57-S03: your own comment without replies goes at once, with Undo
   const comments = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((c) => !undo.isHidden(c.id ?? ""));
@@ -45,10 +46,8 @@ export function Comments({ post }: { post: Post }) {
   const canWrite = !post.readOnly && !post.deleted;
 
   function send(body: string, parentId: string | undefined, clear: () => void) {
-    add.mutate({ body, parentId }, {
+    add.mutate({ body, parentId, draft: commentDraft(postId, parentId) }, {   // the hook clears the draft (#1359 review)
       onSuccess: () => {
-        // #1359 review: here, not only through clear(): a reply's box has closed by now, and its own effect never runs
-        writeDraft(commentDraft(postId, parentId), "");
         clear();
         setReplyTo(null);
       },
@@ -78,11 +77,13 @@ export function Comments({ post }: { post: Post }) {
                   <div className="ml-4 pl-3">
                     <CommentBox label="Write a reply" draft={commentDraft(postId, comment.id)} busy={add.isPending} autoFocus
                                 onCancel={(text) => discardDraft(commentDraft(postId, comment.id), text, "Reply discarded.",
-                                  { close: () => setReplyTo(null), reopen: () => setReplyTo(comment.id ?? null) })}
+                                  { close: () => { refocus.current = comment.id ?? null; setReplyTo(null); }, reopen: () => setReplyTo(comment.id ?? null) })}
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
-                  <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setReplyTo(comment.id ?? null)}>Reply</Button>
+                  <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setReplyTo(comment.id ?? null)}
+                          // PT-6: after Cancel, focus goes back to the Reply that opened the box
+                          ref={(button) => { if (button && refocus.current === comment.id) { refocus.current = null; button.focus(); } }}>Reply</Button>
                 ))}
               </li>
             );
