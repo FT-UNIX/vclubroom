@@ -3,7 +3,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
-import { uploadMedia } from "@/features/media";
+import { fileProblem, IMAGE_ACCEPT, PICTURE_HINT, tooBig, uploadMedia, UploadTooLarge } from "@/features/media";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
@@ -28,6 +28,7 @@ export function ProfilePictureForm() {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);     // IV14-1: at the picker, before anything uploads
   const source = picture?.source ?? "INITIALS";
   const failed = (e: Error) => toastError(e, "change your picture");
 
@@ -50,7 +51,7 @@ export function ProfilePictureForm() {
       setFile(null);
       toast.success("Picture updated.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't upload the picture.");
+      toast.error(e instanceof UploadTooLarge ? tooBig(cropped.name, "image") : "Couldn't upload the picture. Try again.");
     } finally {
       setUploading(false);
     }
@@ -95,11 +96,19 @@ export function ProfilePictureForm() {
           )}
         </div>
       </div>
+      {problem && <p role="alert" className="text-sm text-destructive-ink">{problem}</p>}
       <p className="text-xs text-muted-foreground">
-        Pictures follow the <Link to="/rules" className="text-link underline underline-offset-4">community rules</Link>.
+        {PICTURE_HINT} Pictures follow the <Link to="/rules" className="text-link underline underline-offset-4">community rules</Link>.
       </p>
-      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Picture file"
-             onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+      <input ref={input} type="file" accept={IMAGE_ACCEPT} className="hidden" aria-label="Picture file"
+             onChange={(e) => {
+               const picked = e.target.files?.[0] ?? null;
+               e.target.value = "";
+               // IV14-1 (PT-32): a too-big or wrong file is refused here, never uploaded in full on a phone first
+               const wrong = picked && fileProblem(picked, true);
+               setProblem(wrong || null);
+               setFile(wrong ? null : picked);
+             }} />
       <PictureCropDialog file={file} saving={uploading} onCancel={() => setFile(null)} onSave={(cropped) => void save(cropped)} />
     </section>
   );

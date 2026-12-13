@@ -63,7 +63,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
             </Button>
           </div>
         )}
-        <MediaPicker key={pickerKey} purpose="PROFILE_BANNER" accept="image/*" max={1}
+        <MediaPicker key={pickerKey} purpose="PROFILE_BANNER" max={1}
                      onChange={(ids, busy) => { setUploading(busy); if (ids[0]) setBanner(ids[0]); }} />
         <p className="text-xs text-muted-foreground">Without a banner, your profile's header uses your accent colour.</p>
       </fieldset>

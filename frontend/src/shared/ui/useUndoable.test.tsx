@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropHeldSends } from "@/shared/lib/heldSends";
 import { useUndoable } from "./useUndoable";
 import { lastUndoToast } from "./undoTesting";
 
@@ -82,5 +83,18 @@ describe("useUndoable (E57-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove b" }));
     window.dispatchEvent(new Event("pagehide"));
     expect(commit).toHaveBeenCalledWith("b");
+  });
+
+  it("drops what's waiting, unsent, when the person changes (#1398): not on the reload's pagehide, nor when its toast goes", () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<List commit={commit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
+    const shown = lastUndoToast(toast);
+    dropHeldSends();
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");
+    window.dispatchEvent(new Event("pagehide"));
+    shown.expire();
+    unmount();
+    expect(commit).not.toHaveBeenCalled();
   });
 });
