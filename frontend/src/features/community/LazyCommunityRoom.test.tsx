@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reloadForUpdate } from "@/shared/lib/appUpdate";
+import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
 import { CommunityRoom } from "./LazyCommunityRoom";
 
 vi.mock("./CommunityRoom", () => { throw new TypeError("Failed to fetch dynamically imported module"); });
-vi.mock("@/shared/lib/appUpdate", () => ({ noteStaleCode: vi.fn(), reloadForUpdate: vi.fn() }));
+vi.mock("@/shared/lib/appUpdate", () => ({ noteStaleCode: vi.fn() }));
+vi.mock("@/shared/lib/useAppUpdate", () => ({ reloadForUpdate: vi.fn() }));
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 

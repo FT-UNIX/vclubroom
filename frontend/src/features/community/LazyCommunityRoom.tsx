@@ -1,5 +1,5 @@
 import { type ComponentProps, type ComponentType, useEffect, useState } from "react";
-import { reloadForUpdate } from "@/shared/lib/appUpdate";
+import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
 import { lazyPart, StaleCode } from "@/shared/lib/lazyPart";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/ErrorState";
