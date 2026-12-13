@@ -38,7 +38,6 @@ export function ConversationPage() {
   usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
 
   const list = flatten(messages.data);
-  const lastId = list.at(-1)?.id;
   const react = useReactToDirectMessage(id);
 
   // Where I had stopped, captured once per conversation before anything marks it read.
@@ -46,10 +45,6 @@ export function ConversationPage() {
     if (conversation && stoppedAt?.id !== id) setStoppedAt({ id, at: conversation.lastReadMessageId ?? null });
   }, [conversation, id, stoppedAt?.id]);
 
-  // What's on screen is read: the newest message shown, now and whenever a new one arrives.
-  useEffect(() => {
-    if (typeof lastId === "number") markRead(lastId);
-  }, [lastId, markRead]);
 
   if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
   if (error instanceof ApiError && error.status === 404) {
@@ -101,6 +96,8 @@ export function ConversationPage() {
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
     <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={header}
+                // #1084 (LU-9): read only once seen, at the bottom of a visible tab; never behind the pill
+                onSeen={markRead}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
                 older={{ has: !!messages.hasNextPage, loading: messages.isFetchingNextPage, load: messages.fetchNextPage }}
                 // E27-S03: who joined, left, was removed, or renamed it

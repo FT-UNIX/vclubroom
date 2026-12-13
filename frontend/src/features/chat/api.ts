@@ -57,6 +57,9 @@ export function useChatLive(channelId: string, onCreated?: (message: ChatMessage
     } else if (type !== "typing") {                            // an older server's typing here isn't a message (#1334)
       replaceMessage(queryClient, channelId, payload);
     }
+  }, {
+    // #1084 (LU-20): once listening, ask again, for what was sent between the first load and the subscription
+    resync: () => void queryClient.invalidateQueries({ queryKey: chatKeys.allMessages(channelId) }),
   });
   // E40-S01, #1334: who's typing comes on my own queue, so the server can leave out people across a block either way
   useTopic<{ channelId?: string; user?: Typist }>(channelId && onTyping ? "/user/queue/chat" : null, ({ type, payload }) => {
