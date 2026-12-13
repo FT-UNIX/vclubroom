@@ -5,9 +5,10 @@
     "frontend",
     "web"
   ],
-  "//typescript": "E43-S09 (#707): frontend/ and web/ type-check and build with TypeScript 7 (their own devDependency). typescript-eslint still declares typescript <6.1, so the linter gets TypeScript 6 on purpose: this root pin plus the override below. scripts/lint-parser-check.mjs fails CI if the two drift. Drop both, with the check and the Dependabot ignore, once typescript-eslint supports TypeScript 7 (#714).",
+  "//typescript": "E43-S09 (#707): frontend/ and web/ type-check and build with TypeScript 7 (their own devDependency). typescript-eslint still declares typescript <6.1, so the linter gets TypeScript 6 on purpose: this root pin plus the override below. scripts/lint-parser-check.mjs fails CI if the two drift. typescript-eslint is a root devDependency too (#1225), so npm hoists one copy next to TypeScript 6; without it, a bump in the workspaces nested it beside their TypeScript 7 (Dependabot's npm group, #320). Keep its range in step with frontend/ and web/. Drop the pin, the override, this root typescript-eslint, the check and the Dependabot ignore once typescript-eslint supports TypeScript 7 (#714).",
   "devDependencies": {
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
   },
   "overrides": {
     "typescript-eslint": {
