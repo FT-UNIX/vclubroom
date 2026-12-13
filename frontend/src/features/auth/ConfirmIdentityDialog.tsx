@@ -38,7 +38,8 @@ export function ConfirmIdentityDialog() {
       setBusy(false);
       setValue("");
       if (caught instanceof ApiError && caught.code === "PROOF_REQUIRED") { setNeeds42(true); return; }
-      setError(caught instanceof Error ? caught.message : "That didn't work. Try again.");
+      // WQ-9: never the server's words (failure-copy.md WRONG_PASSWORD; a code as on SecondFactorPage)
+      setError(withCode ? "That code didn't work. Try again." : "That's not your password.");
     }
   }
 
@@ -53,7 +54,7 @@ export function ConfirmIdentityDialog() {
         <DialogHeader>
           <DialogTitle>Confirm it's you</DialogTitle>
           <DialogDescription>
-            {needs42 ? "Log in with 42 again to confirm it's you. Then do it once more." : "This is a sensitive change. Enter your password or a two-factor code."}
+            {needs42 ? "Log in with 42 again to confirm it's you. You'll come back here to finish." : "This is a sensitive change. Enter your password or a two-factor code."}
           </DialogDescription>
         </DialogHeader>
         {needs42 ? (

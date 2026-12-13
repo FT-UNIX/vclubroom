@@ -33,9 +33,11 @@ describe("confirm it's you (SD-2, #1188)", () => {
     act(() => { result = confirmed(() => Promise.reject(again())); });
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "nope" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("That password isn't right.");
+    expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
     fireEvent.click(screen.getByRole("button", { name: "Use a two-factor code" }));
-    expect(screen.getByLabelText("Two-factor or recovery code")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Two-factor or recovery code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("That code didn't work. Try again."));   // WQ-9
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await expect(result).rejects.toMatchObject({ code: "SIGN_IN_AGAIN" });
   });
