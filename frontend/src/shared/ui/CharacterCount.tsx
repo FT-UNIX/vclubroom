@@ -5,10 +5,11 @@ import { cn } from "@/shared/lib/utils";
 const number = new Intl.NumberFormat("en-GB");
 
 /**
- * A text's length as the server counts it (Rust's chars().count()): characters as people count them, so "🦆" is one,
- * not two UTF-16 units (FM-1, #1355). Pass it to CharacterCount, counterShown and overLimitError.
+ * A text's length against a server limit (FM-1, #1355): UTF-16 units, as the Java API counts (AuditReasons, @Size).
+ * The Rust API counts characters, which is never more, so a text the counter allows is never refused by either; an
+ * emoji counts as two until Java is off. Pass it to CharacterCount, counterShown and overLimitError.
  */
-export const textLength = (text: string) => [...text].length;
+export const textLength = (text: string) => text.length;
 
 /** PT-31: the field error for long text that's over its limit ("Use 500 characters or fewer. You're 23 over."). */
 export function overLimitError(length: number, limit: number): string | null {

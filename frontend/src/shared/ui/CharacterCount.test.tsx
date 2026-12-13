@@ -50,9 +50,9 @@ describe("PT-31 counter", () => {
     expect(status.firstChild).toBe(node);
   });
 
-  it("counts characters as people do, and as the server does (FM-1, #1355)", () => {
-    expect(textLength("🦆".repeat(3))).toBe(3);                              // three ducks, though six UTF-16 units
-    expect(overLimitError(textLength("🦆".repeat(3)), 3)).toBeNull();
+  it("counts as strictly as the strictest server, so nothing it allows is refused (FM-1, #1355)", () => {
+    expect(textLength("🦆".repeat(3))).toBe(6);                              // UTF-16 units, as Java counts
+    expect(overLimitError(textLength("🦆".repeat(3)), 6)).toBeNull();
     expect(overLimitError(textLength("abcd"), 3)).toBe("Use 3 characters or fewer. You're 1 over.");
   });
 });
