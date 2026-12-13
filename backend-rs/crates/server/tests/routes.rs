@@ -281,6 +281,7 @@ async fn every_api_route_declares_its_access() {
     let (events_read, events_write) = (Access::Scope(Scope::EventsRead), Access::Scope(Scope::EventsWrite));
     let media_write = Access::Scope(Scope::MediaWrite);
     let (forum_read, forum_write) = (Access::Scope(Scope::ForumRead), Access::Scope(Scope::ForumWrite));
+    let (chat_read, chat_write) = (Access::Scope(Scope::ChatRead), Access::Scope(Scope::ChatWrite));
     assert_eq!(
         listed,
         [
@@ -419,6 +420,15 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/messaging", session),
             ("PUT", "/api/me/messaging", session),
             ("GET", "/api/users/{userId}/can-message", session),
+            ("GET", "/api/channels/{channelId}/messages", chat_read), // club chat (E61-S09b)
+            ("POST", "/api/channels/{channelId}/messages", chat_write),
+            ("PUT", "/api/channels/{channelId}/messages/read", chat_write),
+            ("POST", "/api/channels/{channelId}/typing", session),
+            ("GET", "/api/clubs/{clubId}/chat-unread", chat_read),
+            ("PATCH", "/api/messages/{messageId}", chat_write),
+            ("DELETE", "/api/messages/{messageId}", chat_write),
+            ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
         ]
     );
 }
