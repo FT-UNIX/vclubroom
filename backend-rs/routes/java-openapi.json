@@ -3129,6 +3129,32 @@
         },
         "type" : "object"
       },
+      "MyJoinRequest" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "clubId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "MyName" : {
         "properties" : {
           "changeableFrom" : {
@@ -12112,6 +12138,33 @@
           "bearer" : [ "clubs:read" ]
         } ],
         "tags" : [ "goal-calendar-controller" ]
+      }
+    },
+    "/api/me/join-requests" : {
+      "get" : {
+        "description" : "Token scope: `clubs:read`.",
+        "operationId" : "myJoinRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MyJoinRequest"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "bearer" : [ "clubs:read" ]
+        } ],
+        "tags" : [ "membership-controller" ]
       }
     },
     "/api/me/look" : {
