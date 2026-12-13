@@ -21,6 +21,9 @@ export type ConfirmReason = {
   limit?: number;
 };
 
+/** F384-2: what an empty required reason says, in the dialog and in forms that ask one themselves. */
+export const REASON_MISSING = "Add a reason.";
+
 /** U-21: the reason that goes in the audit log, which only admins read. */
 export const AUDIT_REASON: ConfirmReason = {
   label: "Reason", hint: "Only admins see it, in the Audit log.", required: true, placeholder: "Why?",
@@ -116,7 +119,7 @@ export function ConfirmDialog({
                       aria-invalid={missing || !!tooLong || undefined} aria-required={asked.required || undefined}
                       aria-describedby={[missing && `${id}-missing`, tooLong && `${id}-long`, asked.hint && `${id}-hint`, counterShown(text.trim().length, limit) && `${id}-count`]
                         .filter(Boolean).join(" ") || undefined} />
-            {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">Add a reason.</span>}
+            {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">{REASON_MISSING}</span>}
             {tooLong && <span id={`${id}-long`} className="text-xs font-medium text-destructive-ink">{tooLong}</span>}
             {/* Q-6: the counter and the check measure the same, the reason as sent (trimmed) */}
             <CharacterCount id={`${id}-count`} length={text.trim().length} limit={limit} />

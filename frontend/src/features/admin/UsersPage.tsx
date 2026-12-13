@@ -8,7 +8,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { CharacterCount, counterShown, overLimitError } from "@/shared/ui/CharacterCount";
-import { AUDIT_REASON, ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { AUDIT_REASON, ConfirmDialog, REASON_MISSING } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -200,7 +200,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
 
   function onCreate() {
     if (admin) {
-      const problem = !reason.trim() ? "Add a reason." : overLimitError(reason.trim().length, REASON_LIMIT);
+      const problem = !reason.trim() ? REASON_MISSING : overLimitError(reason.trim().length, REASON_LIMIT);
       if (problem) {
         setReasonError(problem);
         document.getElementById("new-admin-reason")?.focus();

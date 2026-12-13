@@ -30,4 +30,17 @@ describe("PT-31 counter", () => {
     expect(overLimitError(5023, 5000)).toBe("Use 5,000 characters or fewer. You're 23 over.");
     expect(overLimitError(500, 500)).toBeNull();
   });
+
+  it("isn't re-read on each keystroke past the limit (F384-3)", () => {
+    const { rerender } = render(<CharacterCount id="c" length={490} limit={500} />);
+    rerender(<CharacterCount id="c" length={501} limit={500} />);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("1 characters over");
+    const node = status.firstChild;
+    rerender(<CharacterCount id="c" length={505} limit={500} />);
+    rerender(<CharacterCount id="c" length={523} limit={500} />);
+    expect(status.textContent).toBe("1 characters over");                    // the visible counter moves on; the live region doesn't
+    expect(status.firstChild).toBe(node);
+  });
 });
+
