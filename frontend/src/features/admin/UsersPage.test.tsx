@@ -97,7 +97,7 @@ describe("UsersPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "omar" } });
+    fireEvent.change(within(dialog).getByLabelText("Clubroom name"), { target: { value: "omar" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
     fireEvent.click(within(dialog).getByRole("switch", { name: "Admin" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
