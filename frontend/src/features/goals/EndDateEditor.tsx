@@ -25,7 +25,9 @@ export function EndDateEditor({ goal, onClose }: { goal: Goal; onClose: () => vo
   const [asking, setAsking] = useState(false);
   const next = ends === "DATE" ? endsOn : null;
   const busy = change.isPending;                         // FC2-5: aria-disabled while it saves, so focus stays
+  const nextDay = next ? formatClubDay(next, today) : "";   // the dialog is there while the date is still being typed
 
+  // errors: the second .then handler shows them, under the field or as a toast (GF-3)
   const save = () => change.mutateAsync({ endsOn: next }).then(
     () => { toast.success("End date changed."); onClose(); },
     (err: unknown) => {
@@ -54,8 +56,8 @@ export function EndDateEditor({ goal, onClose }: { goal: Goal; onClose: () => vo
     </form>
     <ConfirmDialog open={asking} tone="default" confirmLabel="Change end date" busyLabel="Changing…"
                      title={goal.endsOn
-                       ? `End ${goal.title} on ${formatClubDay(next ?? "", today)} instead of ${formatClubDay(goal.endsOn, today)}?`
-                       : `End ${goal.title} on ${formatClubDay(next ?? "", today)}?`}
+                       ? `End ${goal.title} on ${nextDay} instead of ${formatClubDay(goal.endsOn, today)}?`
+                       : `End ${goal.title} on ${nextDay}?`}
                      description="It ends at the end of that day. Nobody can check in after it."
                      onClose={() => setAsking(false)} onConfirm={save} />
   </>);
