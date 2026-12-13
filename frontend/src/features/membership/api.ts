@@ -2,6 +2,7 @@ import { keepPreviousData, type QueryClient, useInfiniteQuery, useMutation, useQ
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { membershipKeys } from "./keys";
+import { noteOwnRolesChange } from "./ownRoleChanges";
 
 export type MemberSummary = components["schemas"]["MemberSummaryResponse"];
 export type MembershipView = components["schemas"]["MembershipView"];
@@ -190,7 +191,9 @@ export function useSaveRole(clubId: string) {
     mutationFn: async ({ roleId, body }: { roleId?: string; body: RoleInput }) => (roleId
       ? await api.PATCH("/api/clubs/{clubId}/roles/{roleId}", { params: { path: { clubId, roleId } }, body })
       : await api.POST("/api/clubs/{clubId}/roles", { params: { path: { clubId } }, body })).data as ClubRole,
-    onSuccess: () => refreshClub(queryClient, clubId),
+    // F424-1: the membership push may come before this answer, so from the press and again from the answer
+    onMutate: () => noteOwnRolesChange(clubId),
+    onSuccess: () => { noteOwnRolesChange(clubId); return refreshClub(queryClient, clubId); },
   });
 }
 
@@ -200,7 +203,9 @@ export function useDeleteRole(clubId: string) {
     mutationFn: async (roleId: string) => {
       await api.DELETE("/api/clubs/{clubId}/roles/{roleId}", { params: { path: { clubId, roleId } } });
     },
-    onSuccess: () => refreshClub(queryClient, clubId),
+    // F424-1: the membership push may come before this answer, so from the press and again from the answer
+    onMutate: () => noteOwnRolesChange(clubId),
+    onSuccess: () => { noteOwnRolesChange(clubId); return refreshClub(queryClient, clubId); },
   });
 }
 
@@ -210,7 +215,9 @@ export function useAssignRoles(clubId: string) {
     mutationFn: async ({ userId, roleIds }: { userId: string; roleIds: string[] }) => {
       await api.PUT("/api/clubs/{clubId}/members/{userId}/roles", { params: { path: { clubId, userId } }, body: { roleIds } });
     },
-    onSuccess: () => refreshClub(queryClient, clubId),
+    // F424-1: the membership push may come before this answer, so from the press and again from the answer
+    onMutate: () => noteOwnRolesChange(clubId),
+    onSuccess: () => { noteOwnRolesChange(clubId); return refreshClub(queryClient, clubId); },
   });
 }
 

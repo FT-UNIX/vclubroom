@@ -3,6 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MembershipLive } from "./MembershipLive";
+import { noteOwnRolesChange, OWN_CHANGE_MS } from "./ownRoleChanges";
 
 const live = vi.hoisted(() => ({ handler: null as null | ((envelope: { type: string; payload: unknown }) => void), destination: "" }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
@@ -26,6 +27,18 @@ describe("membership pushes (CM2-1, #1079)", () => {
     live.handler!({ type: "membership.changed", payload: { clubId: "c1" } });
     expect(client.getQueryState(["club", "c1", "membership", "me"])?.isInvalidated).toBe(true);
     expect(client.getQueryState(["club", "c2", "membership", "me"])?.isInvalidated).toBe(false);
+    expect(toast).toHaveBeenCalledWith("Your role in Robot Lab changed.");
+  });
+
+  it("says nothing about my own change for 5 s after this tab saved roles (F424-1)", () => {
+    const client = new QueryClient();
+    client.setQueryData(["club", "robot-lab"], { id: "c3", name: "Robot Lab" });
+    render(<QueryClientProvider client={client}><MembershipLive /></QueryClientProvider>);
+    noteOwnRolesChange("c3");
+    live.handler!({ type: "membership.changed", payload: { clubId: "c3" } });
+    expect(toast).not.toHaveBeenCalled();
+    noteOwnRolesChange("c3", Date.now() - OWN_CHANGE_MS);
+    live.handler!({ type: "membership.changed", payload: { clubId: "c3" } });
     expect(toast).toHaveBeenCalledWith("Your role in Robot Lab changed.");
   });
 
