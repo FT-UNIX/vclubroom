@@ -1,4 +1,5 @@
 import { InboxIcon } from "lucide-react";
+import { Link } from "@/shared/navigation";
 import { formatRelative } from "@/shared/lib/dates";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -24,7 +25,8 @@ export function MyClubRequests() {
         {requests?.map((club) => (
           <div key={club.id} className="space-y-1 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium">{club.name}</span>
+              {/* R3E-1: the founder can open their pending or rejected club (BR-03) */}
+              <Link to={`/c/${club.slug}`} className="font-medium text-link hover:underline">{club.name}</Link>
               <StatusBadge status={club.status as ClubStatus} />
             </div>
             {club.createdAt && <p className="text-xs text-muted-foreground">Requested <span suppressHydrationWarning>{formatRelative(club.createdAt)}</span></p>}
