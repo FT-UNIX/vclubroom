@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { logout } from "./logout";
+import { endSessionHere } from "./sessionEnd";
 import { resumesOnServer } from "./returnTo";
 
 /** Whether this browser's sign-in waits for a code (E23-S02). */
@@ -102,8 +103,7 @@ export function SecondFactorPage() {
 
   async function signOut() {
     await logout().catch(() => undefined);
-    queryClient.clear();                     // nothing cached in this tab survives a sign-out
-    queryClient.setQueryData(["auth", "two-factor"], false);
+    endSessionHere(false);                   // #1188: every tab, then a full load of Log in, nothing kept in memory
   }
 
   return (

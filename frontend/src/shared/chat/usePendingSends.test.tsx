@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { SEND_TIMEOUT_MS, usePendingSends } from "./usePendingSends";
 
 afterEach(cleanup);
@@ -115,5 +116,20 @@ describe("usePendingSends (E58-S02)", () => {
     act(() => { window.dispatchEvent(new Event("online")); });
     expect(screen.getByText(/hello sending/)).toBeTruthy();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("never sends A's unsent message as B, nor gives it back to B (#1188, shared computers)", async () => {
+    setSignedInAs("u-a");
+    const send = vi.fn<(body: string, nonce: string) => Promise<void>>(() => Promise.reject(new TypeError("Failed to fetch")));
+    const { unmount } = render(<Outbox send={send} text="from A" />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(/from A failed/)).toBeTruthy();
+    unmount();                                                   // A logs out from the menu
+    act(() => setSignedInAs(null));
+    act(() => setSignedInAs("u-b"));                             // B logs in with a password, in the same tab
+    render(<Outbox send={send} text="from B" />);
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    expect(send).toHaveBeenCalledTimes(1);                       // only A's own try, never again as B
+    expect(screen.queryByText(/from A/)).toBeNull();
   });
 });

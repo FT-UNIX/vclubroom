@@ -7,7 +7,7 @@ import { personalKey, setSignedInAs } from "./signedInAs";
  */
 const PREFIX = "clubroom:u:";
 /** Keys from before #1188, not tied to a person: wiped with the rest. */
-const OLD = ["clubroom.draft.", "clubroom.reply.", "clubroom:recent-emoji:", "people-moved-hint"];
+const OLD = ["clubroom.draft.", "clubroom.reply.", "clubroom:recent-emoji:", "people-moved-hint", "clubroom.quietNudge."];
 
 /**
  * Who is logged in comes from signedInAs (F408-1), which followSessionAcrossTabs keeps to ["me"]: one person for drafts,
