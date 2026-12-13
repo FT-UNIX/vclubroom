@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
-import { ApiError, type ProblemDetail } from "./errors";
+import { ApiError, type ProblemDetail, waitWords } from "./errors";
 import { noteServerVersion, VERSION_HEADER } from "@/shared/lib/appUpdate";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -31,8 +31,10 @@ export const errorMiddleware: Middleware = {
     if (response.ok) return response;
     const problem = (await response.clone().json().catch(() => null)) as ProblemDetail | null;
     if (response.status === 429) {                       // E25-S03: say what to do, in the app's words
+      const retryAfter = Number(response.headers.get("Retry-After"));
       throw new ApiError(429, { ...problem, status: 429, code: problem?.code ?? "RATE_LIMITED",
-        detail: slowDown(response.headers.get("Retry-After")) });
+        detail: slowDown(response.headers.get("Retry-After")),
+        retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined });
     }
     throw new ApiError(response.status, problem);
   },
@@ -41,10 +43,7 @@ export const errorMiddleware: Middleware = {
 /** The message for a 429: how long to wait, from Retry-After (seconds), when the server says. */
 export function slowDown(retryAfter: string | null): string {
   const seconds = Number(retryAfter);
-  if (!Number.isFinite(seconds) || seconds <= 0) return "You're going a bit fast. Wait a moment, then try again.";
-  if (seconds < 90) return `You're going a bit fast. Try again in ${Math.ceil(seconds)} second${Math.ceil(seconds) === 1 ? "" : "s"}.`;
-  const minutes = Math.ceil(seconds / 60);
-  return `You're going a bit fast. Try again in ${minutes} minutes.`;
+  return waitWords(Number.isFinite(seconds) ? seconds : undefined);         // the limits pass's RATE_LIMITED words
 }
 
 /**

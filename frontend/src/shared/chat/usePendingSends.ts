@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { failureText } from "@/shared/api/errors";
 import { newNonce } from "@/shared/lib/nonce";
 import { readOutbox, writeOutbox } from "./placeDrafts";
 
@@ -55,9 +56,12 @@ const sending = new Set<string>();
 /** Bumped by forgetOutboxes, so a send from before it can't touch what came after. */
 let generation = 0;
 
+/** No answer in time: there's no reason to give, so the row says just "Not sent." */
+const NO_ANSWER = new Error("no answer");
+
 function timed<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("")), SEND_TIMEOUT_MS);   // no reason to give: just "Not sent."
+    const timer = setTimeout(() => reject(NO_ANSWER), SEND_TIMEOUT_MS);
     promise.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
   });
 }
@@ -77,7 +81,7 @@ function pump(place: string) {
     update(place, (list) => list.filter((p) => p.nonce !== next.nonce));
   }, (e: unknown) => {
     if (mine !== generation) return;
-    const error = (e as Error)?.message ?? "";
+    const error = e === NO_ANSWER ? "" : failureText(e, { action: "send this" }).text;   // MG-1: words, never the raw error
     let after = false;
     update(place, (list) => list.map((p) => {
       if (p.nonce === next.nonce) { after = true; return { ...p, error }; }
@@ -145,7 +149,7 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
     /** The messages still sending, for useChatScroll's pendingKey: "" once each has been sent or has failed. */
     settlingKey: waiting.filter((p) => p.error === undefined).map((p) => p.nonce).join(" "),
     send: (payload: P) => deliver({ nonce: newNonce(), payload, createdAt: new Date().toISOString() }),
-    /** "3 messages not sent · Retry all" (PK-2). */
+    /** "3 messages not sent · Try all again" (PK-2). */
     failed: waiting.filter((p) => p.error !== undefined).length,
     retryAll: () => retryAll(at),
     retry: (nonce: string) => {

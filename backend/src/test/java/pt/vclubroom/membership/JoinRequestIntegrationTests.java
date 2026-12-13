@@ -96,6 +96,24 @@ class JoinRequestIntegrationTests {
             .andExpect(jsonPath("$", empty()));
     }
 
+    /** #1369: I see my requests still waiting, with the club; once answered they're gone from the list. */
+    @Test
+    void iSeeMyRequestsStillWaiting() throws Exception {
+        mvc.perform(get("/api/me/join-requests").with(user(student, false)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(1)))
+            .andExpect(jsonPath("$[0].clubId").value(clubId.toString()))
+            .andExpect(jsonPath("$[0].requestId").value(pendingRequestId()))
+            .andExpect(jsonPath("$[0].slug").isString())
+            .andExpect(jsonPath("$[0].name").value(org.hamcrest.Matchers.startsWith("Debate ")))
+            .andExpect(jsonPath("$[0].requestedAt").isString());
+        mvc.perform(get("/api/me/join-requests").with(user(founder, false))).andExpect(jsonPath("$", empty()));
+
+        mvc.perform(post("/api/clubs/{id}/join-requests/{rid}/reject", clubId, pendingRequestId()).with(user(founder, false)).with(xsrf(mvc)))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/me/join-requests").with(user(student, false))).andExpect(jsonPath("$", empty()));
+    }
+
     @Test
     void theOwnerRejects() throws Exception {
         mvc.perform(post("/api/clubs/{id}/join-requests/{rid}/reject", clubId, pendingRequestId()).with(user(founder, false)).with(xsrf(mvc)))

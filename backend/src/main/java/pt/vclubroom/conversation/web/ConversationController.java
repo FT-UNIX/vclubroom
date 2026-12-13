@@ -39,7 +39,13 @@ class ConversationController {
 
     record ReadUpTo(Long lastSeenMessageId) { }
 
-    record MayMessage(boolean allowed) { }
+    /**
+     * reason (#1351, PV-5), when not allowed: FRIENDS_ONLY when they only take messages from friends, NO_SHARED_CLUB when
+     * they also take them from people in their clubs but we share none (never which clubs); null across a block.
+     */
+    record MayMessage(boolean allowed,
+                      @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, allowableValues = {"FRIENDS_ONLY", "NO_SHARED_CLUB"})
+                      String reason) { }
 
     private final ConversationService conversations;
 
@@ -86,6 +92,23 @@ class ConversationController {
     ConversationView addConversationParticipant(@AuthenticationPrincipal AuthenticatedUser me,
                                                 @PathVariable("conversationId") UUID conversationId, @RequestBody AddPersonRequest request) {
         return conversations.addPerson(me.userId(), conversationId, request == null ? null : request.userId());
+    }
+
+    /** #1203 (PF-2): groups I've been asked back into. */
+    @GetMapping("/api/conversations/invites")
+    java.util.List<pt.vclubroom.conversation.application.GroupInviteView> groupInvites(@AuthenticationPrincipal AuthenticatedUser me) {
+        return conversations.invites(me.userId());
+    }
+
+    @PostMapping("/api/conversations/invites/{inviteId}/join")
+    ConversationView joinGroupInvite(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("inviteId") UUID inviteId) {
+        return conversations.acceptInvite(me.userId(), inviteId);
+    }
+
+    @PostMapping("/api/conversations/invites/{inviteId}/decline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void declineGroupInvite(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("inviteId") UUID inviteId) {
+        conversations.declineInvite(me.userId(), inviteId);
     }
 
     /** Removing myself is leaving. */
@@ -164,6 +187,7 @@ class ConversationController {
     /** For a profile's Message button: whether I may message them. */
     @GetMapping("/api/users/{userId}/can-message")
     MayMessage canMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
-        return new MayMessage(conversations.mayMessage(me.userId(), userId));
+        boolean allowed = conversations.mayMessage(me.userId(), userId);
+        return new MayMessage(allowed, allowed ? null : conversations.whyNot(me.userId(), userId));
     }
 }

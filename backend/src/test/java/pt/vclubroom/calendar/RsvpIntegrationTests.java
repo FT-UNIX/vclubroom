@@ -142,6 +142,13 @@ class RsvpIntegrationTests {
             .andExpect(jsonPath("$[*].user.displayName", contains("Ada Lopes", "Bob Martins")));              // going and interested
         mvc.perform(get("/api/events/{id}/attendees?status=NOT_GOING", id).with(user(ada, false)))
             .andExpect(jsonPath("$[*].user.displayName", contains("Dan Founder")));
+        // #1334 (VS-1): across a block the list leaves the person out, either way; the counts don't move.
+        send(put("/api/me/blocks/{id}", founder), ada, "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/events/{id}/attendees", id).with(user(founder, false)))
+            .andExpect(jsonPath("$[*].user.displayName", contains("Bob Martins")))
+            .andExpect(jsonPath("$[*].user.displayName", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("Ada Lopes"))));
+        mvc.perform(get("/api/events/{id}", id).with(user(founder, false))).andExpect(jsonPath("$.going").value(2));
+        send(delete("/api/me/blocks/{id}", founder), ada, "").andExpect(status().isNoContent());
         String from = start.minus(Duration.ofDays(1)).toString();
         String to = start.plus(Duration.ofDays(1)).toString();
         mvc.perform(get("/api/clubs/{id}/events", clubId).param("from", from).param("to", to).with(user(ada, false)))

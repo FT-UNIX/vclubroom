@@ -1,35 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { clearSessionEnded, markSessionEnded } from "@/shared/lib/sessionEnded";
+import { forgetKeptMe, keepMe, keptMe } from "@/shared/lib/sessionTabs";
 import type { components } from "@/shared/api/schema";
-import { noteSessionPerson } from "@/shared/chat/placeDrafts";
 
 export type Me = components["schemas"]["MeResponse"];
 
-/** EF-1 (#1136): the last person this tab knew, so a deploy's failed /api/me never looks like a logout. */
-const KEPT = "clubroom.me";
-
-function kept(): Me | undefined {
-  try {
-    const text = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(KEPT);
-    return text ? (JSON.parse(text) as Me) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function keep(me: Me | null) {
-  try {
-    if (me) sessionStorage.setItem(KEPT, JSON.stringify(me));
-    else sessionStorage.removeItem(KEPT);
-  } catch {
-    // storage full or blocked: the tab just doesn't remember
-  }
-}
-
 /** Logging out forgets the kept person at once, before /api/me answers 401. */
 export function forgetMe() {
-  keep(null);
+  forgetKeptMe();
 }
 
 /** No answer, a 5xx, a timeout or a 429: the server is busy or restarting, not saying who we are. */
@@ -44,25 +24,29 @@ export function isTransient(error: unknown): boolean {
  * See `useWhoAmI` for the three states.
  */
 export function useMe() {
+  const client = useQueryClient();
   return useQuery({
     queryKey: ["me"],
     queryFn: async (): Promise<Me | null> => {
       try {
         const { data } = await api.GET("/api/me");
         const me = data ?? null;
-        keep(me);
-        noteSessionPerson(me?.id ?? null);            // SO-1: who this page loaded as, for the drafts' one-time move
+        // F351-5: logged in again (here or in another tab, which shares the cookie): this tab's banner goes
+        if (data) clearSessionEnded();
+        keepMe(me);
         return me;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
-          keep(null);
-          noteSessionPerson(null);
+          forgetKeptMe();                                                // a reload after the end starts logged out
+          // EF-1 (#1221): the person known in this tab stays (no jump to Log in) and the shell says the session ended
+          const known = client.getQueryData<Me | null>(["me"]);
+          if (known) { markSessionEnded(); return known; }
           return null;
         }
         throw error;
       }
     },
-    initialData: kept,
+    initialData: () => keptMe() as Me | undefined,
     initialDataUpdatedAt: 0,                                         // kept is a guess: ask the server straight away
     staleTime: 5 * 60_000,
     retry: (_failures, error) => isTransient(error),

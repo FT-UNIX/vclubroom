@@ -54,7 +54,7 @@ describe("RevivalQueuePage", () => {
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Turn down" });
     fireEvent.click(confirm);                                     // no reason yet
-    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason.")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Nobody to run it yet" } });
     fireEvent.click(confirm);
 

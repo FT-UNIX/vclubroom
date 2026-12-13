@@ -43,12 +43,14 @@ public class MemberQueryService {
     private final UserDirectory users;
 
     private final pt.vclubroom.identity.api.Blocks blocks;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public MemberQueryService(MembershipRepository memberships, ClubRoleRepository roles,
                               JoinRequestRepository joinRequests, OwnershipInvitationRepository invitations,
                               ClubAuthorization authorization, ClubCatalog clubs, UserDirectory users,
-                              pt.vclubroom.identity.api.Blocks blocks) {
+                              pt.vclubroom.identity.api.Blocks blocks, org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.blocks = blocks;
+        this.jdbc = jdbc;
         this.memberships = memberships;
         this.roles = roles;
         this.joinRequests = joinRequests;
@@ -66,7 +68,16 @@ public class MemberQueryService {
         List<UserSummary> owners = users.findByIds(ownerIds).values().stream()
             .sorted(Comparator.comparing(UserSummary::displayName, String.CASE_INSENSITIVE_ORDER))
             .toList();
-        return new MemberSummary(memberships.countActive(clubId), owners);
+        // #1367 (R2C-38): the timeline (history module) records each OWNER_ADDED; read-only, like the feed reads events.
+        Map<UUID, java.time.Instant> since = new java.util.HashMap<>();
+        if (!ownerIds.isEmpty()) {
+            jdbc.query("""
+                select subject_id, max(occurred_at) as since from history.timeline_entries
+                where club_id = ? and type = 'OWNER_ADDED' and subject_id is not null group by subject_id""",
+                rs -> { since.put(rs.getObject("subject_id", UUID.class), rs.getTimestamp("since").toInstant()); }, clubId);
+        }
+        return new MemberSummary(memberships.countActive(clubId), owners,
+            owners.stream().map(o -> new MemberSummary.OwnerSince(o.id(), since.get(o.id()))).toList());
     }
 
     /**
@@ -127,6 +138,19 @@ public class MemberQueryService {
     }
 
     /** My clubs, by name, with my roles in each. */
+    /** #1369: my join requests still waiting, newest first, for clubs that still exist. */
+    @Transactional(readOnly = true)
+    public List<MyJoinRequest> myPendingJoinRequests(Actor actor) {
+        List<pt.vclubroom.membership.domain.JoinRequest> mine = joinRequests.findByUserIdAndStatusOrderByCreatedAtDesc(
+            actor.userId(), pt.vclubroom.membership.domain.JoinRequestStatus.PENDING);
+        Map<UUID, ClubSnapshot> clubById = clubs.findByIds(mine.stream().map(pt.vclubroom.membership.domain.JoinRequest::clubId).toList());
+        Map<UUID, String> pictures = clubs.avatarUrls(clubById.keySet());
+        return mine.stream().filter(r -> clubById.containsKey(r.clubId())).map(r -> {
+            ClubSnapshot club = clubById.get(r.clubId());
+            return new MyJoinRequest(r.id(), club.id(), club.slug(), club.name(), pictures.get(club.id()), r.createdAt());
+        }).toList();
+    }
+
     public List<MyClubMembership> myMemberships(Actor actor) {
         List<Membership> mine = memberships.findActiveOfUser(actor.userId());
         Map<UUID, ClubSnapshot> clubById = clubs.findByIds(mine.stream().map(Membership::clubId).toList());

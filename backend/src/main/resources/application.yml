@@ -237,3 +237,4 @@ app:
       token: ${TICKETS_FORGEJO_TOKEN:}
       repository: vclubroom/support
       development: vclubroom/vclubroom   # tickets can be linked to its issues (E18-S03)
+      staff-team: staff                  # #1428: the organisation's team whose members' /reply reaches reporters

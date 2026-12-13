@@ -3,6 +3,7 @@ import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
 import { useBlocks } from "@/features/profiles";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   MAX_MESSAGE_LENGTH, type RoomMessage, type Topic, useCommunityModeration, useDeleteRoomMessage, useEditRoomMessage, useReactToRoomMessage,
   useRemoveRoomMessage, useRoomHistory, useSendRoomMessage,
@@ -18,7 +19,8 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const { data: me } = useMe();
   const { data: blocks } = useBlocks();
   const blocked = useMemo(() => new Set((blocks ?? []).map((b) => b.person?.id)), [blocks]);
-  const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useRoomHistory(slug);
+  const history = useRoomHistory(slug);
+  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage, refetch } = history;
   const [live, setLive] = useState<RoomMessage[]>([]);
   const send = useSendRoomMessage(slug);
   const edit = useEditRoomMessage();
@@ -33,7 +35,9 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const keep = (message: RoomMessage | undefined) => {
     if (message) setLive((current) => [...current.filter((m) => m.id !== message.id), message]);
   };
-  useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload));
+  // #1084 (LU-20): once listening, the history asks again, for what was said before the subscription
+  useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload),
+    { resync: () => void refetch() });
 
   // History pages come newest page first; each page is oldest first. Live copies replace their history copies.
   const messages = useMemo(() => {
@@ -44,10 +48,12 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   }, [data, live, blocked]);
   const mine = (m: RoomMessage) => !!me?.id && m.author?.id === me.id;
 
+  // IV2-3: a failed load says so with Try again, never "No messages yet"
+  const failed = failedLoad(history, "the room's messages");
+  if (failed) return failed;
   return (
     // One thread per room (#951): its draft, reply and unsent messages stay its own
     <ChatThread key={slug} label={`${topic.name} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
-                failed={isError && !data ? { retry: refetch, retrying: isRefetching } : undefined}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
                 scrollProps={{ role: "log", "aria-live": "polite", "aria-label": `${topic.name} room` }}
                 write={{
