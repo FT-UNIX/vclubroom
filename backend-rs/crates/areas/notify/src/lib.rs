@@ -183,7 +183,7 @@ async fn save_settings(
     Me(me): Me,
     Body(new): Body<push::SettingsChange>,
 ) -> Result<Json<push::Settings>, ApiProblem> {
-    if let Some(Some(zone)) = &new.time_zone
+    if let push::ZoneChange::Set(zone) = &new.time_zone
         && !push::known_zone(zone)
     {
         return Err(Problem::validation_failed(vec![domain::problem::FieldError {

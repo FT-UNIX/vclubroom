@@ -209,14 +209,14 @@ async fn message_text_can_stay_off_the_lock_screen() {
     let mut c = pool.acquire().await.unwrap();
     assert!(push::settings(&mut c, ana).await.unwrap().show_message_text, "on by default");
     let change = |show, zone| push::SettingsChange { show_message_text: show, time_zone: zone };
-    push::save_settings(&mut c, ana, change(false, None)).await.unwrap();
+    push::save_settings(&mut c, ana, change(false, push::ZoneChange::Keep)).await.unwrap();
     // #1325 (TZ-1): a zone is kept until changed; leaving it out keeps it, null brings back Lisbon's.
     assert_eq!(push::settings(&mut c, ana).await.unwrap().time_zone, None, "Lisbon by default");
-    let tokyo = push::save_settings(&mut c, ana, change(false, Some(Some("Asia/Tokyo".into())))).await.unwrap();
+    let tokyo = push::save_settings(&mut c, ana, change(false, push::ZoneChange::Set("Asia/Tokyo".into()))).await.unwrap();
     assert_eq!(tokyo.time_zone.as_deref(), Some("Asia/Tokyo"));
-    let kept = push::save_settings(&mut c, ana, change(false, None)).await.unwrap();
+    let kept = push::save_settings(&mut c, ana, change(false, push::ZoneChange::Keep)).await.unwrap();
     assert_eq!(kept.time_zone.as_deref(), Some("Asia/Tokyo"), "left out: kept");
-    assert_eq!(push::save_settings(&mut c, ana, change(false, Some(None))).await.unwrap().time_zone, None);
+    assert_eq!(push::save_settings(&mut c, ana, change(false, push::ZoneChange::Reset)).await.unwrap().time_zone, None);
     assert!(push::known_zone("Europe/Lisbon") && !push::known_zone("Mars/Olympus") && !push::known_zone(""));
     let key = format!("push-text-{}", Uuid::now_v7());
     dispatch::handle(&pool, &tell(Type::NewComment, &key, &[ana]), NOW).await.unwrap();

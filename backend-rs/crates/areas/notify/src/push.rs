@@ -246,13 +246,24 @@ pub struct Settings {
 pub struct SettingsChange {
     #[serde(default)]
     pub show_message_text: bool,
-    #[serde(default, deserialize_with = "present")]
-    pub time_zone: Option<Option<String>>,
+    #[serde(default)]
+    pub time_zone: ZoneChange,
 }
 
-/// A field that's there, null or not (`Some`), as opposed to left out (`None`, by `default`).
-fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(d).map(Some)
+/// What a change does to the time zone: left out keeps it, null resets it, a name sets it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ZoneChange {
+    #[default]
+    Keep,
+    Reset,
+    Set(String),
+}
+
+impl<'de> Deserialize<'de> for ZoneChange {
+    /// Only called when the field is there (`default` covers it left out), so null means Reset.
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Option::<String>::deserialize(d)?.map_or(Self::Reset, Self::Set))
+    }
 }
 
 /// Whether `zone` is a time zone the tz database knows (`Europe/Lisbon`).
@@ -278,8 +289,11 @@ pub async fn settings(conn: &mut PgConnection, me: Uuid) -> Result<Settings, sql
 /// # Errors
 /// A database error.
 pub async fn save_settings(conn: &mut PgConnection, me: Uuid, new: SettingsChange) -> Result<Settings, sqlx::Error> {
-    let keep_zone = new.time_zone.is_none();
-    let zone = new.time_zone.flatten();
+    let keep_zone = new.time_zone == ZoneChange::Keep;
+    let zone = match new.time_zone {
+        ZoneChange::Set(zone) => Some(zone),
+        ZoneChange::Keep | ZoneChange::Reset => None,
+    };
     sqlx::query!(
         "INSERT INTO notification.settings (user_id, show_message_text, time_zone) VALUES ($1, $2, $3)
          ON CONFLICT (user_id) DO UPDATE SET show_message_text = EXCLUDED.show_message_text,
@@ -745,6 +759,14 @@ async fn listen(pool: &PgPool) -> Option<PgListener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_left_out_zone_is_kept_and_null_resets_it() {
+        let read = |json: &str| serde_json::from_str::<SettingsChange>(json).unwrap().time_zone;
+        assert_eq!(read(r#"{"showMessageText":true}"#), ZoneChange::Keep);
+        assert_eq!(read(r#"{"timeZone":null}"#), ZoneChange::Reset);
+        assert_eq!(read(r#"{"timeZone":"Asia/Tokyo"}"#), ZoneChange::Set("Asia/Tokyo".into()));
+    }
 
     #[test]
     fn tags_group_what_belongs_together() {
