@@ -76,7 +76,7 @@ describe("GroupsSettings", () => {
     backend(["GROUP_MANAGE"]);
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Delete" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete…" }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Spaces open only to this group close for its members/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));

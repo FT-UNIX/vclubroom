@@ -162,7 +162,7 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
   };
 }
 
-const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4";
+const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring [&_svg]:size-4";
 
 /**
  * Desktop: at the message's top right on hover or keyboard focus, and while its picker or menu is open. On touch it
@@ -252,7 +252,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
   );
 }
 
-const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
+const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-hidden hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
 
 /** Touch: quick reactions on top (the full picker one tap further), then 48 px rows. Delete is last, in red. */
 function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
@@ -296,12 +296,12 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
             {QUICK_REACTIONS.slice(0, 5).map((emoji) => (
               <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={spec.react!.mine?.includes(emoji)}
                       onClick={then(() => spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)))}
-                      className="flex size-12 items-center justify-center rounded-full text-2xl outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-duck-soft">
+                      className="flex size-12 items-center justify-center rounded-full text-2xl outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-pressed:bg-duck-soft">
                 {emoji}
               </button>
             ))}
             <button type="button" aria-label="More reactions" onClick={() => setFull(true)}
-                    className="flex size-12 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                    className="flex size-12 items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
               <SmilePlusIcon aria-hidden="true" className="size-6" />
             </button>
           </div>

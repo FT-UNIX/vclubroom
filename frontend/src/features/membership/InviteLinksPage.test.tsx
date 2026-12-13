@@ -53,9 +53,9 @@ describe("InviteLinksPage", () => {
     const [working, expired] = within(list).getAllByRole("listitem");
     expect(within(working).getByText("3 of 10 uses")).toBeTruthy();
     expect(within(expired).getByText("Expired")).toBeTruthy();
-    expect(within(expired).queryByRole("button", { name: "Revoke" })).toBeNull();
+    expect(within(expired).queryByRole("button", { name: "Revoke…" })).toBeNull();
 
-    fireEvent.click(within(working).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(working).getByRole("button", { name: "Revoke…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/invite-links/{linkId}",
       { params: { path: { clubId: "c1", linkId: "l1" } } }));

@@ -85,7 +85,7 @@ export function RolesEditor() {
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
                       {role.system ? "Edit permissions" : "Edit"}
                     </Button>
-                    {!role.system && <Button variant="ghost" size="sm" onClick={() => setDeleting(role)}>Delete</Button>}
+                    {!role.system && <Button variant="outline" size="sm" onClick={() => setDeleting(role)}>Delete…</Button>}
                   </div>
                 )}
               </CardHeader>
@@ -174,7 +174,7 @@ function RoleDialog({ clubId, role, catalogue, held, locksMeOut, everyone, onClo
             <div role="radiogroup" aria-label="Colour" className="flex gap-2">
               {COLORS.map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={c} onClick={() => setColor(c)}
-                        className="size-7 rounded-full outline-none ring-offset-2 focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:ring-2 aria-checked:ring-foreground"
+                        className="size-7 rounded-full outline-hidden ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
                         style={{ backgroundColor: c }} />
               ))}
             </div>
