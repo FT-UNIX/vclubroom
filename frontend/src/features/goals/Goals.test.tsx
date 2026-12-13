@@ -68,6 +68,28 @@ describe("Club goals (E36-S01)", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/goals/{goalId}/join", { params: { path: { goalId: "g1" } } }));
   });
 
+  it("End goal asks first and has no Undo; Reopen goes at once with Undo (GL-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
+    vi.mocked(api.PATCH).mockResolvedValue({ data: dune } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "End goal" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("End Read Dune?")).toBeTruthy();
+    expect(within(dialog).getByText("Everyone who joined is told it ended. You can reopen it within 7 days.")).toBeTruthy();
+    expect(api.PATCH).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "End goal" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune ended."));
+    expect(api.PATCH).toHaveBeenCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: true } });
+    cleanup();
+
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...dune, archived: true, ended: true } } as never);
+    inClub("/c/chess/goals/g1", "/c/:slug/goals/:goalId", <GoalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen goal" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenLastCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: false } }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune is open again.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+  });
+
   it("the featured strip's I'm done ticks my next unfinished item", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [dune] } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: dune } as never);

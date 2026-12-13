@@ -19,7 +19,7 @@ import { FinishedCard } from "./FinishedCard";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
-import { useUndoable } from "@/shared/ui/useUndoable";
+import { UNDO_MS, useUndoable } from "@/shared/ui/useUndoable";
 import { Switch } from "@/shared/ui/switch";
 import { EndDateEditor } from "./EndDateEditor";
 import { endsLine } from "./endsOn";
@@ -38,6 +38,7 @@ export function GoalPage() {
   const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
+  const [ending, setEnding] = useState(false);
   const join = useJoinGoal(goalId);
   const announceMine = useAnnounceMyFinishes(goalId);
   const share = useShareFinish(goalId);
@@ -63,6 +64,12 @@ export function GoalPage() {
   // #1097 (R2CG-29): leaving goes at once with Undo; progress is kept 30 days anyway (U-125 A)
   const joined = !!goal.joined && !undo.isHidden("leave");
   const leave = () => undo.run("leave", { message: `You left ${goal.title}.`, commit: () => join.mutateAsync(false) });
+  const reopen = () => change.mutate({ archived: false }, {
+    onError,
+    onSuccess: () => toast.success(`${goal.title} is open again.`, { duration: UNDO_MS, action: {
+      label: "Undo", onClick: () => change.mutate({ archived: true }, { onError }),
+    } }),
+  });
   const shareFinish = () => share.mutate(undefined, {
     onSuccess: () => toast.success(`Shared in ${club.name ?? "the club"}'s chat.`),
     onError: (e) => toastError(e, "share it", { known: { GOAL_ANNOUNCE_OFF: `${club.name ?? "This club"} doesn't share finishes in chat any more.` } }),   // GF-3
@@ -173,12 +180,18 @@ export function GoalPage() {
               {goal.featured ? "Stop featuring" : "Feature on the club page"}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => change.mutate({ archived: !goal.archived }, { onError })}>
+          {/* GL-1: ending tells everyone who joined (#1391), so it asks first; reopening is a quiet correction, with Undo */}
+          <Button variant="outline" size="sm" onClick={() => goal.archived ? reopen() : setEnding(true)}>
             {goal.archived ? "Reopen goal" : "End goal"}
           </Button>
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
+      <ConfirmDialog open={ending} title={`End ${goal.title}?`}
+                     description="Everyone who joined is told it ended. You can reopen it within 7 days."
+                     confirmLabel="End goal" onClose={() => setEnding(false)}
+                     // no Undo: the notices have gone (GL-1)
+                     onConfirm={() => change.mutateAsync({ archived: true }).then(() => { toast.success(`${goal.title} ended.`); })} />
       <ConfirmDialog open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
                      confirmLabel="Delete" onClose={() => setDeleting(false)}
                      onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />
