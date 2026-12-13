@@ -119,7 +119,10 @@ export function ConversationPage() {
                 system={(m) => m.system ? <li className="py-1 text-center text-xs text-muted-foreground italic">{m.body}</li> : null}
                 write={conversation.canWrite ? {
                   replies: true, attachments: true, onTyping: typing.typed,
-                  people: conversation.kind === "GROUP" ? people.filter((p) => p.id !== me?.id) : undefined,
+                  // #1212: only people I may mention (nobody across a block, either way), when the server says
+                  people: conversation.kind === "GROUP"
+                    ? people.filter((p) => p.id !== me?.id && (!conversation.mentionable || conversation.mentionable.includes(p.id ?? "")))
+                    : undefined,
                   send: ({ body, mediaIds, replyTo }, clientNonce) => {
                     typing.stop();
                     // errors: the thread shows "Not sent" with Retry

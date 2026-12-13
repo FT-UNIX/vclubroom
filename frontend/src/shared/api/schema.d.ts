@@ -4791,6 +4791,8 @@ export interface components {
             id?: string;
             /** #1203: someone I blocked is still in this group (only I see it). */
             hasBlockedParticipant?: boolean;
+            /** #1212: the other participants I may mention (minus anyone with a block with me, either way). */
+            mentionable?: string[];
             /** #1203: people asked back who haven't answered yet. */
             invited?: components["schemas"]["UserSummary"][];
             kind?: string;

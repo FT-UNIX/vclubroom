@@ -340,6 +340,15 @@ describe("groups (E27-S03)", () => {
       { params: { path: { conversationId: "c1" } }, body: { title: "Weekend trip" } }));
   });
 
+  it("offers only the people I may mention, never across a block (#1212)", async () => {
+    backend({ "/api/conversations/{conversationId}": { ...group, mentionable: ["u-bob"] }, "/api/conversations/{conversationId}/messages": lines, "/api/me": me });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const box = await screen.findByRole("combobox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "@", selectionStart: 1 } });
+    expect(await screen.findByRole("option", { name: /Bob/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Cy/ })).toBeNull();
+  });
+
   it("asks someone who left back instead of adding them, and says so (PF-2, #1203)", async () => {
     backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
       "/api/me/friends": [{ person: dan }] });
