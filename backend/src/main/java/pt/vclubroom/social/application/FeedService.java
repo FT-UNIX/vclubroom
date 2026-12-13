@@ -39,16 +39,22 @@ public class FeedService {
 
     /**
      * #1119 (CE-4): an event shows under its current title, and not at all once cancelled or gone (the calendar's own
-     * table, read as the feed reads clubs' spaces).
+     * table, read as the feed reads clubs' spaces). #1246 (R9V-4, CR-1, HC-8): likewise a post shows as it is now, its
+     * title and excerpt, and not at all once deleted or removed; a join, only while the person is still in the club.
      */
     private static final String CANDIDATES = """
-        select a.id, a.kind, a.actor_id, a.club_id, a.space_id, a.target_id, a.excerpt, a.at,
-               coalesce((select e.title from calendar.events e where a.kind = 'SCHEDULED_EVENT' and e.id = a.target_id), a.title) as title
+        select a.id, a.kind, a.actor_id, a.club_id, a.space_id, a.target_id, a.at,
+               case a.kind when 'SCHEDULED_EVENT' then e.title when 'POSTED' then p.title else a.title end as title,
+               case when a.kind = 'POSTED' then left(p.body, 200) else a.excerpt end as excerpt
         from social.activities a
         left join social.settings s on s.user_id = a.actor_id
+        left join calendar.events e on a.kind = 'SCHEDULED_EVENT' and e.id = a.target_id
+        left join forum.posts p on a.kind = 'POSTED' and p.id = a.target_id
         where a.at < :before and a.actor_id <> :me
-          and (a.kind <> 'SCHEDULED_EVENT'
-               or exists (select 1 from calendar.events e where e.id = a.target_id and e.status = 'SCHEDULED'))
+          and (a.kind <> 'SCHEDULED_EVENT' or e.status = 'SCHEDULED')
+          and (a.kind <> 'POSTED' or p.status = 'PUBLISHED')
+          and (a.kind <> 'JOINED_CLUB'
+               or exists (select 1 from membership.memberships m where m.id = a.target_id and m.status = 'ACTIVE'))
           and not (a.actor_id = any(cast(:hidden as uuid[])))
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
                or a.kind = 'NEW_CLUB'
@@ -102,7 +108,8 @@ public class FeedService {
                     .addValue("limit", PAGE * READ_AHEAD),
                 (rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getObject("actor_id", UUID.class),
                     rs.getObject("club_id", UUID.class), rs.getObject("space_id", UUID.class), rs.getObject("target_id", UUID.class),
-                    rs.getString("title"), rs.getString("excerpt"), rs.getTimestamp("at").toInstant()));
+                    rs.getString("title"), "POSTED".equals(rs.getString("kind")) ? excerpt(rs.getString("excerpt")) : rs.getString("excerpt"),
+                    rs.getTimestamp("at").toInstant()));
             more = rows.size() == PAGE * READ_AHEAD;
             if (rows.isEmpty()) {
                 break;
@@ -140,6 +147,11 @@ public class FeedService {
         }
         Instant next = items.size() == PAGE ? items.getLast().at() : null;
         return new FeedPage(items, next);
+    }
+
+    /** A post's excerpt as it was made when posted (Rust's posts::excerpt): up to 140 characters, else 137 and "...". */
+    static String excerpt(String body) {
+        return body == null || body.length() <= 140 ? body : body.substring(0, 137) + "...";
     }
 
     /** Friends who share their activity (no row: they do, as decided). */
