@@ -51,6 +51,18 @@ class FortyTwoProfileMapperTests {
         assertThat(p.cursusSlugs()).containsExactly("c-piscine", "42cursus");
     }
 
+    /** #1323 (C-1): the primary campus from campus_users, by id; past and exchange campuses don't count. */
+    @Test
+    void thePrimaryCampusIsTheOneMarkedPrimary() {
+        List<Object> campus = List.of(Map.of("id", 38, "name", "Lisboa"), Map.of("id", 1, "name", "Paris"));
+        List<Object> campusUsers = List.of(Map.of("campus_id", 1, "is_primary", false), Map.of("campus_id", 38, "is_primary", true));
+        assertThat(FortyTwoProfileMapper.primaryCampus(campusUsers, campus)).isEqualTo(38L);
+        assertThat(FortyTwoProfileMapper.campusNames(campus, 38L)).containsExactly("Lisboa");
+        assertThat(FortyTwoProfileMapper.primaryCampus(List.of(), campus)).isNull();           // two campuses, none marked
+        assertThat(FortyTwoProfileMapper.campusNames(campus, null)).isEmpty();
+        assertThat(FortyTwoProfileMapper.primaryCampus(null, List.of(Map.of("id", 41, "name", "Porto")))).isEqualTo(41L);
+    }
+
     @Test
     void toleratesMissingOptionalFields() {
         FortyTwoProfile p = mapper.map(Map.of("id", 7, "login", "minimal", "displayname", " "));

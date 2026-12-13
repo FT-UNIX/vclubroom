@@ -12,5 +12,6 @@ public record UserProfileSynced(UUID userId,
                                 List<String> campusNames,
                                 List<String> cursusSlugs,
                                 boolean alumni,
+                                boolean homeCampus,
                                 Instant occurredAt) {
 }

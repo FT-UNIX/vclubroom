@@ -53,8 +53,19 @@ class CampusGroupSyncIntegrationTests {
         assertThat(groupsOf(id)).containsExactly("alumni", "campus-lisboa", "campus-porto", "cursus-42cursus", "pool-2025-september");
 
         provisioning.provisionFromFortyTwo(profile(ftId, login, "september", List.of("Porto"), List.of(), true));   // moved campus
-        await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 3);
-        assertThat(groupsOf(id)).containsExactly("alumni", "campus-porto", "pool-2025-september");
+        await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 1);
+        assertThat(groupsOf(id)).containsExactly("campus-porto");                  // #1323: Lisboa's groups are Lisboa's
+    }
+
+    /** #1323 (G-2, FD-13b): a student from another campus joins only their campus's group, and is neither staff nor alumni. */
+    @Test
+    void aPortoStudentJoinsCampusPortoOnly() {
+        UUID id = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "porto-" + TestRequests.suffix(), null,
+            "A Student", null, 2025, "september", true, true, List.of("Porto"), List.of("42cursus"), true, 41L)).id();
+        await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 1);
+        assertThat(groupsOf(id)).containsExactly("campus-porto");
+        assertThat(jdbc.queryForObject("select not ft_staff and not ft_alumni and ft_campus_id = 41 from identity.users where id = ?",
+            Boolean.class, id)).isTrue();
     }
 
     @Test

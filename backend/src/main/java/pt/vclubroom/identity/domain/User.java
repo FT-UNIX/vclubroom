@@ -102,6 +102,10 @@ public class User {
     @Column(name = "ft_staff", nullable = false)
     private boolean ftStaff;
 
+    /** #1323: the primary 42 campus (42's id); null until the next 42 login. */
+    @Column(name = "ft_campus_id")
+    private Long ftCampusId;
+
     @Column(name = "local_label", nullable = false)
     private String localLabel = "GUEST";                         // U-16: GUEST or PARTNER, for accounts not linked to 42
 
@@ -178,6 +182,7 @@ public class User {
         this.ftPoolMonth = p.poolMonth();
         this.ftAlumni = p.alumni();
         this.ftStaff = p.staff();
+        this.ftCampusId = p.campusId();
         if (p.active() != null) {
             this.ftActive = p.active();
         }
