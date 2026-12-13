@@ -31,11 +31,16 @@ public class MemberService {
     private final ClubAuthorization authorization;
     private final ApplicationEventPublisher events;
     private final OwnershipInvitationRepository invitations;
+    private final ClubBlocks blocks;
+    private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
 
     public MemberService(MembershipRepository memberships, ClubRoleRepository roles, ClubAuthorization authorization,
-                         ApplicationEventPublisher events, OwnershipInvitationRepository invitations, Clock clock) {
+                         ApplicationEventPublisher events, OwnershipInvitationRepository invitations, ClubBlocks blocks,
+                         pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
         this.invitations = invitations;
+        this.blocks = blocks;
+        this.audit = audit;
         this.memberships = memberships;
         this.roles = roles;
         this.authorization = authorization;
@@ -65,16 +70,83 @@ public class MemberService {
      */
     @Transactional
     public void remove(Actor actor, UUID clubId, UUID userId) {
+        remove(actor, clubId, userId, null, null);
+    }
+
+    /** #1185: with the moderator's reason and note (free text, either may be null), told to the person, audited. */
+    @Transactional
+    public void remove(Actor actor, UUID clubId, UUID userId, String reason, String note) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);   // CLUB_NOT_ACTIVE / PERMISSION_DENIED
-        Optional<ClubRole> owner = roles.findSystemRoleForUpdate(clubId, SystemRole.OWNER);
         Membership member = memberships.findActive(clubId, userId)
             .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND", "This person is not a member of the club."));
-        if (owner.filter(role -> member.holds(role.id())).isPresent()) {
+        ensureRemovable(actor, clubId, userId);
+        end(actor, clubId, member, reason, note, false);
+    }
+
+    /**
+     * #1142: Remove and block. Removes them if they're a member, and keeps them from joining, asking to join or using an
+     * invite link for this club again. Works on someone who isn't a member too (they left, or never joined).
+     */
+    @Transactional
+    public void removeAndBlock(Actor actor, UUID clubId, UUID userId, String reason, String note) {
+        authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);
+        if (actor.userId().equals(userId)) {
+            throw new ForbiddenException("CANNOT_BLOCK_SELF", "You can't remove yourself this way. Leave the club instead.");
+        }
+        ensureRemovable(actor, clubId, userId);
+        Instant now = clock.instant();
+        String why = clean(reason, 300);
+        String said = clean(note, 1000);
+        blocks.block(clubId, userId, actor.userId(), now, why, said);
+        audit.record(actor.userId(), "CLUB_MEMBER_BLOCKED", "USER", userId.toString(), null,
+            java.util.Map.of("clubId", clubId.toString(), "reason", why == null ? "" : why));
+        Optional<Membership> member = memberships.findActive(clubId, userId);
+        if (member.isPresent()) {
+            end(actor, clubId, member.get(), why, said, true);
+        }
+    }
+
+    /** #1142: lifts a block; they may join like anyone again. */
+    @Transactional
+    public void unblock(Actor actor, UUID clubId, UUID userId) {
+        authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);
+        if (!blocks.unblock(clubId, userId)) {
+            throw new NotFoundException("NOT_BLOCKED", "They aren't blocked from this club.");
+        }
+        audit.record(actor.userId(), "CLUB_MEMBER_UNBLOCKED", "USER", userId.toString(), null,
+            java.util.Map.of("clubId", clubId.toString()));
+    }
+
+    /** Never an owner (BR-05), nor someone holding a permission you lack (BR-14b). The Owner role row is locked. */
+    private void ensureRemovable(Actor actor, UUID clubId, UUID userId) {
+        Optional<ClubRole> owner = roles.findSystemRoleForUpdate(clubId, SystemRole.OWNER);
+        boolean isOwner = owner.map(role -> memberships.findActive(clubId, userId).map(m -> m.holds(role.id())).orElse(false))
+            .orElse(false);
+        if (isOwner) {
             throw new ForbiddenException("CANNOT_REMOVE_OWNER", "Owners cannot be removed. An admin can take their ownership away first.");
         }
         MemberRank.ensureNotAbove(authorization, roles, clubId, actor, userId);         // BR-14b
+    }
+
+    private void end(Actor actor, UUID clubId, Membership member, String reason, String note, boolean blocked) {
         Instant now = clock.instant();
+        String why = clean(reason, 300);
         member.remove(actor.userId(), now);
-        events.publishEvent(new MemberLeft(clubId, userId, member.id(), "REMOVED", actor.userId(), now));
+        if (why != null && !blocked) {
+            audit.record(actor.userId(), "CLUB_MEMBER_REMOVED", "USER", member.userId().toString(), null,
+                java.util.Map.of("clubId", clubId.toString(), "reason", why));
+        }
+        events.publishEvent(new MemberLeft(clubId, member.userId(), member.id(), "REMOVED", actor.userId(), now));
+        events.publishEvent(new pt.vclubroom.membership.events.MemberRemoved(clubId, member.userId(), why,
+            clean(note, 1000), blocked, now));
+    }
+
+    /** Free text as given: stripped, blank is none, at most `max` characters. */
+    private static String clean(String text, int max) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String t = text.strip();
+        return t.length() > max ? t.substring(0, max) : t;
     }
 }
