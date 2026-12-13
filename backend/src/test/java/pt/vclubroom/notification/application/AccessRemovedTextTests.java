@@ -26,11 +26,15 @@ class AccessRemovedTextTests {
     @Test
     void theKeptLineNamesWhatStillWorks() {
         String remove = " Remove them in Settings › Developer if you need to.";
-        assertThat(IdentityNotificationListener.keptLine(false, false, true)).isEqualTo(" Your calendar link still works.");
+        String calendar = ", and get a new calendar link in Settings › Calendar.";
+        assertThat(IdentityNotificationListener.keptLine(false, false, true))
+            .isEqualTo(" Your calendar link still works. To stop it, get a new link in Settings › Calendar.");
         assertThat(IdentityNotificationListener.keptLine(true, true, true))
-            .isEqualTo(" Your tokens, apps and calendar link still work." + remove);
-        assertThat(IdentityNotificationListener.keptLine(true, false, true)).isEqualTo(" Your tokens and calendar link still work." + remove);
-        assertThat(IdentityNotificationListener.keptLine(false, true, true)).isEqualTo(" Your apps and calendar link still work." + remove);
+            .isEqualTo(" Your tokens, apps and calendar link still work. You can remove tokens and apps in Settings › Developer" + calendar);
+        assertThat(IdentityNotificationListener.keptLine(true, false, true))
+            .isEqualTo(" Your tokens and calendar link still work. You can remove tokens in Settings › Developer" + calendar);
+        assertThat(IdentityNotificationListener.keptLine(false, true, true))
+            .isEqualTo(" Your apps and calendar link still work. You can remove apps in Settings › Developer" + calendar);
         assertThat(IdentityNotificationListener.keptLine(true, false, false)).as("without a link, as before")
             .isEqualTo(" Your tokens and apps still work." + remove);
         assertThat(IdentityNotificationListener.keptLine(false, true, false)).isEqualTo(" Your tokens and apps still work." + remove);

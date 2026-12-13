@@ -74,21 +74,17 @@ class IdentityNotificationListener {
      * Without a calendar link, the line it always was.
      */
     static String keptLine(boolean tokens, boolean apps, boolean calendarLink) {
-        String remove = tokens || apps ? " Remove them in Settings › Developer if you need to." : "";
         if (!calendarLink) {
-            return remove.isEmpty() ? "" : " Your tokens and apps still work." + remove;
+            return tokens || apps ? " Your tokens and apps still work. Remove them in Settings › Developer if you need to." : "";
         }
-        java.util.List<String> parts = new java.util.ArrayList<>();
-        if (tokens) {
-            parts.add("tokens");
+        if (!tokens && !apps) {
+            return " Your calendar link still works. To stop it, get a new link in Settings › Calendar.";
         }
-        if (apps) {
-            parts.add("apps");
-        }
-        parts.add("calendar link");
-        String list = parts.size() == 1 ? parts.getFirst()
-            : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
-        return " Your " + list + " still " + (parts.size() == 1 ? "works" : "work") + "." + remove;
+        // Each place named only for what's in it.
+        String developer = tokens && apps ? "tokens and apps" : tokens ? "tokens" : "apps";
+        String list = tokens && apps ? "tokens, apps and calendar link" : developer + " and calendar link";
+        return " Your " + list + " still work. You can remove " + developer + " in Settings › Developer, and get a new calendar link"
+            + " in Settings › Calendar.";
     }
 
     static String accessRemovedBody(String cause, int tokens, java.util.List<String> apps, boolean calendarLink) {
