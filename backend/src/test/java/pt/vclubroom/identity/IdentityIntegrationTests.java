@@ -111,18 +111,20 @@ class IdentityIntegrationTests {
     }
 
     @Test
-    void wrongPasswordUnknownUserAndDisabledAccountAllGetTheSame401() throws Exception {
+    void wrongPasswordUnknownUserAndDisabledAccountAllGetTheSame401UntilTheRightPassword() throws Exception {
         User active = localUser("active", PlatformRole.USER);
         User disabled = localUser("disabled", PlatformRole.USER);
         disabled.disable(Instant.now());
         users.save(disabled);
 
         for (String[] attempt : new String[][] {
-            {active.login(), "wrong password"}, {"nobody-" + suffix(), PASSWORD}, {disabled.login(), PASSWORD}}) {
+            {active.login(), "wrong password"}, {"nobody-" + suffix(), PASSWORD}, {disabled.login(), "wrong password"}}) {
             login(attempt[0], attempt[1])
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
         }
+        // #1215 (FD-1): only the right password learns the account is disabled, so it can't be used to find accounts.
+        login(disabled.login(), PASSWORD).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
     }
 
     @Test

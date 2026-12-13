@@ -172,8 +172,12 @@ class ReactionIntegrationTests {
         mvc.perform(post("/api/reports").with(user(member, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"targetType\":\"EMOJI\",\"targetId\":\"" + emojiId + "\",\"reason\":\"INAPPROPRIATE\"}"))
             .andExpect(status().isCreated());
+        // #1215: the founder added the emoji, so it's about them: not in their queue, and with no other moderator, admins get it.
         mvc.perform(get("/api/clubs/{id}/reports", clubId).with(user(founder, false)))
-            .andExpect(jsonPath("$[?(@.targetType == 'EMOJI')].excerpt", contains(":parrot:")));
+            .andExpect(jsonPath("$[?(@.targetType == 'EMOJI')]", org.hamcrest.Matchers.empty()));
+        mvc.perform(get("/api/admin/reports/club-content").param("size", "100").with(user(UUID.randomUUID(), true)))
+            .andExpect(jsonPath("$.items[?(@.report.targetType == 'EMOJI' && @.report.targetId == '" + emojiId + "')].report.excerpt",
+                contains(":parrot:")));
     }
 
     @Autowired
