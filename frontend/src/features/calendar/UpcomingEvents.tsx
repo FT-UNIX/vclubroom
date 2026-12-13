@@ -2,6 +2,7 @@ import { Link } from "@/shared/navigation";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useNextEvents } from "./api";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** The club's next three scheduled events, for club Home, however far ahead. */
 export function UpcomingEvents({ clubId, suggest }: {
@@ -10,10 +11,13 @@ export function UpcomingEvents({ clubId, suggest }: {
   suggest?: { name: string; to: string };
 }) {
   // QS-3 (#1180): the next ones however far away, not only those in the coming weeks
-  const { data, isPending } = useNextEvents({ clubId }, { limit: 3 });
+  const nextQuery = useNextEvents({ clubId }, { limit: 3 });
+  const { data, isPending } = nextQuery;
   const next = (data ?? []).filter((item) => item.status !== "CANCELLED").slice(0, 3);
 
   if (isPending) return <Skeleton className="h-10" aria-hidden="true" />;
+  const failed = failedLoad(nextQuery, "upcoming events", { compact: true });   // never "Nothing planned yet" after a failure
+  if (failed) return failed;
   if (next.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">

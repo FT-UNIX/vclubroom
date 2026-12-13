@@ -53,7 +53,9 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
     return <Button onClick={() => navigate(`/login?returnTo=${returnTo}`)}>Log in to join</Button>;
   }
-  if (!membership || club.status !== "ACTIVE") return null;
+  // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
+  const archived = club.status === "ARCHIVED";
+  if (!membership || (club.status !== "ACTIVE" && !(archived && membership.member))) return null;
 
   const action = membership.member ? (
     <DropdownMenu>
