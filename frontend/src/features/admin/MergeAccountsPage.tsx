@@ -13,6 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MergeCount, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
+import { counts, isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
 
 type Side = components["schemas"]["MergeSide"];
 
@@ -65,6 +66,7 @@ export function MergeAccountsPage() {
   const { data: preview, isPending, error } = useMergePreview(keepId, mergeInId ?? keepId);
   const merge = useMergeAccounts();
   const [reason, setReason] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to merge with a reason over the limit
   const [typed, setTyped] = useState("");
 
   const keep = preview?.keep;
@@ -78,6 +80,7 @@ export function MergeAccountsPage() {
 
   async function confirm() {
     if (!keep || !mergeIn) return;
+    if (isTooLong(reason.trim(), 300)) { setLong(true); document.getElementById("merge-reason")?.focus(); return; }   // FM-1
     try {
       await merge.mutateAsync({ keepId, mergeInId: mergeIn.id, confirmLogin: typed.trim(), reason: reason.trim() });
       toast.success(`@${mergeIn.handle} was merged into @${keep.handle}`);
@@ -130,9 +133,13 @@ export function MergeAccountsPage() {
                 </p>
                 <div className="grid gap-1 text-sm">
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
-                  <textarea id="merge-reason" rows={2} maxLength={300} placeholder="A support ticket number, say" value={reason}
-                            onChange={(e) => setReason(e.target.value)} aria-describedby="merge-reason-hint"
+                  <textarea id="merge-reason" rows={2} placeholder="A support ticket number, say" value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            aria-invalid={(long && isTooLong(reason.trim(), 300)) || undefined}
+                            aria-describedby={counts(reason.trim(), 300) ? "merge-reason-count merge-reason-hint" : "merge-reason-hint"}
                             className="rounded-md border bg-background px-2 py-1" />
+                  <LengthCounter id="merge-reason-count" value={reason.trim()} max={300} />
+                  {long && isTooLong(reason.trim(), 300) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(300)}</span>}
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">

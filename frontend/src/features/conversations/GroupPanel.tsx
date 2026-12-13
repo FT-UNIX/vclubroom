@@ -12,6 +12,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
+import { counts, isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
 
 /**
  * A group's people (E27-S03): anyone adds a friend, whoever started it removes people, anyone renames it or leaves.
@@ -28,6 +29,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const [leaving, setLeaving] = useState(false);
   const [title, setTitle] = useState(conversation.title ?? "");
   const [description, setDescription] = useState(conversation.description ?? "");
+  const [long, setLong] = useState(false);                 // FM-1: tried to save a description over the limit
   const [pickerKey, setPickerKey] = useState(0);
   const act = useGroupAction(id);
   const { data: friends } = useFriends();
@@ -53,12 +55,20 @@ export function GroupPanel({ conversation, meId, trigger }: {
             <Input aria-label="Group name" placeholder="Group name" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
             <Button type="submit" variant="outline" disabled={act.isPending || title === (conversation.title ?? "")}>Rename</Button>
           </form>
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed."); }}>
-            <Textarea aria-label="Description" placeholder="What's this group for?" rows={2} maxLength={200} className="resize-none"
-                      value={description} onChange={(e) => setDescription(e.target.value)} />
+          <form className="space-y-2" onSubmit={(e) => {
+            e.preventDefault();
+            if (isTooLong(description, 200)) { setLong(true); document.getElementById("group-description")?.focus(); return; }   // FM-1
+            run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed.");
+          }}>
+            {/* FM-1 (#1355): no maxLength, so a pasted description isn't cut; the shared counter replaces the old n/200 */}
+            <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" rows={2} className="resize-none"
+                      value={description} onChange={(e) => setDescription(e.target.value)}
+                      aria-invalid={(long && isTooLong(description, 200)) || undefined}
+                      aria-describedby={counts(description, 200) ? "group-description-count" : undefined} />
+            {long && isTooLong(description, 200) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(200)}</span>}
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground" aria-live="polite">{description.length}/200</span>
-              <Button type="submit" variant="outline" size="sm" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>
+              <LengthCounter id="group-description-count" value={description} max={200} />
+              <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>
             </div>
           </form>
           <fieldset className="space-y-2">
