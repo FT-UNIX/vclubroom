@@ -333,6 +333,21 @@ class ConversationIntegrationTests {
         as(ada, patch("/api/conversation-messages/{id}", secret), "{\"body\":\"Dan's birthday gift: a red bike\"}").andExpect(status().isOk());
         as(bob, put("/api/conversation-messages/{m}/reactions/{e}", secret, "🚲")).andExpect(status().isOk());
         verify(realtime, org.mockito.Mockito.never()).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.updated"), any());
+
+        // #1405: nor through someone else's reply: its preview of the earlier message shows neither who nor what.
+        String reply = "{\"body\":\"Shh, he's here\",\"replyToId\":" + secret + "}";
+        as(ada, post("/api/conversations/{id}/messages", id), reply).andExpect(status().isCreated());
+        as(dan, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.beforeYouJoined").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.body").value(org.hamcrest.Matchers.contains((Object) null)))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.author").value(org.hamcrest.Matchers.contains((Object) null)));
+        as(bob, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.body")
+                .value(org.hamcrest.Matchers.contains("Dan's birthday gift: a red bike")))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.beforeYouJoined").value(org.hamcrest.Matchers.contains(false)));
+        verify(realtime).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.created"),
+            org.mockito.ArgumentMatchers.<Object>argThat(v -> v instanceof pt.vclubroom.conversation.application.DirectMessageView m
+                && m.replyTo() != null && m.replyTo().beforeYouJoined() && m.replyTo().body() == null && m.replyTo().author() == null));
     }
 
     /** #1203: a block between anyone in a group and someone added refuses them, either way, without saying who blocked. */
