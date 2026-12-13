@@ -25,9 +25,22 @@ describe("the reconnecting strip (PD-1, #1358)", () => {
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
-  it("says nothing before the first connection", () => {
+  it("says Reconnecting… when the first connection hasn't come up in 10 s (F1358-1)", () => {
     vi.useFakeTimers();
     state.value = { client: {}, connected: false };
+    const { rerender } = render(<ReconnectingStrip />);
+    act(() => { vi.advanceTimersByTime(9_000); });
+    expect(screen.getByRole("status").textContent).toBe("");                 // an ordinary first connect isn't said
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(screen.getByRole("status").textContent).toBe("Reconnecting…");
+    state.value = { client: state.value.client, connected: true };
+    rerender(<ReconnectingStrip />);
+    expect(screen.getByRole("status").textContent).toBe("Back.");
+  });
+
+  it("says nothing while live updates are off", () => {
+    vi.useFakeTimers();
+    state.value = { client: null, connected: false };
     render(<ReconnectingStrip />);
     act(() => { vi.advanceTimersByTime(15_000); });
     expect(screen.getByRole("status").textContent).toBe("");

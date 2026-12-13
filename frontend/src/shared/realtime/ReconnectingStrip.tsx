@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRealtimeConnection } from "./RealtimeProvider";
 
 /** PD-1: how long a dropped live connection waits before it's said, and how long "Back." stays. */
@@ -8,20 +8,18 @@ export const BACK_FOR_MS = 3_000;
 /**
  * PD-1 (#1358, design lead's partly-down pass): live updates down for 10 s while the browser is online read
  * "Reconnecting…" in a polite strip under the top bar; once back, "Back." for 3 s. Offline is the offline banner's
- * (v1.6.0), so nothing shows then.
+ * (v1.6.0), so nothing shows then. F1358-1: the 10 s also count from the first attempt, so a gateway that's down when
+ * the page opens is said too.
  */
 export function ReconnectingStrip() {
   const { client, connected } = useRealtimeConnection();
   const [shown, setShown] = useState<"reconnecting" | "back" | null>(null);
-  const wasUp = useRef(false);
   useEffect(() => {
     if (!client) { setShown(null); return; }
     if (connected) {
-      wasUp.current = true;
       setShown((now) => (now === "reconnecting" ? "back" : now));
       return;
     }
-    if (!wasUp.current) return;                                   // the first connect isn't a reconnect
     const timer = setTimeout(() => { if (navigator.onLine !== false) setShown("reconnecting"); }, RECONNECTING_AFTER_MS);
     return () => clearTimeout(timer);
   }, [client, connected]);
