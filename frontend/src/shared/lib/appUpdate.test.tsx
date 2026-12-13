@@ -27,21 +27,21 @@ describe("the update bar (UP-1, EF-4)", () => {
     expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
   });
 
-  it("isn't offered again for a release this tab already reloaded for (an old cached file can't keep it up)", () => {
+  it("isn't offered again for a release this tab already reloaded for (an old cached file can't keep it up)", async () => {
     sessionStorage.setItem("clubroom:reloaded-for", JSON.stringify({ version: "1.5.1", at: Date.now() }));
     render(<UpdateBar />);
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
     expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
     act(() => noteServerVersion("v1.5.2", "v1.5.0"));                    // a newer one still is
-    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
     sessionStorage.clear();
   });
 
-  it("offers it again once that Reload is a while back, so one in the middle of a deploy can't silence the bar", () => {
+  it("offers it again once that Reload is a while back, so one in the middle of a deploy can't silence the bar", async () => {
     sessionStorage.setItem("clubroom:reloaded-for", JSON.stringify({ version: "1.5.1", at: Date.now() - RELOADED_FOR_MS }));
     render(<UpdateBar />);
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
-    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
     expect(sessionStorage.getItem("clubroom:reloaded-for")).toBeNull();
   });
 
@@ -53,11 +53,11 @@ describe("the update bar (UP-1, EF-4)", () => {
     setItem.mockRestore();
   });
 
-  it("says Clubroom was updated, with Reload, and a minor release can be hidden", () => {
+  it("says Clubroom was updated, with Reload, and a minor release can be hidden", async () => {
     render(<UpdateBar />);
     act(() => noteServerVersion("v1.5.1", "v1.5.0"));
     expect(screen.getByRole("status").textContent).toContain("Clubroom was updated. Reload to get the new version.");
-    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("");
@@ -74,10 +74,10 @@ describe("the update bar (UP-1, EF-4)", () => {
     expect(screen.getByRole("status").textContent).not.toContain("Files you haven't sent");
   });
 
-  it("can't be hidden while the server is a major version ahead", () => {
+  it("can't be hidden while the server is a major version ahead", async () => {
     render(<UpdateBar />);
     act(() => noteServerVersion("v2.0.0", "v1.5.0"));
-    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
 
@@ -97,11 +97,11 @@ describe("a page whose code file is gone (UP-1)", () => {
     expect(isStaleCodeError("nope")).toBe(false);
   });
 
-  it("says Clubroom was updated, with Reload, instead of something went wrong", () => {
+  it("says Clubroom was updated, with Reload, instead of something went wrong", async () => {
     render(<TestRouter><ErrorView error={new TypeError("Failed to fetch dynamically imported module: /assets/x.js")} onRetry={() => {}} /></TestRouter>);
     expect(screen.getByText("Clubroom was updated.")).toBeTruthy();
     expect(screen.getByText("Reload to get the new version.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();   // the bar loads on first use (#482)
     expect(screen.queryByText(/Something went wrong/)).toBeNull();
   });
 });
