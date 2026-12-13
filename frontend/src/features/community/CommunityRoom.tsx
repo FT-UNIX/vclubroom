@@ -33,7 +33,9 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const keep = (message: RoomMessage | undefined) => {
     if (message) setLive((current) => [...current.filter((m) => m.id !== message.id), message]);
   };
-  useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload));
+  // #1084 (LU-20): once listening, the history asks again, for what was said before the subscription
+  useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload),
+    { resync: () => void refetch() });
 
   // History pages come newest page first; each page is oldest first. Live copies replace their history copies.
   const messages = useMemo(() => {

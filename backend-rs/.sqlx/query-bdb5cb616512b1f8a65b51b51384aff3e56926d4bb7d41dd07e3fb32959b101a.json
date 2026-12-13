@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,\n                  cover_media_id, cancel_reason\n           FROM calendar.events\n           WHERE ($1::uuid[] IS NULL OR club_id = ANY($1)) AND starts_at >= $2 AND status = 'SCHEDULED'\n           ORDER BY starts_at, id\n           LIMIT $3",
+  "query": "SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,\n                  cover_media_id, cancel_reason, created_by\n           FROM calendar.events\n           WHERE ($1::uuid[] IS NULL OR club_id = ANY($1)) AND starts_at < $3 AND ends_at > $2\n           ORDER BY starts_at",
   "describe": {
     "columns": [
       {
@@ -145,13 +145,24 @@
             "name": "cancel_reason"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "calendar.events",
+            "name": "created_by"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "UuidArray",
         "Timestamptz",
-        "Int8"
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -167,8 +178,9 @@
       false,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "eb44eed9f32c5544ae818b2830b38fe3e62d946c7105748880e3872873c6b1ae"
+  "hash": "bdb5cb616512b1f8a65b51b51384aff3e56926d4bb7d41dd07e3fb32959b101a"
 }
