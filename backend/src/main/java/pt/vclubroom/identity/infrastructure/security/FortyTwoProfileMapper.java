@@ -20,7 +20,7 @@ class FortyTwoProfileMapper {
         long ftId = ((Number) a.get("id")).longValue();
         String login = (String) a.get("login");
         String displayName = a.get("displayname") instanceof String s && !s.isBlank() ? s : login;
-        Long campusId = primaryCampus(a.get("campus_users"), a.get("campus"));
+        Long campusId = primaryCampus(a.get("campus_users"));
         return new FortyTwoProfile(
             ftId,
             login,
@@ -60,20 +60,17 @@ class FortyTwoProfileMapper {
     }
 
     /**
-     * #1323 (C-1): the person's primary campus, by 42's id: the campus_users entry with is_primary. /v2/me's "campus"
-     * lists every campus they ever had (past and exchange ones too), so it only decides when it holds exactly one.
+     * #1323 (C-1, C-5): the person's primary campus, by 42's id: the campus_users entry with is_primary. /v2/me's
+     * "campus" lists every campus they ever had (past, exchange, and a staff account's other campuses), so it never
+     * decides; without a primary entry the campus is unknown.
      */
-    static Long primaryCampus(Object campusUsers, Object campus) {
+    static Long primaryCampus(Object campusUsers) {
         if (campusUsers instanceof Collection<?> list) {
             for (Object o : list) {
                 if (o instanceof Map<?, ?> m && Boolean.TRUE.equals(m.get("is_primary")) && m.get("campus_id") instanceof Number id) {
                     return id.longValue();
                 }
             }
-        }
-        if (campus instanceof Collection<?> list && list.size() == 1 && list.iterator().next() instanceof Map<?, ?> m
-            && m.get("id") instanceof Number id) {
-            return id.longValue();
         }
         return null;
     }

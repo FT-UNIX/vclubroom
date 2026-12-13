@@ -28,6 +28,7 @@ class FortyTwoProfileMapperTests {
           "staff?": false,
           "alumni?": true,
           "campus": [{"id": 38, "name": "Lisboa"}],
+          "campus_users": [{"campus_id": 38, "is_primary": true}],
           "cursus_users": [{"cursus": {"id": 9, "slug": "c-piscine"}}, {"cursus": {"id": 21, "slug": "42cursus"}}]
         }
         """;
@@ -56,11 +57,48 @@ class FortyTwoProfileMapperTests {
     void thePrimaryCampusIsTheOneMarkedPrimary() {
         List<Object> campus = List.of(Map.of("id", 38, "name", "Lisboa"), Map.of("id", 1, "name", "Paris"));
         List<Object> campusUsers = List.of(Map.of("campus_id", 1, "is_primary", false), Map.of("campus_id", 38, "is_primary", true));
-        assertThat(FortyTwoProfileMapper.primaryCampus(campusUsers, campus)).isEqualTo(38L);
+        assertThat(FortyTwoProfileMapper.primaryCampus(campusUsers)).isEqualTo(38L);
         assertThat(FortyTwoProfileMapper.campusNames(campus, 38L)).containsExactly("Lisboa");
-        assertThat(FortyTwoProfileMapper.primaryCampus(List.of(), campus)).isNull();           // two campuses, none marked
+        assertThat(FortyTwoProfileMapper.primaryCampus(List.of())).isNull();           // two campuses, none marked
         assertThat(FortyTwoProfileMapper.campusNames(campus, null)).isEmpty();
-        assertThat(FortyTwoProfileMapper.primaryCampus(null, List.of(Map.of("id", 41, "name", "Porto")))).isEqualTo(41L);
+        assertThat(FortyTwoProfileMapper.primaryCampus(null)).isNull();      // a lone "campus" entry doesn't decide (C-5)
+    }
+
+    /**
+     * #1323 (C-5, as 42's API answers): 42 Lisboa is the primary campus_users entry with campus_id 38, and staff counts
+     * only on a staff account whose primary campus that is.
+     */
+    @Test
+    void lisboaIsThePrimaryCampusAndStaffCountsThereOnly() {
+        FortyTwoProfile student = home(account("student", false, Map.of("campus_id", 38, "is_primary", true)));
+        assertThat(student.campusId()).isEqualTo(38L);
+        assertThat(student.campusNames()).containsExactly("Lisboa");
+        assertThat(student.staff()).isFalse();
+
+        FortyTwoProfile portoStaff = home(account("admin", true, Map.of("campus_id", 58, "is_primary", true)));
+        assertThat(portoStaff.campusId()).isEqualTo(58L);
+        assertThat(portoStaff.campusNames()).containsExactly("Porto");
+        assertThat(portoStaff.staff()).isFalse();                                  // staff, but not 42 Lisboa's
+
+        FortyTwoProfile lisboaStaff = home(account("admin", true, Map.of("campus_id", 38, "is_primary", true)));
+        assertThat(lisboaStaff.staff()).isTrue();
+
+        FortyTwoProfile both = home(account("admin", true, Map.of("campus_id", 58, "is_primary", false),
+            Map.of("campus_id", 38, "is_primary", true)));
+        assertThat(both.campusId()).isEqualTo(38L);
+        assertThat(both.campusNames()).containsExactly("Lisboa");
+        assertThat(both.staff()).isTrue();
+    }
+
+    private FortyTwoProfile home(Map<String, Object> account) {
+        return mapper.map(account).forCampus(FortyTwoProfile.LISBOA_CAMPUS_ID);
+    }
+
+    @SafeVarargs
+    private static Map<String, Object> account(String kind, boolean staff, Map<String, Object>... campusUsers) {
+        return Map.of("id", 9, "login", "acc-" + kind, "displayname", "Someone", "kind", kind, "staff?", staff,
+            "campus", List.of(Map.of("id", 38, "name", "Lisboa"), Map.of("id", 58, "name", "Porto")),
+            "campus_users", List.of(campusUsers));
     }
 
     @Test

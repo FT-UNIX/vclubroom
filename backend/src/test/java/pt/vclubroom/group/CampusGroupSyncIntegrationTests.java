@@ -61,10 +61,10 @@ class CampusGroupSyncIntegrationTests {
     @Test
     void aPortoStudentJoinsCampusPortoOnly() {
         UUID id = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "porto-" + TestRequests.suffix(), null,
-            "A Student", null, 2025, "september", true, true, List.of("Porto"), List.of("42cursus"), true, 41L)).id();
+            "A Student", null, 2025, "september", true, true, List.of("Porto"), List.of("42cursus"), true, 58L)).id();
         await().atMost(Duration.ofSeconds(10)).until(() -> groupsOf(id).size() == 1);
         assertThat(groupsOf(id)).containsExactly("campus-porto");
-        assertThat(jdbc.queryForObject("select not ft_staff and not ft_alumni and ft_campus_id = 41 from identity.users where id = ?",
+        assertThat(jdbc.queryForObject("select not ft_staff and not ft_alumni and ft_campus_id = 58 from identity.users where id = ?",
             Boolean.class, id)).isTrue();
     }
 
