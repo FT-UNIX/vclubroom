@@ -193,7 +193,7 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
             <span className="inline-flex items-center gap-3">
               {/* the way forward in link colour; Delete quiet, so the line doesn't read as two warnings */}
               {status.onRetry && <>
-                <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>
+                <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Try again</button>
                 <span aria-hidden="true" className="text-muted-foreground">·</span>
               </>}
               <button type="button" onClick={status.onDiscard} className={cn("text-muted-foreground underline-offset-4 hover:underline", HIT_AREA_44)}>Delete</button>

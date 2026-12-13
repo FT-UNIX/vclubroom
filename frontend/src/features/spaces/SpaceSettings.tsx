@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
 
@@ -32,14 +33,19 @@ type Confirm = { title: string; description: string; label: string; run: () => P
 export function SpaceSettings() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
   const allowed = can(membership, "SPACE_MANAGE");
-  const { data: spaces } = useManagedSpaces(allowed ? clubId : "");
+  const spacesQuery = useManagedSpaces(allowed ? clubId : "");
+  const spaces = spacesQuery.data;
   const names = useGroupNames(allowed ? clubId : "");
   const save = useSaveSpace(clubId);
   const [editing, setEditing] = useState<Space | "new" | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([membershipQuery, spacesQuery], "spaces");
+  if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
     return <EmptyState icon={LockIcon} title="Only space managers see this" description="Ask an owner for a role with the Manage spaces permission." />;

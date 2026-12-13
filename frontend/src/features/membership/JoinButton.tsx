@@ -54,7 +54,9 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
     return <Button onClick={() => navigate(`/login?returnTo=${returnTo}`)}>Log in to join</Button>;
   }
-  if (!membership || club.status !== "ACTIVE") return null;
+  // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
+  const archived = club.status === "ARCHIVED";
+  if (!membership || (club.status !== "ACTIVE" && !(archived && membership.member))) return null;
 
   const action = membership.member ? (
     <DropdownMenu>
@@ -114,7 +116,8 @@ function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolea
   const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
-                   description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
+                   description={club.status === "ARCHIVED" ? "It's archived, so you can't join again unless it's revived."
+                     : club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again."}
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
                    onConfirm={() => leave.mutateAsync(undefined).then(() => {

@@ -124,7 +124,7 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
     /** The messages still sending, for useChatScroll's pendingKey: "" once each has been sent or has failed. */
     settlingKey: waiting.filter((p) => p.error === undefined).map((p) => p.nonce).join(" "),
     send: (payload: P) => deliver({ nonce: newNonce(), payload, createdAt: new Date().toISOString() }),
-    /** "3 messages not sent · Retry all" (PK-2). */
+    /** "3 messages not sent · Try all again" (PK-2). */
     failed: waiting.filter((p) => p.error !== undefined).length,
     retryAll: () => retryAll(at),
     retry: (nonce: string) => {
