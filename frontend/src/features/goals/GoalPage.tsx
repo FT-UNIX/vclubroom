@@ -67,7 +67,8 @@ export function GoalPage() {
   const reopen = () => change.mutate({ archived: false }, {
     onError,
     onSuccess: () => toast.success(`${goal.title} is open again.`, { duration: UNDO_MS, action: {
-      label: "Undo", onClick: () => change.mutate({ archived: true }, { onError }),
+      // GL-1: undoing ends it again, and nobody is told twice (the server sends GOAL_ENDED once), so no Undo of that
+      label: "Undo", onClick: () => change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${goal.title} ended.`) }),
     } }),
   });
   const shareFinish = () => share.mutate(undefined, {

@@ -88,6 +88,11 @@ describe("Club goals (E36-S01)", () => {
     await waitFor(() => expect(api.PATCH).toHaveBeenLastCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: false } }));
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune is open again.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+    const reopened = toastSuccess.mock.calls.at(-1)![1] as { action: { onClick: () => void } };
+    toastSuccess.mockClear();
+    reopened.action.onClick();                                          // Undo ends it again: told as ended, no Undo
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune ended."));
+    expect(api.PATCH).toHaveBeenLastCalledWith("/api/goals/{goalId}", { params: { path: { goalId: "g1" } }, body: { archived: true } });
   });
 
   it("the featured strip's I'm done ticks my next unfinished item", async () => {
