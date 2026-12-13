@@ -13,6 +13,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { counts, isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -43,9 +44,10 @@ export function CommunityRulesPage() {
 
   if (!current) return null;
   const draft = editing?.draft ?? "";
-  const tooLong = draft.length > MAX_BODY;
+  const tooLong = isTooLong(draft, MAX_BODY);
+  const [long, setLong] = useState(false);                 // F1355-3: tried to publish over the limit
   const unchanged = draft.trim() === current.body.trim();
-  const canPublish = !!editing && !!draft.trim() && !tooLong && !unchanged && (!tell || !!note.trim());
+  const canPublish = !!editing && !!draft.trim() && !unchanged && (!tell || !!note.trim());
 
   function startEditing(body = current!.body) {
     setEditing({ base: current!.version, draft: body });
@@ -115,11 +117,13 @@ export function CommunityRulesPage() {
           {tab === "write" ? (
             <div className="grid gap-1">
               <label htmlFor="rules-body" className="sr-only">Rules, in Markdown</label>
-              <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-[13px]" value={draft} aria-invalid={tooLong || !draft.trim()}
+              <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-[13px]" value={draft} aria-invalid={(long && tooLong) || !draft.trim()}
+                        aria-describedby={counts(draft, MAX_BODY) ? "rules-hint rules-count" : "rules-hint"}
                         onChange={(e) => setEditing({ ...editing, draft: e.target.value })} />
-              <p className={tooLong ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-                Markdown: ## for a rule's heading, - for a list. {draft.length.toLocaleString("en-GB")} / {MAX_BODY.toLocaleString("en-GB")} characters.
-              </p>
+              <p id="rules-hint" className="text-xs text-muted-foreground">Markdown: ## for a rule's heading, - for a list.</p>
+              {/* F1355-3: the shared counter (PT-31), from 80 % of the limit */}
+              <LengthCounter id="rules-count" value={draft} max={MAX_BODY} />
+              {long && tooLong && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(MAX_BODY)}</span>}
             </div>
           ) : (
             <div role="tabpanel" aria-label="Preview" className="rounded-xl border p-5">
@@ -143,7 +147,10 @@ export function CommunityRulesPage() {
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!canPublish || publish.isPending} onClick={() => setConfirming(true)}>Publish</Button>
+              <Button disabled={!canPublish || publish.isPending} onClick={() => {
+                if (tooLong) { setTab("write"); setLong(true); setTimeout(() => document.getElementById("rules-body")?.focus()); return; }
+                setConfirming(true);
+              }}>Publish</Button>
               <Button variant="ghost" onClick={() => (dirty ? setDiscarding(true) : stopEditing())}>Discard changes</Button>
             </div>
           )}

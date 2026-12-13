@@ -22,10 +22,10 @@ export function counts(text: string, max: number) {
 
 /** The submit error for a text over its limit. */
 export function tooLongLine(max: number) {
-  return `Use ${max} characters or fewer.`;
+  return `Use ${max.toLocaleString("en-GB")} characters or fewer.`;
 }
 
-const plural = (n: number) => `${n} ${n === 1 ? "character" : "characters"}`;
+const plural = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "character" : "characters"}`;
 
 export function LengthCounter({ id, value, max, className }: { id: string; value: string; max: number; className?: string }) {
   const n = length(value);
