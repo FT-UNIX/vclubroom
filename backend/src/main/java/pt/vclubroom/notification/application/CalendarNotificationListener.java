@@ -44,10 +44,15 @@ class CalendarNotificationListener {
     private final String zoneName;
 
     private final ClubCatalog clubs;
+    private final ZoneId zone;
+    private final PersonZones zones;
 
     CalendarNotificationListener(SpaceAudience audience, SpaceAccessPolicy spaceAccess, RsvpQuery rsvps, NotificationDispatcher dispatcher,
-                                 ClubCatalog clubs, @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone) {
+                                 ClubCatalog clubs, @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone,
+                                 PersonZones zones) {
         this.clubs = clubs;
+        this.zone = zone;
+        this.zones = zones;
         this.when = DateTimeFormatter.ofPattern("EEEE d MMM, HH:mm", Locale.ENGLISH).withZone(zone);
         this.zoneName = "Europe/Lisbon".equals(zone.getId()) ? "Lisbon time" : zone.getId();
         this.audience = audience;
@@ -78,13 +83,16 @@ class CalendarNotificationListener {
     void on(EventReminderDue e) {
         // #1019: no "In an hour" or "Tomorrow": an email may arrive late, so it says the date, the time, the club and the place.
         String title = "Reminder: " + e.title();
-        NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_REMINDER, title, whenAndWhere(e), AppLinks.event(e.eventId()),
-            Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
-            "EVENT_REMINDER:" + e.eventId() + ":" + e.kind() + ":" + e.startsAt());
         Set<UUID> answered = answeredReaders(e.eventId(), e.spaceId());
         Set<UUID> going = rsvps.attendees(e.eventId(), Set.of(RsvpStatus.GOING)).stream().filter(answered::contains).collect(Collectors.toSet());
-        dispatcher.dispatch(draft, going, true);                       // U-19: going people hear it even while Busy
-        dispatcher.dispatch(draft, answered.stream().filter(id -> !going.contains(id)).collect(Collectors.toSet()));
+        // #1325 (TZ-1): one draft per "your time", so each person's text adds their own in brackets.
+        zones.byZone(answered).forEach((zone, people) -> {
+            NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_REMINDER, title, whenAndWhere(e, zone),
+                AppLinks.event(e.eventId()), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
+                "EVENT_REMINDER:" + e.eventId() + ":" + e.kind() + ":" + e.startsAt());
+            dispatcher.dispatch(draft, people.stream().filter(going::contains).collect(Collectors.toSet()), true);   // U-19
+            dispatcher.dispatch(draft, people.stream().filter(id -> !going.contains(id)).collect(Collectors.toSet()));
+        });
     }
 
     @ApplicationModuleListener
@@ -102,10 +110,15 @@ class CalendarNotificationListener {
      * before reminders carried them.
      */
     String whenAndWhere(EventReminderDue e) {
+        return whenAndWhere(e, null);
+    }
+
+    /** `yours`: the person's "your time" (#1325), or null for Lisbon's. */
+    String whenAndWhere(EventReminderDue e, ZoneId yours) {
         String place = e.location() == null || e.location().isBlank() ? null : e.location().strip();
         boolean online = Boolean.TRUE.equals(e.online());
         String where = place != null && online ? place + " and online" : place != null ? place : online ? "Online" : null;
-        StringBuilder text = new StringBuilder(when(e.startsAt()));
+        StringBuilder text = new StringBuilder(when(e.startsAt(), yours));
         clubs.findById(e.clubId()).ifPresent(club -> text.append(" · ").append(club.name()));
         if (where != null) {
             text.append(" · ").append(where);
@@ -121,6 +134,22 @@ class CalendarNotificationListener {
 
     private String when(Instant at) {
         return when.format(at) + " (" + zoneName + ")";
+    }
+
+    /**
+     * #1325 (TZ-1, TZ-2): Lisbon's time, then the person's own in brackets when their zone shows another clock, with
+     * the day when it's another day: "Thursday 17 Dec, 23:30 (Lisbon time; Fri 18 Dec, 00:30 your time)".
+     */
+    private String when(Instant at, ZoneId yours) {
+        if (yours == null || yours.getRules().getOffset(at).equals(zone.getRules().getOffset(at))) {
+            return when(at);
+        }
+        java.time.ZonedDateTime home = at.atZone(zone);
+        java.time.ZonedDateTime theirs = at.atZone(yours);
+        String local = theirs.toLocalDate().equals(home.toLocalDate())
+            ? DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH).format(theirs)
+            : DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH).format(theirs);
+        return when.format(at) + " (" + zoneName + "; " + local + " your time)";
     }
 
     /**

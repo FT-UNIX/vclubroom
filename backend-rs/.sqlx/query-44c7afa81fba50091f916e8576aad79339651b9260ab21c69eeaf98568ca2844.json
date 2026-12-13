@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT show_message_text, time_zone FROM notification.settings WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "show_message_text",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification.settings",
+            "name": "show_message_text"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "time_zone",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.settings",
+            "name": "time_zone"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "44c7afa81fba50091f916e8576aad79339651b9260ab21c69eeaf98568ca2844"
+}

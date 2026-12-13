@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.settings (user_id, show_message_text, time_zone) VALUES ($1, $2, $3)\n         ON CONFLICT (user_id) DO UPDATE SET show_message_text = EXCLUDED.show_message_text,\n             time_zone = CASE WHEN $4 THEN notification.settings.time_zone ELSE EXCLUDED.time_zone END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Varchar",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fd5bbedf30d1b662d988b98628b49e11c9c60043003877d3a0b18f69f64f00b6"
+}

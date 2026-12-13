@@ -232,34 +232,90 @@ pub async fn signed_out(pool: &PgPool, event: &SignedOut) -> Result<u64, sqlx::E
     Ok(done.rows_affected())
 }
 
-/// Settings that aren't per type (U-39).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Settings that aren't per type (U-39), and "your time" (#1325, TZ-1): an IANA zone, or null for Lisbon's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub show_message_text: bool,
+    pub time_zone: Option<String>,
+}
+
+/// A change: `time_zone` left out keeps it, null resets it to Lisbon's.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsChange {
+    #[serde(default)]
+    pub show_message_text: bool,
+    #[serde(default)]
+    pub time_zone: ZoneChange,
+}
+
+/// What a change does to the time zone: left out keeps it, null resets it, a name sets it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ZoneChange {
+    #[default]
+    Keep,
+    Reset,
+    Set(String),
+}
+
+impl<'de> Deserialize<'de> for ZoneChange {
+    /// Only called when the field is there (`default` covers it left out), so null means Reset.
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Option::<String>::deserialize(d)?.map_or(Self::Reset, Self::Set))
+    }
+}
+
+/// Whether `zone` is a time zone the tz database knows (`Europe/Lisbon`).
+#[must_use]
+pub fn known_zone(zone: &str) -> bool {
+    canonical_zone(zone).is_some()
+}
+
+/// TZ-3: the tz database's own spelling of a zone it knows (`america/NEW_YORK` → `America/New_York`), so every device
+/// reads one name; `None` for anything else, or past 64 characters.
+#[must_use]
+pub fn canonical_zone(zone: &str) -> Option<String> {
+    if zone.is_empty() || zone.len() > 64 {
+        return None;
+    }
+    jiff::tz::TimeZone::get(zone).ok()?.iana_name().map(str::to_owned)
 }
 
 /// # Errors
 /// A database error.
 pub async fn settings(conn: &mut PgConnection, me: Uuid) -> Result<Settings, sqlx::Error> {
-    let show = sqlx::query_scalar!("SELECT show_message_text FROM notification.settings WHERE user_id = $1", me)
+    let row = sqlx::query!("SELECT show_message_text, time_zone FROM notification.settings WHERE user_id = $1", me)
         .fetch_optional(conn)
         .await?;
-    Ok(Settings { show_message_text: show.unwrap_or(true) })
+    Ok(row.map_or(Settings { show_message_text: true, time_zone: None }, |r| Settings {
+        show_message_text: r.show_message_text,
+        time_zone: r.time_zone,
+    }))
 }
 
+/// Saves a change (the zone already checked and spelled by [`canonical_zone`]).
+///
 /// # Errors
 /// A database error.
-pub async fn save_settings(conn: &mut PgConnection, me: Uuid, new: Settings) -> Result<Settings, sqlx::Error> {
+pub async fn save_settings(conn: &mut PgConnection, me: Uuid, new: SettingsChange) -> Result<Settings, sqlx::Error> {
+    let keep_zone = new.time_zone == ZoneChange::Keep;
+    let zone = match new.time_zone {
+        ZoneChange::Set(zone) => Some(zone),
+        ZoneChange::Keep | ZoneChange::Reset => None,
+    };
     sqlx::query!(
-        "INSERT INTO notification.settings (user_id, show_message_text) VALUES ($1, $2)
-         ON CONFLICT (user_id) DO UPDATE SET show_message_text = EXCLUDED.show_message_text",
+        "INSERT INTO notification.settings (user_id, show_message_text, time_zone) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id) DO UPDATE SET show_message_text = EXCLUDED.show_message_text,
+             time_zone = CASE WHEN $4 THEN notification.settings.time_zone ELSE EXCLUDED.time_zone END",
         me,
-        new.show_message_text
+        new.show_message_text,
+        zone,
+        keep_zone
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(new)
+    settings(conn, me).await
 }
 
 /// The grouping tag (PU-5): a new push with the same tag replaces the old one on the device.
@@ -713,6 +769,23 @@ async fn listen(pool: &PgPool) -> Option<PgListener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zones_are_stored_in_the_databases_spelling() {
+        assert_eq!(canonical_zone("america/NEW_YORK").as_deref(), Some("America/New_York"));
+        assert_eq!(canonical_zone("Europe/Lisbon").as_deref(), Some("Europe/Lisbon"));
+        assert_eq!(canonical_zone("Mars/Olympus"), None);
+        assert_eq!(canonical_zone(""), None);
+        assert_eq!(canonical_zone(&"A".repeat(65)), None);
+    }
+
+    #[test]
+    fn a_left_out_zone_is_kept_and_null_resets_it() {
+        let read = |json: &str| serde_json::from_str::<SettingsChange>(json).unwrap().time_zone;
+        assert_eq!(read(r#"{"showMessageText":true}"#), ZoneChange::Keep);
+        assert_eq!(read(r#"{"timeZone":null}"#), ZoneChange::Reset);
+        assert_eq!(read(r#"{"timeZone":"Asia/Tokyo"}"#), ZoneChange::Set("Asia/Tokyo".into()));
+    }
 
     #[test]
     fn tags_group_what_belongs_together() {
