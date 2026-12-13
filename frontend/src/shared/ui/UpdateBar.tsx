@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import { dismissUpdate, useAppUpdate } from "@/shared/lib/appUpdate";
+import { dismissUpdate, useAppUpdate, useHoldsFiles } from "@/shared/lib/appUpdate";
 import { Button } from "./button";
 
 /**
@@ -9,11 +9,15 @@ import { Button } from "./button";
  */
 export function UpdateBar() {
   const update = useAppUpdate();
+  const files = useHoldsFiles();
   return (
     <div role="status">
       {update && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted px-[max(1rem,var(--sa-left))] py-2 text-sm">
-          <p className="flex-1">Clubroom was updated. Reload to get the new version.</p>
+          <p className="flex-1">
+            Clubroom was updated. Reload to get the new version.
+            {files && " Files you haven't sent will need adding again."}
+          </p>
           <Button size="sm" onClick={() => window.location.reload()}>Reload</Button>
           {!update.major && (
             <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={dismissUpdate}><XIcon aria-hidden="true" /></Button>

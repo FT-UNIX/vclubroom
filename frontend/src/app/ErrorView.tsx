@@ -3,12 +3,20 @@ import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { isStaleCode } from "@/shared/lib/appUpdate";
 
 /**
  * A page that failed on our side (release-1-5-gaps.md NX-3), in both apps: the SPA's route errors (ErrorPage) and
  * the Next.js app's error pages. errorId is what the server logged (Next's digest): people can quote it in a ticket.
  */
-export function ErrorView({ errorId, onRetry }: { errorId?: string; onRetry: () => void }) {
+export function ErrorView({ errorId, onRetry, error }: { errorId?: string; onRetry: () => void; error?: unknown }) {
+  // UP-1 (#1359): the page's code file is gone after a deploy: not our failure, a reload fixes it
+  if (isStaleCode(error)) {
+    return (
+      <EmptyState pose="confused" page title="Clubroom was updated." description="Reload to get the new version."
+                  action={<Button onClick={() => window.location.reload()}>Reload</Button>} />
+    );
+  }
   return (
     <EmptyState
       pose="confused"

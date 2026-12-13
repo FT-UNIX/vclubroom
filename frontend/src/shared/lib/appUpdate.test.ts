@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UpdateBar } from "@/shared/ui/UpdateBar";
-import { isMajorAhead, noteServerVersion, resetAppUpdateForTests } from "./appUpdate";
+import { holdFiles, isMajorAhead, isStaleCode, noteServerVersion, resetAppUpdateForTests } from "./appUpdate";
 
 beforeEach(() => {
   const meta = document.createElement("meta");
@@ -38,6 +38,26 @@ describe("the update bar (UP-1, #1359)", () => {
     act(() => noteServerVersion("v2.0.0"));
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  });
+
+  it("adds that unsent files need adding again, only while a composer holds one", () => {
+    render(<UpdateBar />);
+    act(() => noteServerVersion("v1.5.1"));
+    expect(screen.getByRole("status").textContent).not.toContain("Files");
+    let release = () => {};
+    act(() => { release = holdFiles(); });
+    expect(screen.getByRole("status").textContent).toContain("Files you haven't sent will need adding again.");
+    act(() => release());
+    expect(screen.getByRole("status").textContent).not.toContain("Files");
+  });
+
+  it("knows a page whose code file is gone, in each browser's and Next's words", () => {
+    expect(isStaleCode(new TypeError("Failed to fetch dynamically imported module: /assets/x.js"))).toBe(true);
+    expect(isStaleCode(new TypeError("error loading dynamically imported module: /assets/x.js"))).toBe(true);
+    expect(isStaleCode(new TypeError("Importing a module script failed."))).toBe(true);
+    expect(isStaleCode(Object.assign(new Error("Loading chunk 123 failed."), { name: "ChunkLoadError" }))).toBe(true);
+    expect(isStaleCode(new Error("Cannot read properties of undefined"))).toBe(false);
+    expect(isStaleCode("nope")).toBe(false);
   });
 
   it("compares majors only when both sides are releases", () => {

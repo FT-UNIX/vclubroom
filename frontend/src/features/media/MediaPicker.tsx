@@ -2,6 +2,7 @@ import { FileAudioIcon, FileVideoIcon, PaperclipIcon, XIcon } from "lucide-react
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { type MediaPurpose, uploadMedia } from "./uploadMedia";
+import { holdFiles } from "@/shared/lib/appUpdate";
 
 /** Client-side copy of the backend's limits (app.media.limits, R-12), to refuse early; the backend checks again. */
 const MAX_BYTES = { image: 10 * 1024 * 1024, audio: 50 * 1024 * 1024, video: 90 * 1024 * 1024 };
@@ -45,6 +46,10 @@ export function useMediaUploads({ purpose, onChange, max }: {
   useEffect(() => {
     onChangeRef.current = onChange;
   });
+
+  // UP-1 (#1359): while files wait here unsent, the update bar says a reload drops them
+  const holding = items.length > 0;
+  useEffect(() => (holding ? holdFiles() : undefined), [holding]);
 
   // Tell the parent only when the set of ready files, or "still uploading", actually changes.
   const readyKey = items.filter((i) => i.status === "ready").map((i) => i.mediaId).join(",");

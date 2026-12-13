@@ -23,4 +23,13 @@ describe("ErrorView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalled();
   });
+
+  it("after a deploy took the page's code away, says Clubroom was updated, with Reload (UP-1, #1359)", () => {
+    const gone = new TypeError("Failed to fetch dynamically imported module: https://clubroom.ft-unix.club/assets/ClubPage-x1.js");
+    renderWithRouter(<ErrorView error={gone} onRetry={vi.fn()} />);
+    expect(screen.getByText("Clubroom was updated.")).toBeTruthy();
+    expect(screen.getByText("Reload to get the new version.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(screen.queryByText("Something went wrong on our side.")).toBeNull();
+  });
 });

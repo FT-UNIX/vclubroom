@@ -52,9 +52,40 @@ export function useAppUpdate(): Update | null {
   return useSyncExternalStore(subscribe, snapshot, () => null);
 }
 
+/**
+ * UP-1: a page whose code file is gone, because a deploy replaced it under this tab (Vite's and Next's wordings, in
+ * every browser). The error page then says Clubroom was updated, with Reload, instead of "Something went wrong".
+ */
+export function isStaleCode(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === "ChunkLoadError"
+    || /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Loading (CSS )?chunk [\w-]+ failed/i.test(error.message);
+}
+
+/**
+ * UP-1: while a composer holds a file that hasn't been sent, the bar adds that reloading drops it (text drafts are
+ * kept, files aren't). Each holder registers while it holds one (useMediaUploads).
+ */
+let held = 0;
+export function holdFiles(): () => void {
+  held++;
+  emit();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    held--;
+    emit();
+  };
+}
+export function useHoldsFiles(): boolean {
+  return useSyncExternalStore(subscribe, () => held > 0, () => false);
+}
+
 /** Tests only. */
 export function resetAppUpdateForTests() {
   update = null;
   dismissed = false;
+  held = 0;
   emit();
 }
