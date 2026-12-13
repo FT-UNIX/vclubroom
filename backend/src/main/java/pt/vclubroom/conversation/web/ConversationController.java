@@ -94,6 +94,23 @@ class ConversationController {
         return conversations.addPerson(me.userId(), conversationId, request == null ? null : request.userId());
     }
 
+    /** #1203 (PF-2): groups I've been asked back into. */
+    @GetMapping("/api/conversations/invites")
+    java.util.List<pt.vclubroom.conversation.application.GroupInviteView> groupInvites(@AuthenticationPrincipal AuthenticatedUser me) {
+        return conversations.invites(me.userId());
+    }
+
+    @PostMapping("/api/conversations/invites/{inviteId}/join")
+    ConversationView joinGroupInvite(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("inviteId") UUID inviteId) {
+        return conversations.acceptInvite(me.userId(), inviteId);
+    }
+
+    @PostMapping("/api/conversations/invites/{inviteId}/decline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void declineGroupInvite(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("inviteId") UUID inviteId) {
+        conversations.declineInvite(me.userId(), inviteId);
+    }
+
     /** Removing myself is leaving. */
     @DeleteMapping("/api/conversations/{conversationId}/participants/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
