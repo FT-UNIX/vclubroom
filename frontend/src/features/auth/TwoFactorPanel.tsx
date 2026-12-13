@@ -183,12 +183,18 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
+/** A recovery code without its dash: ten letters and digits (RecoveryCode.newCode on the server). */
+const RECOVERY_CODE_LENGTH = 10;
+
 function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; left: number; onNewCodes: (codes: string[]) => void }) {
   const [action, setAction] = useState<"codes" | "off" | null>(null);
   const [code, setCode] = useState("");
   const regenerate = useRegenerateRecoveryCodes();
   const turnOff = useTurnOffTwoFactor();
   const busy = regenerate.isPending || turnOff.isPending;
+  // A code from the app, or a recovery code when the phone is lost (#957): the server tells them apart
+  const compact = code.replace(/[\s-]/g, "");
+  const ready = /^\d{6}$/.test(compact) || compact.length === RECOVERY_CODE_LENGTH;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -215,15 +221,16 @@ function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; lef
         </div>
       ) : (
         <form className="space-y-3" onSubmit={submit}>
-          <Field className="max-w-48">
+          <Field className="max-w-sm">
             <FieldLabel htmlFor="two-factor-current">
               {action === "codes" ? "A code from your app, to make new recovery codes" : "A code from your app, to turn it off"}
             </FieldLabel>
-            <Input id="two-factor-current" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus value={code}
-                   onChange={(event) => setCode(event.target.value)} />
+            <Input id="two-factor-current" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={16}
+                   autoFocus value={code} aria-describedby="two-factor-current-hint" onChange={(event) => setCode(event.target.value)} />
+            <p id="two-factor-current-hint" className="text-sm text-muted-foreground">Lost your phone? Use one of your recovery codes.</p>
           </Field>
           <div className="flex gap-2">
-            <Button type="submit" variant={action === "off" ? "destructive" : "default"} disabled={code.replace(/\s/g, "").length !== 6 || busy}>
+            <Button type="submit" variant={action === "off" ? "destructive" : "default"} disabled={!ready || busy}>
               {action === "codes" ? "Make new codes" : "Turn off"}
             </Button>
             <Button type="button" variant="ghost" onClick={() => { setAction(null); setCode(""); }}>Cancel</Button>
