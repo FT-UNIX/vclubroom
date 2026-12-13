@@ -59,7 +59,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
       const found: typeof errors = {};
       if (error instanceof ApiError && error.status === 400) {
         for (const { field, code } of error.problem?.errors ?? []) {
-          const [at, words]: [Fields | "form", string] = (code && WORDS[code])
+          const [at, words]: [Fields | "form", string] = (code ? WORDS[code] : undefined)
             ?? (field === "newPassword" ? ["newPassword", `At least ${MIN} characters.`]
               // F445-3: a field or code this form doesn't know is said at the form, in failureLine's words for a 400
               // (failureLine(error, "save your account") once #1222's helper is on main), never "Check this."
