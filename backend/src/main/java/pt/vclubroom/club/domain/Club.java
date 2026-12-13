@@ -174,7 +174,7 @@ public class Club {
      */
     public void restore(Instant now) {
         requireStatus(ClubStatus.ARCHIVED, "CLUB_NOT_ARCHIVED");
-        if (restorableUntil(now) == null) {
+        if (restoreUntil(now) == null) {
             throw new pt.vclubroom.shared.error.ConflictException("CLUB_RESTORE_EXPIRED", "It's been more than 30 days, so "
                 + name + " can't be restored. Anyone who was in it can ask to revive it.");
         }
@@ -185,7 +185,7 @@ public class Club {
     }
 
     /** Until when this archived club can be restored; null when it isn't archived or the 30 days are over. */
-    public Instant restorableUntil(Instant now) {
+    public Instant restoreUntil(Instant now) {
         if (status != ClubStatus.ARCHIVED) {
             return null;
         }
