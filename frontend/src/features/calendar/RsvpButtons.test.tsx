@@ -79,6 +79,14 @@ describe("RsvpButtons", () => {
     expect(region.textContent).toBe("");
   });
 
+  it("says an event that's gone isn't available, with no Try again (F393-1)", async () => {
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(404, { status: 404 }));
+    renderButtons(blitz);
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This event isn't available."));
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("says why an answer failed under the buttons, never as a toast (XP-1, EA-1)", async () => {
     vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(422, { status: 422, code: "RSVP_CLOSED", detail: "Closed." }))
       .mockRejectedValueOnce(new ApiError(500, { status: 500, detail: "boom" }));
@@ -127,17 +135,18 @@ describe("RsvpButtons", () => {
   it("says offline under the buttons while offline, and lets go once back (EA-3, Q393-1)", () => {
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     renderButtons(blitz);
-    expect(screen.getByRole("alert").textContent).toBe("You're offline.");
+    expect(screen.getByText("You're offline.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("");                           // F393-2: shown, not an alert
     expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
     expect(api.PUT).not.toHaveBeenCalled();
     online.mockReturnValue(true);
     act(() => { window.dispatchEvent(new Event("online")); });
-    expect(screen.getByRole("alert").textContent).toBe("");
+    expect(screen.queryByText("You're offline.")).toBeNull();
     expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-disabled")).toBeNull();
     online.mockReturnValue(false);
     act(() => { window.dispatchEvent(new Event("offline")); });                                  // and after load too
-    expect(screen.getByRole("alert").textContent).toBe("You're offline.");
+    expect(screen.getByText("You're offline.")).toBeTruthy();
     online.mockRestore();
   });
 

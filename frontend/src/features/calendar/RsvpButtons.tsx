@@ -23,7 +23,7 @@ export function answerFailure(error: Error): string {
   if (error instanceof ApiError) {
     if (error.code === "RSVP_CLOSED") return "Answers are closed for this event.";
     if (error.status === 403) return "You can't answer this event any more.";
-    if (error.status === 404) return "This event was deleted.";
+    if (error.status === 404) return "This event isn't available.";                 // F393-1 (NX-3)
   }
   return "Couldn't save your answer.";                              // with its Try again button (Q393-3)
 }
@@ -114,8 +114,10 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           there and whose text is replaced, so a change of answer is read once and lines never stack */}
       <p id={meaningId} role="status" className="basis-full text-sm text-muted-foreground empty:hidden">{meaning}</p>
     </div>
+    {/* F393-2: offline is visual only here; the app's offline banner says it once, so this line isn't an alert */}
+    {offline && <p className="text-sm text-muted-foreground">You're offline.</p>}
     <div id={`rsvp-failure-${event.id}`} role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive-ink empty:hidden">
-      {offline ? "You're offline." : failure && <>
+      {!offline && failure && <>
         {failure.line}
         {failure.retry && (
           <Button type="button" size="sm" variant="outline" onClick={() => save(failure.retry!.target, failure.retry!.button)}>Try again</Button>
