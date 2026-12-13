@@ -48,8 +48,23 @@ describe("EventPage", () => {
     expect((await screen.findByText("clock")).tagName).toBe("STRONG");
     expect(screen.getByRole("link", { name: "Chess Club" }).getAttribute("href")).toBe("/c/chess");
     expect(await screen.findByText("Ada Lopes")).toBeTruthy();                              // who's coming (E11-S03)
-    expect(screen.getByText("Interested")).toBeTruthy();
+    expect(screen.getByText("Maybe")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("tells someone not going that the link comes with Going (#1119)", async () => {
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, canRsvp: true, endsAt: "2099-10-23T20:00:00Z" });
+    expect(await screen.findByText("Answer Going to see the link")).toBeTruthy();
+    cleanup();
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, onlineUrl: "https://meet.example/blitz" });
+    expect((await screen.findByRole("link", { name: "https://meet.example/blitz" })).getAttribute("href")).toBe("https://meet.example/blitz");
+    expect(screen.queryByText("Answer Going to see the link")).toBeNull();
+  });
+
+  it("says only Online once answering can't get the link (F352-1)", async () => {
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, canRsvp: false });
+    expect(await screen.findByText("Online")).toBeTruthy();
+    expect(screen.queryByText("Answer Going to see the link")).toBeNull();
   });
 
   it("lets a manager cancel it with a reason; it stays, struck through", async () => {

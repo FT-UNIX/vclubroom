@@ -1,24 +1,26 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { z } from "zod/mini";   // the tree-shakable build (E43-S15)
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, failureText } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Duck } from "@/shared/ui/Duck";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
-import { rememberReturnTo, resumesOnServer, takeReturnTo } from "./returnTo";
+import { fortyTwoFailure } from "./fortyTwoErrors";
+import { peekReturnTo, rememberReturnTo, resumesOnServer } from "./returnTo";
 import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
+import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
 
 const loginSchema = z.object({
   username: z.string().check(z.trim(), z.minLength(1, "Enter your username.")),
@@ -32,16 +34,19 @@ function ResumeOnServer({ to }: { to: string }) {
 }
 
 export function LoginPage() {
+  const loggedOutElsewhere = useLoggedOutElsewhere();
   usePageTitle("Log in");                                         // "Log in · Clubroom", like every other page
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
-  const returnTo = safeReturnTo(params.get("returnTo"));
+  // FD-2: back from a failed Log in with 42 (?error, no ?returnTo), the page they came for is still remembered
+  const returnTo = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
+  // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
+  // The design lead: when it's there, it's the only notice on the page.
+  const piscine = params.get("failure") === "piscine";
+  const notice = loggedOutElsewhere ? "You logged out in another tab."
+    : params.get("ended") === "1" && !params.has("error") && !piscine ? "Your session ended. Log in again to carry on." : "";
+  const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
-
-  // A failed Login with 42 comes back here (/login?error): forget the page it was meant to resume.
-  useEffect(() => {
-    takeReturnTo();
-  }, []);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
   // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
@@ -68,15 +73,30 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {params.has("error") && (
+          {/* F408-3: one status region, there (empty) from the first render, so its text is announced when it arrives;
+              EF-1 (#1221): why they're here after the session ended under a page */}
+          <p role="status" className={notice ? "rounded-lg bg-muted px-3 py-2 text-sm" : "sr-only"}>{notice}</p>
+          {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {params.get("error") === "link"
-                ? "This sign-in link has expired or was already used. Contact support for a new one."
-                : "Logging in with 42 did not complete. Please try again."}
+              This login link has expired or was already used. Ask an admin for a new one.
             </p>
           )}
+          {piscine && (
+            <div role="status" className="space-y-2 rounded-lg bg-muted px-3 py-2 text-sm">
+              <p>Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.</p>
+              <Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>
+            </div>
+          )}
+          {failure && (
+            <div role="alert" className="space-y-1 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p>{failure.line}</p>
+              {failure.help && (
+                <Link to={`/cant-log-in?what=${failure.help}`} className="font-semibold text-link underline underline-offset-4">Can't log in?</Link>
+              )}
+            </div>
+          )}
           <Button size="lg" className="w-full" onClick={loginWith42}>
-            Log in with 42
+            {failure?.retry === "again" ? "Try again with 42" : "Log in with 42"}
           </Button>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <Separator className="flex-1" />
@@ -107,10 +127,12 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
         navigate(`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`);
         return;
       }
+      // FC2 (#1222): past a wrong password, the shared words: too many tries (the proxy's LOGIN_RATE_LIMITED, DZ-6),
+      // offline, or our side (a 5xx)
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
           ? "Invalid username or password."
-          : "Login failed. Please try again.",
+          : failureText(error, { action: "log in" }).text,
       });
     }
   });
@@ -142,4 +164,17 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
       </FieldGroup>
     </form>
   );
+}
+
+/** F408-3: once, after this tab reloaded because another tab logged out (followSessionAcrossTabs leaves the note). */
+function useLoggedOutElsewhere(): boolean {
+  const [noted, setNoted] = useState(false);       // read after hydrating: the server render can't know
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(LOGGED_OUT_ELSEWHERE) !== "1") return;
+      sessionStorage.removeItem(LOGGED_OUT_ELSEWHERE);
+      setNoted(true);
+    } catch { /* storage off: no note */ }
+  }, []);
+  return noted;
 }

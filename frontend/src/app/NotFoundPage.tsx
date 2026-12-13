@@ -8,7 +8,7 @@ export function NotFoundPage() {
     <EmptyState
       pose="confused"
       page
-      title="Page not found"
+      title="This page isn't available."
       description="This page doesn't exist, or it moved."
       action={
         <div className="flex flex-wrap justify-center gap-2">

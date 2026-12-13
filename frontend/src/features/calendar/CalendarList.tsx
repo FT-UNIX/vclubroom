@@ -71,7 +71,7 @@ function Row({ row, showClub }: { row: Row; showClub: boolean }) {
   // Line two: the club on /calendar (a club's own Events has none), the place (ED-3), then a multi-day event's "Day 2 of 3"
   const second = [showClub ? row.club : undefined, row.place, row.part].filter(Boolean).join(" · ");
   return (
-    <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+    <Link to={row.link} className="flex min-h-14 items-stretch gap-3 px-3 outline-hidden hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-inset">
       <span className="w-24 shrink-0 self-center font-mono text-xs whitespace-nowrap tabular-nums text-muted-foreground">{row.time}</span>
       <span aria-hidden="true" style={row.clubId ? clubHueStyle(row.clubId) as CSSProperties : undefined}
             className={cn("my-2 w-[3px] shrink-0 rounded-full", row.clubId ? "bg-(--club-hue-light) dark:bg-(--club-hue-dark)" : "bg-muted-foreground/50")} />

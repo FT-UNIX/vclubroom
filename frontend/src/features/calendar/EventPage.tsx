@@ -18,6 +18,7 @@ import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { copyText } from "@/shared/lib/copyText";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -75,10 +76,19 @@ export function EventPage() {
             <dd className="flex flex-wrap items-center gap-x-2">{event.location}<PlaceActions place={event.location} /></dd>
           </div>
         )}
-        {event.onlineUrl && (
+        {event.onlineUrl ? (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
             <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">{event.onlineUrl}</a></dd>
+          </div>
+        ) : event.hasOnlineUrl && (
+          // #1119: the link is only for people going (and the host and managers). F352-1: say so only while answering
+          // Going can still get it; an ended or closed event is just "Online"
+          <div className="flex items-center gap-2">
+            <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
+            <dd className="text-muted-foreground">
+              {event.canRsvp && event.status !== "CANCELLED" && (!event.endsAt || new Date(event.endsAt) > new Date()) ? "Answer Going to see the link" : "Online"}
+            </dd>
           </div>
         )}
       </dl>
@@ -127,8 +137,7 @@ export function isStreetAddress(place: string): boolean {
  */
 function PlaceActions({ place }: { place: string }) {
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
-  const copy = () => navigator.clipboard?.writeText(place)
-    .then(() => toast.success("Place copied."), () => toast.error("Couldn't copy. Select the place and copy it."));
+  const copy = () => copyText(place, "Place");
   return (
     <span className="inline-flex gap-1">
       {isStreetAddress(place) && (
