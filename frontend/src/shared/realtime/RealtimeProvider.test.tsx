@@ -15,6 +15,7 @@ const stomp = vi.hoisted(() => ({
     forceDisconnect: ReturnType<typeof vi.fn>;
     connected: boolean;
     beforeConnect?: () => Promise<void>;
+    heartbeatStrategy?: string;
     subscribeHeaders: Map<string, Record<string, string>>;
     receive: (destination: string) => void;
   }[],
