@@ -58,8 +58,11 @@ export function BlockedMembersPage() {
               <li key={person.userId} className="flex flex-wrap items-center gap-3 p-3">
                 <ClubAvatar name={person.displayName ?? ""} url={person.avatarUrl} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm"><span className="font-medium">{person.displayName}</span> <span className="text-muted-foreground">@{person.login}</span></p>
-                  {person.blockedAt && <p className="text-xs text-muted-foreground">Blocked {formatRelative(person.blockedAt)}</p>}
+                  {/* PH-4: the name alone on line one; @login and when on line two */}
+                  <p className="truncate text-sm font-medium">{person.displayName}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    @{person.login}{person.blockedAt && <> · Blocked {formatRelative(person.blockedAt)}</>}
+                  </p>
                 </div>
                 <Button variant="outline" size="sm" aria-label={`Unblock ${person.displayName}`} className="pointer-coarse:min-h-11"
                         onClick={() => onUnblock(person)}>
