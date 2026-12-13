@@ -12,6 +12,12 @@
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
 
 @custom-variant dark (&:is(.dark *));
+/* TZ-2, S-A (#1089): under 500 px of visible height (landscape phones, iPad with the keyboard, 200% zoom). The data
+   attribute follows the visual viewport (shared/lib/visualViewport.ts); the media query covers the first paint. */
+@custom-variant short {
+  @media (max-height: 31.25rem) { @slot; }
+  &:where([data-short], [data-short] *) { @slot; }
+}
 
 @theme inline {
     --font-sans: 'Figtree Variable', system-ui, sans-serif;
@@ -379,5 +385,21 @@ html[data-keyboard="open"] {
 }
 html[data-keyboard="open"] [data-bottom-tabs] {
   display: none;
+}
+
+/*
+ * TL-37, TZ-5 (#1089): the installed iOS app keeps black-translucent, so the clock and battery are always white. In
+ * the light theme they sat on the light top bar; the strip under them is the dark top bar's colour in both themes.
+ */
+@media (display-mode: standalone) {
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 60;
+    height: var(--sa-top, 0px);
+    background: #0f1222;
+    pointer-events: none;
+  }
 }
 

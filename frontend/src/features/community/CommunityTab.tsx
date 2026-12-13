@@ -15,6 +15,7 @@ import { PeopleMovedHint } from "./PeopleMovedHint";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { useShortScreen } from "@/shared/lib/visualViewport";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
@@ -45,19 +46,22 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   const inRoom = !!current && view === "chat";
+  // TL-08 (#1089): a room on a short screen gets the phone's one-row bar at every width, so the chat keeps the height
+  const short = useShortScreen();
+  const compact = short ? "hidden" : "max-sm:hidden";
   return (
     // a room on a phone: the thread starts right under the row's border (design review)
-    <div className={cn(inRoom ? cn(FILL, "max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
+    <div className={cn(inRoom ? cn(FILL, short ? "space-y-0" : "max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
       {moderation?.moderator && (
-        <p className={cn("text-right text-sm", inRoom && "max-sm:hidden")}><Link to="/community/reports" className="text-link underline underline-offset-4">Community reports</Link></p>
+        <p className={cn("text-right text-sm", inRoom && compact)}><Link to="/community/reports" className="text-link underline underline-offset-4">Community reports</Link></p>
       )}
       {inRoom && (
         <RoomBar topics={topics ?? []} current={current} onTopic={(slug) => { setTopic(slug); if (!slug) setView("posts"); }}
-                 onPosts={() => setView("posts")} onPeople={onPeople} />
+                 onPosts={() => setView("posts")} onPeople={onPeople} everywhere={short} />
       )}
       {/* E59-S03 (design review): topics are underline tabs, as People's are under the same chips; Following is a filter
           on any topic, not a topic, so it's a toggle button after the row: outline while off, the muted fill of a state while on */}
-      <TabRow as="div" label="Topics" className={cn(inRoom && "max-sm:hidden")}
+      <TabRow as="div" label="Topics" className={cn(inRoom && compact)}
               end={<Button type="button" size="sm" variant={following ? "secondary" : "outline"} aria-pressed={following} title="Only posts from people you follow"
                            onClick={() => setFollowing((f) => !f)} className="pointer-coarse:h-11">
                      {following ? <CheckIcon aria-hidden="true" /> : <UsersRoundIcon aria-hidden="true" />}Following
@@ -71,7 +75,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         ))}
       </TabRow>
       {current && (
-        <div className={cn("flex flex-wrap items-center justify-between gap-2", inRoom && "max-sm:hidden")}>
+        <div className={cn("flex flex-wrap items-center justify-between gap-2", inRoom && compact)}>
           <p className="text-sm text-muted-foreground">{current.description}</p>
           <SegmentedControl label="View" value={view} onValueChange={setView} options={VIEWS} />
         </div>
@@ -106,15 +110,16 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
  * A topic's room on a phone (E58-S05, design review): one sticky row instead of the page's three, so the chat gets the
  * height. The topic's name opens a sheet of the topics (and People); Posts | Chat stays at the right.
  */
-function RoomBar({ topics, current, onTopic, onPosts, onPeople }: {
+/** everywhere: at every width (a short screen, TL-08), not only on phones. */
+function RoomBar({ topics, current, onTopic, onPosts, onPeople, everywhere = false }: {
   topics: { slug?: string; name?: string }[]; current: { slug?: string; name?: string };
-  onTopic: (slug: string) => void; onPosts: () => void; onPeople: () => void;
+  onTopic: (slug: string) => void; onPosts: () => void; onPeople: () => void; everywhere?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted";
   const choose = (action: () => void) => () => { setOpen(false); action(); };
   return (
-    <div className="sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4 sm:hidden">
+    <div className={cn("sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4", !everywhere && "sm:hidden")}>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
               className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
         <span className="truncate">{current.name}</span>

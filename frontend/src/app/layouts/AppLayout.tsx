@@ -36,7 +36,10 @@ export function AppLayout() {
       <ChatLayoutProvider>{(chat) => {
       const tabs = !!me && !chat?.hideTabsOnPhone;
       return (
-      <div className={cn("flex flex-col bg-background", chat ? "h-[var(--vv-height,100dvh)] overflow-hidden" : "min-h-svh",
+      // TL-07/09 (#1089): a short screen can't hold a chat in one fixed frame (top bar, headers, composer); there the
+      // frame grows with it and the page scrolls, so the composer is always reachable
+      <div className={cn("flex flex-col bg-background", chat
+        ? "h-[var(--vv-height,100dvh)] overflow-hidden short:h-auto short:min-h-[var(--vv-height,100dvh)] short:overflow-visible" : "min-h-svh",
                          tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] sm:pb-0")}>
         {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
         <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-none transition-transform focus:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none">
@@ -45,7 +48,8 @@ export function AppLayout() {
         <PostLoginRedirect />
         {me && <><PresenceHeartbeat /><MyStatusLive /></>}
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
-        <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur">
+        {/* TL-03/04 (#1089): on a short screen it scrolls away instead of keeping a third of the height */}
+        <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur short:static">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2">
             <Link to="/" aria-label="Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
               <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />

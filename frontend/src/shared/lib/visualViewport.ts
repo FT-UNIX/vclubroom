@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 /**
  * The keyboard on iOS (release-1-5-gaps.md SA-1): Safari ignores interactive-widget=resizes-content, so the layout
  * keeps its height under the on-screen keyboard and dvh doesn't shrink. Two variables on <html> from
@@ -11,6 +13,9 @@
  * shrinks) and Android (the window does): what you can see is well under the tallest seen at this width. The tab bar
  * hides then, so the page keeps the room (theme.css).
  */
+/** A short screen (TZ-2, #1089): less visible height than this, in CSS px (zoom shrinks it too). */
+export const SHORT_PX = 500;
+
 /** Under this share of the tallest height seen at a width, a keyboard is taking the rest. */
 const KEYBOARD_SHARE = 0.75;
 
@@ -28,6 +33,8 @@ export function trackVisualViewport(target: Window = window): () => void {
     tallest.set(width, most);
     if (vv.height < most * KEYBOARD_SHARE) root.dataset.keyboard = "open";
     else delete root.dataset.keyboard;
+    if (vv.height < SHORT_PX) root.dataset.short = "";        // TZ-2: theme.css's short: variant, useShortScreen
+    else delete root.dataset.short;
   };
   update();
   vv.addEventListener("resize", update);
@@ -35,5 +42,27 @@ export function trackVisualViewport(target: Window = window): () => void {
   return () => {
     vv.removeEventListener("resize", update);
     vv.removeEventListener("scroll", update);
+  };
+}
+
+/**
+ * Whether the visible height is short (TZ-2, #1089): for what a component renders differently there (the club header
+ * steps aside in a chat, the Community room uses its one-row bar). Classes use theme.css's short: variant instead.
+ */
+export function useShortScreen(): boolean {
+  return useSyncExternalStore(subscribeToViewport, isShort, () => false);
+}
+
+function isShort(): boolean {
+  return (window.visualViewport?.height ?? window.innerHeight) < SHORT_PX;
+}
+
+function subscribeToViewport(onChange: () => void): () => void {
+  const vv = window.visualViewport;
+  vv?.addEventListener("resize", onChange);
+  window.addEventListener("resize", onChange);
+  return () => {
+    vv?.removeEventListener("resize", onChange);
+    window.removeEventListener("resize", onChange);
   };
 }

@@ -6,6 +6,7 @@ import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } fr
 import { SpaceSidebar } from "@/features/spaces";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { useShortScreen } from "@/shared/lib/visualViewport";
 import { cn } from "@/shared/lib/utils";
 import { buttonVariants } from "@/shared/ui/button";
 import { CustomEmojiProvider } from "@/features/emoji";
@@ -46,6 +47,10 @@ export function ClubLayout() {
   const rest = pathname.slice(`/c/${slug}/`.length);
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
+  // TL-07 (#1089): a chat on a short screen gets the phone's layout at every width: the back link, not the club's
+  // header and tabs, so the messages and the composer keep the height
+  const short = useShortScreen();
+  const shortChat = inChannel && chat && short;
   const missing = error instanceof ApiError && error.status === 404;
   usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name);
 
@@ -78,11 +83,11 @@ export function ClubLayout() {
     <div className={cn(chat ? cn(FILL, "gap-2") : "space-y-4")}>
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
       {inChannel && (
-        <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
+        <Link to={`/c/${slug}/channels`} className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
           <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · Channels
         </Link>
       )}
-      <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden md:block")}>
+      <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
         {!open && <ReviewNotice club={club} />}
         {club.status === "ARCHIVED" && <ArchivedBanner club={club} />}
