@@ -19,7 +19,8 @@ const FAILURES: Record<string, FortyTwoFailure> = {
   // another_campus: no line of its own while U-191 is open; it reads as the general failure
   disabled: { line: "This account is disabled. If you think that's a mistake, tell us.", help: "OTHER" },
   linked_elsewhere: { line: "Your 42 login is already linked to another Clubroom account. Ask an admin to merge them.", help: "OTHER" },
-  login_taken: { line: "Your 42 login is already used by another Clubroom account. Ask an admin to merge them.", help: "OTHER" },
+  // WQ-6: one sentence for both, the person can't tell them apart and the fix is the same
+  login_taken: { line: "Your 42 login is already linked to another Clubroom account. Ask an admin to merge them.", help: "OTHER" },
 };
 const FAILED: FortyTwoFailure = {
   line: "Logging in with 42 didn't work. Try again, or tell us if it keeps happening.", retry: "again", help: "NEW_FORTY_TWO_LOGIN",

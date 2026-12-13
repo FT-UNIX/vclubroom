@@ -39,7 +39,7 @@ export function CantLogInPage() {
             <div className="space-y-3 text-sm">
               <p role="status" className="font-semibold">{send.data ? `Request ${send.data} sent.` : "Request sent."} We'll email you at {form.email}.</p>
               <p className="text-muted-foreground">You don't need to send it again. The email has a link to answer on the request's page.</p>
-              <Link to="/login" className="text-link underline underline-offset-4">Back to log in</Link>
+              <Link to="/login" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Back to log in</Link>
             </div>
           ) : (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>

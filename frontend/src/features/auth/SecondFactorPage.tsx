@@ -103,7 +103,7 @@ export function SecondFactorPage() {
           </div>
           {/* SR-1b (phone-web.md): a way out for someone with neither their phone nor their codes */}
           <p className="mt-3 text-sm">
-            <Link to="/cant-log-in?what=LOST_2FA" className="text-link underline underline-offset-4">Lost your phone and codes?</Link>
+            <Link to="/cant-log-in?what=LOST_2FA" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Lost your phone and codes?</Link>
           </p>
         </CardContent>
       </Card>
