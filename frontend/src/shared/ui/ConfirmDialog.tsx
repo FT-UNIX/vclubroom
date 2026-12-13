@@ -3,8 +3,8 @@ import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
+import { CharacterCount, counterShown, overLimitError } from "@/shared/ui/CharacterCount";
 import { Textarea } from "@/shared/ui/textarea";
-import { counts, isTooLong, LengthCounter, tooLongLine } from "./LengthCounter";
 
 /**
  * A reason the dialog asks for. A required one gets "(required)" after its label; confirming without it marks the
@@ -17,11 +17,16 @@ export type ConfirmReason = {
   hint?: string;
   required?: boolean;
   placeholder?: string;
+  /** PT-31: the most characters it takes (500 unless said); past it, the counter turns red and confirming says so. */
+  limit?: number;
 };
+
+/** F384-2: what an empty required reason says, in the dialog and in forms that ask one themselves. */
+export const REASON_MISSING = "Add a reason.";
 
 /** U-21: the reason that goes in the audit log, which only admins read. */
 export const AUDIT_REASON: ConfirmReason = {
-  label: "Reason", hint: "Only admins see it, in the audit log.", required: true, placeholder: "Why?",
+  label: "Reason", hint: "Only admins see it, in the Audit log.", required: true, placeholder: "Why?",
 };
 
 /**
@@ -29,9 +34,6 @@ export const AUDIT_REASON: ConfirmReason = {
  * toast instead (`useUndoable`). The dialog stays open while confirm runs, with the busy label on its button, closes when
  * it succeeds, and shows the error inside itself otherwise, so the toast isn't hidden behind the modal.
  */
-/** The audit log keeps a reason up to this long. */
-const REASON_MAX = 300;
-
 export function ConfirmDialog({
   open, title, description, confirmLabel, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
   onConfirm, onClose, reason, withReason = false, children, validate,
@@ -60,6 +62,8 @@ export function ConfirmDialog({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);              // confirmed without a required reason
+  const [tooLong, setTooLong] = useState<string | null>(null);
+  const limit = asked?.limit ?? 500;
   const id = useId();
 
   function close() {
@@ -67,15 +71,20 @@ export function ConfirmDialog({
     setText("");
     setError(null);
     setMissing(false);
+    setTooLong(null);
     onClose();
   }
 
-  const tooLong = !!asked && isTooLong(text.trim(), REASON_MAX);
-
   async function confirm() {
     if (validate && !validate()) return;
-    if ((asked?.required && !text.trim()) || tooLong) {
+    if (asked?.required && !text.trim()) {
       setMissing(true);
+      document.getElementById(`${id}-reason`)?.focus();
+      return;
+    }
+    const over = asked ? overLimitError(text.trim().length, limit) : null;
+    if (over) {
+      setTooLong(over);
       document.getElementById(`${id}-reason`)?.focus();
       return;
     }
@@ -103,13 +112,20 @@ export function ConfirmDialog({
         {asked && (
           <div className="grid gap-1.5 text-sm">
             <label htmlFor={`${id}-reason`} className="font-medium">{asked.label}{asked.required && " (required)"}</label>
-            {/* FM-1: no maxLength, so a pasted reason is never cut; over 300 it says so and won't confirm */}
+            {/* PT-31: no hard cut, so a pasted reason isn't silently shortened; the counter and confirm say when it's too long */}
             <Textarea id={`${id}-reason`} rows={3} placeholder={asked.placeholder} value={text}
-                      onChange={(e) => { setText(e.target.value); if (e.target.value.trim() && !isTooLong(e.target.value.trim(), REASON_MAX)) setMissing(false); }}
-                      aria-invalid={missing || tooLong || undefined} aria-required={asked.required || undefined}
-                      aria-describedby={[missing && `${id}-missing`, counts(text.trim(), REASON_MAX) && `${id}-count`, asked.hint && `${id}-hint`].filter(Boolean).join(" ") || undefined} />
-            <LengthCounter id={`${id}-count`} value={text.trim()} max={REASON_MAX} />
-            {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">{tooLong ? tooLongLine(REASON_MAX) : "Write a reason first."}</span>}
+                      onChange={(e) => {
+                        setText(e.target.value);
+                        if (e.target.value.trim()) setMissing(false);
+                        if (e.target.value.trim().length <= limit) setTooLong(null);
+                      }}
+                      aria-invalid={missing || !!tooLong || undefined} aria-required={asked.required || undefined}
+                      aria-describedby={[missing && `${id}-missing`, tooLong && `${id}-long`, asked.hint && `${id}-hint`, counterShown(text.trim().length, limit) && `${id}-count`]
+                        .filter(Boolean).join(" ") || undefined} />
+            {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">{REASON_MISSING}</span>}
+            {tooLong && <span id={`${id}-long`} className="text-xs font-medium text-destructive-ink">{tooLong}</span>}
+            {/* Q-6: the counter and the check measure the same, the reason as sent (trimmed) */}
+            <CharacterCount id={`${id}-count`} length={text.trim().length} limit={limit} />
             {asked.hint && <span id={`${id}-hint`} className="text-xs text-muted-foreground">{asked.hint}</span>}
           </div>
         )}

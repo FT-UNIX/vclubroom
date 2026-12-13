@@ -16,14 +16,15 @@ compose() { docker compose -p "${PROJECT:-vclubroom-demo}" -f compose.yaml -f co
 fj() { compose exec -T forgejo forgejo "$@"; }
 users() { fj admin user list | awk 'NR > 1 { print $2 }'; }
 
-# api METHOD PATH [JSON]: sets $code and $body.
+# api METHOD PATH [JSON]: sets $code and $body. The token goes through the environment, never a command line.
 api() {
   local out
+  export TOKEN=$token
   if [ $# -ge 3 ]; then
-    out=$(printf '%s' "$3" | compose exec -T -e TOKEN="$token" forgejo sh -c 'curl -s -w "\n%{http_code}" -X "$1" \
+    out=$(printf '%s' "$3" | compose exec -T -e TOKEN forgejo sh -c 'curl -s -w "\n%{http_code}" -X "$1" \
       -H "Authorization: token $TOKEN" -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:3000/api/v1$2"' sh "$1" "$2")
   else
-    out=$(compose exec -T -e TOKEN="$token" forgejo sh -c 'curl -s -w "\n%{http_code}" -X "$1" \
+    out=$(compose exec -T -e TOKEN forgejo sh -c 'curl -s -w "\n%{http_code}" -X "$1" \
       -H "Authorization: token $TOKEN" "http://127.0.0.1:3000/api/v1$2"' sh "$1" "$2")
   fi
   code=${out##*$'\n'} body=${out%$'\n'*}
@@ -115,18 +116,57 @@ repository support "Support tickets from Clubroom" write deploy/forgejo
 repository vclubroom "Development of Clubroom: epics, stories, tasks, bugs" read deploy/forgejo/development
 milestones vclubroom deploy/forgejo/development/milestones.txt
 
+# #1428: the support team. Only its members' /reply reaches reporters. Forgejo shows a team's members only to its
+# members, so the bot is in it; the team has write on support only, which is what the bot had. Add the team's people
+# in Forgejo (Organisation › Teams › staff); you're added here.
+api GET "/orgs/$org/teams?limit=50"; expect 200
+team_id=$(grep -o '"id":[0-9]*,"name":"staff"' <<<"$body" | head -1 | sed 's/"id":\([0-9]*\).*/\1/')
+if [ -z "$team_id" ]; then
+  api POST "/orgs/$org/teams" '{"name":"staff","description":"Answers support tickets","permission":"write","units":["repo.code","repo.issues"],"includes_all_repositories":false,"can_create_org_repo":false}'
+  expect 201
+  team_id=$(sed -n 's/^{"id":\([0-9]*\),.*/\1/p' <<<"$body")
+fi
+api PUT "/teams/$team_id/repos/$org/support"; expect 204
+api PUT "/teams/$team_id/members/$bot"; expect 204
+api PUT "/teams/$team_id/members/$admin"; expect 204
+echo "✓ team staff: write on $org/support, $bot and $admin in it"
+
+# The bot's token needs read:organization to see the team (#1428): an older one, without it, is replaced.
+bot_ready=false
 if grep -q '^TICKETS_FORGEJO_TOKEN=.' .env; then
+  admin_token=$token token=$(grep '^TICKETS_FORGEJO_TOKEN=' .env | tail -1 | cut -d= -f2-)
+  api GET "/teams/$team_id/members/$bot"
+  token=$admin_token
+  [ "$code" = 200 ] && bot_ready=true
+fi
+replaced=false
+if $bot_ready; then
   echo "✓ TICKETS_FORGEJO_TOKEN already in .env"
 else
-  bot_token=$(fj admin user generate-access-token --username "$bot" --token-name "backend-$(date +%Y%m%d-%H%M%S)" \
-    --scopes write:issue,read:repository,read:user --raw | tail -1)
+  grep -q '^TICKETS_FORGEJO_TOKEN=.' .env && replaced=true
+  token_name="backend-$(date +%Y%m%d-%H%M%S)"
+  bot_token=$(fj admin user generate-access-token --username "$bot" --token-name "$token_name" \
+    --scopes write:issue,read:repository,read:user,read:organization --raw | tail -1)
+  # Written without putting it on a command line (sed would): awk reads it from the environment.
+  export NEW_TOKEN=$bot_token
   if grep -q '^TICKETS_FORGEJO_TOKEN=' .env; then
-    sed -i "s/^TICKETS_FORGEJO_TOKEN=.*/TICKETS_FORGEJO_TOKEN=$bot_token/" .env
+    tmp=$(umask 077; mktemp .env.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    # cat keeps .env's owner and mode; a failure stops here rather than reporting the token written
+    awk '/^TICKETS_FORGEJO_TOKEN=/ { print "TICKETS_FORGEJO_TOKEN=" ENVIRON["NEW_TOKEN"]; next } { print }' .env > "$tmp" \
+      && cat "$tmp" > .env || { echo "✗ .env not rewritten" >&2; exit 1; }
   else
-    printf '\nTICKETS_FORGEJO_TOKEN=%s\n' "$bot_token" >> .env
+    printf '\nTICKETS_FORGEJO_TOKEN=%s\n' "$NEW_TOKEN" >> .env
   fi
-  echo "✓ TICKETS_FORGEJO_TOKEN written to .env"
+  unset NEW_TOKEN
+  echo "✓ TICKETS_FORGEJO_TOKEN written to .env ($token_name): restart the backend to use it"
 fi
 
 echo
 echo "Done. Open $(grep '^TICKETS_PUBLIC_URL=' .env | cut -d= -f2-)$org and log in as $admin."
+if $replaced; then
+  # Only the bot can delete its own tokens, and nobody knows its password.
+  echo "✗ The bot's older token still works: delete it. Give the bot a password (compose exec forgejo forgejo admin user"
+  echo "  change-password --username $bot --password …), sign in as $bot, Settings › Applications: delete every"
+  echo "  backend-… token except $token_name."
+fi

@@ -70,7 +70,7 @@ describe("MediaGallery (E62-S01)", () => {
     const viewer = await screen.findByRole("dialog");
     fireEvent.error(within(viewer).getByRole("img", { name: "photo 1" }));
     expect(within(viewer).getByRole("alert").textContent).toContain("This picture couldn't load.");
-    fireEvent.click(within(viewer).getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(viewer).getByRole("button", { name: "Try again" }));
     expect(within(viewer).getByRole("img", { name: "photo 1" })).toBeTruthy();
   });
 

@@ -57,7 +57,7 @@ describe("ConfirmDialog (E57-S03)", () => {
 
     fireEvent.click(confirm);                                   // empty: the field says so, not the dialog
     expect(field.getAttribute("aria-invalid")).toBe("true");
-    const missing = screen.getByText("Write a reason first.");
+    const missing = screen.getByText("Add a reason.");
     expect(field.getAttribute("aria-describedby")).toContain(missing.id);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(onConfirm).not.toHaveBeenCalled();
@@ -68,17 +68,16 @@ describe("ConfirmDialog (E57-S03)", () => {
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith("Not a club"));
   });
 
-  it("takes a pasted reason whole, and won't confirm it over 300 characters (FM-1, #1355)", () => {
+  it("takes a pasted reason whole, and won't confirm it over the limit (FM-1, #1355; PT-31)", () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     render(<ConfirmDialog open title="Disable?" description="." confirmLabel="Disable" reason={{ label: "Reason", required: true }}
                           onConfirm={onConfirm} onClose={() => {}} />);
     const field = screen.getByLabelText("Reason (required)") as HTMLTextAreaElement;
     expect(field.hasAttribute("maxlength")).toBe(false);
-    fireEvent.change(field, { target: { value: "x".repeat(320) } });
-    expect(field.value).toHaveLength(320);                                       // nothing cut
-    expect(screen.getAllByText("20 characters over")).toHaveLength(2);       // the counter, and said once
+    fireEvent.change(field, { target: { value: "x".repeat(520) } });
+    expect(field.value).toHaveLength(520);                                       // nothing cut
     fireEvent.click(screen.getByRole("button", { name: "Disable" }));
-    expect(screen.getByText("Use 300 characters or fewer.")).toBeTruthy();
+    expect(screen.getByText("Use 500 characters or fewer. You're 20 over.")).toBeTruthy();
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(onConfirm).not.toHaveBeenCalled();
   });
