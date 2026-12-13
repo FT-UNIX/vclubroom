@@ -56,4 +56,13 @@ describe("the first admin's account step (#1338, FR-E1)", () => {
     await waitFor(() => expect(client.getQueryData<Me>(["me"])?.adminSetup).toBe("TWO_FACTOR"));
     expect(screen.queryByText(/Another account/)).toBeNull();
   });
+
+  it("says a problem it has no words for at the form, not at a field (F445-3)", async () => {
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(400, { status: 400, errors: [{ field: "timezone", code: "SOMETHING_NEW", message: "" }] }));
+    renderSetup();
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save your account. Check the form and try again.");
+    expect(screen.queryByText("Check this.")).toBeNull();
+  });
 });

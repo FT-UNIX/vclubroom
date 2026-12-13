@@ -29,16 +29,29 @@ export function ConfirmEmailPage() {
   }, [token, confirm]);
 
   const code = confirm.error instanceof ApiError ? confirm.error.code : undefined;
-  const settings = me
-    ? <Link to={me.adminSetup ? "/" : "/settings"} className={buttonVariants()}>{me.adminSetup ? "Continue setting up" : "Open Settings"}</Link>
+  const onward = me
+    ? <Link to="/" className={buttonVariants()}>{me.adminSetup ? "Continue setting up" : "Continue"}</Link>
     : <Link to="/login" className={buttonVariants()}>Log in</Link>;
+  // F445-1: 1.5.0 has no email section in Settings, so a link that can't confirm offers a new one right here. Not
+  // once the address is confirmed (a used link, say): there's nothing left to send.
+  const newLink = !me ? <><p className="text-sm">Log in to send a new one.</p>{onward}</>
+    : me.emailConfirmed ? onward
+    : resend.isSuccess ? <p role="status" className="text-sm">Check {me.email}. We sent a new link.</p> : (
+      <div className="space-y-2">
+        <Button aria-disabled={resend.isPending || undefined} onClick={() => { if (!resend.isPending) resend.mutate(); }}>
+          {resend.isPending ? "Sending…" : "Send a new link"}
+        </Button>
+        {resend.isError && <p role="alert" className="text-sm text-destructive-ink">{notSentLine(!!me.adminSetup)}</p>}
+      </div>
+    );
 
   let title: string;
   let line: string | null = null;
-  let action = settings;
+  let action = onward;
   if (!token || code === "EMAIL_CONFIRMATION_NOT_FOUND") {
     title = "This link doesn't work.";
-    line = "Use the latest email we sent, or send a new link from Settings › Account.";
+    line = "Use the latest email we sent, or send a new link.";
+    action = newLink;
   } else if (confirm.isPending || confirm.isIdle) {
     return <div className="mx-auto max-w-md py-10"><Skeleton className="h-32" /></div>;
   } else if (confirm.isSuccess) {
@@ -47,20 +60,12 @@ export function ConfirmEmailPage() {
     title = "A newer link was sent. Use the latest email.";
   } else if (code === "EMAIL_CONFIRMATION_USED") {
     title = "This link was already used.";
-    line = "If your email still isn't confirmed, send a new link from Settings › Account.";
+    line = "If your email still isn't confirmed, send a new link.";
+    action = newLink;
   } else if (code === "EMAIL_CONFIRMATION_EXPIRED") {
     title = "This link has expired.";
     line = "Links work for 24 hours.";
-    action = me ? (
-      resend.isSuccess ? <p role="status" className="text-sm">Check {me.email}. We sent a new link.</p> : (
-        <div className="space-y-2">
-          <Button aria-disabled={resend.isPending || undefined} onClick={() => { if (!resend.isPending) resend.mutate(); }}>
-            {resend.isPending ? "Sending…" : "Send a new link"}
-          </Button>
-          {resend.isError && <p role="alert" className="text-sm text-destructive-ink">{notSentLine(!!me.admin)}</p>}
-        </div>
-      )
-    ) : <><p className="text-sm">Log in to send a new one.</p>{settings}</>;
+    action = newLink;
   } else {
     title = "Couldn't confirm your email.";
     line = "Try again in a few minutes.";
