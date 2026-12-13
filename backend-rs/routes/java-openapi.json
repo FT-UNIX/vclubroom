@@ -81,6 +81,9 @@
           "bannerUrl" : {
             "type" : "string"
           },
+          "blocked" : {
+            "type" : "boolean"
+          },
           "category" : {
             "type" : "string"
           },
@@ -462,8 +465,11 @@
             "type" : "string"
           },
           "blockedBy" : {
-            "format" : "uuid",
-            "type" : "string"
+            "$ref" : "#/components/schemas/Blocker",
+            "type" : [ "object", "null" ]
+          },
+          "canUnblock" : {
+            "type" : "boolean"
           },
           "displayName" : {
             "type" : [ "string", "null" ]
@@ -476,6 +482,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "blockedBy", "canUnblock" ],
         "type" : "object"
       },
       "BlockedPerson" : {
@@ -486,6 +493,21 @@
           },
           "person" : {
             "$ref" : "#/components/schemas/UserSummary"
+          }
+        },
+        "type" : "object"
+      },
+      "Blocker" : {
+        "properties" : {
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -1053,6 +1075,9 @@
           },
           "bannerUrl" : {
             "type" : "string"
+          },
+          "blocked" : {
+            "type" : "boolean"
           },
           "category" : {
             "type" : "string"
@@ -2659,6 +2684,9 @@
       },
       "JoinRequestView" : {
         "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -2678,6 +2706,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "blocked" ],
         "type" : "object"
       },
       "JoinResponse" : {
@@ -4266,6 +4295,9 @@
           },
           "motivation" : {
             "type" : "string"
+          },
+          "requesterBlocked" : {
+            "type" : "boolean"
           },
           "requesterId" : {
             "format" : "uuid",
