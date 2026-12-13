@@ -18,16 +18,20 @@ export interface JoinableClub {
 }
 
 /**
- * PT-35: focus the page's h1 once the dialog has gone, so a screen reader starts on where leaving landed. Polls briefly:
- * the club header swaps between its compact and full forms on the way to the club home.
+ * PT-35: focus the page's h1 once the dialog has gone, so a screen reader starts on where leaving landed, then say what
+ * happened, heard after the h1 (as #1224's afterArrival does for "Joined …"). Polls briefly: the club header swaps
+ * between its compact and full forms on the way to the club home.
  */
-function focusHeadingWhenSettled(tries = 40) {
+function arriveThenSay(say: () => void, tries = 40) {
   const heading = document.querySelector<HTMLElement>("#main h1");
-  if (heading && !document.querySelector("[role=dialog], [role=alertdialog]")) {
-    heading.tabIndex = -1;
-    heading.focus();
-  } else if (tries > 0) {
-    setTimeout(() => focusHeadingWhenSettled(tries - 1), 50);
+  if ((heading && !document.querySelector("[role=dialog], [role=alertdialog]")) || tries === 0) {
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+    setTimeout(say, 700);
+  } else {
+    setTimeout(() => arriveThenSay(say, tries - 1), 50);
   }
 }
 
@@ -129,10 +133,9 @@ function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolea
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
                    onConfirm={() => leave.mutateAsync(undefined).then(() => {
-                     toast.success(`You left ${club.name}.`);
                      // #1288: a channel, settings or members page is for members; the club's home is for everyone
                      if (home && pathname !== home) navigate(home, { replace: true });
-                     focusHeadingWhenSettled();
+                     arriveThenSay(() => toast.success(`You left ${club.name}.`));
                    })} />
   );
 }

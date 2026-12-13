@@ -89,7 +89,7 @@ describe("JoinButton", () => {
 
     await waitFor(() => expect(vi.mocked(api.DELETE).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/members/me"));
     expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."), { timeout: 4000 });   // no h1 here: after the wait
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -111,6 +111,8 @@ describe("JoinButton", () => {
 
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })));
+    expect(toast.success).not.toHaveBeenCalled();                                // heard after the h1, not over it
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."));
   });
 
   it("explains why the last owner cannot leave", async () => {
