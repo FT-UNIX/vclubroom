@@ -6,7 +6,9 @@
 #   in the Referer;
 # - the reset page sends no Referer (#1164);
 # - login attempts are counted per IPv4 address and per IPv6 /64 (#1165);
-# - link-preview bots opening an invite get the backend's preview head, people get the page (#1128).
+# - link-preview bots opening an invite get the backend's preview head, people get the page (#1128);
+# - the sign-in bridge (/_vc/whoami) is told the request it's about by nginx, never by the visitor (#1188): a stub on
+#   8080, where the Java and Rust upstreams point here, logs what reaches it.
 set -eu
 cat > /etc/nginx/conf.d/zz-storage-stub.conf <<'CONF'
 server {
@@ -14,10 +16,13 @@ server {
     client_max_body_size 0;
     location / { return 200; }
 }
-# The backend, saying which address it was asked for (its own log off: only the proxy's masked one is read back)
+# The backend, saying which address it was asked for (its own log off: only the proxy's masked one is read back).
+# Its /internal/whoami logs what the sign-in bridge hears (#1188); one server, as nginx serves only the first on a port.
+log_format vc_whoami '$http_x_vc_original_method $http_x_vc_original_uri';
 server {
     listen 8080;
     access_log off;
+    location = /internal/whoami { access_log /tmp/whoami.log vc_whoami; add_header X-Vc-Auth anonymous; return 200; }
     location / { default_type text/plain; return 200 "backend $request_uri"; }
 }
 CONF
@@ -62,6 +67,13 @@ policy() {   # policy <path> <expected Referrer-Policy>
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
 policy "/reset-password?token=x" "no-referrer"
+
+# The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
+: > /tmp/whoami.log
+curl -s -o /dev/null -X PUT -H "X-Vc-Original-Method: DELETE" -H "X-Vc-Original-Uri: /forged" "http://127.0.0.1/api/me/presence?x=1"
+sleep 0.2
+heard=$(cat /tmp/whoami.log)
+if [ "$heard" = "PUT /api/me/presence?x=1" ]; then echo "ok   whoami hears: $heard"; else fail "whoami heard \"$heard\", expected \"PUT /api/me/presence?x=1\""; fi
 policy "/" "strict-origin-when-cross-origin"
 
 preview() {   # preview <user agent> <path> <expected start of the body>
