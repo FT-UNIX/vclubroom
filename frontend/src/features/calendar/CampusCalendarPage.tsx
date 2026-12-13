@@ -27,7 +27,7 @@ export function CampusCalendarPage() {
         </TabsList>
       </Tabs>
       {isError && <div className="mb-4"><ErrorState compact what="the events" onRetry={refetch} retrying={isRefetching} /></div>}
-      <EventsCalendar items={items} loading={isPending} showClub onRangeChange={setRange} deadlines={deadlines} />
+      <EventsCalendar items={items} loading={isPending} showClub onRangeChange={setRange} deadlines={deadlines} next={{ scope }} />
     </>
   );
 }
