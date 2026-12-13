@@ -50,6 +50,8 @@ pub const SLOWER: &str = "Slower than usual.";
 pub const ARRIVING_LATE: &str = "Notifications and emails are arriving late.";
 pub const NOT_DELIVERED: &str = "Some emails aren't being delivered.";
 pub const REPLIES_SLOW: &str = "Replies to tickets may be slow.";
+/// #1200: a ticket the tracker refused waits for the team (it no longer counts as late, but isn't fine either).
+pub const TICKETS_NEED_ATTENTION: &str = "Some tickets need the team's attention.";
 
 /// What a row needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +167,9 @@ pub struct DbSignals {
     /// changes were last read.
     pub tracker_oldest_unsent: Option<OffsetDateTime>,
     pub tracker_read_until: Option<OffsetDateTime>,
+    /// #1200: tickets the tracker refused (a missing label…): how many, and the latest reason.
+    pub tracker_refused: i64,
+    pub tracker_refused_error: Option<String>,
     pub oldest_pending_upload_secs: Option<f64>,
     pub connections: i64,
     pub max_connections: i64,
@@ -321,7 +326,13 @@ impl Snapshot {
                 let late = self.now - TRACKER_LATE;
                 let slow = db.tracker_oldest_unsent.is_some_and(|t| t < late)
                     || db.tracker_read_until.is_some_and(|t| t < late);
-                Some(if slow { Signal::Degraded(REPLIES_SLOW) } else { Signal::Fine })
+                Some(if slow {
+                    Signal::Degraded(REPLIES_SLOW)
+                } else if db.tracker_refused > 0 {
+                    Signal::Degraded(TICKETS_NEED_ATTENTION)
+                } else {
+                    Signal::Fine
+                })
             }
             _ => Some(Signal::Fine),
         }
@@ -685,6 +696,14 @@ mod tests {
         assert_eq!(row(&s, "tickets").0, State::Operational);
         s.db.as_mut().unwrap().tracker_oldest_unsent = Some(NOW - time::Duration::minutes(11));
         assert_eq!(row(&s, "tickets"), (State::Degraded, Some(REPLIES_SLOW)));
+    }
+
+    /// #1200: a ticket the tracker refused doesn't make the sync late, but the row needs attention.
+    #[test]
+    fn a_refused_ticket_needs_attention() {
+        let mut s = healthy();
+        s.db.as_mut().unwrap().tracker_refused = 1;
+        assert_eq!(row(&s, "tickets"), (State::Degraded, Some(TICKETS_NEED_ATTENTION)));
     }
 
     #[test]
