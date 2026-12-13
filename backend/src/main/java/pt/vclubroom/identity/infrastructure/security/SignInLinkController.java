@@ -75,7 +75,7 @@ class SignInLinkController {
 
     private static pt.vclubroom.shared.error.NotFoundException invalid() {
         return new pt.vclubroom.shared.error.NotFoundException("SIGN_IN_LINK_INVALID",
-            "This sign-in link has expired or was already used. Ask an admin for a new one.");
+            "This login link has expired or was already used. Ask an admin for a new one.");
     }
 
     record SignInLinkPreview(String login) {
