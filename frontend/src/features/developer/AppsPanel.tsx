@@ -64,13 +64,13 @@ export function AppsPanel() {
               <div className="flex flex-wrap gap-1">
                 <Button variant="ghost" size="sm" onClick={() => setEditing(app)}>Edit</Button>
                 {app.confidential && <Button variant="ghost" size="sm" onClick={() => setRenewing(app)}>New secret</Button>}
-                <Button variant="ghost" size="sm" onClick={() => setDeleting(app)}>Delete</Button>
+                <Button variant="outline" size="sm" onClick={() => setDeleting(app)}>Delete…</Button>
               </div>
             </div>
             {app.description && <p className="text-muted-foreground">{app.description}</p>}
             <p className="flex flex-wrap items-center gap-2 text-xs">
-              Client ID <code className="min-w-0 rounded bg-muted px-1 wrap-anywhere">{app.clientId}</code>
-              <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${app.name}`} onClick={() => void copyText(app.clientId ?? "", "Client ID")}>
+              Client ID <code id={`client-id-${app.id}`} className="min-w-0 rounded bg-muted px-1 wrap-anywhere">{app.clientId}</code>
+              <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${app.name}`} onClick={() => void copyText(app.clientId ?? "", "Client ID", { select: `client-id-${app.id}` })}>
                 <CopyIcon aria-hidden="true" />
               </Button>
             </p>

@@ -101,12 +101,12 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
             <Button variant="ghost" size="icon-sm" aria-label={`Move ${space.name} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUpIcon /></Button>
             <Button variant="ghost" size="icon-sm" aria-label={`Move ${space.name} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
-            <Button variant="ghost" size="sm" onClick={() => onConfirm({
+            <Button variant="outline" size="sm" onClick={() => onConfirm({
               title: `Archive ${space.name}?`,
               description: "It becomes read-only and leaves the sidebar. What was posted stays readable for those who could read it.",
               label: "Archive space",
               run: () => archive.mutateAsync(space.id ?? ""),
-            })}>Archive</Button>
+            })}>Archive…</Button>
           </div>
         )}
       </CardHeader>
@@ -148,12 +148,12 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
                   <Button variant="ghost" size="icon-sm" aria-label={`Move ${channel.name} down`} disabled={active.at(-1)?.id === channel.id}
                           onClick={() => update.mutate({ channelId: channel.id ?? "", position: (channel.position ?? 0) + 1 }, { onError: fail })}><ArrowDownIcon /></Button>
                   <Button variant="ghost" size="sm" onClick={() => setRenaming(channel)}>Rename</Button>
-                  <Button variant="ghost" size="sm" onClick={() => onConfirm({
+                  <Button variant="outline" size="sm" onClick={() => onConfirm({
                     title: `Archive #${channel.name}?`,
                     description: "It becomes read-only and leaves the sidebar.",
                     label: "Archive channel",
                     run: () => archive.mutateAsync(channel.id ?? ""),
-                  })}>Archive</Button>
+                  })}>Archive…</Button>
                 </span>
               )}
             </li>

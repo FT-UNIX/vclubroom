@@ -111,7 +111,7 @@ export function ClubDirectoryPage() {
         <label className="flex items-center gap-2 text-sm font-medium sm:hidden">
           Sort:
           <select value={filters.sort} onChange={(event) => update({ sort: event.target.value === "active" ? undefined : event.target.value })}
-                  className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-muted px-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-ring">
+                  className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-muted px-2.5 text-base outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
             {SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
