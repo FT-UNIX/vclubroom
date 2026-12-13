@@ -20,7 +20,10 @@ pub struct EventView {
     pub title: String,
     pub description: Option<String>,
     pub location: Option<String>,
+    /// #1119: only for people going, the host and event managers; the others see `hasOnlineUrl`.
     pub online_url: Option<String>,
+    /// Whether the event has a meeting link, shown or not (#1119: "Answer Going to see the link").
+    pub has_online_url: bool,
     #[serde(with = "platform::instant")]
     pub starts_at: OffsetDateTime,
     #[serde(with = "platform::instant")]

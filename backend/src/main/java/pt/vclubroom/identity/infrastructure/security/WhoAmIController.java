@@ -75,7 +75,7 @@ class WhoAmIController {
             || !(auth.getPrincipal() instanceof AuthenticatedUser user)) {
             return answer("anonymous").build();
         }
-        if (temporary.mustChange(user.userId())) {
+        if (PasswordChangeFilter.gated(user) && temporary.mustChange(user.userId())) {   // never a 42 session
             return passwordChangeRequired(user.userId());
         }
         boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;

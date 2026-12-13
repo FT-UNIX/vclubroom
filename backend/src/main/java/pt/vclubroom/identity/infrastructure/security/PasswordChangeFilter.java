@@ -40,6 +40,14 @@ class PasswordChangeFilter extends OncePerRequestFilter {
             || ("PUT".equals(method) && ("/api/me/sign-in-methods/temporary-password".equals(path) || "/api/me/password".equals(path)));
     }
 
+    /**
+     * Only a session that logged in with the temporary password, never a 42 or sign-in-link login; and tokens, which
+     * a temporary password must not leave working behind the person's back.
+     */
+    static boolean gated(AuthenticatedUser user) {
+        return user instanceof TokenPrincipal || (user instanceof LocalPrincipal p && p.temporaryPassword());
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
@@ -51,7 +59,7 @@ class PasswordChangeFilter extends OncePerRequestFilter {
         throws ServletException, IOException {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof AuthenticatedUser user
-            && temporary.mustChange(user.userId())) {
+            && gated(user) && temporary.mustChange(user.userId())) {
             ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, DETAIL);
             pd.setProperty("code", CODE);
             response.setStatus(HttpStatus.FORBIDDEN.value());

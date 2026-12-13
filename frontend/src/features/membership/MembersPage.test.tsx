@@ -7,7 +7,7 @@ import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { MembersPage } from "./MembersPage";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), DELETE: vi.fn(), PUT: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), DELETE: vi.fn(), PUT: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const owner = { userId: "u1", login: "ada", displayName: "Ada Founder", owner: true, joinedAt: "2026-10-18T10:00:00Z",
@@ -55,9 +55,28 @@ describe("MembersPage", () => {
     expect(screen.queryByRole("button", { name: "Remove Ada Founder" })).toBeNull();
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove Bob Martins" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
+    const removing = await screen.findByRole("dialog");
+    fireEvent.click(within(removing).getByRole("radio", { name: "1. Be respectful" }));          // with a reason (#1185)
+    fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bob Martins was removed."));
-    expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId: "c1", userId: "u2" } } });
+    expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}",
+      { params: { path: { clubId: "c1", userId: "u2" } }, body: { reason: "Rule 1: Be respectful" } });
+  });
+
+  it("removes and blocks, saying where to undo it (#1185)", async () => {
+    backend(["MEMBER_REMOVE"]);
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    renderPage();
+
+    expect(screen.queryByRole("button", { name: "Remove and block Ada Founder" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove and block Bob Martins" }, { timeout: 3000 }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("until someone unblocks them in Club settings › Blocked. What they posted stays.");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "9. No spam, scams or piracy" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove and block" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bob Martins was removed and blocked."));
+    expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}/block",
+      { params: { path: { clubId: "c1", userId: "u2" } }, body: { reason: "Rule 9: No spam, scams or piracy" } });
   });
 
   it("searches, and shows no remove buttons without the permission", async () => {

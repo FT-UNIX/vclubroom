@@ -49,12 +49,17 @@ class AuthController {
     private final SessionAuthenticationStrategy sessionStrategy = new ChangeSessionIdAuthenticationStrategy();
 
     AuthController(@Qualifier("localAuthenticationManager") AuthenticationManager localAuthenticationManager,
-                   UserDirectoryService userDirectory, SecondFactorSessions secondFactor, TwoFactorService twoFactor) {
+                   UserDirectoryService userDirectory, SecondFactorSessions secondFactor, TwoFactorService twoFactor,
+                   pt.vclubroom.identity.infrastructure.security.TemporaryPasswords temporary) {
         this.localAuthenticationManager = localAuthenticationManager;
         this.userDirectory = userDirectory;
         this.secondFactor = secondFactor;
         this.twoFactor = twoFactor;
+        this.temporary = temporary;
     }
+
+    /** #1081: whether this login used a temporary password (the session may then only change it). */
+    private final pt.vclubroom.identity.infrastructure.security.TemporaryPasswords temporary;
 
     /** Called once by the SPA at startup; the CSRF handler writes the XSRF-TOKEN cookie on the response. */
     @GetMapping("/csrf")
@@ -73,7 +78,7 @@ class AuthController {
 
         UserDetails details = (UserDetails) checked.getPrincipal();
         MeResponse me = userDirectory.requireMeByLogin(details.getUsername());
-        LocalPrincipal principal = new LocalPrincipal(me.id(), me.login(), me.admin());
+        LocalPrincipal principal = new LocalPrincipal(me.id(), me.login(), me.admin(), temporary.mustChange(me.id()));
         Authentication authenticated =
             UsernamePasswordAuthenticationToken.authenticated(principal, null, checked.getAuthorities());
 

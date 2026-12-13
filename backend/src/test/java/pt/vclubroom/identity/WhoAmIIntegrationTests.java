@@ -125,6 +125,8 @@ class WhoAmIIntegrationTests {
             .andExpect(header().string("X-Vc-User-Id", member.id().toString()));
         mvc.perform(get("/internal/whoami").with(bearer(raw)))
             .andExpect(header().string("X-Vc-Auth", "password-change-required"));
+        mvc.perform(get("/internal/whoami").with(pt.vclubroom.TestRequests.user(member.id(), false)))   // a 42 login: never held
+            .andExpect(header().string("X-Vc-Auth", "session"));
         mvc.perform(get("/api/me").cookie(session))
             .andExpect(status().isOk()).andExpect(jsonPath("$.passwordChangeRequired").value(true));
         mvc.perform(get("/api/auth/csrf").cookie(session)).andExpect(status().is2xxSuccessful());

@@ -58,6 +58,12 @@ class MembershipController {
         return queries.myMemberships(me.actor());
     }
 
+    /** #1369: my join requests still waiting for an answer, newest first. */
+    @GetMapping("/api/me/join-requests")
+    List<pt.vclubroom.membership.application.MyJoinRequest> myJoinRequests(@AuthenticationPrincipal AuthenticatedUser me) {
+        return queries.myPendingJoinRequests(me.actor());
+    }
+
     @DeleteMapping("/api/clubs/{clubId}/members/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void leave(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {

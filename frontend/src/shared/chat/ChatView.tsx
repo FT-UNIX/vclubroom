@@ -138,7 +138,8 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
   first: boolean;
   mine: boolean;
   /** E58-S02, my message before the server has it: at 60% with a clock while sending; "Not sent" when it failed. */
-  status?: { sending: true } | { error: string; onRetry: () => void; onDiscard: () => void };
+  /** No onRetry where the place can't be written to any more (WA-7): Delete only. */
+  status?: { sending: true } | { error: string; onRetry?: () => void; onDiscard: () => void };
   /** E58-S03: the hover toolbar and the long-press sheet; none while editing or sending. */
   actions?: MessageActionSpec;
   /** Above the name: a reply's quote. */
@@ -189,8 +190,10 @@ export function MessageRow({ id, author, createdAt, first, mine, above, status, 
             <span title={status.error}>Not sent.{status.error && !BARE_STATUS.test(status.error) && <span className="text-muted-foreground"> {status.error}</span>}</span>
             <span className="inline-flex items-center gap-3">
               {/* the way forward in link colour; Delete quiet, so the line doesn't read as two warnings */}
-              <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>
-              <span aria-hidden="true" className="text-muted-foreground">·</span>
+              {status.onRetry && <>
+                <button type="button" onClick={status.onRetry} className={cn("font-semibold text-link underline-offset-4 hover:underline", HIT_AREA_44)}>Retry</button>
+                <span aria-hidden="true" className="text-muted-foreground">·</span>
+              </>}
               <button type="button" onClick={status.onDiscard} className={cn("text-muted-foreground underline-offset-4 hover:underline", HIT_AREA_44)}>Delete</button>
             </span>
           </p>
