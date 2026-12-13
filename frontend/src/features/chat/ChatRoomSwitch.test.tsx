@@ -34,9 +34,9 @@ it("puts the New divider at the second channel's own read position after switchi
   vi.mocked(api.PUT).mockResolvedValue({} as never);
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter path="/"><Switcher /></TestRouter></QueryClientProvider>);
 
-  expect((await screen.findByRole("separator", { name: "New messages" })).nextElementSibling?.textContent).toContain("a-three");
+  expect((await screen.findByRole("heading", { name: "New messages" })).nextElementSibling?.textContent).toContain("a-three");
   fireEvent.click(screen.getByRole("button", { name: "to ch2" }));
   await screen.findByText("b-twelve");
-  const divider = within(screen.getByRole("list", { name: "Messages" })).queryByRole("separator", { name: "New messages" });
+  const divider = within(screen.getByRole("list", { name: "Messages" })).queryByRole("heading", { name: "New messages" });
   expect(divider?.nextElementSibling?.textContent).toContain("b-twelve");
 });

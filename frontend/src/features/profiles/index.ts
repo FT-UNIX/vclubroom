@@ -3,6 +3,7 @@ export { BioForm } from "./BioForm";
 export { ClubroomNameForm } from "./ClubroomNameForm";
 export { ProfileLookForm } from "./ProfileLookForm";
 export { BlockedContent } from "./BlockedContent";
+export { useBlockedIds } from "./api";
 export { BlockedPeople } from "./BlockedPeople";
 export { useProfile } from "./api";
 export { useBlock, useBlocks } from "./blocks";

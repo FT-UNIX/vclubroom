@@ -109,7 +109,7 @@ describe("LoginPage", () => {
 
   it("says what went wrong with 42, with its next step (FD-1, #1195)", () => {
     renderLogin("/login?error=unavailable");
-    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. Passwords still work.");
+    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. If you've set a password, you can use it.");
     expect(screen.getByRole("button", { name: "Try again with 42" })).toBeTruthy();
     cleanup();
     renderLogin("/login?error=linked_elsewhere");
@@ -132,5 +132,19 @@ describe("LoginPage", () => {
     renderLogin("/login", null, true);
 
     expect(await screen.findByText("code page")).toBeTruthy();
+  });
+
+  it("says when 42 refused our app, with no Try again, and puts the cursor in the password (LG-2, #1363)", async () => {
+    renderLogin("/login?error=app_rejected");
+    expect(await screen.findByText(/Log in with 42 isn't working right now\. The problem is on our side/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again with 42" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Password")));
+  });
+
+  it("warns before anyone tries when the server's 42 check says it's down (LG-3)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      Promise.resolve({ data: path === "/api/public/login-status" ? { fortyTwo: "refused" } : undefined })) as never);
+    renderLogin();
+    expect(await screen.findByText("Log in with 42 isn't working right now. We're fixing it. If you've set a password, you can use it.")).toBeTruthy();
   });
 });

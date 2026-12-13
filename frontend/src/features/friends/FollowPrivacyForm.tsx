@@ -1,6 +1,7 @@
 import { Link } from "@/shared/navigation";
-import { toast } from "sonner";
-import { cn } from "@/shared/lib/utils";
+import { useId } from "react";
+import { useInstantSave } from "@/shared/ui/instantSave";
+import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
 import { type FollowVisibility, useChooseFollowPrivacy, useFollowPrivacy } from "./api";
 
 const OPTIONS: { value: FollowVisibility; label: string }[] = [
@@ -11,21 +12,25 @@ const OPTIONS: { value: FollowVisibility; label: string }[] = [
 export function FollowPrivacyForm({ login }: { login: string }) {
   const { data: visibility } = useFollowPrivacy();
   const choose = useChooseFollowPrivacy();
+  const { run, pending, note } = useInstantSave("Who can see my followers and who I follow");
+  const id = useId();
   return (
     <div className="space-y-3">
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Who can see my followers and who I follow</legend>
-        <div className="inline-flex flex-wrap rounded-lg border p-0.5">
-          {OPTIONS.map((o) => (
-            <button key={o.value} type="button" aria-pressed={visibility === o.value} disabled={!visibility || choose.isPending}
-                    onClick={() => visibility !== o.value && choose.mutate(o.value, { onError: (e) => toast.error(e.message) })}
-                    className={cn("rounded-md px-3 py-1 text-sm pointer-coarse:min-h-11", visibility === o.value ? "bg-muted font-medium" : "text-muted-foreground")}>
-              {o.label}
-            </button>
-          ))}
+      {/* R7B-25: one of three, so a radio group (arrow keys, one stop), saved when changed (SM-2) */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <span id={`${id}-label`} className="text-sm font-medium">Who can see my followers and who I follow</span>
+          {note}
         </div>
-        <p className="text-sm text-muted-foreground">Your counts are hidden too when people can't see the lists.</p>
-      </fieldset>
+        <RadioGroup aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} className="flex flex-wrap gap-x-4 gap-y-0 text-sm"
+                    // FC2-5: aria-disabled while it saves, so focus stays put
+                    value={visibility ?? ""} disabled={!visibility} aria-disabled={pending || undefined}
+                    // errors: useInstantSave says so, with Try again (SM-2)
+                    onValueChange={(next) => { if (next !== visibility && !pending) run(() => choose.mutateAsync(next as FollowVisibility)); }}>
+          {OPTIONS.map((o) => <RadioOption key={o.value} value={o.value} label={o.label} />)}
+        </RadioGroup>
+        <p id={`${id}-help`} className="text-sm text-muted-foreground">Your counts are hidden too when people can't see the lists.</p>
+      </div>
       <p className="flex gap-4 text-sm">
         <Link to={`/u/${login}/followers`} className="text-link underline underline-offset-4">See your followers</Link>
         <Link to={`/u/${login}/following`} className="text-link underline underline-offset-4">See who you follow</Link>

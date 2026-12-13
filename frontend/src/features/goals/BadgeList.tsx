@@ -1,5 +1,5 @@
 import { Link } from "@/shared/navigation";
-import { Switch } from "@/shared/ui/switch";
+import { SettingSwitch } from "@/shared/ui/instantSave";
 import type { components } from "@/shared/api/schema";
 import earlyBird from "./badges/badge-early-bird.svg";
 import finisher from "./badges/badge-finisher.svg";
@@ -8,7 +8,6 @@ import streak100 from "./badges/badge-streak-100.svg";
 import streak30 from "./badges/badge-streak-30.svg";
 import streak7 from "./badges/badge-streak-7.svg";
 import { useBadges, useShowBadges } from "./api";
-import { toast } from "sonner";
 import { assetUrl, type BundledImage } from "@/shared/lib/assetUrl";
 
 type Badge = components["schemas"]["GoalBadge"];
@@ -73,12 +72,8 @@ export function BadgeSettings({ userId }: { userId: string }) {
   const { data } = useBadges(userId);
   const show = useShowBadges(userId);
   return (
-    <label className="flex items-center justify-between gap-4 text-sm">
-      <span>
-        <span className="font-medium">Show my badges on my profile</span>
-        <span className="block text-xs text-muted-foreground">Badges come from club goals. When hidden, only you see them.</span>
-      </span>
-      <Switch checked={data?.shown ?? true} disabled={show.isPending} onCheckedChange={(on) => show.mutate(on, { onError: (e) => toast.error(e.message) })} />
-    </label>
+    // errors: SettingSwitch says so, with Retry (SM-2)
+    <SettingSwitch label="Show my badges on my profile" checked={data?.shown ?? true} disabled={!data} save={(on) => show.mutateAsync(on)}
+                   help="Badges you've earned. When hidden, only you see them." />
   );
 }

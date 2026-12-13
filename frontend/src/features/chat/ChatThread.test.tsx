@@ -8,7 +8,10 @@ import { writeDraft } from "@/shared/chat/placeDrafts";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
-vi.mock("@/features/profiles", () => ({ BlockedContent: ({ children }: { children: ReactNode }) => children }));
+vi.mock("@/features/profiles", () => ({
+  BlockedContent: ({ children }: { children: ReactNode }) => children,
+  useBlockedIds: () => new Set<string>(),                     // F375-1: nobody blocked
+}));
 vi.mock("@/features/reports", () => ({ ReportDialog: () => null }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 

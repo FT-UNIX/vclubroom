@@ -160,7 +160,7 @@ describe("ConversationPage (E27-S02)", () => {
     // E58-S06: a phone shows the conversation on its own, so its name is the h1 (jsdom has no wide screen)
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Bob");
     // E58-S01: the divider is a separator of its own, right above the first unread message (11)
-    const divider = within(list).getByRole("separator", { name: "New messages" });
+    const divider = within(list).getByRole("heading", { name: "New messages" });
     expect(divider.nextElementSibling?.id).toBe("message-11");
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
       { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
