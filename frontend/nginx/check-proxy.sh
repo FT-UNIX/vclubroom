@@ -141,8 +141,8 @@ else fail "/api/x, backend stopped: $(echo "$headers" | head -1), $(head -c 200 
 curl -s -D /tmp/h -o /tmp/b "http://127.0.0.1/"
 headers=$(tr -d '\r' < /tmp/h)
 csp=$(echo "$headers" | grep -ci "^content-security-policy: ")
-if [ "${NEXT_PAGES:-}" = 1 ]; then         # the Next app is away too: the updating page, nginx's code kept, with the CSP
-    if echo "$headers" | head -1 | grep -Eq " 50[234]" && grep -q "Clubroom is updating" /tmp/b && [ "$csp" = 1 ]
+if [ "${NEXT_PAGES:-}" = 1 ]; then         # the Next app is away too: the updating page, 503, with the CSP
+    if echo "$headers" | head -1 | grep -q " 503" && grep -q "Clubroom is updating" /tmp/b && [ "$csp" = 1 ]
     then echo "ok   /, pages away: the updating page with its CSP"; else fail "/, pages away: $(echo "$headers" | head -1), CSP headers $csp"; fi
 else
     if echo "$headers" | head -1 | grep -q " 200" && [ "$csp" = 1 ]; then echo "ok   /, backend stopped: the SPA, 200, with its CSP"
