@@ -16,7 +16,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::bridge::{self, Cancelled, Scheduled, Updated};
-use crate::http::{EventView, Form};
+use crate::http::{Answer, EventView, Form};
 use crate::{Error, Refusal, rsvps};
 
 /// An event's row.
@@ -35,6 +35,8 @@ pub(crate) struct Event {
     pub status: String,
     pub cover_media_id: Option<Uuid>,
     pub cancel_reason: Option<String>,
+    /// Its host: who scheduled it.
+    pub created_by: Uuid,
 }
 
 impl Event {
@@ -67,7 +69,7 @@ pub(crate) async fn load(conn: &mut PgConnection, id: Uuid, lock: bool) -> Resul
         sqlx::query_as!(
             Event,
             "SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,
-                    cover_media_id, cancel_reason
+                    cover_media_id, cancel_reason, created_by
              FROM calendar.events WHERE id = $1 FOR UPDATE",
             id
         )
@@ -77,7 +79,7 @@ pub(crate) async fn load(conn: &mut PgConnection, id: Uuid, lock: bool) -> Resul
         sqlx::query_as!(
             Event,
             "SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,
-                    cover_media_id, cancel_reason
+                    cover_media_id, cancel_reason, created_by
              FROM calendar.events WHERE id = $1",
             id
         )
@@ -158,6 +160,7 @@ pub async fn schedule(
         status: "SCHEDULED".to_owned(),
         cover_media_id: cover,
         cancel_reason: None,
+        created_by: actor.user,
     };
     sqlx::query!(
         "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, description, location, online_url,
@@ -331,14 +334,15 @@ async fn view(
     now: OffsetDateTime,
 ) -> Result<EventView, Error> {
     let club = clubs::find(&mut *conn, event.club_id).await?.ok_or(Refusal::ClubNotFound)?;
-    let can_manage = event.is_scheduled()
-        && club.is_active()
-        && clubs::has_permission(&mut *conn, club.id, actor, Permission::EventManage).await?;
+    let manages = clubs::has_permission(&mut *conn, club.id, actor, Permission::EventManage).await?;
+    let can_manage = event.is_scheduled() && club.is_active() && manages;
     let cover = match event.cover_media_id {
         Some(id) => media::public_views(&mut *conn, files, &[id]).await?.remove(&id),
         None => None,
     };
     let answers = rsvps::summaries(conn, &[event.id], actor.user).await?.remove(&event.id).unwrap_or_default();
+    // #1119 (CE-1, EV-1): the meeting link only for those going, the host and the club's event managers.
+    let sees_link = manages || event.created_by == actor.user || answers.mine == Some(Answer::Going);
     Ok(EventView {
         id: event.id,
         club_id: club.id,
@@ -349,7 +353,8 @@ async fn view(
         title: event.title.clone(),
         description: event.description.clone(),
         location: event.location.clone(),
-        online_url: event.online_url.clone(),
+        online_url: if sees_link { event.online_url.clone() } else { None },
+        has_online_url: event.online_url.is_some(),
         starts_at: event.starts_at,
         ends_at: event.ends_at,
         status: event.status.clone(),

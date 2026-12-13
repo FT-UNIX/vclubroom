@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,\n                    cover_media_id, cancel_reason\n             FROM calendar.events WHERE id = $1 FOR UPDATE",
+  "query": "SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,\n                    cover_media_id, cancel_reason, created_by\n             FROM calendar.events WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -145,6 +145,17 @@
             "name": "cancel_reason"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "calendar.events",
+            "name": "created_by"
+          }
+        }
       }
     ],
     "parameters": {
@@ -165,8 +176,9 @@
       false,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "d98545fd929b9744a8e403cda2751754fe7b605a2a320fcdc9f92cbd10d877e4"
+  "hash": "3dcc451ba158e5fa2d4890cdf4bd0b6c8133f791305f4e1d4393d1a45592f337"
 }

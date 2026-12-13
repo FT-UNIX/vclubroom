@@ -352,3 +352,40 @@ async fn the_next_events_show_however_far_ahead() {
         "members only"
     );
 }
+
+#[tokio::test]
+async fn the_meeting_link_and_who_can_t_go_are_for_those_going_and_the_hosts() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let mut with_link = form("Online jam", now + Duration::days(1), 2);
+    with_link.online_url = Some("https://meet.invalid/jam".into());
+    let mut tx = w.pool.begin().await.unwrap();
+    let event = events::schedule(&mut tx, &files(), w.owner, w.club, w.space, with_link, None, now).await.unwrap().id;
+    tx.commit().await.unwrap();
+    let feed = feeds::rotate(&w.pool, w.member.user, now).await.unwrap();
+    assert_ne!(feed, "");
+    let link = Some("https://meet.invalid/jam".to_owned());
+
+    // #1119 (CE-1): a reader who isn't going sees that there is a link, not the link; nor does a Maybe's feed.
+    let mut conn = w.pool.acquire().await.unwrap();
+    let seen = events::get(&mut conn, &files(), w.member, event, now).await.unwrap();
+    assert_eq!((seen.online_url.clone(), seen.has_online_url), (None, true));
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::Interested), now).await.unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, None);
+    let ics = feeds::ics(&mut conn, w.member.user, "https://club.invalid", now).await.unwrap();
+    assert!(!ics.contains("meet.invalid"), "{ics}");
+
+    // Going, the link shows everywhere; the host (here also a manager) always sees it.
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::Going), now).await.unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, link);
+    let ics = feeds::ics(&mut conn, w.member.user, "https://club.invalid", now).await.unwrap();
+    assert!(ics.contains("LOCATION:https://meet.invalid/jam"), "{ics}");
+    assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().online_url, link);
+
+    // CE-3: who can't go is for the host and managers only.
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::NotGoing), now).await.unwrap();
+    let all = [Answer::Going, Answer::Interested, Answer::NotGoing];
+    assert!(rsvps::attendees(&mut conn, w.member, event, &all).await.unwrap().is_empty());
+    let hosts_see = rsvps::attendees(&mut conn, w.owner, event, &all).await.unwrap();
+    assert_eq!(hosts_see.iter().map(|a| (a.user.id, a.status)).collect::<Vec<_>>(), [(w.member.user, Answer::NotGoing)]);
+}

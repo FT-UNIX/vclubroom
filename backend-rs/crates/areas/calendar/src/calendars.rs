@@ -105,7 +105,7 @@ pub(crate) async fn in_range(
     sqlx::query_as!(
         Event,
         r#"SELECT id, club_id, space_id, era, title, description, location, online_url, starts_at, ends_at, status,
-                  cover_media_id, cancel_reason
+                  cover_media_id, cancel_reason, created_by
            FROM calendar.events
            WHERE ($1::uuid[] IS NULL OR club_id = ANY($1)) AND starts_at < $3 AND ends_at > $2
            ORDER BY starts_at"#,
