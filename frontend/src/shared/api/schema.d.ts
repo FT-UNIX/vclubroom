@@ -11557,10 +11557,7 @@ export interface operations {
     };
     delete_6: {
         parameters: {
-            query: {
-                /** @description #1251: required, for the audit log */
-                reason: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 groupId: string;
