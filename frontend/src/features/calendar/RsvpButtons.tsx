@@ -52,7 +52,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
         const pressed = mine === status;
         return (
           // F381-1: the pressed answer is described by what it means, so focusing it reads "You might go." too
-          <Button key={status} variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-disabled={saving || undefined}
+          <Button key={status} data-rsvp={status} variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-disabled={saving || undefined}
             aria-describedby={pressed && meaning ? meaningId : undefined}
             aria-label={counts[status] === undefined ? label : `${label}, ${counts[status]}`}
             onClick={() => answer(status)} className={cn(pressed && "shadow-sm")}>
@@ -66,7 +66,9 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           there and whose text is replaced, so a change of answer is read once and lines never stack */}
       <p id={meaningId} role="status" className="basis-full text-sm text-muted-foreground empty:hidden">{meaning}</p>
     </div>
-    {wentGoing && event.myRsvp === "GOING" && <PushOffer moment="events" text="Want a reminder on this device the day before?" />}
+    {/* KJ-2: after Turn on or Not now, back to Going */}
+    {wentGoing && event.myRsvp === "GOING" && <PushOffer moment="events" text="Want a reminder on this device the day before?"
+      returnFocus={() => document.querySelector<HTMLElement>('[data-rsvp="GOING"]')?.focus()} />}
     </div>
   );
 }

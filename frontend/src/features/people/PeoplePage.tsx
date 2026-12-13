@@ -24,6 +24,7 @@ import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 
 type Person = NonNullable<Friend["person"]>;
 type Request = NonNullable<FriendRequests["received"]>[number];
@@ -44,6 +45,7 @@ type Tab = keyof typeof TITLES;
 export function PeoplePage() {
   const { tab: param = "friends" } = useParams();
   const tab: Tab = param in TITLES ? (param as Tab) : "friends";
+  useClearPushTag(tab === "requests" ? "friend" : undefined);  // PN-1: friend request pushes go on Friend requests
   const { data: me } = useMe();
   const { data: stats } = useFollowStats(me?.id);
   const requests = useFriendRequests();

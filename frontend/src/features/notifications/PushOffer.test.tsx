@@ -73,4 +73,20 @@ describe("PushOffer (PU-1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     expect(screen.getByText("Add Clubroom to your Home Screen")).toBeTruthy();
   });
+
+  it("says the offer once, politely, without taking focus, and gives focus back after Not now (KJ-1, KJ-2)", async () => {
+    const returnFocus = vi.fn();
+    const before = document.activeElement;
+    render(<QueryClientProvider client={new QueryClient()}>
+      <PushOffer moment="messages" text="Get a notification when Carol replies?" returnFocus={returnFocus}
+                 spoken="Get a notification when Carol replies? Turn on is just above the message box." />
+    </QueryClientProvider>);
+    const live = document.querySelector('[aria-live="polite"]');
+    expect(live?.textContent).toBe("");                                   // there first, then filled: read once
+    await vi.waitFor(() => expect(live?.textContent).toBe("Get a notification when Carol replies? Turn on is just above the message box."));
+    expect(document.activeElement).toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(returnFocus).toHaveBeenCalled();
+    expect(live?.textContent).toBe("");
+  });
 });

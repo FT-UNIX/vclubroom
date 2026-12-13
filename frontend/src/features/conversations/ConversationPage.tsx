@@ -19,6 +19,7 @@ import { cn } from "@/shared/lib/utils";
 import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -27,6 +28,7 @@ import type { Conversation } from "./api";
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
+  useClearPushTag(id ? `dm:${id}` : undefined);                // PN-1: the conversation's pushes go
   const { data: conversation, error, isPending } = useConversation(id);
   const messages = useDirectMessages(id);
   const { data: me } = useMe();
@@ -98,7 +100,9 @@ export function ConversationPage() {
   const firstName = (others[0]?.displayName || others[0]?.login || "").split(/\s+/)[0];
   const offer = (
     <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
-               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
+               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`}
+               spoken={`${group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} Turn on is just above the message box.`}
+               returnFocus={() => document.querySelector<HTMLElement>("[data-composer]")?.focus()} />
   );
 
   return (

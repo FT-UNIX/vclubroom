@@ -18,6 +18,7 @@ import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
 import { copyText } from "@/shared/lib/copyText";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -29,6 +30,7 @@ function when(event: ClubEvent): string {
 /** /events/:eventId (08-frontend §4): an event for whoever can read its space, with the answers and who is coming. */
 export function EventPage() {
   const { eventId = "" } = useParams();
+  useClearPushTag(eventId ? `event:${eventId}` : undefined);   // PN-1: its pushes (reminders, changes) go
   const { data: event, error, isPending } = useEvent(eventId);
   usePageTitle(error instanceof ApiError && error.status === 404 ? "Event not found" : event?.title);
   const [editing, setEditing] = useState(false);

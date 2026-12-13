@@ -6,6 +6,7 @@ import { ApiError } from "@/shared/api/errors";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 
 /**
  * /posts/:postId, the link in notifications: finds the post's channel and club, then goes to the channel.
@@ -13,6 +14,7 @@ import { NotFoundState } from "@/shared/ui/NotFoundState";
  */
 export function PostRedirectPage() {
   const { postId = "" } = useParams();
+  useClearPushTag(postId ? `post:${postId}` : undefined);      // PN-1: the push that led here goes
   const { data: path, error } = useQuery({
     queryKey: ["post", postId, "location"],
     queryFn: async () => {

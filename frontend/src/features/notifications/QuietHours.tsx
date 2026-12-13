@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Input } from "@/shared/ui/input";
 import { Switch } from "@/shared/ui/switch";
 import { DEFAULT_QUIET_HOURS, pushSettingsQuery, type QuietHours, usePushSettings, useSaveQuietHours } from "./push";
+import { thenFocusBack } from "@/shared/ui/toastFocus";
 
 const OFFERED = "clubroom.quietHoursOffered";
 const SAVE_FAILED = "Couldn't save. Try again.";
@@ -74,14 +75,14 @@ export function useQuietHoursOffer(): () => Promise<void> {
       duration: 20_000,
       action: {
         label: "Turn on",
-        onClick: () => save.mutate({ enabled: true, from: "23:00", to: "08:00" }, {
+        onClick: thenFocusBack(() => save.mutate({ enabled: true, from: "23:00", to: "08:00" }, {
           // the way to change them only when not already there (notifications-cold.md, "Quiet hours copy")
           onSuccess: () => toast(window.location.pathname.startsWith("/settings/notifications")
             ? "Quiet hours are on, 23:00 to 08:00." : "Quiet hours are on, 23:00 to 08:00. Change them in Settings › Notifications."),
           onError: () => toast.error(SAVE_FAILED),
-        }),
+        })),
       },
-      cancel: { label: "Not now", onClick: () => {} },
+      cancel: { label: "Not now", onClick: thenFocusBack() },                // KJ-2: back to where focus was before F6
     });
   };
 }
