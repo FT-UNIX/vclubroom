@@ -151,6 +151,12 @@ public class LocalAccountService {
         return login;
     }
 
+    /** One account as the console shows it; USER_NOT_FOUND as update does. */
+    @Transactional(readOnly = true)
+    public AdminUserView find(UUID userId) {
+        return view(load(userId));
+    }
+
     /** Role and/or status; never your own, so an admin can't lock themselves out by mistake. */
     @Transactional
     public AdminUserView update(Actor admin, UUID userId, PlatformRole role, UserStatus status) {

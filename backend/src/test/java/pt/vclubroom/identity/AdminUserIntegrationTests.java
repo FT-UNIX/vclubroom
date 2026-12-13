@@ -138,9 +138,10 @@ class AdminUserIntegrationTests {
         change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
         change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"" + "x".repeat(500) + "\"}")
             .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
-        // Each change is its own entry, with its reason
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"Pressed twice\"}").andExpect(status().isOk());   // changes nothing
+        // Each change is its own entry, with its reason; a press that changed nothing writes none
         assertThat(jdbc.queryForList("select action || ':' || coalesce(details->>'reason', 'null') from audit.entries where target_id = ? order by at",
-            String.class, id)).containsExactly("USER_CREATED:null", "USER_DISABLED:Left the school", "USER_ENABLED:Came back",
+            String.class, id)).containsExactly("USER_CREATED:null", "ACCOUNT_DISABLED:Left the school", "ACCOUNT_ENABLED:Came back",
             "ADMIN_GRANTED:" + "x".repeat(500));
         me(again).andExpect(status().isUnauthorized());                                 // the session held the old role
         login(login, "temporary-123").andExpect(jsonPath("$.admin").value(true));
@@ -181,14 +182,19 @@ class AdminUserIntegrationTests {
 
         mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\"}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));   // #1251: says why
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\",\"reason\":\"Locked out\"}"))
             .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select details->>'reason' from audit.entries where action = 'USER_PASSWORD_RESET' and target_id = ?",
+            String.class, id)).isEqualTo("Locked out");
         me(laptop).andExpect(status().isUnauthorized());
         me(session(login, "fresh-start-1")).andExpect(jsonPath("$.passwordChangeRequired").value(true));   // #1267: a reset too
 
         UUID student = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "stud-" + TestRequests.suffix(), null,
             "A Student", null, 2024, "march", false, false, List.of("Lisboa"), List.of())).id();
         mvc.perform(post("/api/admin/users/{id}/password", student).with(user(ADMIN, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\",\"reason\":\"Locked out\"}"))
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("NOT_LOCAL_ACCOUNT"));
     }
 
@@ -205,7 +211,7 @@ class AdminUserIntegrationTests {
         changeOwnPassword(session, "a".repeat(72), "b".repeat(80)).andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
         mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"%s\"}".formatted("c".repeat(73))))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"%s\",\"reason\":\"Locked out\"}".formatted("c".repeat(73))))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
     }
 

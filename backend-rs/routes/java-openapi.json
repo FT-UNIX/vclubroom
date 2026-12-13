@@ -3590,6 +3590,9 @@
       },
       "PasswordRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "temporaryPassword" : {
             "maxLength" : 128,
             "minLength" : 0,

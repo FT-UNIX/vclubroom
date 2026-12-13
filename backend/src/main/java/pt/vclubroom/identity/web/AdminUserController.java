@@ -79,21 +79,28 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     AdminUserView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestBody UpdateUserRequest request) {
-        // U-21, #1251 (R9A-10/11): Make admin, Remove admin, Disable and Enable each say why, and each is its own entry
-        boolean changes = request.platformRole() != null || request.status() != null;
-        String reason = changes ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;
+        // U-21, #1251 (R9A-10/11): Make admin, Remove admin, Disable and Enable each say why, and each is its own
+        // entry, written only when it changed something (pressing Make admin twice is one grant)
+        if (me.userId().equals(userId)) {                                       // before the lookup: said the same way
+            throw new pt.vclubroom.shared.error.BusinessRuleException("CANNOT_CHANGE_SELF",
+                "Ask another admin to change your own role or status.");
+        }
+        AdminUserView before = accounts.find(userId);
+        boolean roleChanges = request.platformRole() != null && request.platformRole() != before.role();
+        boolean statusChanges = request.status() != null && request.status() != before.status();
+        String reason = roleChanges || statusChanges ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status(), request.removePosts());
-        if (request.platformRole() != null) {
+        if (roleChanges) {
             audit.record(me.userId(), request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
                 "USER", userId.toString(), updated.login(), java.util.Map.of("reason", reason));
         }
-        if (request.status() != null) {
+        if (statusChanges) {
             java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
             details.put("reason", reason);
             if (request.removePosts() != null && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED) {
                 details.put("removePosts", request.removePosts());                      // #1215 (MO-4)
             }
-            audit.record(me.userId(), request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED ? "USER_DISABLED" : "USER_ENABLED",
+            audit.record(me.userId(), request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED ? "ACCOUNT_DISABLED" : "ACCOUNT_ENABLED",
                 "USER", userId.toString(), updated.login(), details);
         }
         if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
@@ -133,8 +140,9 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     void resetPassword(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                        @Valid @RequestBody PasswordRequest request) {
+        String reason = pt.vclubroom.shared.error.AuditReasons.require(request.reason());   // #1251: the reset says why
         accounts.resetPassword(userId, request.temporaryPassword());
-        audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId, login(userId));
+        audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", reason));
     }
 
     /** Every personal access token of this person stops working (E20-S02). */
