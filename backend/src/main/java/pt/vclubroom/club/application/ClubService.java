@@ -61,7 +61,7 @@ public class ClubService {
         }
         Instant now = clock.instant();
         Club club = Club.requestCreation(uniqueSlug(Slug.fromName(cmd.name())), cmd.name(), cmd.tagline(),
-            cmd.description(), cmd.category(), cmd.tags(), actor.userId(), now);
+            cmd.description(), cmd.category(), cmd.tags(), actor.userId(), now, cmd.joinPolicy());
         clubs.save(club);
         events.publishEvent(new ClubCreationRequested(club.id(), club.slug(), club.name(), actor.userId(), now));
         return assembler.toDetails(club);
@@ -75,7 +75,7 @@ public class ClubService {
         Instant now = clock.instant();
         club.approve(actor.userId(), now);
         events.publishEvent(new ClubApproved(club.id(), club.slug(), club.name(), club.founderId(),
-            actor.userId(), club.currentEra(), now));
+            actor.userId(), club.currentEra(), now, club.joinPolicy()));
         events.publishEvent(profileUpdated(club, now));
         return assembler.toDetails(club);
     }

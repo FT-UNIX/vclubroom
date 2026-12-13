@@ -87,7 +87,7 @@ class FeedIntegrationTests {
     /** An OPEN club founded by founder, with its first forum channel (in its public General space). */
     private String[] club(User founder, String name) throws Exception {
         UUID id = clubs.requestCreation(new Actor(founder.id(), false),
-            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), id);
         await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(id, founder.id()));
         tx.executeWithoutResult(s -> clubRepository.findById(id).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
@@ -221,6 +221,13 @@ class FeedIntegrationTests {
         feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + quiet + "')]", hasSize(0)));
         as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true}")     // an older client: the choice stays
             .andExpect(jsonPath("$.shareClosedClubJoins").value(true));
+        // #1351 (PV-3): turning it off hides that join again; turning it back on shows it, never the earlier one.
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true,\"shareClosedClubJoins\":false}")
+            .andExpect(jsonPath("$.shareClosedClubJoins").value(false));
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + shared + "')]", hasSize(0)));
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true,\"shareClosedClubJoins\":true}");
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + shared + "')]", hasSize(1)));
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + quiet + "')]", hasSize(0)));
     }
 
     private void askAndAccept(User who, User owner, String clubId) throws Exception {

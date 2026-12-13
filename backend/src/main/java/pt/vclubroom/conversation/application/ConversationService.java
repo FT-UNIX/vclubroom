@@ -99,6 +99,19 @@ public class ConversationService {
         return !mine.isEmpty();
     }
 
+    /**
+     * #1351 (PV-5): why from may not message to (call it only when they may not): FRIENDS_ONLY when to takes messages
+     * from friends only, NO_SHARED_CLUB when also from people in their clubs but they share none. Null across a block,
+     * which must never show, and for oneself or a friend.
+     */
+    @Transactional(readOnly = true)
+    public String whyNot(UUID from, UUID to) {
+        if (from.equals(to) || blocks.eitherBlocked(from, to) || friends.areFriends(from, to)) {
+            return null;
+        }
+        return settings(to).fromClubMembers() ? "NO_SHARED_CLUB" : "FRIENDS_ONLY";
+    }
+
     @Transactional(readOnly = true)
     public MessagingSettings settings(UUID me) {
         return jdbc.query("select from_club_members from conversation.settings where user_id = ?",

@@ -12,6 +12,7 @@ import { Duck } from "@/shared/ui/Duck";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink, usePublicInvite } from "./api";
+import { copyText } from "@/shared/lib/copyText";
 
 type ShownClub = { name: string; slug?: string; pictureUrl?: string | null; tagline?: string | null; memberCount?: number | null };
 
@@ -144,8 +145,7 @@ function isIPhone(): boolean {
 }
 
 function OpenInSafari() {
-  const copy = () => navigator.clipboard.writeText(window.location.href)
-    .then(() => toast.success("Link copied."), () => toast.error("Couldn't copy the link."));
+  const copy = () => copyText(window.location.href, "Link");
   return (
     <div className="space-y-2 rounded-lg bg-muted p-3">
       <p>Opened this from Discord or another app? To stay logged in, open it in Safari: tap the compass at the bottom right.</p>

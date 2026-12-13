@@ -16,6 +16,7 @@ import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
 import { ArchivedBanner } from "./ArchivedBanner";
 import { visibleSettingsTabs } from "./settingsTabs";
+import { NoChannels } from "./NoChannels";
 
 type Viewer = { membership: MembershipView | undefined; admin: boolean };
 
@@ -47,7 +48,8 @@ export function ClubLayout() {
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
   const missing = error instanceof ApiError && error.status === 404;
-  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name);
+  // a fallback: a channel names itself more precisely ("#random · Chess Club")
+  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
@@ -110,7 +112,7 @@ export function ClubLayout() {
       <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
         {showRail && (
           <aside aria-label="Channels" className={cn("hidden min-w-0 md:block", chat && "overflow-y-auto")}>
-            <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} />
+            <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} empty={<NoChannels club={club} compact />} />
           </aside>
         )}
         <section className={cn("min-w-0", chat && FILL)}>
