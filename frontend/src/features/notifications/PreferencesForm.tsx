@@ -45,7 +45,7 @@ const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined>
   COMMUNITY_RULES_UPDATED: { label: "The community rules change" },
   PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
   GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
-  SUPPORT_TICKET_RECEIVED: { label: "My Help & feedback request is received" },
+  SUPPORT_TICKET_RECEIVED: { label: "A request I sent is received" },
   SUPPORT_TICKET_REPLIED: { label: "The team answers my request" },
   SUPPORT_TICKET_UPDATED: { label: "My request changes status" },
   SUPPORT_TICKET_CLOSED: { label: "My request is closed" },
