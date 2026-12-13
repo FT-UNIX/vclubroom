@@ -69,10 +69,16 @@ export function EventPage() {
             <dd className="flex flex-wrap items-center gap-x-2">{event.location}<PlaceActions place={event.location} /></dd>
           </div>
         )}
-        {event.onlineUrl && (
+        {event.onlineUrl ? (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
             <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">{event.onlineUrl}</a></dd>
+          </div>
+        ) : event.hasOnlineUrl && (
+          // #1119: the link is only for people going (and the host and managers)
+          <div className="flex items-center gap-2">
+            <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
+            <dd className="text-muted-foreground">Answer Going to see the link</dd>
           </div>
         )}
       </dl>

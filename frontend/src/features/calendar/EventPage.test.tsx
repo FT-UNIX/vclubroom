@@ -52,6 +52,15 @@ describe("EventPage", () => {
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
+  it("tells someone not going that the link comes with Going (#1119)", async () => {
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true });
+    expect(await screen.findByText("Answer Going to see the link")).toBeTruthy();
+    cleanup();
+    renderPage({ ...blitz, canManage: false, hasOnlineUrl: true, onlineUrl: "https://meet.example/blitz" });
+    expect((await screen.findByRole("link", { name: "https://meet.example/blitz" })).getAttribute("href")).toBe("https://meet.example/blitz");
+    expect(screen.queryByText("Answer Going to see the link")).toBeNull();
+  });
+
   it("lets a manager cancel it with a reason; it stays, struck through", async () => {
     renderPage(blitz);
 
