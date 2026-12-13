@@ -49,11 +49,11 @@ export function MembersPage() {
   const active = club.status === undefined || club.status === "ACTIVE";
   const canRemove = active && can(membership, "MEMBER_REMOVE");
   const canAssign = active && can(membership, "ROLE_MANAGE");
-  // MB-1 (#1079): the server only lets me remove someone whose roles are all within my permissions (as the Roles
-  // dialog's `within`); owners always can. Until the roles are in, nobody's Remove shows.
-  const { data: roles } = useRoles(clubId, canRemove && !membership?.owner);
-  const removable = (member: Member) => {
-    if (!canRemove || member.owner || member.userId === me?.id) return false;
+  // MB-1 (#1079): the server only lets me act on someone whose roles are all within my permissions (as the Roles
+  // dialog's `within`); owners always can. Until the roles are in, nobody's buttons show. F1079-1: Roles… too.
+  const { data: roles } = useRoles(clubId, (canRemove || canAssign) && !membership?.owner);
+  function actsOn(member: Member) {
+    if (member.owner || member.userId === me?.id) return false;
     if (membership?.owner) return true;
     const held = new Set(membership?.permissions ?? []);
     const byId = new Map((roles ?? []).map((role) => [role.id, role]));
@@ -61,7 +61,9 @@ export function MembersPage() {
       const full = byId.get(role.id);
       return !!full && (full.permissions ?? []).every((p) => held.has(p));
     });
-  };
+  }
+  const removable = (member: Member) => canRemove && actsOn(member);
+  const assignable = (member: Member) => canAssign && actsOn(member);
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const total = data?.pages[0]?.totalElements ?? 0;
 
@@ -96,7 +98,7 @@ export function MembersPage() {
                   <Badge key={role.id} variant={role.system ? "default" : "secondary"}>{role.name}</Badge>
                 ))}
               </div>
-              {canAssign && !member.owner && (
+              {assignable(member) && (
                 <Button variant="ghost" size="sm" aria-label={`Roles of ${member.displayName}`} onClick={() => setAssigning(member)}>
                   Roles
                 </Button>

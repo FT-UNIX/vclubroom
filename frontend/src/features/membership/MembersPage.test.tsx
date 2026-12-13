@@ -148,6 +148,15 @@ describe("MembersPage", () => {
     expect(screen.queryByRole("button", { name: "Roles of Ada Founder" })).toBeNull();          // owners: Ownership tab
   });
 
+  it("offers Roles… only where the member's roles are all within mine, as Remove (F1079-1)", async () => {
+    const dee = { userId: "u4", login: "dee", displayName: "Dee Treasurer", owner: false, joinedAt: "2026-10-21T10:00:00Z",
+      roles: [{ id: "r4", name: "Treasurer", system: false }, { id: "r2", name: "Member", system: true }] };
+    backend(["ROLE_MANAGE", "EVENT_MANAGE"], { items: [owner, bob, dee], page: 0, size: 50, totalElements: 3 });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Roles of Bob Martins" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Roles of Dee Treasurer" })).toBeNull();      // Treasurer can remove members; I can't
+  });
+
   it("tells visitors the list is for members", async () => {
     backend([], new ApiError(403, { status: 403, code: "MEMBERS_ONLY" }));
     renderPage();
