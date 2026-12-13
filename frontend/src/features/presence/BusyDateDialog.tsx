@@ -1,0 +1,68 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/shared/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Field, FieldLabel } from "@/shared/ui/field";
+import { Input } from "@/shared/ui/input";
+import { useMyStatus, useSaveStatus } from "./api";
+
+const ZONE = "Europe/Lisbon";
+const DAY = 86_400_000;
+
+/** A Lisbon calendar day as yyyy-mm-dd. */
+export function lisbonDay(at: Date): string {
+  return at.toLocaleDateString("en-CA", { timeZone: ZONE });
+}
+
+/**
+ * Busy until a chosen day (FC-2) ends at 04:00 Lisbon time the night after it, when the campus day ends (U-04). The
+ * instant is found from Lisbon's offset on that night, so summer and winter time both come out right.
+ */
+export function endOfBusyDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const guess = Date.UTC(y!, m! - 1, d! + 1, 4, 0, 0);
+  const shown = new Date(guess).toLocaleString("en-US", { timeZone: ZONE, hour12: false, hour: "2-digit" });
+  const offsetHours = (Number(shown) % 24) - 4;               // Lisbon is UTC+0 or UTC+1
+  return new Date(guess - offsetHours * 3_600_000).toISOString();
+}
+
+/** "Choose a date…" (FC-2, #1190): Busy for days, up to 14, ending at 04:00 that night. */
+export function BusyDateDialog({ open, onClose, now = new Date() }: { open: boolean; onClose: () => void; now?: Date }) {
+  const { data: status } = useMyStatus();
+  const save = useSaveStatus();
+  const min = lisbonDay(now);
+  const max = lisbonDay(new Date(now.getTime() + 14 * DAY));
+  const [day, setDay] = useState(() => lisbonDay(new Date(now.getTime() + DAY)));
+  const valid = day >= min && day <= max;
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!valid || save.isPending) return;
+    save.mutate({ mode: "BUSY", text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, busyUntil: endOfBusyDay(day) }, {
+      onSuccess: onClose,
+      onError: (e) => toast.error(e.message),
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Busy until…</DialogTitle>
+          <DialogDescription>Up to 14 days. Busy ends at 04:00 the night after the day you pick.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <Field>
+            <FieldLabel htmlFor="busy-until">Last busy day</FieldLabel>
+            <Input id="busy-until" type="date" min={min} max={max} value={day} aria-invalid={!valid} onChange={(e) => setDay(e.target.value)} />
+          </Field>
+          {!valid && <p role="alert" className="text-sm text-destructive">Pick a day from today to {max.split("-").reverse().join("/")}.</p>}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="submit" aria-disabled={!valid || save.isPending || undefined}>Be Busy</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

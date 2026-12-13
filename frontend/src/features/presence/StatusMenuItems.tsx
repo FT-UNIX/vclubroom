@@ -13,6 +13,7 @@ const MODES = [
 const BUSY_FOR: { duration: BusyDuration; label: string }[] = [
   { duration: "1H", label: "For 1 hour" },
   { duration: "UNTIL_4AM", label: "Until 04:00" },
+  { duration: "TOMORROW_18", label: "Until tomorrow at 18:00" },
   { duration: "UNTIL_TURNED_OFF", label: "Until I turn it off" },
 ];
 
@@ -20,7 +21,11 @@ const BUSY_FOR: { duration: BusyDuration; label: string }[] = [
  * The account menu's status part (E32-S06): Online, Busy or Invisible, and a custom status, like Discord's. The custom
  * status dialog lives outside the menu (CustomStatusDialog), which closes when an item is picked.
  */
-export function StatusMenuItems({ onEditCustomStatus }: { onEditCustomStatus: () => void }) {
+export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
+  onEditCustomStatus: () => void;
+  /** FC-2: "Choose a date…" opens the date dialog, which outlives the menu. */
+  onChooseBusyDate?: () => void;
+}) {
   const { data: status } = useMyStatus();
   const save = useSaveStatus();
   const current = status?.mode ?? "AUTO";
@@ -48,6 +53,9 @@ export function StatusMenuItems({ onEditCustomStatus }: { onEditCustomStatus: ()
               {b.label}
             </DropdownMenuItem>
           ))}
+          {onChooseBusyDate && (
+            <DropdownMenuItem onClick={onChooseBusyDate} className="rounded-full border px-2.5 py-1 text-xs">Choose a date…</DropdownMenuItem>
+          )}
         </div>
       )}
       <DropdownMenuItem onClick={onEditCustomStatus}>

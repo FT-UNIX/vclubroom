@@ -3,7 +3,7 @@ import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserI
 import { useState } from "react";
 import { useLocation, useNavigate } from "@/shared/navigation";
 import { toast } from "sonner";
-import { CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
+import { BusyDateDialog, CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
@@ -23,6 +23,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
   const queryClient = useQueryClient();
   const name = me.displayName || me.login || "Me";
   const [editingStatus, setEditingStatus] = useState(false);
+  const [choosingBusyDate, setChoosingBusyDate] = useState(false);
   const canInstall = useCanInstall();                  // E42-S05: only when the browser offers it
   const presence = useMyPresence();                     // E44-S01: my status on my avatar
 
@@ -56,7 +57,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} />
+        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} onChooseBusyDate={() => setChoosingBusyDate(true)} />
         <DropdownMenuSeparator />
         {me.login && (
           <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
@@ -86,6 +87,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
       </DropdownMenuContent>
     </DropdownMenu>
     <CustomStatusDialog open={editingStatus} onClose={() => setEditingStatus(false)} />
+    {choosingBusyDate && <BusyDateDialog open onClose={() => setChoosingBusyDate(false)} />}
     </>
   );
 }
