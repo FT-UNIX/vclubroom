@@ -66,9 +66,9 @@ describe("reports (E25-S02)", () => {
   it("removes a reported post from the club queue in one step, with a reason, and marks it handled (OM-4, #1185)", async () => {
     vi.mocked(api.POST).mockResolvedValue({} as never);
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
-    renderWith(<ReportQueue isPending={false} reports={[
+    renderWith(<ReportQueue query={loaded([
       { id: "r1", targetType: "POST", targetId: "p1", clubId: "c1", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" } },
-    ]} />);
+    ])} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Remove Mo's post?")).toBeTruthy();

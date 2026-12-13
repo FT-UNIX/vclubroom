@@ -1,6 +1,6 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { BackLink } from "@/shared/ui/BackLink";
-import { useParams } from "@/shared/navigation";
+import { Link, useParams } from "@/shared/navigation";
 import { CustomEmojiProvider } from "@/features/emoji";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { EmptyState } from "@/shared/ui/EmptyState";
