@@ -274,7 +274,7 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         ) : (
           <div className="space-y-3">
             <Field>
-              <FieldLabel htmlFor="restore-ticket">Ticket (optional)</FieldLabel>
+              <FieldLabel htmlFor="restore-ticket">Help request (optional)</FieldLabel>
               <Input id="restore-ticket" placeholder="T-123" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
             </Field>
             <div className="flex flex-wrap gap-2">

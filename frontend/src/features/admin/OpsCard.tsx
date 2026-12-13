@@ -78,7 +78,7 @@ export function OpsCard() {
             <div>
               <p className="font-medium">Tickets</p>
               <p className="text-muted-foreground">
-                {waitingForTracker === 0 ? "The tracker has every ticket." : `${waitingForTracker} waiting for the tracker.`}
+                {waitingForTracker === 0 ? "The tracker has every request." : `${waitingForTracker} waiting for the tracker.`}
                 {tickets.lastRead && <> Read <span suppressHydrationWarning>{formatRelative(tickets.lastRead)}</span>.</>}
               </p>
               {trackerLate && <p className="text-destructive">The tracker hasn't answered for a while.</p>}
