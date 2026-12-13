@@ -13,6 +13,7 @@ const none: Answers = {
   "/api/admin/revival-requests": { items: [], totalElements: 0 },
   "/api/admin/reports/club-content": { items: [], totalElements: 0 },
   "/api/admin/reports": [],
+  "/api/community/reports": [],
 };
 
 /** Answers by path; an Error rejects, "pending" never answers; anything else (health) is empty. */
@@ -56,5 +57,10 @@ describe("Needs you (R8J-1 to R8J-3, #1215)", () => {
     renderPage({ ...none, "/api/admin/reports/club-content": { items: [{}, {}], totalElements: 3 }, "/api/admin/reports": [{ id: "r1" }, { id: "r2" }] });
     expect(await screen.findByText("open reports")).toBeTruthy();
     expect(screen.getByText("5")).toBeTruthy();
+  });
+
+  it("counts the Community's reports too, linking to Community moderation", async () => {
+    renderPage({ ...none, "/api/community/reports": [{ id: "r1" }, { id: "r2" }] });
+    expect((await screen.findByText("Community reports")).closest("a")?.getAttribute("href")).toBe("/community/reports");
   });
 });

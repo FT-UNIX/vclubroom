@@ -1,5 +1,5 @@
 import { Link } from "@/shared/navigation";
-import { useAdminClubContentReports, useAdminReports } from "@/features/reports";
+import { useAdminClubContentReports, useAdminReports, useCommunityReports } from "@/features/reports";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { cn } from "@/shared/lib/utils";
@@ -27,6 +27,7 @@ export function OverviewPage() {
   const revivals = useRevivalRequests();
   const clubReports = useAdminClubContentReports();
   const peopleReports = useAdminReports();
+  const communityReports = useCommunityReports();
   const ownerless = useOwnerlessClubs();
   const health = useHealthState();
 
@@ -37,6 +38,9 @@ export function OverviewPage() {
     { key: "revivals", queries: [revivals], n: revivals.data?.totalElements ?? 0, one: "revival request", many: "revival requests", what: "revival requests", to: "/admin/revivals" },
     { key: "reports", queries: [clubReports, peopleReports], one: "open report", many: "open reports", what: "reports", to: "/admin/reports",
       n: (clubReports.data?.totalElements ?? clubReports.data?.items?.length ?? 0) + (peopleReports.data?.length ?? 0) },
+    // Everything the admin can act on: the Community's reports too, decided on Community moderation
+    { key: "community", queries: [communityReports], n: communityReports.data?.length ?? 0, one: "Community report", many: "Community reports",
+      what: "Community reports", to: "/community/reports" },
     { key: "ownerless", queries: [ownerless], n: ownerless.data?.items?.length ?? 0, one: "club with no owner", many: "clubs with no owner", what: "clubs with no owner", to: "/admin/clubs?ownerless=1" },
   ];
   const loading = counts.some((c) => c.queries.some((q) => q.isPending));
