@@ -49,6 +49,9 @@ public final class AppLinks {
 
     public static String conversation(UUID conversationId) { return "/messages/" + conversationId; }
 
+    /** The messages list, where invitations back into groups wait (#1203). */
+    public static String messages() { return "/messages"; }
+
     public static String supportTicket(long number) { return "/support/" + number; }
 
     public static String community() { return "/community"; }
