@@ -44,11 +44,14 @@ export type ThreadMessage = {
 export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessage };
 
 
-/** #1168: someone deleted the message meanwhile: one plain sentence, not the server's code. */
-function unavailable(error: Error): string {
+/**
+ * #1168: someone deleted the message meanwhile: one plain sentence, not the server's code. Anything else says what
+ * didn't happen (CT-1), never the server's text.
+ */
+function unavailable(error: Error, otherwise: string): string {
   const gone = error instanceof ApiError && (error.status === 404 || error.status === 410
     || ["CANNOT_REACT", "CANNOT_EDIT", "MESSAGE_NOT_FOUND", "ROOM_MESSAGE_NOT_FOUND"].includes(error.code ?? ""));
-  return gone ? "This message isn't available." : error.message;
+  return gone ? "This message isn't available." : otherwise;
 }
 
 /** WA-7: the place closed while I had a draft: the reason, that the draft is kept, and Copy. */
@@ -194,7 +197,7 @@ export function ChatThread<M extends ThreadMessage>({
                        }} />
     </>
   ) : leftBehind ? (
-    <ClosedComposer reason={closed ?? (write && "note" in write ? undefined : "You can't write here anymore.")} note={write && "note" in write ? write.note : undefined} draft={leftBehind} />
+    <ClosedComposer reason={closed ?? (write && "note" in write ? undefined : "You can't write here any more.")} note={write && "note" in write ? write.note : undefined} draft={leftBehind} />
   ) : write && "note" in write ? (
     <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{write.note}</p>
   ) : null;
@@ -304,10 +307,10 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
     busy.current = true;
     setSaving(true);
     save(withTokens(body, message.mentions ?? []))
-      .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error)))
+      .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
       .finally(() => { busy.current = false; setSaving(false); });
   }
-  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error))); });
+  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, "Couldn't add that reaction. Try again."))); });
 
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
