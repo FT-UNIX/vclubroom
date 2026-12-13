@@ -69,7 +69,7 @@ export function ChannelPage() {
       <header className={cn("flex items-center gap-2", channel.type === "CHAT" ? "min-h-12 shrink-0" : "flex-wrap border-b pb-3")}>
         {channel.type === "CHAT" && club.slug && (
           <Link to={`/c/${club.slug}/channels`} aria-label={`${club.name ?? "The club"} · Channels`}
-                className={cn("-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50", !short && "md:hidden")}>
+                className={cn("-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", !short && "md:hidden")}>
             <ChevronLeftIcon aria-hidden="true" className="size-5" />
           </Link>
         )}
