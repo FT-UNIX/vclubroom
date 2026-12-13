@@ -41,6 +41,9 @@ const TTL_SECONDS: u32 = 24 * 60 * 60;
 /// Failed rows are kept this long, for the status page's count, then deleted; sent ones an hour, for the test limit.
 const KEEP_FAILED_DAYS: i64 = 7;
 const KEEP_SENT_HOURS: i64 = 1;
+/// #541: a subscription its browser hasn't re-sent for this long goes (the app re-sends it at every start).
+const STALE_DAYS: i64 = 14;
+const PRUNE_EVERY: Duration = Duration::from_hours(24);
 
 /// A browser's `PushSubscription.toJSON()`, as the app sends it.
 #[derive(Debug, Clone, Deserialize)]
@@ -117,11 +120,18 @@ pub async fn subscribe(
     let agent = user_agent.map(|a| a.chars().take(255).collect::<String>());
     let hash = session.map(session_hash);
     let row = sqlx::query!(
-        r#"INSERT INTO notification.push_subscriptions
-               (id, user_id, platform, endpoint, p256dh, auth, user_agent, session_hash, created_at)
-           VALUES ($1, $2, 'web', $3, $4, $5, $6, $7, $8)
+        // #541: a browser that moves to another account takes none of the last one's waiting pushes with it, and
+        // every subscribe marks the subscription refreshed (stale ones are pruned, [`prune_stale`]).
+        r#"WITH moved AS (
+               DELETE FROM notification.push_deliveries d USING notification.push_subscriptions s
+               WHERE d.subscription_id = s.id AND s.endpoint = $3 AND s.user_id <> $2
+           )
+           INSERT INTO notification.push_subscriptions
+               (id, user_id, platform, endpoint, p256dh, auth, user_agent, session_hash, created_at, refreshed_at)
+           VALUES ($1, $2, 'web', $3, $4, $5, $6, $7, $8, $8)
            ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh,
-               auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, session_hash = EXCLUDED.session_hash
+               auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, session_hash = EXCLUDED.session_hash,
+               refreshed_at = EXCLUDED.refreshed_at
            RETURNING id, platform, user_agent, created_at, last_used_at"#,
         Uuid::now_v7(),
         me,
@@ -338,7 +348,10 @@ pub async fn queue(
     )
     .fetch_all(&mut *conn)
     .await?;
-    // Looked up for everyone: a post, event or goal deleted before the push goes sends none (the design lead)
+    // A post, comment, event or goal deleted before the push goes sends none (the design lead, the code review)
+    if crate::hidden::gone(conn, draft.kind, &draft.data, &draft.dedup_key).await? {
+        return Ok(0);
+    }
     let neutral_title = match crate::hidden::title(conn, draft, actor).await? {
         crate::hidden::Said::Gone => return Ok(0),
         crate::hidden::Said::Title(title) => Some(title),
@@ -514,6 +527,8 @@ pub enum Outcome {
     Retry,
     /// Given up: another 4xx, or the last attempt.
     Failed,
+    /// Not sent: what it's about went in the meantime (#541).
+    Dropped,
 }
 
 #[derive(Debug)]
@@ -527,6 +542,7 @@ struct Due {
     payload: Value,
     urgency: String,
     attempts: i32,
+    notification_id: Option<Uuid>,
 }
 
 /// Sends the pushes that are due, one claimed batch.
@@ -550,7 +566,7 @@ pub async fn send_due(
            FROM claimed, notification.push_subscriptions s
            WHERE d.id = claimed.id AND s.id = d.subscription_id
            RETURNING d.id, d.subscription_id AS subscription, s.user_id, s.endpoint, s.p256dh, s.auth, d.payload,
-                     d.urgency, d.attempts"#,
+                     d.urgency, d.attempts, d.notification_id"#,
         now,
         BATCH,
         lease
@@ -584,6 +600,13 @@ async fn send_one(
     let (Ok(endpoint), Some(keys)) = (Url::parse(&row.endpoint), DeviceKeys::parse(&row.p256dh, &row.auth)) else {
         return (Outcome::Failed, Some("the subscription isn't valid".to_owned()), None);
     };
+    if let Some(notification) = row.notification_id {
+        match still_there(pool, notification).await {
+            Ok(false) => return (Outcome::Dropped, None, None),
+            Ok(true) => {}
+            Err(_) => return (Outcome::Retry, Some("checking the notice".to_owned()), None),
+        }
+    }
     let mut payload = row.payload.clone();
     if payload["type"] != "TEST" {
         let unread = sqlx::query_scalar!(
@@ -616,6 +639,22 @@ async fn send_one(
     }
 }
 
+/// The code review on #541: what the notice is about is looked at again just before sending, since a push can wait.
+async fn still_there(pool: &PgPool, notification: Uuid) -> Result<bool, sqlx::Error> {
+    let Some(n) =
+        sqlx::query!("SELECT type, data, dedup_key FROM notification.notifications WHERE id = $1", notification)
+            .fetch_optional(pool)
+            .await?
+    else {
+        return Ok(true); // read and cleaned up, say: nothing says it's gone
+    };
+    let Some(kind) = Type::parse(&n.r#type) else {
+        return Ok(true);
+    };
+    let mut conn = pool.acquire().await?;
+    Ok(!crate::hidden::gone(&mut conn, kind, &n.data, &n.dedup_key).await?)
+}
+
 async fn mark(
     pool: &PgPool,
     row: &Due,
@@ -638,6 +677,9 @@ async fn mark(
             )
             .execute(pool)
             .await?;
+        }
+        Outcome::Dropped => {
+            sqlx::query!("DELETE FROM notification.push_deliveries WHERE id = $1", row.id).execute(pool).await?;
         }
         Outcome::Gone => {
             // Its other pushes go with it (ON DELETE CASCADE).
@@ -683,12 +725,36 @@ pub async fn failed_last_hour(pool: &PgPool, now: OffsetDateTime) -> Result<i64,
     .await
 }
 
-/// Sends until `shutdown` completes: at once when a push is queued ([`CHANNEL`]), and every [`POLL`] for retries.
-/// The `push` role runs it; several at once share the rows.
+/// Subscriptions not refreshed for [`STALE_DAYS`]: a session that expired never said `signed_out`. Their waiting
+/// pushes go with them (ON DELETE CASCADE).
+///
+/// # Errors
+/// A database error.
+pub async fn prune_stale(pool: &PgPool, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!(
+        "DELETE FROM notification.push_subscriptions WHERE refreshed_at < $1",
+        now - time::Duration::days(STALE_DAYS)
+    )
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
+}
+
+/// Sends until `shutdown` completes: at once when a push is queued ([`CHANNEL`]), and every [`POLL`] for retries;
+/// prunes stale subscriptions daily. The `push` role runs it; several at once share the rows.
 pub async fn send_periodically(pool: PgPool, sender: Sender, vapid: Vapid, shutdown: impl Future<Output = ()>) {
     tokio::pin!(shutdown);
     let mut listener: Option<PgListener> = None;
+    let mut pruned: Option<std::time::Instant> = None;
     loop {
+        if pruned.is_none_or(|at| at.elapsed() >= PRUNE_EVERY) {
+            match prune_stale(&pool, OffsetDateTime::now_utc()).await {
+                Ok(n) if n > 0 => tracing::info!(n, "push: pruned subscriptions nobody refreshed"),
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "push: couldn't prune stale subscriptions"),
+            }
+            pruned = Some(std::time::Instant::now());
+        }
         if listener.is_none() {
             listener = listen(&pool).await;
         }

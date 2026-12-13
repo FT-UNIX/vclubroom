@@ -21,6 +21,81 @@ pub(crate) enum Said {
     Gone,
 }
 
+/// Whether what the notice is about went before its push did: a post or comment deleted (they're soft-deleted, so
+/// their rows stay), an event or goal gone, a reminder for a cancelled event. Asked when the push is queued and again
+/// just before it's sent (the code review on #541); either way it sends nothing.
+///
+/// # Errors
+/// The database's.
+#[allow(clippy::too_many_lines)] // every type listed on purpose (the code review): a new one must be decided here
+pub(crate) async fn gone(
+    conn: &mut PgConnection,
+    kind: Type,
+    data: &Value,
+    dedup_key: &str,
+) -> Result<bool, sqlx::Error> {
+    let id = |key: &str| data.get(key).and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok());
+    let post_gone = |post: Uuid| {
+        sqlx::query_scalar!(
+            r#"SELECT NOT EXISTS (SELECT 1 FROM forum.posts WHERE id = $1 AND status = 'PUBLISHED' AND deleted_at IS NULL) AS "gone!""#,
+            post
+        )
+    };
+    Ok(match kind {
+        Type::NewPost => match id("postId") {
+            Some(post) => post_gone(post).fetch_one(&mut *conn).await?,
+            None => false,
+        },
+        Type::NewComment | Type::NewReply => {
+            if let Some(post) = id("postId")
+                && post_gone(post).fetch_one(&mut *conn).await?
+            {
+                return Ok(true);
+            }
+            // The comment itself, named by the key (NEW_COMMENT:<commentId>, NEW_REPLY:<commentId>)
+            match dedup_key.split_once(':').and_then(|(_, c)| Uuid::parse_str(c).ok()) {
+                Some(comment) => {
+                    sqlx::query_scalar!(
+                        r#"SELECT NOT EXISTS (SELECT 1 FROM forum.comments WHERE id = $1 AND deleted_at IS NULL) AS "gone!""#,
+                        comment
+                    )
+                    .fetch_one(&mut *conn)
+                    .await?
+                }
+                None => false,
+            }
+        }
+        Type::EventScheduled
+        | Type::EventUpdated
+        | Type::EventCancelled
+        | Type::EventReminder
+        | Type::EventHostChanged => {
+            match id("eventId") {
+                Some(event) => {
+                    let status = sqlx::query_scalar!("SELECT status FROM calendar.events WHERE id = $1", event)
+                        .fetch_optional(&mut *conn)
+                        .await?;
+                    match status {
+                        None => true,
+                        // A reminder for an event that won't happen (the code review on #541)
+                        Some(status) => kind == Type::EventReminder && status == "CANCELLED",
+                    }
+                }
+                None => false,
+            }
+        }
+        Type::GoalDueSoon => match id("goalId") {
+            Some(goal) => {
+                sqlx::query_scalar!(r#"SELECT NOT EXISTS (SELECT 1 FROM goals.goals WHERE id = $1) AS "gone!""#, goal)
+                    .fetch_one(&mut *conn)
+                    .await?
+            }
+            None => false,
+        },
+        _ => false,
+    })
+}
+
 /// The title shown instead of the draft's when message text is hidden, looked up at push time.
 ///
 /// # Errors
