@@ -1,6 +1,7 @@
 import { RefreshCwIcon, XIcon } from "lucide-react";
 import { draftsKept } from "@/shared/chat/placeDrafts";
-import { hideUpdate, reloadForUpdate, useAppUpdate, useUnsentFiles } from "@/shared/lib/appUpdate";
+import { hideUpdate } from "@/shared/lib/appUpdate";
+import { reloadForUpdate, useAppUpdate, useUnsentFiles } from "@/shared/lib/useAppUpdate";
 import { Button } from "./button";
 
 /**

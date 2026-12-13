@@ -1,6 +1,7 @@
 "use client";
 import "@/app/theme.css";
-import { isStaleCodeError, reloadForUpdate } from "@/shared/lib/appUpdate";
+import { isStaleCodeError } from "@/shared/lib/appUpdate";
+import { reloadForUpdate } from "@/shared/lib/useAppUpdate";
 
 /**
  * The root layout itself failed, so there is no shell, no providers and no router: plain markup with the error page's

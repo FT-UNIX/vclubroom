@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/shared/ui/card";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreatePost } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
-import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
+import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
 import { useDraftText } from "@/shared/chat/placeDrafts";
 
 /** Write a post: Markdown text and/or attachments; publishing waits until every upload is done. */
