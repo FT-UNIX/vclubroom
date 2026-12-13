@@ -9,7 +9,8 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 /** The club's groups and the campus groups, each from its own endpoint. */
 function backend(club: unknown[], campus: unknown[]) {
   vi.mocked(api.GET).mockImplementation(((path: string) =>
-    Promise.resolve({ data: path === "/api/campus-groups" ? campus : club })) as never);
+    Promise.resolve({ data: path === "/api/campus-groups" ? campus
+      : path === "/api/clubs/{clubId}/membership/me" ? { member: true, permissions: ["GROUP_MANAGE"], roles: [] } : club })) as never);
 }
 
 function renderPicker(value: string[], onChange: (ids: string[]) => void = () => {}) {

@@ -15,7 +15,9 @@ const links = [
 ];
 
 function renderPage() {
-  vi.mocked(api.GET).mockResolvedValue({ data: links } as never);
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({   // an approver (R2C-5)
+    data: path === "/api/clubs/{clubId}/membership/me" ? { member: true, permissions: ["MEMBER_APPROVE"], roles: [] } : links,
+  })) as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { path: "/invite/tok123", details: links[0] } } as never);
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter path="/" outletContext={{ id: "c1" }}><InviteLinksPage /></TestRouter></QueryClientProvider>);

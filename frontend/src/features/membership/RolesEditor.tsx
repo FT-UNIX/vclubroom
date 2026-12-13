@@ -48,6 +48,8 @@ export function RolesEditor() {
   /** R2C-17: what I could still do if this role allowed `next` instead (my other roles unchanged). */
   const mineWith = (role: ClubRole | null, next: Set<ClubPermission> | null) => {
     if (membership.owner) return null;                       // owners keep every permission whatever the roles say
+    // Only changing or deleting a role I hold can take a permission from me; a new role or someone else's can't
+    if (!role || !(membership.roles ?? []).some((held) => held.id === role.id)) return null;
     const after = new Set<ClubPermission>();
     for (const r of roles) {
       if (!(membership.roles ?? []).some((h) => h.id === r.id)) continue;

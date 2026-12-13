@@ -111,6 +111,7 @@ function LeaveDialog({ club, owner, open, onClose }: { club: JoinableClub; owner
   const leave = useLeaveClub(club.id);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { data: me } = useMe();
   const { data: summary } = useMemberSummary(club.id, owner);
   const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
   const ownership = club.slug ? `/c/${club.slug}/settings/ownership` : null;
@@ -123,7 +124,6 @@ function LeaveDialog({ club, owner, open, onClose }: { club: JoinableClub; owner
                      onConfirm={() => { if (ownership) navigate(ownership); return Promise.resolve(); }} />
     );
   }
-  const { data: me } = useMe();
   const comeBack = club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again.";
   // F1079-3: the owner who stays, named (this dialog only opens for a non-last owner)
   const other = summary?.owners?.find((person) => person.id !== me?.id);
