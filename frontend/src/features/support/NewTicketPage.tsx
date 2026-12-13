@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "@/shared/navigation";
-import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/shared/ui/field";
@@ -11,6 +10,47 @@ import { type TicketType, useSubmitTicket } from "./api";
 import { TICKET_TYPES } from "./ticketTypes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
+import { toastError } from "@/shared/ui/toastError";
+import { ApiError } from "@/shared/api/errors";
+import { XIcon } from "lucide-react";
+import { formatDateTime } from "@/shared/lib/dates";
+import { requestRef } from "./requestRef";
+
+/**
+ * HQ-1: the daily limit, with the number the server set (its `limit`, else the one its detail names). Anything else
+ * is null.
+ */
+/** F399-10: the server's daily limit, for a refusal that doesn't say it. */
+const DAILY_LIMIT = 10;
+
+export function limitReached(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== "TICKET_LIMIT_REACHED") return null;
+  const n = (error.problem as { limit?: number } | null)?.limit ?? Number(error.problem?.detail?.match(/\d+/)?.[0]);
+  return `You've sent ${n || DAILY_LIMIT} requests today. Try again tomorrow, or add to one you've already sent.`;
+}
+
+type Sent = { key: "page" | "time" | "browser" | "errorId"; label: string; value: string };
+
+/** HR-3: "Sent with your request", what "Tell us about it" brought, each with a remove ×. */
+function SentWith({ items, onRemove }: { items: (Sent | false | undefined | "")[]; onRemove: (key: Sent["key"]) => void }) {
+  const shown = items.filter((item): item is Sent => !!item);
+  if (!shown.length) return null;
+  return (
+    <section aria-labelledby="sent-with" className="space-y-2 rounded-lg border p-3 text-sm">
+      <h2 id="sent-with" className="font-medium">Sent with your request</h2>
+      <ul className="space-y-1">
+        {shown.map(({ key, label, value }) => (
+          <li key={key} className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{label}:</span> {value}</span>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${label}`} onClick={() => onRemove(key)}>
+              <XIcon aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** A page of this app, from ?from= (the user menu sets it): anything else is ignored. */
 function appPath(value: string | null): string | null {
@@ -18,13 +58,24 @@ function appPath(value: string | null): string | null {
   return ok ? value : null;
 }
 
+/** Whether the server keeps which request a new one follows (#1463). Until then the form doesn't say it does. */
+const FOLLOWS_KEPT = false;
+
 /** /support/new (E17-S02): what it's about, a title and the details; the page it came from, if wanted. */
 export function NewTicketPage() {
   const [params] = useSearchParams();
   const from = appPath(params.get("from"));
+  // "Ask a new question" on a closed request (HR-7): the new one follows it
+  const follows = Number(params.get("follows")) || undefined;
   const navigate = useNavigate();
   const submit = useSubmitTicket();
-  const [type, setType] = useState<TicketType | null>(null);
+  // HR-6: "Tell us about it" chose the type and sends what happened: the time and the error ID
+  const errorId = params.get("errorId")?.slice(0, 64) || undefined;
+  const at = params.get("at") && !Number.isNaN(Date.parse(params.get("at")!)) ? new Date(params.get("at")!) : undefined;
+  const reported = !!(errorId || at);
+  const [kept, setKept] = useState({ page: true, time: true, browser: true, errorId: true });
+  const initialType = TICKET_TYPES.find((t) => t.type === params.get("type"))?.type ?? null;
+  const [type, setType] = useState<TicketType | null>(initialType);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [includePage, setIncludePage] = useState(true);
@@ -32,25 +83,33 @@ export function NewTicketPage() {
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!type) return;
+    if (!type || submit.isPending) return;                   // F399-9: aria-disabled while it sends
+    // what happened goes at the end of the details: the request has no fields for the time and the error ID
+    const context = reported ? [
+      kept.time && at && `Time: ${at.toISOString()}`,
+      kept.errorId && errorId && `Error ID: ${errorId}`,
+    ].filter(Boolean) : [];
     submit.mutate({
-      type, title, description,
-      pageUrl: from && includePage ? from : undefined,
-      userAgent: chosen?.withBrowser ? navigator.userAgent : undefined,
+      type, title,
+      description: context.length ? `${description}\n\n${context.join("\n")}` : description,
+      pageUrl: from && (reported ? kept.page : includePage) ? from : undefined,
+      userAgent: chosen?.withBrowser && (!reported || kept.browser) ? navigator.userAgent : undefined,
+      follows,
     }, {
-      onSuccess: (ticket) => {
-        toast.success(`Ticket ${ticket.ref} sent. The team answers on its page.`);
-        navigate(`/support/${ticket.number}`);
-      },
-      onError: (error) => toast.error(error.message),
+      // HR-3: the request's page says it was sent, in a status line there, not a toast
+      onSuccess: (ticket) => navigate(`/support/${ticket.number}?sent=1`),
+      onError: (error) => { if (!limitReached(error)) toastError(error, "send your request"); },   // the limit is said by the button (EF-7)
     });
   }
+  const limit = submit.isError ? limitReached(submit.error) : null;
 
   return (
     <>
-      <PageHeader title="New ticket" description="Tell the team what's going on. You'll get their answers here and by email."
-                  actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>My tickets</Link>} />
+      <PageHeader title="New request" description="Tell the team what's going on. You'll get their answers here and by email."
+                  actions={<Link to="/support" className={buttonVariants({ variant: "outline" })}>Your requests</Link>} />
       <form onSubmit={onSubmit} className="max-w-3xl space-y-6">
+        {/* #1463: no backend keeps the link yet, so the line waits for it (the request is still sent with it) */}
+        {FOLLOWS_KEPT && follows && <p className="text-sm text-muted-foreground">Follows <Link to={`/support/${follows}`} className="text-link underline underline-offset-4">{requestRef(follows)}</Link></p>}
         <RadioFieldset legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
                        value={type} onValueChange={(next) => setType(next as typeof type)}>
             {TICKET_TYPES.map(({ type: value, label, description: hint, icon: Icon }) => (
@@ -65,7 +124,7 @@ export function NewTicketPage() {
               </label>
             ))}
         </RadioFieldset>
-        {/* U-273 A: the approved 30-day promise for privacy requests */}
+        {/* U-273 A: the approved 30-day promise for privacy requests; HQ-3: no account-deletion link in 1.5.0 */}
         {type === "PRIVACY" && <p className="text-sm text-muted-foreground">We'll do it within 30 days.</p>}
         <Field>
           <FieldLabel htmlFor="ticket-title">Title</FieldLabel>
@@ -79,14 +138,29 @@ export function NewTicketPage() {
             {type === "BUG" ? "What you did, what you expected, and what happened instead." : "Everything the team should know."}
           </FieldDescription>
         </Field>
-        {from && (
+        {reported && (
+          <SentWith items={[
+            kept.page && !!from && { key: "page", label: "Page", value: from },
+            kept.time && at && { key: "time", label: "Time", value: formatDateTime(at.toISOString()) },
+            kept.browser && chosen?.withBrowser && { key: "browser", label: "Browser", value: navigator.userAgent },
+            kept.errorId && errorId && { key: "errorId", label: "Error ID", value: errorId },
+          ]} onRemove={(key) => setKept((k) => ({ ...k, [key]: false }))} />
+        )}
+        {from && !reported && (
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={includePage} onCheckedChange={(checked) => setIncludePage(checked)} />
             Include the page I was on: <code className="text-xs">{from}</code>
           </label>
         )}
-        {chosen?.withBrowser && <p className="text-sm text-muted-foreground">Your browser's name and version are sent with it.</p>}
-        <Button type="submit" disabled={!type || !title.trim() || !description.trim() || submit.isPending}>Send ticket</Button>
+        {chosen?.withBrowser && !reported && <p className="text-sm text-muted-foreground">Your browser's name and version are sent with it.</p>}
+        {limit && (
+          <p role="alert" className="text-sm">
+            {limit} <Link to="/support" className="text-link underline underline-offset-4">Your requests</Link>
+          </p>
+        )}
+        <Button type="submit" disabled={!type || !title.trim() || !description.trim()} aria-disabled={submit.isPending || undefined}>
+          {submit.isPending ? "Sending…" : "Send request"}
+        </Button>
       </form>
     </>
   );

@@ -19,7 +19,7 @@ export function LandingPage() {
     <div className="space-y-12">
       <Hero loggedIn={loggedIn} />
       {isPending && <LoadingSections />}
-      {isError && <EmptyState title="Clubs are not available right now" description="Please try again in a moment." />}
+      {isError && <EmptyState title="Clubs are not available right now" description="Try again in a moment." />}
       {landing && ((landing.stats?.activeClubs ?? 0) === 0
         ? <NoClubsYet loggedIn={loggedIn} />
         : (

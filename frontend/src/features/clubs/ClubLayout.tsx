@@ -86,7 +86,7 @@ export function ClubLayout() {
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
       {/* PW-69 (#1074): a chat channel carries its back link in its own header row (ChannelPage), one bar, not two */}
       {inChannel && !chat && (
-        <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
+        <Link to={`/c/${slug}/channels`} className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
           <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · Channels
         </Link>
       )}

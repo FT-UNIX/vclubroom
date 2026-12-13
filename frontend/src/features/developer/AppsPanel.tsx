@@ -31,11 +31,11 @@ export function AppsPanel() {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
-        Build an app other students sign in to with their Clubroom account (OAuth 2, authorization code with PKCE).
+        Build an app other students log in to with their Clubroom account (OAuth 2, authorization code with PKCE).
         It asks them for the scopes it needs, and they can take its access back at any time.
       </p>
       <p className="text-muted-foreground">
-        To offer “Sign in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
+        To offer “Log in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
         nonce, the token response includes an ID token with the person's id, username and name. Discovery:{" "}
         <code>{origin}/.well-known/openid-configuration</code>. Add <code>clubs:roles</code> to learn,
         if they allow it, their clubs: a <code>clubs</code> claim with each club's <code>slug</code>, <code>owner</code>,
@@ -87,12 +87,12 @@ export function AppsPanel() {
                      setSecret(registered.clientSecret ? registered : null);
                    }} />
       )}
-      <ConfirmDialog open={renewing !== null} tone="default" title={`A new secret for ${renewing?.name ?? ""}?`} confirmLabel="New secret"
+      <ConfirmDialog action="make a new secret" open={renewing !== null} tone="default" title={`A new secret for ${renewing?.name ?? ""}?`} confirmLabel="New secret"
                      description="The current secret stops working at once: put the new one on your server straight away."
                      onConfirm={async () => setSecret(await newSecret.mutateAsync(renewing?.id ?? ""))}
                      onClose={() => setRenewing(null)} />
-      <ConfirmDialog open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
-                     description="Nobody can sign in to it any more, and everyone's access through it ends. This can't be undone."
+      <ConfirmDialog action="delete the app" open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
+                     description="Nobody can log in to it any more, and everyone's access through it ends. This can't be undone."
                      onConfirm={async () => {
                        await remove.mutateAsync(deleting?.id ?? "");
                        if (secret?.app?.id === deleting?.id) setSecret(null);

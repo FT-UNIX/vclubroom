@@ -14,6 +14,8 @@ import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { copyText } from "@/shared/lib/copyText";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -25,8 +27,10 @@ const RULES_STYLE = "space-y-4 text-base [&_h2]:pt-4 [&_h2]:text-xl";
  * copy back into the editor. Flow and copy: design lead.
  */
 export function CommunityRulesPage() {
-  const { data: current } = useCommunityRules();
-  const { data: history } = useRulesHistory();
+  const rules = useCommunityRules();
+  const current = rules.data;
+  const historyQuery = useRulesHistory();
+  const history = historyQuery.data;
   const publish = usePublishRules();
   const [editing, setEditing] = useState<{ base: number; draft: string } | null>(null);
   const [tab, setTab] = useState<"write" | "preview">("write");
@@ -42,7 +46,15 @@ export function CommunityRulesPage() {
   const { pathname } = useLocation();
   const blocker = useLeaveGuard((next) => dirty && (!next || next.pathname !== pathname));
 
-  if (!current) return null;
+  // AD-2 (#1430): the heading always, then the rules once they're in, or why they aren't
+  if (!current) {
+    return (
+      <>
+        <div className="max-w-prose"><PageHeader title="Community rules" level={2} /></div>
+        {failedLoad(rules, "the rules") ?? <Skeleton className="h-64 max-w-prose" aria-hidden="true" />}
+      </>
+    );
+  }
   const draft = editing?.draft ?? "";
   const tooLong = draft.length > MAX_BODY;
   const unchanged = draft.trim() === current.body.trim();
@@ -155,7 +167,7 @@ export function CommunityRulesPage() {
 
       <section aria-labelledby="rules-history" className="mt-10 max-w-prose">
         <h3 id="rules-history" className="mb-3 text-lg font-bold">History</h3>
-        <ol className="divide-y rounded-xl border">
+        {failedLoad(historyQuery, "the earlier versions", { compact: true }) ?? <ol className="divide-y rounded-xl border">
           {(history ?? []).map((v) => (
             <li key={v.version} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm">
               <div className="min-w-0 flex-1">
@@ -168,10 +180,10 @@ export function CommunityRulesPage() {
               <Button size="sm" variant="ghost" onClick={() => void copyToEditor(v.version)}>Copy to editor</Button>
             </li>
           ))}
-        </ol>
+        </ol>}
       </section>
 
-      <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
+      <ConfirmDialog action="publish the rules" open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
                      description={`Everyone sees them at once.${tell ? " Everyone also gets a notice with what changed." : ""}`}
                      confirmLabel="Publish" busyLabel="Publishing…" cancelLabel="Keep editing" onConfirm={confirmPublish} />
 
@@ -193,7 +205,7 @@ export function CommunityRulesPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
+      <ConfirmDialog action="leave" open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
                      confirmLabel="Leave" cancelLabel="Stay"
                      onConfirm={async () => { leaving.current = true; blocker.proceed(); }}
                      onClose={() => { if (!leaving.current) blocker.stay(); leaving.current = false; }} />

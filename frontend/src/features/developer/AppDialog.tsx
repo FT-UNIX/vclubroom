@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -9,6 +8,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { type App, type RegisteredApp, useRegisterApp, useUpdateApp } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Registering an OAuth app, or editing one (E20-S04). What people see when asked to let it in: its name, what it is
@@ -40,7 +40,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
         onRegistered(await register.mutateAsync(input));
       }
     } catch (error) {
-      toast.error((error as Error).message);
+      toastError(error, "save the app");
     }
   }
 
@@ -69,7 +69,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
             <Textarea id="app-redirects" rows={3} className="font-mono text-base sm:pointer-fine:text-xs" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={redirectUris}
                       placeholder="https://myapp.example/callback" onChange={(e) => setRedirectUris(e.target.value)} />
             <FieldDescription>
-              One per line, up to five: where people come back after signing in. https://, http://localhost while you
+              One per line, up to five: where people come back after logging in. https://, http://localhost while you
               develop, or your mobile app's own scheme (com.example.app:/callback).
             </FieldDescription>
           </Field>

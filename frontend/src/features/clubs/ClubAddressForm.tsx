@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { type Club, useChangeClubSlug } from "./api";
+import { failureLine } from "@/shared/api/errors";
 
 const PATTERN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 
@@ -28,7 +29,7 @@ export function ClubAddressForm({ club }: { club: Club }) {
         toast.success("Address changed. Old links still work.");
         void navigate(pathname.replace(`/c/${club.slug}`, `/c/${updated.slug}`), { replace: true });
       },
-      onError: (e) => setError(e instanceof ApiError && e.code === "SLUG_TAKEN" ? "Another club uses that address." : e.message),
+      onError: (e) => setError(e instanceof ApiError && e.code === "SLUG_TAKEN" ? "Another club uses that address." : failureLine(e, "change the address")),
     });
   }
 

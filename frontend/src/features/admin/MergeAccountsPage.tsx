@@ -33,7 +33,7 @@ const MOVES: Record<string, (n: number) => string> = {
   GOALS: (n) => `${n} ${n === 1 ? "goal" : "goals"} joined`,
   EVENT_RSVPS: (n) => `${n} event ${n === 1 ? "reply" : "replies"}`,
   MEDIA: (n) => `${n} ${n === 1 ? "upload" : "uploads"}`,
-  TICKETS: (n) => `${n} support ${n === 1 ? "ticket" : "tickets"}`,
+  TICKETS: (n) => `${n} Help ${n === 1 ? "request" : "requests"}`,
   REPORTS: (n) => `${n} ${n === 1 ? "report" : "reports"}`,
   APPS: (n) => `${n} registered ${n === 1 ? "app" : "apps"}`,
 };
@@ -133,7 +133,7 @@ export function MergeAccountsPage() {
                 </p>
                 <div className="grid gap-1 text-sm">
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
-                  <textarea id="merge-reason" rows={2} maxLength={300} placeholder="A support ticket number, say" value={reason}
+                  <textarea id="merge-reason" rows={2} maxLength={300} placeholder="A Help request number, say" value={reason}
                             onChange={(e) => setReason(e.target.value)} aria-describedby="merge-reason-hint"
                             className="rounded-md border bg-background px-2 py-1 placeholder:text-muted-foreground" />
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>

@@ -18,6 +18,7 @@ import {
 } from "./api";
 import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
@@ -125,7 +126,7 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
         toast.success(role ? `${saved.name} saved.` : `${saved.name} created.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "save the role"),
     });
   }
 
@@ -182,7 +183,7 @@ function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: Clu
   const remove = useDeleteRole(clubId);
   const shown = useLastNonNull(role);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
+    <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
                    description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
                    confirmLabel="Delete role" busyLabel="Deleting…"
                    onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
