@@ -50,6 +50,16 @@ describe("ClubSettingsProfile", () => {
     expect(toast.success).toHaveBeenCalledWith("Saved. Anyone can join now, and everyone waiting is in.");
   });
 
+  it("saves once when Save is pressed twice while the club rules still load", async () => {
+    renderProfile();
+    fireEvent.change(await screen.findByLabelText("Tagline"), { target: { value: "Every season" } });
+    const save = screen.getByRole("button", { name: "Save changes" });
+    fireEvent.click(save);
+    fireEvent.click(save);                                       // the first Save still waits for zod
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(api.PATCH).toHaveBeenCalledTimes(1);
+  });
+
   it("checks the form with the club rules, loaded on first use (#744), and sends nothing that breaks them", async () => {
     renderProfile();
     const name = await screen.findByLabelText("Name");

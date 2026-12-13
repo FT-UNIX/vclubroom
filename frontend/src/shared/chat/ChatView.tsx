@@ -39,17 +39,19 @@ export function ChatView({ label, header, footer, overlay, children, scrollRef, 
   return (
     // Phones: edge to edge under the top bar, as in the mockup; from sm up, a card.
     <section aria-label={label}
-             className={cn("-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card",
+             // TL-07/09 (#1089): on a short screen the page scrolls; the messages keep a usable height, the composer sticks
+             className={cn("-ml-[max(1rem,var(--sa-left))] -mr-[max(1rem,var(--sa-right))] flex min-h-0 flex-1 flex-col overflow-hidden bg-card short:overflow-visible",
                            "sm:mx-0 sm:rounded-xl sm:border", className)}>
       {header && <div className={cn("shrink-0 border-b py-2 sm:px-4", INSET)}>{header}</div>}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pl-[max(0.5rem,var(--sa-left))] pr-[max(0.5rem,var(--sa-right))] sm:px-3">
+        <div ref={scroller} {...scrollProps} className="min-h-0 flex-1 overflow-y-auto overscroll-contain short:min-h-56 pl-[max(0.5rem,var(--sa-left))] pr-[max(0.5rem,var(--sa-right))] sm:px-3">
           <div className="flex min-h-full flex-col justify-end pt-2 pb-4">{children}</div>
         </div>
         {overlay}
       </div>
       {/* SA-2: in a conversation that hides the tab bar, the composer sits above the home indicator */}
-      {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4", INSET, layout.hideTabsOnPhone && "max-sm:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
+      {footer && <div ref={composer} className={cn("shrink-0 space-y-1 pb-3 sm:px-4 short:sticky short:bottom-0 short:z-10 short:bg-card", INSET,
+                                                   layout.hideTabsOnPhone && "max-lg:pb-[max(0.75rem,var(--sa-bottom))]")}>{footer}</div>}
     </section>
   );
 }
@@ -115,7 +117,8 @@ export function DaySeparator({ label }: { label: string }) {
 /** Where I had stopped reading: duck yellow, not red, so it doesn't read as an error (findings S3). */
 export function NewDivider() {
   return (
-    <li role="separator" aria-label="New messages"
+    // R7F-4 (#1223): a heading, so H jumps to where the new messages start
+    <li role="heading" aria-level={3} aria-label="New messages"
         className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-accent-duck/55 after:h-px after:flex-1 after:bg-accent-duck/55">
       <span aria-hidden="true">New</span>
     </li>

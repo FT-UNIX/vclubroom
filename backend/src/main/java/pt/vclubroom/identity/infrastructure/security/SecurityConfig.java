@@ -127,7 +127,8 @@ class SecurityConfig {
                                             SecurityContextRepository securityContextRepository,
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
-                                            SessionRevocationService revocation, TemporaryPasswords temporary)
+                                            SessionRevocationService revocation, TemporaryPasswords temporary,
+                                            FortyTwoAppCheck fortyTwoApp)
         throws Exception {
         http
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
@@ -152,9 +153,19 @@ class SecurityConfig {
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))
                 .successHandler(new FortyTwoLoginSuccess(secondFactor))              // E37-S01, E23-S02, #1414
-                .failureHandler((request, response, exception) -> response.sendRedirect(
-                    !FortyTwoLinkIntent.finish(request.getSession(false)) ? AppLinks.login() + "?error"
-                        : AppLinks.securitySettings() + "?link-error=forty-two" + FortyTwoLinkIntent.reason(exception))))
+                .failureHandler((request, response, exception) -> {
+                    // #1363 (LG-1): say why, as the login page and Settings read it (fortyTwoErrors.ts); LF-1's
+                    // expired link is Settings' own reason
+                    java.util.Optional<String> reason = FortyTwoLoginFailure.reason(exception);
+                    reason.ifPresent(fortyTwoApp::loginFailed);
+                    if (FortyTwoLinkIntent.finish(request.getSession(false))) {
+                        String expired = FortyTwoLinkIntent.reason(exception);
+                        response.sendRedirect(AppLinks.securitySettings() + "?link-error=forty-two"
+                            + (expired.isEmpty() ? reason.map(r -> "&reason=" + r).orElse("") : expired));
+                    } else {
+                        response.sendRedirect(AppLinks.login() + "?error" + reason.map(r -> "=" + r).orElse(""));
+                    }
+                }))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
                 .addLogoutHandler((request, response, authentication) -> {       // E46-S01: its pushes stop

@@ -11,7 +11,7 @@ import { OpsCard } from "./OpsCard";
 
 /**
  * /admin/health (E34-S06, E61-S14 SP-3): one table per service in the public page's order, one row per instance, with
- * the same state words and shapes; then the background jobs, emails and ticket tracker (E15-S04). Every 15 s unless
+ * the same state words and shapes; then the background jobs, emails and issue tracker (E15-S04). Every 15 s unless
  * paused. No graphs in v1.
  */
 export function HealthPage() {
@@ -19,7 +19,7 @@ export function HealthPage() {
   const { data, isPending, isError, refetch, isRefetching } = usePlatformHealth(paused);
   return (
     <>
-      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the ticket tracker." />
+      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the issue tracker." />
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>{data?.checkedAt ? <>Checked at <span className="font-mono text-xs tabular-nums">{formatTime(data.checkedAt)}</span>. {paused ? "Paused." : "Every 15 seconds."}</> : " "}</span>

@@ -22,7 +22,7 @@ export function AdminAppsPage() {
   return (
     <>
       <PageHeader title="Apps" level={2}
-                  description="Apps people registered to sign in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
+                  description="Apps people registered to log in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
       {isPending ? <Skeleton className="h-32" /> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
