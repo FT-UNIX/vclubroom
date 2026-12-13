@@ -15,6 +15,7 @@ import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { toastError } from "@/shared/ui/toastError";
+import { toast } from "sonner";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level

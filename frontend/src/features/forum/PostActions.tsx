@@ -15,6 +15,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { RemoveWithReasonDialog } from "@/features/reports";
 import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { toast } from "sonner";
 
 /**
  * What the viewer may do with a post (E09-S04): the server says which actions apply (canEdit, canPin, canDelete),

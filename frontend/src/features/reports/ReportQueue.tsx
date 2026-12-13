@@ -10,7 +10,6 @@ import { useState } from "react";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture } from "./api";
 import { RemoveWithReasonDialog } from "./RemoveWithReasonDialog";
-import { type Report, useDecideReport, useRemoveReportedPicture } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
