@@ -1,34 +1,31 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { PageHeader } from "@/shared/ui/PageHeader";
-import { SITE_NAME, usePageTitle } from "./usePageTitle";
+import { usePageTitle } from "./usePageTitle";
+
+function Layout({ children }: { children?: React.ReactNode }) {
+  usePageTitle("Channels", "Chess Club", { fallback: true });
+  return <>{children}</>;
+}
+function Page({ name }: { name: string }) {
+  usePageTitle(name, "Chess Club");
+  return null;
+}
 
 afterEach(cleanup);
 
-function Layout({ children }: { children: React.ReactNode }) {
-  usePageTitle("Events", "Chess");
-  return <>{children}</>;
-}
-
-describe("usePageTitle", () => {
-  it("names the tab after the page, and gives it back when the page goes", () => {
-    const { unmount } = render(<PageHeader title="Notifications" />);
-    expect(document.title).toBe(`Notifications · ${SITE_NAME}`);
-    unmount();
-    expect(document.title).toBe(SITE_NAME);
+describe("usePageTitle (#1183, AX-7)", () => {
+  it("lets the page name itself over its layout, and falls back to the layout when it goes", () => {
+    const view = render(<Layout><Page name="#random" /></Layout>);
+    expect(document.title).toBe("#random · Chess Club · Clubroom");
+    view.rerender(<Layout />);
+    expect(document.title).toBe("Channels · Chess Club · Clubroom");
+    view.unmount();
+    expect(document.title).toBe("Clubroom");
   });
 
-  it("lets a layout's title win over its page's", () => {
-    render(<Layout><PageHeader title="Settings" /></Layout>);
-    expect(document.title).toBe(`Events · Chess · ${SITE_NAME}`);
-  });
-
-  it("skips parts that are not known yet", () => {
-    function Page() {
-      usePageTitle(undefined);
-      return null;
-    }
-    render(<Page />);
-    expect(document.title).toBe(SITE_NAME);
+  it("keeps the new page's title when the old one unmounts after it", () => {
+    const view = render(<><Page name="Old" /><Page name="New" /></>);
+    view.rerender(<Page key="b" name="New" />);
+    expect(document.title).toBe("New · Chess Club · Clubroom");
   });
 });

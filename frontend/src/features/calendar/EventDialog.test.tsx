@@ -57,7 +57,7 @@ describe("EventDialog", () => {
 
   it("says a failed save in its own words, never the error's message (FC2-7)", async () => {
     renderDialog();
-    vi.mocked(api.POST).mockRejectedValue(new TypeError("e.map is not a function"));
+    vi.mocked(api.POST).mockRejectedValue(new Error("e.map is not a function"));    // not a TypeError: that reads as offline
     await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
     type("Title", "Blitz night");
     type("Starts", "2026-10-23T18:00");

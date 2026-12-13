@@ -163,7 +163,10 @@ fn emails_go_out_as_club_news_or_from_support() {
         assert!(support.0.ends_with("received: Harness question"), "{support:?}");
         assert!(support.1.contains("support@"), "from support's address: {support:?}");
         assert!(support.2.starts_with("Clubroom Support\n"), "{support:?}");
-        assert!(support.2.contains("replies to this email don't reach the team"), "{support:?}");
+        assert!(
+            support.2.contains("\n--\nReplies to this email aren't read. Answer on the request page: "),
+            "{support:?}"
+        );
 
         // Club news: a friend request, once its email is switched on.
         let (sender, recipient) = (person("nma").await, person("nmb").await);

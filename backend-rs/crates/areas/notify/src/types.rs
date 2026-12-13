@@ -73,6 +73,8 @@ types! {
     CommunityRulesUpdated = (true, false),
     GoalDueSoon = (true, false),
     EventHostChanged = (true, true),
+    GroupInvited = (true, false),
+    GroupRemoved = (true, false),
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -116,7 +118,11 @@ impl Type {
             Group::Events
         } else if n.starts_with("GOAL_") {
             Group::Goals
-        } else if n == "NEW_DIRECT_MESSAGE" || n == "DIRECT_MESSAGE_MENTION" {
+        } else if n == "NEW_DIRECT_MESSAGE"
+            || n == "DIRECT_MESSAGE_MENTION"
+            || n == "GROUP_INVITED"
+            || n == "GROUP_REMOVED"
+        {
             Group::Messages
         } else if n.starts_with("FRIEND_") || n.starts_with("COMMUNITY_") {
             Group::People
@@ -182,6 +188,7 @@ impl Type {
             self,
             Self::NewDirectMessage
                 | Self::DirectMessageMention
+                | Self::GroupInvited
                 | Self::NewComment
                 | Self::NewReply
                 | Self::FriendRequestReceived
@@ -218,7 +225,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 44);
+        assert_eq!(Type::ALL.len(), 46);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -234,6 +241,8 @@ mod tests {
         assert_eq!(Type::EventReminder.group(), Group::Events);
         assert_eq!(Type::GoalDueSoon.group(), Group::Goals);
         assert_eq!(Type::DirectMessageMention.group(), Group::Messages);
+        assert_eq!(Type::GroupInvited.group(), Group::Messages);
+        assert_eq!(Type::GroupRemoved.group(), Group::Messages);
         assert_eq!(Type::CommunityRulesUpdated.group(), Group::People);
         assert_eq!(Type::AccountMerged.group(), Group::Account);
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
@@ -249,7 +258,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (21, 3));
+        assert_eq!((on, never.len()), (22, 3));
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         assert!(Type::ALL.iter().filter(|t| t.locked() && t.pushable()).all(|t| t.push_default()), "locked ones push");
         assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());
