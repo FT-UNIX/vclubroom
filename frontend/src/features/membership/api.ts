@@ -123,8 +123,8 @@ export type BlockedMember = components["schemas"]["BlockedMember"];
 export function useBlockMember(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (userId: string) => {
-      await api.POST("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId, userId } } });
+    mutationFn: async ({ userId, removal }: { userId: string; removal?: { reason?: string; note?: string } }) => {
+      await api.POST("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId, userId } }, body: removal });
     },
     onSuccess: () => Promise.all([refreshClub(queryClient, clubId), queryClient.invalidateQueries({ queryKey: ["club-blocked", clubId] })]),
   });
@@ -152,8 +152,9 @@ export function useBlockedMembers(clubId: string, enabled = true) {
 export function useRemoveMember(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (userId: string) => {
-      await api.DELETE("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId, userId } } });
+    mutationFn: async ({ userId, removal }: { userId: string; removal?: { reason?: string; note?: string } }) => {
+      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't
+      await api.DELETE("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId, userId } }, body: removal });
     },
     onSuccess: () => refreshClub(queryClient, clubId),
   });

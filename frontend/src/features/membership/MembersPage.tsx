@@ -10,7 +10,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -20,6 +20,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useBlockMember, useMyMembership, useRemoveMember, useRoles } from "./api";
 import { can } from "./can";
+import { RemoveWithReasonDialog } from "@/features/reports";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
 
@@ -119,10 +120,10 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   const shown = useLastNonNull(member);
   const club = clubName ?? "the club";
   return (
-    <ConfirmDialog open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
+    <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
                    description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked from ${club}. What they posted stays.`}
-                   confirmLabel="Remove and block" busyLabel="Blocking…"
-                   onConfirm={() => block.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); })} />
+                   confirmLabel="Remove and block"
+                   onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal }).then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); })} />
   );
 }
 
@@ -135,10 +136,10 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   const remove = useRemoveMember(clubId);
   const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
+    <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
                    description="What they posted stays. They can join again (with approval, if the club asks for it)."
-                   confirmLabel="Remove" busyLabel="Removing…"
-                   onConfirm={() => remove.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${shown?.displayName} was removed.`); })} />
+                   confirmLabel="Remove"
+                   onConfirm={(removal) => remove.mutateAsync({ userId: member?.userId ?? "", removal }).then(() => { toast.success(`${shown?.displayName} was removed.`); })} />
   );
 }
 

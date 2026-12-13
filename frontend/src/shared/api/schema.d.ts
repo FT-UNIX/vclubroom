@@ -3855,7 +3855,7 @@ export interface paths {
                 path: { clubId: string; userId: string };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
             responses: {
                 204: {
                     headers: { [name: string]: unknown };
@@ -5734,6 +5734,11 @@ export interface components {
             size?: number;
             /** Format: int64 */
             totalElements?: number;
+        };
+        /** #1185: a moderator's removal: the rule ("Rule 9: No spam, scams or piracy") or the "Something else" text, and a note. */
+        RemovalRequest: {
+            reason?: string;
+            note?: string;
         };
         ReportView: {
             /** Format: uuid */
@@ -10640,7 +10645,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
         responses: {
             /** @description No Content */
             204: {
@@ -11173,7 +11178,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
         responses: {
             /** @description No Content */
             204: {
@@ -12662,7 +12667,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: { content: { "application/json": components["schemas"]["RemovalRequest"] } };   // #1185
         responses: {
             /** @description No Content */
             204: {

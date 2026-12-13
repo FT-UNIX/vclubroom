@@ -70,9 +70,13 @@ describe("Comment actions", () => {
     const saved = thread;
     thread = [thread[0]!, { ...thread[1]!, canDelete: true }];
     renderThread();
-    fireEvent.click(within(await item("I bring cake")).getByRole("button", { name: "Delete" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete comment" }));
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/comments/{commentId}", { params: { path: { commentId: "c2" } } }));
+    fireEvent.click(within(await item("I bring cake")).getByRole("button", { name: "Remove…" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Something else" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "The reason" }), { target: { value: "Off topic" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove comment" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/comments/{commentId}",
+      { params: { path: { commentId: "c2" } }, body: { reason: "Off topic" } }));
 
     thread = [thread[0]!, { ...thread[1]!, body: undefined, deleted: true, canDelete: false }];
     act(() => live.handlers.get("/topic/posts/p1")?.({ type: "comment.deleted", payload: { postId: "p1", commentId: "c2" } }));

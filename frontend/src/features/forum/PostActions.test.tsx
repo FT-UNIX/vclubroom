@@ -31,7 +31,7 @@ describe("PostActions", () => {
     renderCard({ ...base, canPin: true, canDelete: true });
     await openMenu();
     expect(await screen.findByRole("menuitem", { name: "Pin" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Remove…" })).toBeTruthy();         // someone else's (#1185)
     expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull();
     cleanup();
 
@@ -78,11 +78,16 @@ describe("PostActions", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/posts/{postId}/pin", { params: { path: { postId: "p1" } } }));
 
     await openMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/removed by a moderator/)).toBeTruthy();       // not mine: a moderator's removal
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete post" }));
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/posts/{postId}", { params: { path: { postId: "p1" } } }));
+    expect(within(dialog).getByText("It disappears for members. They're told the reason, never who removed it.")).toBeTruthy();   // not mine: a moderator's removal (#1185)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove post" }));
+    expect(await within(dialog).findByText("Choose the rule it broke.")).toBeTruthy();   // a reason first
+    fireEvent.click(within(dialog).getByRole("radio", { name: "9. No spam, scams or piracy" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Note for them/ }), { target: { value: "Ads again" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove post" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/posts/{postId}",
+      { params: { path: { postId: "p1" } }, body: { reason: "Rule 9: No spam, scams or piracy", note: "Ads again" } }));
     cleanup();
 
     renderCard({ ...base, pinned: true, canPin: true });
