@@ -40,6 +40,8 @@ import pt.vclubroom.shared.security.Actor;
 @Service
 public class TwoFactorService {
 
+    private final PasswordCheck passwordCheck;
+
     private static final Logger log = LoggerFactory.getLogger(TwoFactorService.class);
     static final String ISSUER = "Clubroom";   // new setups only: existing authenticator entries keep their name
 
@@ -61,7 +63,8 @@ public class TwoFactorService {
 
     TwoFactorService(TwoFactorRepository twoFactors, RecoveryCodeRepository recoveryCodes, UserRepository users,
                      TwoFactorCipher cipher, ApplicationEventPublisher events, PasswordEncoder passwords, JdbcTemplate jdbc,
-                     Clock clock) {
+                     Clock clock, PasswordCheck passwordCheck) {
+        this.passwordCheck = passwordCheck;
         this.twoFactors = twoFactors;
         this.recoveryCodes = recoveryCodes;
         this.users = users;
@@ -94,9 +97,7 @@ public class TwoFactorService {
     public TwoFactorSetup startWithProof(UUID userId, String password, Instant signedInAt) {
         User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
         if (user.passwordHash() != null) {
-            if (password == null || password.isEmpty() || !passwords.matches(password, user.passwordHash())) {
-                throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
-            }
+            passwordCheck.check(user, password);                    // #1331: counts toward the throttle
         } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
             throw new ForbiddenException("SIGN_IN_AGAIN", "Sign in again to set up two-factor sign-in: it needs a sign-in from the last 10 minutes.");
         }

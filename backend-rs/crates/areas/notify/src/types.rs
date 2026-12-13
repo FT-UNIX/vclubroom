@@ -73,6 +73,8 @@ types! {
     CommunityRulesUpdated = (true, false),
     GoalDueSoon = (true, false),
     EventHostChanged = (true, true),
+    GroupInvited = (true, false),
+    GroupRemoved = (true, false),
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -135,7 +137,9 @@ impl Type {
             | Self::EventCancelled
             | Self::EventReminder
             | Self::EventHostChanged => Group::Events,
-            Self::NewDirectMessage | Self::DirectMessageMention => Group::Messages,
+            Self::NewDirectMessage | Self::DirectMessageMention | Self::GroupInvited | Self::GroupRemoved => {
+                Group::Messages
+            }
             Self::GoalDueSoon => Group::Goals,
             Self::FriendRequestReceived
             | Self::FriendRequestAccepted
@@ -227,11 +231,14 @@ impl Type {
             self,
             Self::NewDirectMessage
                 | Self::DirectMessageMention
+                | Self::GroupInvited
+                | Self::GroupRemoved
                 | Self::NewComment
                 | Self::NewReply
                 | Self::FriendRequestReceived
                 | Self::EventReminder
                 | Self::EventCancelled
+                | Self::EventHostChanged
                 | Self::JoinRequestDecided
                 | Self::JoinRequestReceived
                 | Self::OwnershipInvitationReceived
@@ -263,7 +270,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 44);
+        assert_eq!(Type::ALL.len(), 46);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -279,6 +286,8 @@ mod tests {
         assert_eq!(Type::EventReminder.group(), Group::Events);
         assert_eq!(Type::GoalDueSoon.group(), Group::Goals);
         assert_eq!(Type::DirectMessageMention.group(), Group::Messages);
+        assert_eq!(Type::GroupInvited.group(), Group::Messages);
+        assert_eq!(Type::GroupRemoved.group(), Group::Messages);
         assert_eq!(Type::CommunityRulesUpdated.group(), Group::People);
         assert_eq!(Type::AccountMerged.group(), Group::Account);
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
@@ -314,7 +323,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (21, 3));
+        assert_eq!((on, never.len()), (24, 3));
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

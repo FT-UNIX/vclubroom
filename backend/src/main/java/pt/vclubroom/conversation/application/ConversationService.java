@@ -160,6 +160,9 @@ public class ConversationService {
                 throw notAllowed();
             }
         }
+        for (UUID other : others) {
+            requireNoBlockWith(other, others);                          // #1203: not just with me, with everyone
+        }
         UUID id = UUID.randomUUID();
         Timestamp now = now();
         jdbc.update("insert into conversation.conversations (id, kind, title, created_by, created_at) values (?, 'GROUP', ?, ?, ?)",
@@ -186,11 +189,17 @@ public class ConversationService {
         if (users.findById(userId).isEmpty() || !mayMessage(me, userId)) {
             throw notAllowed();
         }
+        requireNoBlockWith(userId, current);                            // #1203: anyone in the group, either way
+        if (hasLeft(conversationId, userId)) {                          // #1203 (PF-2): they left, so they choose
+            invite(me, conversationId, userId);
+            return view(me, conversationId);
+        }
         jdbc.update("""
             insert into conversation.participants (conversation_id, user_id, joined_at) values (?, ?, ?)
             on conflict (conversation_id, user_id) do update set left_at = null, joined_at = excluded.joined_at,
                 last_read_message_id = null""", conversationId, userId, now());
-        systemLine(me, conversationId, name(me) + " added " + name(userId));
+        String added = name(userId);                                   // #335: the new-member rule, said where it applies
+        systemLine(me, conversationId, name(me) + " added " + added + ". " + added + " can see messages from now on.");
         pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
         return view(me, conversationId);
     }
@@ -210,7 +219,107 @@ public class ConversationService {
         systemLine(me, conversationId, leaving ? name(me) + " left" : name(me) + " removed " + name(userId));
         jdbc.update("update conversation.participants set left_at = ? where conversation_id = ? and user_id = ?",
             now(), conversationId, userId);
+        if (!leaving) {                                                 // #1203: told, without who did it
+            events.publishEvent(new pt.vclubroom.conversation.events.GroupRemoved(conversationId, (String) c.get("title"), userId));
+        }
         pushUpdated(before, conversationId);                            // the one who left or was removed hears too
+    }
+
+    // --- #1203: blocks inside groups, and invitations back ------------------------------------------------------------
+
+    static final int DECLINES_BEFORE_PAUSE = 2;
+    static final java.time.Duration INVITE_PAUSE = java.time.Duration.ofDays(30);
+
+    /** Nobody already in (or joining) the group has a block with person, either way; never says who blocked whom. */
+    private void requireNoBlockWith(UUID person, Collection<UUID> group) {
+        for (UUID other : group) {
+            if (!other.equals(person) && blocks.eitherBlocked(person, other)) {
+                throw new ForbiddenException("GROUP_ADD_NOT_ALLOWED", name(person) + " can't be added to this group.");
+            }
+        }
+    }
+
+    private boolean hasLeft(UUID conversationId, UUID userId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists (select 1 from conversation.participants where conversation_id = ? and user_id = ? and left_at is not null)""",
+            Boolean.class, conversationId, userId));
+    }
+
+    private void invite(UUID me, UUID conversationId, UUID userId) {
+        Integer declines = jdbc.queryForObject("""
+            select count(*) from conversation.group_invites
+            where conversation_id = ? and user_id = ? and accepted = false and decided_at > ?""",
+            Integer.class, conversationId, userId, Timestamp.from(clock.instant().minus(INVITE_PAUSE)));
+        if (declines != null && declines >= DECLINES_BEFORE_PAUSE) {
+            throw new ConflictException("GROUP_INVITE_PAUSED", name(userId) + " can't be invited to this group right now.");
+        }
+        int added = jdbc.update("""
+            insert into conversation.group_invites (id, conversation_id, user_id, invited_by, invited_at) values (?, ?, ?, ?, ?)
+            on conflict (conversation_id, user_id) where decided_at is null do nothing""",
+            UUID.randomUUID(), conversationId, userId, me, now());
+        if (added > 0) {
+            UUID inviteId = jdbc.queryForObject("""
+                select id from conversation.group_invites where conversation_id = ? and user_id = ? and decided_at is null""",
+                UUID.class, conversationId, userId);
+            events.publishEvent(new pt.vclubroom.conversation.events.GroupInvited(inviteId, conversationId,
+                jdbc.queryForObject("select title from conversation.conversations where id = ?", String.class, conversationId), me, userId));
+            realtime.toUser(userId, QUEUE, "conversation.invited", Map.of("conversationId", conversationId));
+            pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        }
+    }
+
+    /** #1203: the groups I've been asked back into, newest first. */
+    @Transactional(readOnly = true)
+    public List<GroupInviteView> invites(UUID me) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select i.id, i.conversation_id, c.title, i.invited_by, i.invited_at from conversation.group_invites i
+            join conversation.conversations c on c.id = i.conversation_id
+            where i.user_id = ? and i.decided_at is null order by i.invited_at desc""", me);
+        Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(r -> (UUID) r.get("invited_by")).collect(Collectors.toSet()));
+        return rows.stream().map(r -> new GroupInviteView((UUID) r.get("id"), (UUID) r.get("conversation_id"), (String) r.get("title"),
+            people.get((UUID) r.get("invited_by")), ((Timestamp) r.get("invited_at")).toInstant())).toList();
+    }
+
+    /** #1203: Join. The group's rules apply as they are now: room left, nobody in it blocked either way. */
+    @Transactional
+    public ConversationView acceptInvite(UUID me, UUID inviteId) {
+        Map<String, Object> invite = pendingInvite(me, inviteId);
+        UUID conversationId = (UUID) invite.get("conversation_id");
+        Set<UUID> current = otherParticipants(me, conversationId);
+        if (current.size() + 1 >= MAX_PEOPLE) {
+            throw new ConflictException("GROUP_FULL", "A group has at most " + MAX_PEOPLE + " people.");
+        }
+        for (UUID other : current) {
+            if (blocks.eitherBlocked(me, other)) {
+                throw new ForbiddenException("GROUP_JOIN_NOT_ALLOWED", "You can't join this group.");
+            }
+        }
+        decide(inviteId, true);
+        jdbc.update("""
+            update conversation.participants set left_at = null, joined_at = ?, last_read_message_id = null
+            where conversation_id = ? and user_id = ?""", now(), conversationId, me);
+        systemLine(me, conversationId, name(me) + " joined and can see messages from now on.");
+        pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        return view(me, conversationId);
+    }
+
+    /** #1203: No thanks. Whoever asked isn't told; two within 30 days stop further invitations to this group. */
+    @Transactional
+    public void declineInvite(UUID me, UUID inviteId) {
+        Map<String, Object> invite = pendingInvite(me, inviteId);
+        decide(inviteId, false);
+        pushUpdated(otherParticipants(me, (UUID) invite.get("conversation_id")), (UUID) invite.get("conversation_id"));
+    }
+
+    private Map<String, Object> pendingInvite(UUID me, UUID inviteId) {
+        return jdbc.queryForList("""
+            select * from conversation.group_invites where id = ? and user_id = ? and decided_at is null for update""", inviteId, me)
+            .stream().findFirst()
+            .orElseThrow(() -> new NotFoundException("GROUP_INVITE_NOT_FOUND", "This invitation has been answered or withdrawn."));
+    }
+
+    private void decide(UUID inviteId, boolean accepted) {
+        jdbc.update("update conversation.group_invites set decided_at = ?, accepted = ? where id = ?", now(), accepted, inviteId);
     }
 
     @Transactional
@@ -458,20 +567,36 @@ public class ConversationService {
         Long lastRead = jdbc.queryForObject("""
             select last_read_message_id from conversation.participants where conversation_id = ? and user_id = ?""",
             Long.class, conversationId, me);
+        String iBlocked = uuidArray(blocks.blockedBy(me));            // #1203: their lines don't count or preview for me
         DirectMessageView last = jdbc.query("""
             select * from conversation.messages where conversation_id = ? and created_at >= (select joined_at from conversation.participants where conversation_id = ? and user_id = ?)
-            order by id desc limit 1""", ConversationService::message, conversationId, conversationId, me).stream().findFirst().map(m -> views(List.of(m), me).getFirst()).orElse(null);
+              and (system or author_id <> all(?::uuid[]))
+            order by id desc limit 1""", ConversationService::message, conversationId, conversationId, me, iBlocked).stream().findFirst().map(m -> views(List.of(m), me).getFirst()).orElse(null);
         Integer unread = jdbc.queryForObject("""
             select count(*) from (select 1 from conversation.messages where conversation_id = ? and author_id <> ?
                                   and deleted_at is null and not system and id > coalesce(?::bigint, 0)
+                                  and author_id <> all(?::uuid[])
                                   and created_at >= (select joined_at from conversation.participants where conversation_id = ? and user_id = ?) limit ?) u""",
-            Integer.class, conversationId, me, lastRead, conversationId, me, UNREAD_CAP);
+            Integer.class, conversationId, me, lastRead, iBlocked, conversationId, me, UNREAD_CAP);
         Timestamp lastAt = (Timestamp) c.get("last_message_at");
         return new ConversationView(conversationId, (String) c.get("kind"), (String) c.get("title"),
             others.stream().map(people::get).filter(java.util.Objects::nonNull).toList(), last,
             unread == null ? 0 : unread, lastRead, canWrite((String) c.get("kind"), me, others), lastAt == null ? null : lastAt.toInstant(),
             (UUID) c.get("created_by"), c.get("picture_id") == null ? null : media.resolve(List.of((UUID) c.get("picture_id"))).get((UUID) c.get("picture_id")),
-            (String) c.get("description"));
+            (String) c.get("description"), "GROUP".equals(c.get("kind")) && others.stream().anyMatch(o -> blocks.hasBlocked(me, o)),
+            invited(conversationId), others.stream().filter(o -> !blocks.eitherBlocked(me, o)).toList());
+    }
+
+    private static String uuidArray(Collection<UUID> ids) {
+        return ids.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));
+    }
+
+    private List<UserSummary> invited(UUID conversationId) {
+        List<UUID> ids = jdbc.queryForList("""
+            select user_id from conversation.group_invites where conversation_id = ? and decided_at is null order by invited_at""",
+            UUID.class, conversationId);
+        Map<UUID, UserSummary> people = users.findByIds(ids);
+        return ids.stream().map(people::get).filter(java.util.Objects::nonNull).toList();
     }
 
     /**
@@ -596,7 +721,8 @@ public class ConversationService {
         Map<UUID, UserSummary> authors = users.findByIds(authorIds);
 
         // Reactions: counted without people across a block from the viewer (as elsewhere), and the viewer's own.
-        Set<UUID> hidden = new HashSet<>(blocks.blockedBy(viewer));
+        Set<UUID> iBlocked = blocks.blockedBy(viewer);                 // #1203: fromBlocked, for collapsing their lines
+        Set<UUID> hidden = new HashSet<>(iBlocked);
         hidden.addAll(blocks.blockersOf(viewer));
         Map<Long, Map<String, Long>> counts = new HashMap<>();
         Map<Long, List<String>> mine = new HashMap<>();
@@ -625,7 +751,7 @@ public class ConversationService {
                 m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null, m.system(), reply,
                 counts.getOrDefault(m.id(), Map.of()), mine.getOrDefault(m.id(), List.of()),
                 m.deletedAt() != null ? List.of() : m.mediaIds().stream().map(files::get).filter(java.util.Objects::nonNull).toList(),
-                mentions, m.clientNonce());
+                mentions, m.clientNonce(), !m.system() && iBlocked.contains(m.authorId()));
         }).toList();
     }
 

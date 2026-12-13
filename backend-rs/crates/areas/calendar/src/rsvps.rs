@@ -122,7 +122,12 @@ pub async fn attendees(
 ) -> Result<Vec<AttendeeView>, Error> {
     let found = load(conn, event, false).await?;
     require_read(conn, found.space_id, actor).await?;
-    let names: Vec<String> = wanted.iter().map(|a| a.as_str().to_owned()).collect();
+    // #1119 (CE-3): who can't go is for the host (while still in the club) and the club's event managers only.
+    let sees_not_going = (found.created_by == actor.user
+        && clubs::is_active_member(&mut *conn, found.club_id, actor.user).await?)
+        || clubs::has_permission(&mut *conn, found.club_id, actor, clubs::Permission::EventManage).await?;
+    let names: Vec<String> =
+        wanted.iter().filter(|a| sees_not_going || **a != Answer::NotGoing).map(|a| a.as_str().to_owned()).collect();
     let rows = sqlx::query!(
         "SELECT user_id, status, updated_at FROM calendar.rsvps WHERE event_id = $1 AND status = ANY($2)",
         found.id,

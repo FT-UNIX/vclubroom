@@ -95,10 +95,10 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
         </div>
       </div>
       {conversations.length >= SEARCH_FROM && (
-        <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring">
+        <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
           <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={(e) => setQuery(e.target.value)}
-                 className="min-w-0 flex-1 bg-transparent text-foreground outline-none" />
+                 className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-muted-foreground" />
         </label>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">

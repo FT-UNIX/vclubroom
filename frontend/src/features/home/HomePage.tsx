@@ -128,7 +128,7 @@ function ClubTile({ club }: { club: MyClub }) {
   const name = club.name ?? "Club";
   return (
     <li className="w-20 shrink-0">
-      <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-ring"
+      <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={unread > 0 ? `${name}, ${unread} unread` : name}>
         <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
@@ -142,7 +142,7 @@ function ClubTile({ club }: { club: MyClub }) {
 function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; avatarUrl?: string | null }) {
   return (
     <li className="w-20 shrink-0">
-      <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-ring"
+      <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
             aria-label={`${name}, waiting for review`}>
         <span className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
@@ -166,7 +166,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
             const start = new Date(event.start!);
             return (
               <li key={event.id}>
-                <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring">
+                <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
                     <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
