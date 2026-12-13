@@ -3,7 +3,7 @@ import { RequireAuth } from "../../../client/require-auth";
 import { CreateClubPage } from "../../../client/create-club";
 import { requireMe } from "../../../server/session";
 
-export const metadata: Metadata = { title: "Create a club · Clubroom" };
+export const metadata: Metadata = { title: "Create a club · Clubroom", robots: { index: false } };   // NS-1 (#1457)
 
 /**
  * For members (E43-S05), but under the public /clubs: not in app/(member), whose folders are whole areas the proxy
