@@ -15,7 +15,7 @@ export function showLogoutFailed() {
 }
 
 /**
- * SD-3 (#1188): a failed logout must not pass unnoticed on a shared computer, so it's a banner that stays, with Try
+ * SD-3 (#1188): a failed logout must not pass unnoticed on a borrowed device, so it's a banner that stays, with Try
  * again, not a toast that fades. Mounted by the shell, above the page.
  */
 export function LogoutFailedBanner() {
@@ -44,7 +44,7 @@ export function LogoutFailedBanner() {
   return (
     <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm">
       <p className="min-w-0 flex-1">
-        <span className="font-semibold">We couldn't log you out.</span> Try again. On a shared computer, close the browser.
+        <span className="font-semibold">We couldn't log you out.</span> Try again.
       </p>
       <Button size="sm" aria-disabled={busy || undefined} onClick={() => { if (!busy) void retry(); }}>
         {busy ? "Logging out…" : "Try again"}

@@ -68,9 +68,8 @@ export function LoginPage() {
           {/* SD-5: logging out of Clubroom leaves the browser logged in to 42, where "Log in with 42" goes straight through */}
           {loggedOut === "42" && (
             <p className="mt-1 text-muted-foreground">
-              On a shared computer, also log out of{" "}
-              <a href="https://intra.42.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-link hover:underline">42 intra</a>
-              {" "}and close the browser.
+              Logged in on someone else's device? Also log out of{" "}
+              <a href="https://intra.42.fr" target="_blank" rel="noopener noreferrer" className="font-semibold text-link hover:underline">42 intra</a>.
             </p>
           )}
         </div>

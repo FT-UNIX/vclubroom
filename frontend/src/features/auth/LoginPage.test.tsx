@@ -33,6 +33,13 @@ function submit(username: string, password: string) {
 }
 
 describe("LoginPage", () => {
+  it("after logging out of 42, says to log out of 42 intra too on someone else's device (SD-5, U-175 C)", async () => {
+    renderLogin("/login?loggedOut=42");
+    expect((await screen.findByText(/Logged in on someone else's device\? Also log out of/)).textContent)
+      .toBe("Logged in on someone else's device? Also log out of 42 intra.");
+    expect(screen.getByRole("link", { name: "42 intra" }).getAttribute("href")).toBe("https://intra.42.fr");
+  });
+
   it("sends someone signing in to an app back to it with a full page load (E20-S05)", () => {
     const authorize = "/oauth2/authorize?response_type=code&client_id=vcr_app_x&scope=forum%3Aread";
     renderLogin(`/login?returnTo=${encodeURIComponent(authorize)}`, { id: "u-1", login: "ada" });
