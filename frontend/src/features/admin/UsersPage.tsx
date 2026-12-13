@@ -231,7 +231,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="new-username">Login</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`" />
+          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
@@ -318,8 +318,8 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         ) : (
           <div className="space-y-3">
             <Field>
-              <FieldLabel htmlFor="restore-ticket">Ticket (optional)</FieldLabel>
-              <Input id="restore-ticket" placeholder="T-123" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
+              <FieldLabel htmlFor="restore-ticket">Request (optional)</FieldLabel>
+              <Input id="restore-ticket" placeholder="T-214" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
             </Field>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}
