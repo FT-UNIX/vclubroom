@@ -79,7 +79,9 @@ export function EventPage() {
         {event.onlineUrl ? (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
-            <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">{event.onlineUrl}</a></dd>
+            {/* PW-B (#1074): "Join online · meet.google.com", not the whole URL pushing the page sideways */}
+            <dd className="min-w-0 wrap-anywhere"><a href={event.onlineUrl} target="_blank" rel="noreferrer" title={event.onlineUrl}
+                   className="text-link hover:underline">Join online · {hostOf(event.onlineUrl)}</a></dd>
           </div>
         ) : event.hasOnlineUrl && (
           // #1119: the link is only for people going (and the host and managers). F352-1: say so only while answering
@@ -148,6 +150,15 @@ function PlaceActions({ place }: { place: string }) {
               className="pointer-coarse:min-h-11">Copy</Button>
     </span>
   );
+}
+
+/** The address's host ("meet.google.com"), or the address itself when it isn't a URL. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
 }
 
 /** ED-2: who hears about a cancellation, said before it's confirmed. */
