@@ -6,6 +6,7 @@ import type { components } from "@/shared/api/schema";
 import { confirmed, needsConfirm } from "@/shared/lib/confirmIdentity";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 type Session = components["schemas"]["SessionView"];
@@ -18,7 +19,7 @@ const key = ["me", "sessions"] as const;
  */
 export function SessionsCard() {
   const queryClient = useQueryClient();
-  const { data: sessions, isPending } = useQuery({
+  const { data: sessions, isPending, isError, refetch, isRefetching } = useQuery({
     queryKey: key,
     queryFn: async () => (await api.GET("/api/me/sessions")).data ?? [],
   });
@@ -37,6 +38,8 @@ export function SessionsCard() {
   });
 
   if (isPending) return <Skeleton className="h-24" />;
+  // WQ-2: a failed load isn't an empty list, and must not hide "Log out other devices"
+  if (isError && !sessions) return <ErrorState compact what="your sessions" onRetry={() => void refetch()} retrying={isRefetching} />;
   const others = (sessions ?? []).filter((session) => !session.current);
   return (
     <div className="space-y-3">

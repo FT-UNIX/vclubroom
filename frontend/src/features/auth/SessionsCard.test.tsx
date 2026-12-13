@@ -27,4 +27,11 @@ describe("Your sessions (SD-1, #1188)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log out other devices" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/sessions/log-out-others"));
   });
+
+  it("says when the sessions couldn't load, with Try again (WQ-2)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("down"));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SessionsCard /></QueryClientProvider>);
+    expect(await screen.findByText("Couldn't load your sessions.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
+  });
 });
