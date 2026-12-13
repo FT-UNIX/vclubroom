@@ -4,10 +4,9 @@ import { useLocation, useNavigate, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
-import { arriveThenSay } from "@/shared/lib/arriveThenSay";
+import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
+import { LeaveDialog } from "./LeaveDialog";
 import { toastError } from "@/shared/ui/toastError";
 
 export interface JoinableClub {
@@ -96,7 +95,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {action}
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
-      <LeaveDialog club={club} open={leaving} onClose={() => setLeaving(false)} />
+      <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={() => setLeaving(false)} />
     </>
   );
 }
@@ -110,21 +109,3 @@ function joinFeedback(clubName: string) {
   };
 }
 
-function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
-  const leave = useLeaveClub(club.id);
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
-  return (
-    <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${club.name}?`}
-                   description={club.status === "ARCHIVED" ? "It's archived, so you can't join again unless it's revived."
-                     : club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again."}
-                   confirmLabel="Leave club" busyLabel="Leaving…"
-                   // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
-                   onConfirm={() => leave.mutateAsync(undefined).then(() => {
-                     // #1288: a channel, settings or members page is for members; the club's home is for everyone
-                     if (home && pathname !== home) navigate(home, { replace: true });
-                     arriveThenSay(() => toast.success(`You left ${club.name}.`));
-                   })} />
-  );
-}
