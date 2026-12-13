@@ -285,6 +285,13 @@ class ArchiveClubIntegrationTests {
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_ARCHIVED_BY_ADMIN"));
         mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false)))
             .andExpect(jsonPath("$.archivedBy").value("ADMIN")).andExpect(jsonPath("$.archiveReason").value("Inactive for a year"));
+        // AD-1: the date is there only for whoever may restore: not the owner here, the admin yes (also in the console's list).
+        mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.restoreUntil").value(org.hamcrest.Matchers.nullValue()));
+        mvc.perform(get("/api/clubs/{id}", clubId).with(user(admin, true)))
+            .andExpect(jsonPath("$.restoreUntil").value(notNullValue()));
+        mvc.perform(get("/api/admin/clubs").param("status", "ARCHIVED").with(user(admin, true)))
+            .andExpect(jsonPath("$.items[?(@.id == '" + clubId + "')].restoreUntil").value(org.hamcrest.Matchers.everyItem(notNullValue())));
 
         jdbc.update("update club.club_eras set ended_at = now() - interval '31 days' where club_id = ?", clubId);
         mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false))).andExpect(jsonPath("$.restoreUntil").doesNotExist());

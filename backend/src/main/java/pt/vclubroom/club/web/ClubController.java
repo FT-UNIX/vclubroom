@@ -28,13 +28,26 @@ class ClubController {
     private final ClubQueryService queries;
     private final pt.vclubroom.club.application.ArchivePreviewService previews;
     private final pt.vclubroom.audit.api.AuditTrail audit;
+    private final pt.vclubroom.club.spi.ClubManagementGuard guard;
 
     ClubController(ClubService clubs, ClubQueryService queries, pt.vclubroom.club.application.ArchivePreviewService previews,
-                   pt.vclubroom.audit.api.AuditTrail audit) {
+                   pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.club.spi.ClubManagementGuard guard) {
+        this.guard = guard;
         this.clubs = clubs;
         this.queries = queries;
         this.previews = previews;
         this.audit = audit;
+    }
+
+    /**
+     * #1206 (AD-1): the club as this caller sees it. restoreUntil only when they may restore it: an admin, or an owner
+     * of a club its owners archived.
+     */
+    private ClubResponse shown(pt.vclubroom.club.application.ClubDetails details, AuthenticatedUser me) {
+        ClubResponse club = ClubResponse.from(details);
+        boolean mayRestore = club.restoreUntil() != null && (me.actor().admin()
+            || "OWNERS".equals(club.archivedBy()) && guard.isOwner(club.id(), me.userId()));
+        return mayRestore || club.restoreUntil() == null ? club : club.withoutRestore();
     }
 
     /** #1393: an owner's optional reason, shown to members. */
@@ -45,7 +58,7 @@ class ClubController {
     @org.springframework.transaction.annotation.Transactional
     ClubResponse archiveAsOwner(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                                 @Valid @org.springframework.web.bind.annotation.RequestBody(required = false) OwnerArchiveRequest request) {
-        ClubResponse club = ClubResponse.from(clubs.archiveAsOwner(me.actor(), clubId, request == null ? null : request.reason()));
+        ClubResponse club = shown(clubs.archiveAsOwner(me.actor(), clubId, request == null ? null : request.reason()), me);
         var details = new java.util.LinkedHashMap<String, Object>();
         details.put("by", "OWNERS");
         if (club.archiveReason() != null) {
@@ -59,7 +72,7 @@ class ClubController {
     @PostMapping("/api/clubs/{clubId}/restore")
     @org.springframework.transaction.annotation.Transactional
     ClubResponse restoreAsOwner(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
-        ClubResponse club = ClubResponse.from(clubs.restore(me.actor(), clubId));
+        ClubResponse club = shown(clubs.restore(me.actor(), clubId), me);
         audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("by", "OWNERS"));
         return club;
     }
@@ -75,18 +88,18 @@ class ClubController {
     @ResponseStatus(HttpStatus.CREATED)
     ClubResponse requestCreation(@AuthenticationPrincipal AuthenticatedUser me,
                                  @Valid @RequestBody CreateClubRequest request) {
-        return ClubResponse.from(clubs.requestCreation(me.actor(), request.toCommand()));
+        return shown(clubs.requestCreation(me.actor(), request.toCommand()), me);
     }
 
     @GetMapping("/api/clubs/{idOrSlug}")
     ClubResponse get(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("idOrSlug") String idOrSlug) {
-        return ClubResponse.from(queries.get(me.actor(), idOrSlug));
+        return shown(queries.get(me.actor(), idOrSlug), me);
     }
 
     @PatchMapping("/api/clubs/{clubId}")
     ClubResponse update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                         @Valid @RequestBody UpdateClubRequest request) {
-        return ClubResponse.from(clubs.updateProfile(me.actor(), clubId, request.toCommand()));
+        return shown(clubs.updateProfile(me.actor(), clubId, request.toCommand()), me);
     }
 
     /** Who ran the club when: same visibility as the club itself (club.md §7). */
@@ -96,7 +109,7 @@ class ClubController {
     @org.springframework.web.bind.annotation.PutMapping("/api/clubs/{clubId}/slug")
     ClubResponse changeSlug(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                             @org.springframework.web.bind.annotation.RequestBody SlugRequest request) {
-        return ClubResponse.from(clubs.changeSlug(me.actor(), clubId, request == null ? null : request.slug()));
+        return shown(clubs.changeSlug(me.actor(), clubId, request == null ? null : request.slug()), me);
     }
 
     @GetMapping("/api/clubs/{idOrSlug}/eras")
@@ -106,6 +119,6 @@ class ClubController {
 
     @GetMapping("/api/me/club-requests")
     List<ClubResponse> myRequests(@AuthenticationPrincipal AuthenticatedUser me) {
-        return queries.myRequests(me.actor()).stream().map(ClubResponse::from).toList();
+        return queries.myRequests(me.actor()).stream().map(d -> shown(d, me)).toList();
     }
 }
