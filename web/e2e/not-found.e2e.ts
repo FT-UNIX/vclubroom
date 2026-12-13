@@ -23,7 +23,7 @@ const MISSING: [string, string, string][] = [
   [`/posts/${NO_ID}`, "Post not found", "Post not found · Clubroom"],
   [`/events/${NO_ID}`, "Event not found", "Event not found · Clubroom"],
   [`/messages/${NO_ID}`, "Conversation not found", "Conversation not found · Messages · Clubroom"],
-  ["/support/999999", "Request not found", "Request not found · Clubroom"],
+  ["/support/999999", "This request isn't available.", "Request isn't available · Clubroom"],
   ["/invite/no-such-token", "Invite link not found", "Invite link not found · Clubroom"],
   [`/community/posts/${NO_ID}`, "Post not found", "Post not found · Clubroom"],
 ];

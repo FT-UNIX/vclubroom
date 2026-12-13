@@ -42,8 +42,9 @@ export function TicketPage() {
 
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
   if (isError || !ticket) {
-    return <NotFoundState pageTitle="Request not found" title="Request not found" description="It doesn't exist, or it isn't yours."
-                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4">Your requests</Link>} />;
+    // NX-3: what isn't available, and the way back to the list
+    return <NotFoundState pageTitle="Request isn't available" title="This request isn't available."
+                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4"><span aria-hidden="true">← </span>Your requests</Link>} />;
   }
 
   function onSubmit(event: React.FormEvent) {

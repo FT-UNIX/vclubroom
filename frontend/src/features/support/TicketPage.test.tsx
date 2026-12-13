@@ -77,6 +77,6 @@ describe("TicketPage", () => {
   it("says when the ticket isn't there", async () => {
     vi.mocked(api.GET).mockRejectedValue(new Error("No such ticket."));
     renderPage();
-    expect(await screen.findByText("Request not found")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "This request isn't available." })).toBeTruthy();
   });
 });
