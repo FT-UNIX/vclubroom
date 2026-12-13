@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
+import { ALREADY_DONE } from "@/shared/api/useAppMutation";
 
 export interface JoinableClub {
   id: string;
@@ -46,7 +47,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     rest.delete("intent");
     setParams(rest, { replace: true });
     if (joinable) {
-      join.mutate(undefined, joinFeedback(club.name));                // errors: joinFeedback has onError
+      join.mutate(undefined, joinFeedback(club.name));                // errors: useJoinClub toasts them (PT-24)
     }
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name]);
 
@@ -74,18 +75,15 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem
-          onClick={() => cancel.mutate(undefined, {
-            onSuccess: () => toast.success("Request cancelled."),
-            onError: (error) => toast.error(error.message),
-          })}
+          onClick={() => cancel.mutate(undefined, { onSuccess: () => toast.success("Request cancelled.") })}
         >
           <XIcon /> Cancel request
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name)) /* errors: joinFeedback has onError */}>
-      {club.joinPolicy === "OPEN" ? "Join club" : "Request to join"}
+    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name))}>
+      {join.isPending ? (club.joinPolicy === "OPEN" ? "Joining…" : "Sending…") : club.joinPolicy === "OPEN" ? "Join club" : "Request to join"}
     </Button>
   );
   return (
@@ -98,12 +96,15 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   );
 }
 
-/** The same toasts whether the join comes from a click or from ?intent=join. */
+/**
+ * The same toasts whether the join comes from a click or from ?intent=join. Already in, or already asked (another
+ * tab, a double tap), is said quietly: the button already shows the true state (WA-5, #1060). Errors: the hook's.
+ */
 function joinFeedback(clubName: string) {
   return {
-    onSuccess: (outcome: { status?: string }) =>
-      toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : "Request sent. The owners will review it."),
-    onError: (error: Error) => toast.error(error.message),
+    onSuccess: (outcome: { status?: string } | typeof ALREADY_DONE) =>
+      outcome === ALREADY_DONE ? toast(`You're already in ${clubName}, or your request is waiting.`)
+        : toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : "Request sent. The owners will review it."),
   };
 }
 

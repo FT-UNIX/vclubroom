@@ -7,7 +7,7 @@ import { MessageButton } from "@/features/conversations";
 import { FollowButton, FollowCounts, FriendButton } from "@/features/friends";
 import { ReportDialog } from "@/features/reports";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
@@ -90,7 +90,7 @@ export function ProfilePage() {
           {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
           {!isMe && person.id && (isBlocked
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
-                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
+                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(describeError(e)),
               })}>Unblock</Button>
             : null)}
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}

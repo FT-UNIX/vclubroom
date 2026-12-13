@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { describeError } from "@/shared/api/errors";
 
 /** How long Undo stays on offer (AUDIT P-4, DA-1): 10 s since #954 (PT-1), long enough to read the toast and reach it. Every Undo toast uses it. */
 export const UNDO_MS = 10_000;
@@ -60,7 +61,7 @@ export function useUndoable() {
       if (!settle()) return;
       commit().then(
         () => { if (!keepHidden) show(key); onCommitted?.(); },
-        (error: Error) => { show(key); toast.error(error.message); },
+        (error: Error) => { show(key); toast.error(describeError(error)); },
       );
     };
     const shown = toast(message, {                             // neutral: deleting isn't a success

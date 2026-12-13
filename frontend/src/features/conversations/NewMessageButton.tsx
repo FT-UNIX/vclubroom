@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/shared/ui/input";
 import { useStartConversation } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { describeError } from "@/shared/api/errors";
 
 /** The most people in a group, me included (E27-S03). */
 const MAX_PEOPLE = 20;
@@ -65,7 +66,7 @@ export function NewMessageButton() {
             <Button disabled={chosen.length === 0 || start.isPending}
                     onClick={() => start.mutate({ userIds: chosen, title: chosen.length > 1 && title.trim() ? title.trim() : undefined }, {
                       onSuccess: (c) => { close(false); navigate(`/messages/${c.id}`); },
-                      onError: (e) => toast.error(e.message),
+                      onError: (e) => toast.error(describeError(e)),
                     })}>
               {chosen.length > 1 ? "Start group" : "Message"}
             </Button>

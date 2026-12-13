@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/shared/ui/card";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreatePost } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { describeError } from "@/shared/api/errors";
 
 /** Write a post: Markdown text and/or attachments; publishing waits until every upload is done. */
 export function PostComposer({ channelId }: { channelId: string }) {
@@ -25,7 +26,7 @@ export function PostComposer({ channelId }: { channelId: string }) {
         setMediaIds([]);
         setPickerKey((k) => k + 1);
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

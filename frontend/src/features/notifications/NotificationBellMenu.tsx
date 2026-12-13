@@ -8,6 +8,7 @@ import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUn
 import { NotificationItem } from "./NotificationItem";
 import { BELL_TRIGGER_CLASS, bellBadgeClass } from "./NotificationBell";
 import { toast } from "sonner";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * The bell's menu (08-frontend §9.3), loaded on first use (NotificationBell.tsx, E43-S03b): the unread count, live, and the five newest notifications. A click
@@ -41,7 +42,7 @@ export function NotificationBellMenu({ defaultOpen }: { defaultOpen?: boolean })
           <DropdownMenuLabel className="flex items-center justify-between">
             Notifications
             {unread > 0 && (
-              <button type="button" className="text-xs font-normal text-link hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(e.message) })}>
+              <button type="button" className="text-xs font-normal text-link hover:underline" onClick={() => markAllRead.mutate(undefined, { onError: (e) => toast.error(describeError(e)) })}>
                 Mark all as read
               </button>
             )}

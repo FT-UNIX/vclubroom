@@ -20,6 +20,13 @@ const ROUTER = ["react-router", "react-router-dom"].map((name) => ({
 // The same for Next.js: the shared code runs in both apps, so only web/ (and its own navigation) may import "next/…".
 const NEXT = { group: ["next", "next/*"], message: "Shared code runs in both apps: Next.js belongs in web/ (E43-S02)." };
 
+// PT-24 (#1060): a toast says what happened in words; an error's raw message ("Failed to fetch", "HTTP 500") never
+// reaches one. describeError (shared/api/errors) gives the words.
+const RAW_ERROR_TOAST = [
+  "CallExpression[callee.object.name='toast'] > MemberExpression.arguments[property.name='message']",
+  "CallExpression[callee.object.name='toast'] > ConditionalExpression.arguments > MemberExpression[property.name='message']",
+].map((selector) => ({ selector, message: "Toast describeError(error), never error.message (PT-24, #1060)." }));
+
 const CHAT_BARREL = "The chat barrel would put every chat view in the first visit (size budget): import its module, e.g. '@/shared/chat/chatLayout'.";
 
 export default [
@@ -46,13 +53,13 @@ export default [
       "no-restricted-syntax": ["error", {
         selector: "ImportExpression[source.value=/^@\\/features\\/[^/]+\\/pages$/]",
         message: "Only src/app/router.tsx loads a feature's pages; elsewhere import from '@/features/<feature>'.",
-      }],
+      }, ...RAW_ERROR_TOAST],
     },
   },
   {
     files: ["src/app/router.tsx"],
     rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": ["error", ...RAW_ERROR_TOAST],
       "no-restricted-imports": ["error", {
         patterns: [{
           group: [...FEATURES.map((f) => `@/features/${f}/*`), ...FEATURES.map((f) => `!@/features/${f}/pages`)],

@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { useLeaveGuard } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
@@ -64,7 +64,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
     onSuccess: onStarted,
     onError: (error) => {
       if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      else toast.error(describeError(error));
     },
   });
   async function reauthenticate() {
@@ -114,7 +114,7 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
   return (
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
-      confirm.mutate(code, { onSuccess: onDone, onError: (error) => toast.error(error.message) });
+      confirm.mutate(code, { onSuccess: onDone, onError: (error) => toast.error(describeError(error)) });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li className="space-y-2">
@@ -206,7 +206,7 @@ function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; lef
     }
     // a wrong code stays, selected, with the reason under the field (PW-C), never only a toast
     const onError = (error: Error) => {
-      setProblem(error.message);
+      setProblem(describeError(error));
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     };
     if (action === "codes") {

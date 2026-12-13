@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { toast } from "sonner";
+import { ApiError } from "@/shared/api/errors";
 import { ClubroomNameForm } from "./ClubroomNameForm";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
@@ -44,5 +45,19 @@ describe("ClubroomNameForm (U-15)", () => {
     expect(await screen.findByText("alopes. People can look you up on the intra with it.")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch"));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/clubroom-name/forty-two-login", { body: { show: true } }));
+  });
+
+  it("shows a taken name on the name field, not in a toast (#1060, WA-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { handle: "alopes", fortyTwoLogin: null, lockedBy: null } } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(409, { status: 409, code: "HANDLE_TAKEN", detail: "That name is taken." }));
+    renderForm();
+    fireEvent.change(await screen.findByLabelText("Clubroom name"), { target: { value: "bob" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const field = screen.getByLabelText("Clubroom name");
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.getElementById("clubroom-name-error")?.textContent).toContain("That name is taken.");
+    expect(field.getAttribute("aria-describedby")).toContain("clubroom-name-error");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

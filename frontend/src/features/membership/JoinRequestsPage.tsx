@@ -10,6 +10,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembership } from "./api";
 import { can } from "./can";
+import { ALREADY_DONE } from "@/shared/api/useAppMutation";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
@@ -42,8 +43,8 @@ export function JoinRequestsPage() {
       return;
     }
     decide.mutate({ requestId: request.id ?? "", approve }, {
-      onSuccess: () => toast.success(`${name} is now a member.`),
-      onError: (error) => toast.error(error.message),
+      // WA-5 (#1060): another approver got there first: the list refreshes and the card goes. Errors: the hook's.
+      onSuccess: (outcome) => outcome === ALREADY_DONE ? toast("Someone already decided this request.") : toast.success(`${name} is now a member.`),
     });
   }
 

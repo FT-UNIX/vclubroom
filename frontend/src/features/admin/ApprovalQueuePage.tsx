@@ -12,6 +12,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type AdminClub, useAdminClubs, useApproveClub, useRejectClub } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * /admin/approvals (E04-S02-T4): pending club requests, oldest first, to approve or reject with a reason. The
@@ -44,7 +45,7 @@ function PendingClubCard({ club, onReject }: { club: AdminClub; onReject: () => 
   function onApprove() {
     approve.mutate(club.id!, {
       onSuccess: () => toast.success(`${club.name} is now active.`),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

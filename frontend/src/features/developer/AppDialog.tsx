@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -9,6 +8,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { type App, type RegisteredApp, useRegisterApp, useUpdateApp } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * Registering an OAuth app, or editing one (E20-S04). What people see when asked to let it in: its name, what it is
@@ -29,8 +29,11 @@ export function AppDialog({ app, onClose, onRegistered }: {
   const uris = redirectUris.split("\n").map((u) => u.trim()).filter(Boolean);
   const busy = register.isPending || update.isPending;
 
+  const [failure, setFailure] = useState<string | null>(null);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    setFailure(null);
     const input = { name: name.trim(), description, homepageUrl, redirectUris: uris, confidential };
     try {
       if (app?.id) {
@@ -40,7 +43,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
         onRegistered(await register.mutateAsync(input));
       }
     } catch (error) {
-      toast.error((error as Error).message);
+      setFailure(describeError(error));          // WA-5 (#1060): in the open dialog, not in a toast behind it
     }
   }
 
@@ -79,6 +82,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
               <RadioOption value="public" label="Public" description="Runs in a browser or on a phone, where a secret can't be kept." />
             </RadioFieldset>
           )}
+          {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={name.trim() === "" || uris.length === 0 || busy}>{app ? "Save" : "Register"}</Button>

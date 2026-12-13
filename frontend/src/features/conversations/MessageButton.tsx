@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { useCanMessage, useStartConversation } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * On a profile (E27-S02): shown only when this person would accept a message from me. E59-S01: a friend always would
@@ -16,7 +17,7 @@ export function MessageButton({ userId, friend = false, iconOnly = false, name, 
   const start = useStartConversation();
   const navigate = useNavigate();
   if (!friend && allowed !== true) return null;
-  const go = () => start.mutate({ userIds: [userId] }, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toast.error(e.message) });
+  const go = () => start.mutate({ userIds: [userId] }, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toast.error(describeError(e)) });
   return iconOnly ? (
     <Button variant="outline" size="icon" aria-label={name ? `Message ${name}` : "Message"} title="Message" disabled={start.isPending} onClick={go}
             className={cn("size-9 pointer-coarse:size-11", className)}>

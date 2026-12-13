@@ -2,7 +2,7 @@ import { CopyIcon, LinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -90,7 +90,7 @@ function MemberInvite({ token }: { token: string }) {
         : (
           <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => join.mutate(undefined, {
             onSuccess: (joined) => { toast.success(`Welcome to ${club.name}!`); navigate(joined?.landingPath || clubPage, { replace: true }); },
-            onError: (e) => toast.error(e.message),
+            onError: (e) => toast.error(describeError(e)),
           })}>Join {club.name}</Button>
         )}
     </InviteCard>

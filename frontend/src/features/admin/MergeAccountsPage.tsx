@@ -3,7 +3,7 @@ import { BackLink } from "@/shared/ui/BackLink";
 import { useDeferredValue, useState } from "react";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import type { components } from "@/shared/api/schema";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
@@ -83,7 +83,7 @@ export function MergeAccountsPage() {
       toast.success(`@${mergeIn.handle} was merged into @${keep.handle}`);
       navigate(`/admin/people?q=${encodeURIComponent(keep.login)}`);
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(describeError(e));
     }
   }
 

@@ -5,6 +5,7 @@ import { api } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { describeError } from "@/shared/api/errors";
 
 const MIN = 10;
 
@@ -32,7 +33,7 @@ export function PasswordForm() {
         setNext("");
         setAgain("");
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

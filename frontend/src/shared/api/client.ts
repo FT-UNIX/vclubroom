@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
-import { ApiError, type ProblemDetail } from "./errors";
+import { ApiError, NetworkError, type ProblemDetail } from "./errors";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -57,9 +57,15 @@ if (typeof window !== "undefined") {
 }
 
 async function send(request: Request): Promise<Response> {
-  if (!leaving) return fetch(request);
-  const body = request.body ? await request.text() : undefined;          // keepalive can't send a stream
-  return fetch(request.url, { method: request.method, headers: request.headers, body, credentials: request.credentials, keepalive: true });
+  try {
+    if (!leaving) return await fetch(request);
+    const body = request.body ? await request.text() : undefined;          // keepalive can't send a stream
+    return await fetch(request.url, { method: request.method, headers: request.headers, body, credentials: request.credentials, keepalive: true });
+  } catch (error) {
+    // PT-24, #1020: never "Failed to fetch". A cancelled request (TanStack, a page left) stays an AbortError.
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new NetworkError({ cause: error });
+  }
 }
 
 export const api = createClient<paths>({ baseUrl: "", fetch: send }); // same origin: nginx (prod) / Vite proxy (dev)

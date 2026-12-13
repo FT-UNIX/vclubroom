@@ -1,5 +1,6 @@
 import { keepPreviousData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { useAppMutation } from "@/shared/api/useAppMutation";
 import type { components } from "@/shared/api/schema";
 import { membershipKeys } from "./keys";
 
@@ -205,11 +206,14 @@ function refreshClub(queryClient: QueryClient, clubId: string) {
   return queryClient.invalidateQueries({ queryKey: ["club", clubId] });
 }
 
+/** WA-5 (#1060): already a member, or already asked, is success; the button then shows the true state. */
 export function useJoinClub(clubId: string) {
   const queryClient = useQueryClient();
-  return useMutation({
+  return useAppMutation({
     mutationFn: async () =>
       (await api.POST("/api/clubs/{clubId}/join", { params: { path: { clubId } }, body: {} })).data as JoinResponse,
+    alreadyDone: ["ALREADY_MEMBER", "JOIN_ALREADY_REQUESTED"],
+    refresh: () => refreshClub(queryClient, clubId),
     onSuccess: () => refreshClub(queryClient, clubId),
   });
 }
@@ -224,24 +228,30 @@ export function useLeaveClub(clubId: string) {
   });
 }
 
+/** A request that's gone (decided meanwhile, or cancelled in another tab) is cancelled already (WA-1). */
 export function useCancelJoinRequest(clubId: string) {
   const queryClient = useQueryClient();
-  return useMutation({
+  return useAppMutation({
     mutationFn: async () => {
       await api.DELETE("/api/clubs/{clubId}/join-requests/mine", { params: { path: { clubId } } });
     },
+    alreadyDone: ["JOIN_REQUEST_NOT_FOUND", "JOIN_REQUEST_NOT_PENDING"],
+    refresh: () => refreshClub(queryClient, clubId),
     onSuccess: () => refreshClub(queryClient, clubId),
   });
 }
 
+/** WA-5 (#1060): a request another approver decided first is done, not an error: its card goes. */
 export function useDecideJoinRequest(clubId: string) {
   const queryClient = useQueryClient();
-  return useMutation({
+  return useAppMutation({
     mutationFn: async ({ requestId, approve }: { requestId: string; approve: boolean }) => {
       const params = { path: { clubId, requestId } };
       if (approve) await api.POST("/api/clubs/{clubId}/join-requests/{requestId}/approve", { params });
       else await api.POST("/api/clubs/{clubId}/join-requests/{requestId}/reject", { params });
     },
+    alreadyDone: ["JOIN_REQUEST_NOT_PENDING", "JOIN_REQUEST_NOT_FOUND"],
+    refresh: () => refreshClub(queryClient, clubId),
     onSuccess: () => refreshClub(queryClient, clubId),
   });
 }

@@ -22,7 +22,17 @@ function calls(source: string) {
 }
 
 /**
- * Handled when the call or the file's own useMutation has onError; when the error is caught (try, .catch, or a
+ * Hooks made with useAppMutation (#1060), which toast their own errors in words unless they say toastOnError: false:
+ * a call on one of them is handled.
+ */
+const toastingHooks = new Set(Object.values(sources).flatMap((source) =>
+  source.split(/\n(?=export )/).flatMap((block) => {
+    const name = /^export function (use\w+)/.exec(block)?.[1];
+    return name && block.includes("useAppMutation(") && !block.includes("toastOnError: false") ? [name] : [];
+  })));
+
+/**
+ * Handled when the call or the file's own useMutation has onError; when its hook is a useAppMutation that toasts; when the error is caught (try, .catch, or a
  * ConfirmDialog's onConfirm or a confirm's run, which catch and toast); when the component shows the mutation's error
  * itself (x.isError, x.error);
  * or when a comment within two lines above or on the line says `errors:` and why it may stay quiet.
@@ -38,6 +48,7 @@ function handled(source: string, call: { name: string; text: string; at: number 
   if (/onConfirm=\{[^}]*$|(run|commit): \(?[^)]*\)? ?=> ?$/.test(before.replace(/\n/g, " "))) return true;
   const wider = source.slice(Math.max(0, call.at - 600), call.at);
   if (/try \{/.test(wider) && /\} catch\b/.test(source.slice(call.at, call.at + 600))) return true;
+  if ([...toastingHooks].some((hook) => new RegExp(`const ${call.name} = ${hook}\\(`).test(source))) return true;
   // the mutation is made in this file with its own onError
   if (new RegExp(`const ${call.name} = useMutation\\(\\{[\\s\\S]{0,1500}?onError`).test(source)) return true;
   return new RegExp(`\\b${call.name}\\.(isError|error)\\b`).test(source);
@@ -49,6 +60,10 @@ describe("mutation call sites (E57-S01)", () => {
       .filter((call) => !handled(source, call))
       .map((call) => `${file}: ${call.text.replace(/\s+/g, " ").slice(0, 100)}`));
     expect(silent).toEqual([]);
+  });
+
+  it("knows the hooks that toast for themselves (#1060)", () => {
+    expect([...toastingHooks]).toEqual(expect.arrayContaining(["useJoinClub", "useDecideJoinRequest"]));
   });
 
   it("finds the calls it guards", () => {

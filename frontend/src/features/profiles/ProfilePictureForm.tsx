@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useChoosePicture, useDeleteUploadedPicture, useMyPicture, useUploadPicture } from "./api";
 import { PictureCropDialog } from "./PictureCropDialog";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { describeError } from "@/shared/api/errors";
 
 const SOURCE_TEXT = { FORTY_TWO: "From your 42 profile", UPLOAD: "Uploaded by you", INITIALS: "Initials" } as const;
 
@@ -28,7 +29,7 @@ export function ProfilePictureForm() {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const source = picture?.source ?? "INITIALS";
-  const failed = (e: Error) => toast.error(e.message);
+  const failed = (e: Error) => toast.error(describeError(e));
 
   /** Initials now, with Undo back to what showed before (as links do). */
   function removePicture() {
@@ -49,7 +50,7 @@ export function ProfilePictureForm() {
       setFile(null);
       toast.success("Picture updated.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't upload the picture.");
+      toast.error(e instanceof Error ? describeError(e) : "Couldn't upload the picture.");
     } finally {
       setUploading(false);
     }

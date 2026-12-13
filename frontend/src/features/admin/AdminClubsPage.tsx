@@ -20,6 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import {
   type AdminClub, type ClubStatusFilter, useAdminClubs, useArchiveClub, useAssignOwner, useOwnerlessClubs,
 } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 type UserSummary = components["schemas"]["UserSummary"];
 
@@ -117,7 +118,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         toast.success(`${person!.displayName ?? person!.login} now owns ${club!.name}.`);
         close();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

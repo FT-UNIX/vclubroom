@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { describeError } from "@/shared/api/errors";
 
 type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
 
@@ -48,7 +49,7 @@ export function SpaceSettings() {
   const active = spaces.filter((s) => !s.archived);
 
   function move(space: Space, by: number) {
-    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, { onError: (error) => toast.error(error.message) });
+    save.mutate({ spaceId: space.id, position: (space.position ?? 0) + by }, { onError: (error) => toast.error(describeError(error)) });
   }
 
   return (
@@ -126,7 +127,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
   const [name, setName] = useState("");
   const channels = space.channels ?? [];
   const active = channels.filter((c) => !c.archived);
-  const fail = (error: Error) => toast.error(error.message);
+  const fail = (error: Error) => toast.error(describeError(error));
 
   function onAdd(event: React.FormEvent) {
     event.preventDefault();
@@ -189,7 +190,7 @@ function SpaceDialog({ clubId, space, onClose }: { clubId: string; space: Space 
         toast.success(space ? `${name.trim()} saved.` : `${name.trim()} created.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 
@@ -235,7 +236,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!name.trim() || update.isPending}
-                  onClick={() => update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => toast.error(e.message) })}>
+                  onClick={() => update.mutate({ channelId: channel.id ?? "", name: name.trim() }, { onSuccess: onClose, onError: (e) => toast.error(describeError(e)) })}>
             Rename
           </Button>
         </DialogFooter>

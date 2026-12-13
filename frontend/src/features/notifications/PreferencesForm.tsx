@@ -10,6 +10,7 @@ import { Switch } from "@/shared/ui/switch";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 type Type = NonNullable<Preference["type"]>;
 
@@ -108,7 +109,7 @@ export function PreferencesForm() {
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
-  const onError = (error: Error) => toast.error(error.message);
+  const onError = (error: Error) => toast.error(describeError(error));
 
   function choose(choices: PreferenceChoice[]) {
     save.mutate(choices, { onError });

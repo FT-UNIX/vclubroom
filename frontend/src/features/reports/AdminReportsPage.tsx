@@ -9,6 +9,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useAdminClubContentReports, useAdminReports, useDecideReport } from "./api";
 import { ReportQueue } from "./ReportQueue";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * /admin/reports (E34-S06, U-10): one place for every open report. Club content from every club first (its moderators
@@ -42,7 +43,7 @@ function ClubContentQueue() {
       for (const reportId of reportIds) await decide.mutateAsync({ reportId, handled });
       toast.success(handled ? "Marked as handled. The reporters are told." : "Dismissed.");
     } catch (error) {
-      toast.error((error as Error).message);
+      toast.error(describeError(error));
     }
   }
 

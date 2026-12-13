@@ -9,6 +9,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { type Report, useDecideReport, useRemoveReportedPicture } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
 const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE: "Chat message", USER: "Person", DIRECT_MESSAGE: "Direct message",
@@ -22,7 +23,7 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
     onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told it was dealt with."),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(describeError(error)),
   });
   return (
     <ul aria-label="Reports" className="space-y-3">

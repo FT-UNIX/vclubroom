@@ -8,6 +8,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * Admin › Apps (E31-S03): every app people registered for "Sign in with Clubroom". U-23: every app asks for
@@ -35,7 +36,7 @@ export function AdminAppsPage() {
                       onClick={() => app?.trusted
                         ? trust.mutate({ appId: app?.id ?? "", trusted: false }, {
                             onSuccess: () => toast.success(`${app?.name} isn't verified any more`),
-                            onError: (e) => toast.error(e.message),
+                            onError: (e) => toast.error(describeError(e)),
                           })
                         : setVerifying({ id: app?.id ?? "", name: app?.name ?? "" })}>
                 {app?.trusted ? "Remove Verified" : "Mark as Verified"}

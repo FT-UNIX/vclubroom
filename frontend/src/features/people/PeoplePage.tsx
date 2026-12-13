@@ -24,6 +24,7 @@ import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
+import { describeError } from "@/shared/api/errors";
 
 type Person = NonNullable<Friend["person"]>;
 type Request = NonNullable<FriendRequests["received"]>[number];
@@ -218,7 +219,7 @@ function ReceivedRow({ request: r, undo, compact = false }: { request: Request; 
   const act = useFriendAction();
   const name = r.person?.displayName ?? r.person?.login ?? "they";
   const accept = () => act.mutate({ kind: "accept", requestId: r.id ?? "" },
-                                  { onSuccess: () => toast.success(`You and ${name} are friends.`), onError: (e) => toast.error(e.message) });
+                                  { onSuccess: () => toast.success(`You and ${name} are friends.`), onError: (e) => toast.error(describeError(e)) });
   const decline = () => undo.run(r.id ?? "", {
     message: `Request from ${name} declined.`, commit: () => act.mutateAsync({ kind: "decline", requestId: r.id ?? "" }),
   });
@@ -269,7 +270,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
                          tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },
-                                                  { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toast.error(e.message) })}>
+                                                  { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toast.error(describeError(e)) })}>
                   Cancel
                 </Button>
               </>} />

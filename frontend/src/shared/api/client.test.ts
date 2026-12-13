@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, slowDown } from "./client";
-import { ApiError } from "./errors";
+import { ApiError, NetworkError, OFFLINE_WORDS, SERVER_WORDS } from "./errors";
 
 /** One request through the real client and its middleware, answered by a canned response. */
 function answer(response: Response) {
@@ -33,5 +33,23 @@ describe("the API client", () => {
     const error = await answer(new Response(
       JSON.stringify({ status: 404, code: "USER_NOT_FOUND", detail: "User not found" }), { status: 404 }));
     expect((error as ApiError).message).toBe("User not found");
+  });
+
+  it("words a request that never arrived and a server failure, never \"Failed to fetch\" or \"HTTP 500\" (#1060, #1020)", async () => {
+    const offline = await api.GET("/api/me", { baseUrl: "http://localhost", fetch: vi.fn(async () => { throw new TypeError("Failed to fetch"); }) })
+      .catch((e: unknown) => e);
+    expect(offline).toBeInstanceOf(NetworkError);
+    expect((offline as Error).message).toBe(OFFLINE_WORDS);
+
+    const down = await answer(new Response("<html>Bad gateway</html>", { status: 502 }));
+    expect((down as ApiError).message).toBe(SERVER_WORDS);
+    const bare = await answer(new Response("", { status: 404 }));
+    expect((bare as ApiError).message).toBe("It isn't there any more.");
+  });
+
+  it("lets a cancelled request stay cancelled", async () => {
+    const aborted = await api.GET("/api/me", { baseUrl: "http://localhost",
+      fetch: vi.fn(async () => { throw new DOMException("The operation was aborted.", "AbortError"); }) }).catch((e: unknown) => e);
+    expect((aborted as DOMException).name).toBe("AbortError");
   });
 });

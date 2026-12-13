@@ -7,6 +7,7 @@ import { Input } from "@/shared/ui/input";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
 import { hostOf, LinkIcon, type LinkStyle, ProfileLinks, withScheme } from "./ProfileLinks";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { describeError } from "@/shared/api/errors";
 
 const MAX_LINKS = 5;
 const STYLES: { value: LinkStyle; label: string }[] = [
@@ -40,7 +41,7 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
   function store(next: Link[], nextStyle: LinkStyle = style, onSaved?: () => void) {
     save.mutate({ bannerMediaId: look?.bannerMediaId, accent: look?.accent, links: next, linkStyle: nextStyle }, {
       onSuccess: () => onSaved?.(),
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toast.error(describeError(e)),
     });
   }
 

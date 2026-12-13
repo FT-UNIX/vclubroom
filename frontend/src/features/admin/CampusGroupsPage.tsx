@@ -19,6 +19,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import {
   type CampusGroup, useAdminCampusGroups, useCampusGroupMembers, useCampusGroupMembership, useDeleteCampusGroup, useSaveCampusGroup,
 } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 const memberCount = (n = 0) => `${n} ${n === 1 ? "member" : "members"}`;
 
@@ -94,7 +95,7 @@ export function CampusGroupsPage() {
         function add(userId: string, name?: string) {
           membership.mutate({ userId, member: true }, {
             onSuccess: () => toast.success(`${name ?? "They"} joined ${group.name}.`),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toast.error(describeError(error)),
           });
         }
 
@@ -134,7 +135,7 @@ export function CampusGroupsPage() {
         function onSave() {
           save.mutate({ groupId: group?.id, name: name.trim(), description: description.trim() }, {
             onSuccess: () => onClose(),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toast.error(describeError(error)),
           });
         }
 

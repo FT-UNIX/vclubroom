@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { describeError } from "@/shared/api/errors";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
 const EXPIRIES = [
@@ -48,7 +49,7 @@ export function InviteLinksPage() {
     event.preventDefault();
     create.mutate({ expiresInHours: hours, maxUses }, {
       onSuccess: (created) => { setMade(window.location.origin + (created.path ?? "")); setLimit(""); },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

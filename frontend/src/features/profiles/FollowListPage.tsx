@@ -6,7 +6,7 @@ import { useMe } from "@/features/auth";
 import { FollowButton, type FollowEntry, useFollowList, useRemoveFollower } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
 import { csrfHeader } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { useDebounce } from "@/shared/lib/useDebounce";
 import { cn } from "@/shared/lib/utils";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
@@ -97,7 +97,7 @@ export function FollowList({ person, kind, isMine, me }: {
     const id = entry.person?.id ?? "";
     pending.current.add(id);
     setRemoved((r) => new Set(r).add(id));
-    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
+    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(describeError(e)); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
     toast("Removed. They can follow you again; block them to stop that.", {
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },

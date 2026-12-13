@@ -17,6 +17,7 @@ import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
+import { describeError } from "@/shared/api/errors";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -39,7 +40,7 @@ export function GoalPage() {
   const done = goal.myDone ?? 0;
   const writable = !goal.ended;
   const canTick = writable && (personal || goal.joined || goal.canManage);
-  const onError = (e: Error) => toast.error(e.message);
+  const onError = (e: Error) => toast.error(describeError(e));
 
   return (
     <div className="max-w-2xl space-y-4">

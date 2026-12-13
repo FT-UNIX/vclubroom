@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * Club settings › Groups (E13-S03, GROUP_MANAGE): named sets of members, like "Board". Groups grant no permissions:
@@ -40,7 +41,7 @@ export function GroupsSettings() {
         toast.success(`${group.name} created.`);
         setName("");
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 
@@ -100,7 +101,7 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
   function add(userId: string, name?: string) {
     membership.mutate({ userId, add: true }, {
       onSuccess: () => toast.success(`${name} added to ${group.name}.`),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

@@ -16,6 +16,7 @@ import { LinkedWork } from "./LinkedWork";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { describeError } from "@/shared/api/errors";
 
 /** One message: the team's answers render their Markdown; mine show as typed. */
 function MessageItem({ message }: { message: Message }) {
@@ -50,7 +51,7 @@ export function TicketPage() {
     event.preventDefault();
     reply.mutate(body, {
       onSuccess: () => setBody(""),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

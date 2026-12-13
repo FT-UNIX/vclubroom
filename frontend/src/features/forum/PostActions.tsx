@@ -14,6 +14,7 @@ import { Input } from "@/shared/ui/input";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * What the viewer may do with a post (E09-S04): the server says which actions apply (canEdit, canPin, canDelete),
@@ -43,7 +44,7 @@ export function PostActions({ post, onDeleteOwn }: {
         <DropdownMenuContent align="end">
           {post.canEdit && <DropdownMenuItem onClick={() => setEditing(true)}><PencilIcon /> Edit</DropdownMenuItem>}
           {post.canPin && (
-            <DropdownMenuItem onClick={() => pin.mutate({ postId, pinned: !post.pinned }, { onError: (error) => toast.error(error.message) })}>
+            <DropdownMenuItem onClick={() => pin.mutate({ postId, pinned: !post.pinned }, { onError: (error) => toast.error(describeError(error)) })}>
               {post.pinned ? <><PinOffIcon /> Unpin</> : <><PinIcon /> Pin</>}
             </DropdownMenuItem>
           )}
@@ -75,7 +76,7 @@ function EditPostDialog({ post, onClose }: { post: Post; onClose: () => void }) 
   function onSave() {
     edit.mutate({ postId: post.id ?? "", title: title.trim() || undefined, body: body.trim() }, {
       onSuccess: onClose,
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

@@ -5,6 +5,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { PersonRow } from "@/shared/ui/PersonRow";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useBlock, useBlocks } from "./api";
+import { describeError } from "@/shared/api/errors";
 
 /** Settings › Privacy › Blocked people (E25-S01). Picture and @login tell people with the same name apart (E59-S04). */
 export function BlockedPeople() {
@@ -23,7 +24,7 @@ export function BlockedPeople() {
           <PersonRow key={person?.id} avatar={<PresenceAvatar name={name} url={person?.avatarUrl} size={32} />} name={name}
             login={person?.login ?? undefined} className="text-sm" actions={<Button variant="outline" size="sm" disabled={change.isPending} onClick={() => change.mutate({ userId: person?.id ?? "", block: false }, {
               onSuccess: () => toast.success(`${person?.displayName ?? "They"} can reach you again.`),
-              onError: (error) => toast.error(error.message),
+              onError: (error) => toast.error(describeError(error)),
             })}>Unblock</Button>} />
         );
       })}

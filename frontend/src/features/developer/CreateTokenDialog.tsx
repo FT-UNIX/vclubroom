@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -10,6 +9,7 @@ import { type CreatedToken, useCreateToken } from "./api";
 import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt } from "./scopes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { describeError } from "@/shared/api/errors";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
 export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (token: CreatedToken) => void }) {
@@ -34,12 +34,15 @@ export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void;
     setScopes(next);
   }
 
+  const [failure, setFailure] = useState<string | null>(null);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    setFailure(null);
     try {
       onCreated(await create.mutateAsync({ name: name.trim(), scopes: [...scopes], expiresAt: expiresAt(expiry, date) }));
     } catch (error) {
-      toast.error((error as Error).message);
+      setFailure(describeError(error));          // WA-5 (#1060): in the open dialog, not in a toast behind it
     }
   }
 
@@ -97,6 +100,7 @@ export function CreateTokenDialog({ onClose, onCreated }: { onClose: () => void;
               </p>
             )}
           </div>
+          {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={!valid || create.isPending}>Create token</Button>

@@ -11,6 +11,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { describeError } from "@/shared/api/errors";
 
 /**
  * /admin/revivals (E14-S02-T3): students asking to bring an archived club back, oldest first. Approving one starts
@@ -42,7 +43,7 @@ function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject:
   function onApprove() {
     approve.mutate(request.id!, {
       onSuccess: (club) => toast.success(`${club.name} is active again, in era ${club.currentEra}.`),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

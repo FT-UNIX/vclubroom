@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { Switch } from "@/shared/ui/switch";
+import { describeError } from "@/shared/api/errors";
 
 const typingKey = ["me", "typing"] as const;
 
@@ -21,7 +22,7 @@ export function TypingSettingForm() {
       <label className="flex items-center justify-between gap-4 text-sm">
         <span>Show when I'm typing</span>
         <Switch aria-label="Show when I'm typing" checked={data?.show ?? true} disabled={!data || save.isPending}
-                onCheckedChange={(on) => save.mutate(on, { onError: (e) => toast.error(e.message) })} />
+                onCheckedChange={(on) => save.mutate(on, { onError: (e) => toast.error(describeError(e)) })} />
       </label>
       <p className="text-sm text-muted-foreground">
         People in the conversation or chat see a line while you write. Never while you're Invisible.

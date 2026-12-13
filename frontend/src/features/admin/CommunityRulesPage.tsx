@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useCommunityRules } from "@/features/platform";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { useLeaveGuard, useLocation } from "@/shared/navigation";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
@@ -79,7 +79,7 @@ export function CommunityRulesPage() {
       setViewing(null);
       toast.success(`Version ${version} is in the editor. Nothing changes until you publish.`);
     } catch (error) {
-      toast.error((error as Error).message);
+      toast.error(describeError(error));
     }
   }
 
@@ -163,7 +163,7 @@ export function CommunityRulesPage() {
                   {v.version === current.version && <span className="text-muted-foreground"> · current</span>}</p>
                 {v.note && <p className="text-muted-foreground">{v.note}</p>}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, (e: Error) => toast.error(e.message))}>View</Button>
+              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, (e: Error) => toast.error(describeError(e)))}>View</Button>
               <Button size="sm" variant="ghost" onClick={() => void copyToEditor(v.version)}>Copy to editor</Button>
             </li>
           ))}

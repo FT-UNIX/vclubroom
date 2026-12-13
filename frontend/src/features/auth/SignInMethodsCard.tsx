@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { logout } from "./logout";
@@ -73,7 +73,7 @@ export function SignInMethodsCard() {
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      else toast.error(describeError(error));
     },
   });
 

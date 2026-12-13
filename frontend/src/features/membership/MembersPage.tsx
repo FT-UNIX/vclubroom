@@ -3,7 +3,7 @@ import { NoResults } from "@/shared/ui/NoResults";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, describeError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { useDebounce } from "@/shared/lib/useDebounce";
 import { PersonLink } from "@/shared/ui/PersonLink";
@@ -147,7 +147,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
         toast.success(`Roles of ${member.displayName} saved.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 

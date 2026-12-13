@@ -21,6 +21,7 @@ import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useRese
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { describeError } from "@/shared/api/errors";
 
 type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
 
@@ -100,7 +101,7 @@ export function UsersPage() {
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin</Button>
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin</Button>}
                       {disabled
-                        ? <Button variant="outline" size="sm" onClick={() => update.mutate({ userId: user.id ?? "", status: "ACTIVE" }, { onError: (e) => toast.error(e.message) })}>Enable</Button>
+                        ? <Button variant="outline" size="sm" onClick={() => update.mutate({ userId: user.id ?? "", status: "ACTIVE" }, { onError: (e) => toast.error(describeError(e)) })}>Enable</Button>
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { status: "DISABLED" }, "Disable account")}>Disable</Button>}
                       {user.provider === "LOCAL" && (
                         <Button variant="ghost" size="sm" onClick={() => setResetting(user)}><KeyRoundIcon aria-hidden="true" /> Reset password</Button>
@@ -186,7 +187,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         toast.success(`${user.displayName} can now log in as ${user.login}.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 
@@ -245,7 +246,7 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         if (r.temporaryPassword) setTemporary(r.temporaryPassword);
         else { toast.success(`Sign-in link sent to ${r.sentTo}.`); onClose(); }
       },
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toast.error(describeError(e)),
     });
   }
   return (
@@ -308,7 +309,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={expect.isPending} onClick={() => expect.mutate({ userId: user.id ?? "", login: login.trim() }, {
             onSuccess: () => { toast.success(login.trim() ? `Waiting for ${login.trim()} to log in with 42.` : "No longer waiting for a 42 login."); onClose(); },
-            onError: (e) => toast.error(e.message),
+            onError: (e) => toast.error(describeError(e)),
           })}>Save</Button>
         </DialogFooter>
       </DialogContent>
@@ -326,7 +327,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
         toast.success(`${user.displayName} logs in with the new password.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toast.error(describeError(error)),
     });
   }
 
@@ -357,7 +358,7 @@ function LabelChoice({ user }: { user: AdminUser }) {
   const override = useOverrideLabel();
   return (
     <ChoiceSelect aria-label={`Label of ${user.displayName ?? user.login}`} value={user.labelOverride ?? ""} disabled={override.isPending}
-                  onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toast.error(err.message) })}
+                  onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toast.error(describeError(err)) })}
                   options={LABEL_CHOICES} />
   );
 }
@@ -368,7 +369,7 @@ function FortyTwoLoginChoice({ user }: { user: AdminUser }) {
   return (
     <select aria-label={`42 login of ${user.displayName ?? user.login}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
             onChange={(e) => change.mutate({ userId: user.id ?? "", visibility: e.target.value as "" | "SHOWN" | "HIDDEN" },
-              { onError: (err) => toast.error(err.message) })}
+              { onError: (err) => toast.error(describeError(err)) })}
             className="h-8 rounded-md border bg-background px-2 text-sm">
       <option value="">42 login: as in Settings</option>
       <option value="SHOWN">42 login: always shown</option>
