@@ -27,19 +27,20 @@ import pt.vclubroom.identity.events.FortyTwoAppRefused;
 
 /**
  * #1363 (FD-3, LG-3): does 42 accept Clubroom's app? Every 5 minutes a client-credentials token call with our id and
- * secret says (a ping wouldn't: a refused app answers pings fine), and 3 logins refused as app_rejected within 5
- * minutes say so too. The state lives in Redis, so every instance agrees. Becoming refused tells admins, at most once
- * an hour (LG-2); recovering updates their bell item.
+ * secret says (a ping wouldn't: a refused app answers pings fine). A login refused as app_rejected only brings that
+ * check forward, at most once a minute: anyone can send the login callback an error of their choosing, so a login
+ * never sets the state itself. The state lives in Redis, so every instance agrees. Becoming refused tells admins, at
+ * most once an hour (LG-2); recovering updates their bell item.
  */
 @Component
 class FortyTwoAppCheck implements FortyTwoApp {
 
     static final String REGISTRATION = "fortytwo";
     static final String KEY = "fortytwo-app";
-    static final String REJECTED_LOGINS = "fortytwo-app:rejected-logins";
+    static final String CHECK_NOW = "fortytwo-app:check-now";
     static final String ALERTED = "fortytwo-app:alerted";
-    static final int TRIP = 3;
-    static final Duration TRIP_WINDOW = Duration.ofMinutes(5);
+    /** A refused login brings the check forward at most this often, however many come in. */
+    static final Duration CHECK_NOW_EVERY = Duration.ofMinutes(1);
     static final Duration ALERT_EVERY = Duration.ofHours(1);
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     /** application.yml's stand-in when no 42 app is configured (dev, tests): nothing to check. */
@@ -120,18 +121,23 @@ class FortyTwoAppCheck implements FortyTwoApp {
         return status >= 500 ? State.DOWN : State.REFUSED;   // any other 4xx to a correct request is about us
     }
 
-    /** LG-3 and LG-6: only app_rejected logins count toward the trip; a cancelled login is never a failure. */
+    /**
+     * LG-3 and LG-6: an app_rejected login runs the check now, off the request, at most once a minute across every
+     * instance; a cancelled login is never a failure. The callback's error is whatever the browser sent, so only the
+     * check's own answer from 42 sets the state.
+     */
     void loginFailed(String reason) {
-        if (!FortyTwoLoginFailure.APP_REJECTED.equals(reason)) {
+        if (!FortyTwoLoginFailure.APP_REJECTED.equals(reason)
+            || !Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(CHECK_NOW, clock.instant().toString(), CHECK_NOW_EVERY))) {
             return;
         }
-        Long n = redis.opsForValue().increment(REJECTED_LOGINS);
-        if (n != null && n == 1) {
-            redis.expire(REJECTED_LOGINS, TRIP_WINDOW);
-        }
-        if (n != null && n >= TRIP) {
-            record(State.REFUSED);
-        }
+        Thread.ofVirtual().name("fortytwo-app-check").start(() -> {
+            try {
+                check();
+            } catch (RuntimeException e) {
+                log.warn("Checking the 42 app after a refused login failed", e);
+            }
+        });
     }
 
     /**
@@ -159,7 +165,6 @@ class FortyTwoAppCheck implements FortyTwoApp {
             }
         } else if (before.map(s -> s.state() == State.REFUSED).orElse(false)) {
             log.info("42 accepts Clubroom's app again");
-            redis.delete(REJECTED_LOGINS);
             publish(new FortyTwoAppRecovered(before.get().since(), at));
         }
     }

@@ -289,7 +289,7 @@ mod tests {
         let t = Type::FortyTwoAppRejected;
         assert_eq!(t.name(), "FORTY_TWO_APP_REJECTED");
         assert!(t.admin() && t.locked() && !t.pushable() && !t.pushes_from_rows() && !t.push_default());
-        assert_eq!(t.group(), Group::Account);
+        assert_eq!(t.group(), Group::Admin);
         assert_eq!(Type::ALL.iter().filter(|t| t.admin()).count(), 1);
     }
 
