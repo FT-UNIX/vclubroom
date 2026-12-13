@@ -102,6 +102,10 @@ public class User {
     @Column(name = "ft_staff", nullable = false)
     private boolean ftStaff;
 
+    /** #1323: the primary 42 campus (42's id); null until the next 42 login. */
+    @Column(name = "ft_campus_id")
+    private Long ftCampusId;
+
     @Column(name = "local_label", nullable = false)
     private String localLabel = "GUEST";                         // U-16: GUEST or PARTNER, for accounts not linked to 42
 
@@ -166,6 +170,14 @@ public class User {
     }
 
     public void syncFromFortyTwo(FortyTwoProfile p, Instant now) {
+        syncFromFortyTwo(p, now, true);
+    }
+
+    /**
+     * campusKnown false (#1323, F401-1): 42 sent no primary campus, so the campus, staff and alumni facts stay as they
+     * were; only a known campus changes them.
+     */
+    public void syncFromFortyTwo(FortyTwoProfile p, Instant now, boolean campusKnown) {
         this.ftLogin = p.login();
         this.email = p.email();
         this.displayName = p.displayName();
@@ -176,8 +188,11 @@ public class User {
         showChosenPicture();
         this.ftPoolYear = p.poolYear();
         this.ftPoolMonth = p.poolMonth();
-        this.ftAlumni = p.alumni();
-        this.ftStaff = p.staff();
+        if (campusKnown) {
+            this.ftAlumni = p.alumni();
+            this.ftStaff = p.staff();
+            this.ftCampusId = p.campusId();
+        }
         if (p.active() != null) {
             this.ftActive = p.active();
         }

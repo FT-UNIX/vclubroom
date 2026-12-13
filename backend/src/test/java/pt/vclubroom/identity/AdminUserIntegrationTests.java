@@ -236,6 +236,9 @@ class AdminUserIntegrationTests {
         UUID student = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "stud-" + TestRequests.suffix(), null,
             "A Student", null, 2024, "march", false, false, List.of("Lisboa"), List.of())).id();
         mvc.perform(get("/api/users/{id}", staff).with(user(UUID.randomUUID(), false))).andExpect(jsonPath("$.label").value("STAFF"));
+        UUID parisStaff = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "paris-" + TestRequests.suffix(),
+            null, "Paris Staffer", null, null, null, true, true, List.of("Paris"), List.of(), true, 1L)).id();   // #1323 (C-2)
+        mvc.perform(get("/api/users/{id}", parisStaff).with(user(UUID.randomUUID(), false))).andExpect(jsonPath("$.label").doesNotExist());
         mvc.perform(get("/api/users/{id}", student).with(user(UUID.randomUUID(), false))).andExpect(jsonPath("$.label").doesNotExist());
     }
 }

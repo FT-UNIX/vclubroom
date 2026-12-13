@@ -18,6 +18,9 @@ public final class AppLinks {
 
     public static String secondFactor() { return "/login/two-factor"; }
 
+    /** #1221: the page that asks "Log in as @rui?" before an admin's sign-in link is used. */
+    public static String signInLink(String token) { return "/sign-in-link?token=" + token; }
+
     public static String resetPassword(String token) { return "/reset-password?token=" + token; }
 
     public static String oauthConsent() { return "/oauth/consent"; }
@@ -48,6 +51,12 @@ public final class AppLinks {
     public static String profile(String handle) { return "/u/" + handle; }
 
     public static String conversation(UUID conversationId) { return "/messages/" + conversationId; }
+
+    /** The messages list, where invitations back into groups wait (#1203). */
+    public static String messages() { return "/messages"; }
+
+    /** #1203: a group invitation, answered on the Messages page. */
+    public static String groupInvite(java.util.UUID inviteId) { return "/messages?invite=" + inviteId; }
 
     public static String supportTicket(long number) { return "/support/" + number; }
 

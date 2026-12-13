@@ -78,7 +78,33 @@ class FollowListIntegrationTests {
 
         as(viewer, put("/api/me/blocks/{id}", fans.get(5).id()), "").andExpect(status().isNoContent());
         as(viewer, get("/api/users/{id}/followers", ana.id()), "").andExpect(jsonPath("$.total").value(31));
-        as(fans.get(5), get("/api/users/{id}/followers", viewer.id()), "").andExpect(status().isNotFound());
+        // #1351 (PV-2): across a block the list is there, minus the pair; never USER_NOT_FOUND.
+        as(fans.get(5), get("/api/users/{id}/followers", viewer.id()), "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1));                                   // Vera blocked them: her list, minus them
+        as(viewer, get("/api/users/{id}/following", fans.get(5).id()), "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].person.id").value(ana.id().toString()));
+    }
+
+    /** #1351 (PV-1): someone who keeps their own lists private (Only me) isn't listed or counted in anyone else's. */
+    @Test
+    void someoneWhoHidesTheirListsIsLeftOutOfOthersListsAndCounts() throws Exception {
+        User rui = person("Rui");
+        User ana = person("Ana Private");
+        User bea = person("Bea Followed");
+        User viewer = person("Vic");
+        for (User fan : List.of(ana, bea)) {
+            as(fan, put("/api/users/{id}/follow", rui.id()), "").andExpect(status().isOk());
+        }
+        as(ana, put("/api/me/follow-privacy"), "{\"visibility\":\"ONLY_ME\"}").andExpect(status().isOk());
+        as(bea, put("/api/me/follow-privacy"), "{\"visibility\":\"FOLLOWED\"}").andExpect(status().isOk());
+
+        as(viewer, get("/api/users/{id}/followers", rui.id()), "").andExpect(jsonPath("$.total").value(0));
+        as(viewer, get("/api/users/{id}/follow", rui.id()), "").andExpect(jsonPath("$.followers").value(0));
+        as(bea, put("/api/users/{id}/follow", viewer.id()), "");                         // Bea follows Vic: she shows to him
+        as(viewer, get("/api/users/{id}/followers", rui.id()), "").andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].person.id").value(bea.id().toString()));
+        as(ana, get("/api/users/{id}/followers", rui.id()), "").andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].person.id").value(ana.id().toString()));        // she sees herself
     }
 
     @Test

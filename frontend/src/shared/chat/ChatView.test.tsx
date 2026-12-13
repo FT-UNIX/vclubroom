@@ -67,17 +67,16 @@ describe("a message that wasn't sent (PT-12)", () => {
     <MessageRow author={dave} first mine status={{ error, onRetry: () => {}, onDiscard: () => {} }}>hi</MessageRow>
   </ul></TestRouter>);
 
-  it("doesn't show people a bare status code", () => {
-    failed("HTTP 500");
-    const line = screen.getByText("Not sent.").closest("p")!;
-    expect(line.textContent).toMatch(/^Not sent\.Retry/);
-    expect(line.textContent).not.toContain("500");
+  it("shows why, in the words it was given (MG-1: usePendingSends stores failureText's)", () => {
+    failed("You're offline. We'll try again when you're back.");
+    const line = screen.getByText(/^Not sent\./).closest("p")!;
+    expect(line.textContent).toMatch(/^Not sent\. You're offline\./);
     expect(screen.queryByRole("alert")).toBeNull();                                // CK-2: the row isn't live
   });
 
-  it("shows the server's own reason", () => {
-    failed("You can't message this person.");
-    expect(screen.getByText(/^Not sent\./).closest("p")!.textContent).toContain("You can't message this person.");
+  it("says just Not sent when there are no words", () => {
+    failed("");
+    expect(screen.getByText(/^Not sent\./).closest("p")!.textContent).toMatch(/^Not sent\.Try again/);
   });
 });
 });

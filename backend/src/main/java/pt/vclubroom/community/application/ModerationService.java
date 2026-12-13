@@ -141,20 +141,32 @@ public class ModerationService implements CommunityContent {
     @Override
     @Transactional(readOnly = true)
     public Optional<ContentRef> post(UUID postId) {
-        return jdbc.queryForList("select author_id, body, root_id, deleted_at, hidden_at from community.posts where id = :id",
+        return jdbc.queryForList("select author_id, body, media_ids, root_id, deleted_at, hidden_at from community.posts where id = :id",
                 new MapSqlParameterSource("id", postId)).stream().findFirst()
             .map(r -> new ContentRef((UUID) r.get("author_id"), excerpt((String) r.get("body")),
                 AppLinks.communityThread(r.get("root_id") == null ? postId : (UUID) r.get("root_id")),
-                r.get("deleted_at") != null || r.get("hidden_at") != null));
+                r.get("deleted_at") != null || r.get("hidden_at") != null, (String) r.get("body"), uuids(r.get("media_ids")), null,
+                r.get("hidden_at") != null));                                                   // #365 (F365-1): a moderator hid it
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<ContentRef> roomMessage(long messageId) {
-        return jdbc.queryForList("select author_id, body, deleted_at, hidden_at from community.room_messages where id = :id",
+        return jdbc.queryForList("select author_id, body, media_ids, edited_at, deleted_at, hidden_at from community.room_messages where id = :id",
                 new MapSqlParameterSource("id", messageId)).stream().findFirst()
             .map(r -> new ContentRef((UUID) r.get("author_id"), excerpt((String) r.get("body")), null,
-                r.get("deleted_at") != null || r.get("hidden_at") != null));
+                r.get("deleted_at") != null || r.get("hidden_at") != null, (String) r.get("body"), uuids(r.get("media_ids")),
+                r.get("edited_at") == null ? null : ((java.sql.Timestamp) r.get("edited_at")).toInstant(),
+                r.get("hidden_at") != null));                                                   // #365 (F365-1)
+    }
+
+    /** A uuid[] column as a list (#1237). */
+    private static java.util.List<UUID> uuids(Object array) {
+        try {
+            return array == null ? java.util.List.of() : java.util.List.of((UUID[]) ((java.sql.Array) array).getArray());
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void requireModerator(Actor actor) {
