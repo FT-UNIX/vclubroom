@@ -55,10 +55,11 @@ export function CreateClubWizard() {
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />
             <div className="flex gap-2">
+              {/* R3E-1, MD-5: the pending club is the one place to go next */}
+              <Link to={`/c/${submitted.slug}`} className={buttonVariants()}>See your request</Link>
               <Button variant="outline" onClick={() => { form.reset(emptyClubForm); setStep(0); setSubmitted(null); }}>
                 Request another club
               </Button>
-              <Link to="/clubs" className={buttonVariants()}>Browse clubs</Link>
             </div>
           </div>
         }
