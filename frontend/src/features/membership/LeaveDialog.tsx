@@ -118,8 +118,7 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
   };
   const attempt = () => {
     send().catch((error: unknown) => {
-      // LD-3, through toastError (#452): Try again where it may help; LAST_OWNER says where to go instead. TO REVIEW:
-      // LAST_OWNER's words.
+      // LD-3, through toastError (#452): Try again where it may help; LAST_OWNER says where to go instead
       toastError(error, `leave ${name}`, { retry: attempt, known: {
         LAST_OWNER: `Couldn't leave ${name}. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.`,
       } });
