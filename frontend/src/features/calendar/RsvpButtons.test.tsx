@@ -27,7 +27,7 @@ describe("RsvpButtons", () => {
     fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
     const going = await screen.findByRole("button", { name: "Going, 3" });
     expect(going.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Interested, 1" }));   // ignored while saving
+    fireEvent.click(screen.getByRole("button", { name: "Maybe, 1" }));         // ignored while saving
     expect(api.PUT).toHaveBeenCalledOnce();
     fail({ error: { detail: "Answers are closed." } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-pressed")).toBe("false"));
