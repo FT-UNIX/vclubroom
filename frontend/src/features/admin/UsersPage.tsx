@@ -104,7 +104,7 @@ export function UsersPage() {
                         ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
                         : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
                       {user.expectedFortyTwoLogin && (
-                        <Badge variant="outline" title="Their first Login with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
+                        <Badge variant="outline" title="Their first Log in with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
                       )}
                       {user.mergedIntoHandle
                         ? <Badge variant="secondary">Merged into @{user.mergedIntoHandle}</Badge>
@@ -149,7 +149,7 @@ export function UsersPage() {
                       {user.twoFactorEnabled && (
                         <Button variant="ghost" size="sm" onClick={() => setConfirm({
                           title: `Reset ${user.displayName ?? user.login}'s second factor?`,
-                          description: "Their authenticator app and recovery codes stop working, and they sign in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
+                          description: "Their authenticator app and recovery codes stop working, and they log in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
                             + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
                           label: "Reset second factor",
                           withReason: true,
@@ -231,22 +231,22 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>For staff and partners without a 42 account. Give them the login and the temporary password.</DialogDescription>
         </DialogHeader>
         <Field>
-          <FieldLabel htmlFor="new-username">Login</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`" />
+          <FieldLabel htmlFor="new-username">Clubroom name</FieldLabel>
+          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
           <Input id="new-display-name" maxLength={100} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
         </Field>
         <Field>
-          <FieldLabel htmlFor="new-email">Email (optional, for notifications)</FieldLabel>
+          <FieldLabel htmlFor="new-email">Email (optional; needed to reset their password and get emails)</FieldLabel>
           <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <PasswordField id="new-password" value={password} onChange={setPassword} />
         <Field>
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
           <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
-          <p className="text-xs text-muted-foreground">Their first Login with 42 with this login lands in this account, with everything you set up.</p>
+          <p className="text-xs text-muted-foreground">Their first Log in with 42 with this login lands in this account, with everything you set up.</p>
         </Field>
         <Field>
           <FieldLabel htmlFor="new-label">Label</FieldLabel>
@@ -288,7 +288,7 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
     restore.mutate({ userId: user.id ?? "", method, ticket: ticket.trim() || undefined }, {
       onSuccess: (r) => {
         if (r.temporaryPassword) setTemporary(r.temporaryPassword);
-        else { toast.success(`Sign-in link sent to ${r.sentTo}.`); onClose(); }
+        else { toast.success(`Login link sent to ${r.sentTo}.`); onClose(); }
       },
       onError: (e) => toast.error(e.message),
     });
@@ -309,7 +309,7 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         ) : confirming ? (
           <div className="space-y-3 text-sm">
             <p>{confirming === "SIGN_IN_LINK"
-              ? `Send a one-time sign-in link to ${user.email}? It works once, for 30 minutes.`
+              ? `Send a one-time login link to ${user.email}? It works once, for 30 minutes.`
               : "They'll have to choose a new password right after logging in. Share it with them privately, never in a public channel."}</p>
             <DialogFooter>
               <Button variant="ghost" onClick={() => setConfirming(null)}>Back</Button>
@@ -319,12 +319,12 @@ function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () =
         ) : (
           <div className="space-y-3">
             <Field>
-              <FieldLabel htmlFor="restore-ticket">Ticket (optional)</FieldLabel>
-              <Input id="restore-ticket" placeholder="T-123" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
+              <FieldLabel htmlFor="restore-ticket">Request (optional)</FieldLabel>
+              <Input id="restore-ticket" placeholder="T-214" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
             </Field>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}
-                      onClick={() => setConfirming("SIGN_IN_LINK")}>Send a sign-in link</Button>
+                      onClick={() => setConfirming("SIGN_IN_LINK")}>Send a login link</Button>
               <Button variant="outline" onClick={() => setConfirming("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
             </div>
           </div>
@@ -343,7 +343,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
-          <DialogDescription>Their first Login with 42 with this login lands in this account and links it. Leave it empty to stop waiting.</DialogDescription>
+          <DialogDescription>Their first Log in with 42 with this login lands in this account and links it. Leave it empty to stop waiting.</DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>

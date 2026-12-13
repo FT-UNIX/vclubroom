@@ -7,7 +7,7 @@ import { FILL, plainText, useChatLayout } from "@/shared/chat";
 import { formatDateTime, formatListTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
-import { buttonVariants } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -111,7 +111,11 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
                       description="Find friends in your clubs, then message them here."
                       action={<Link to="/people/discover" className={cn(buttonVariants({ variant: "outline" }), "pointer-coarse:h-11")}>Find people</Link>} /></div>
         ) : shown.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-muted-foreground">No conversation matches “{query.trim()}”.</p>
+          // MS-2 (PT-18): an empty search offers the way out
+          <div className="space-y-2 px-4 py-6 text-center text-sm text-muted-foreground">
+            <p>No conversation matches “{query.trim()}”.</p>
+            <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setQuery("")}>Clear search</Button>
+          </div>
         ) : (
           <>
           {/* PM-2: each block has its own label; this one starts the list */}

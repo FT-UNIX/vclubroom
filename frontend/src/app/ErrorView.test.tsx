@@ -23,4 +23,9 @@ describe("ErrorView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalled();
   });
+
+  it("offers Tell us about it (HR-6)", () => {
+    renderWithRouter(<ErrorView errorId="7f3a91" onRetry={() => {}} />);
+    expect(screen.getByRole("link", { name: "Tell us about it" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");   // no account in the cache
+  });
 });

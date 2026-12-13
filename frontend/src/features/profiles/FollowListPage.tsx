@@ -151,7 +151,7 @@ function emptyText(kind: "followers" | "following", mine: boolean, name: string,
 }
 
 function emptyHint(kind: "followers" | "following"): string {
-  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in Discover.";
+  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in People › Find people.";
 }
 
 /** One person: the shared row with presence, label and "Follows you", Follow/Following (or "You"); my followers also get "…". */

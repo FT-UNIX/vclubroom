@@ -124,7 +124,7 @@ test("saving a profile setting, and seeing it after a reload", async ({ browser 
   expect(problems).toEqual([]);
 });
 
-test("asking for help: a new ticket opens on its own page", async ({ browser }) => {
+test("asking for help: a new request opens on its own page", async ({ browser }) => {
   const page = await signedIn(browser, memberApi);
   const problems = watch(page);
   const title = `Areas question ${suffix}`;
@@ -132,7 +132,7 @@ test("asking for help: a new ticket opens on its own page", async ({ browser }) 
   await page.getByRole("radio", { name: /^Question/ }).click();
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Details").fill("Asked through the form by the e2e test.");
-  await page.getByRole("button", { name: "Send ticket" }).click();
+  await page.getByRole("button", { name: "Send request" }).click();
   await expect(page).toHaveURL(/\/support\/\d+$/);
   await expect(page.getByText(title).first()).toBeVisible();
   expect(problems).toEqual([]);

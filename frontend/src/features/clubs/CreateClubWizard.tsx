@@ -66,6 +66,7 @@ export function CreateClubWizard() {
       form.setError("root", {
         message: error instanceof ApiError && error.code === "TOO_MANY_PENDING_REQUESTS"
           ? "You already have 3 clubs waiting for approval. You can ask for another once one is decided."
+          // KC-2: never the server's raw text; #1222's failureText takes over the rest
           : "Couldn't send your club. Try again.",
       });
     }
@@ -77,7 +78,7 @@ export function CreateClubWizard() {
         icon={CircleCheckIcon}
         title="Request sent"
         titleId="request-sent-title"
-        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it.`}
+        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
         action={
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />
