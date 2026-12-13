@@ -9,7 +9,10 @@ const requests = vi.hoisted(() => ({ data: [] as unknown[] }));
 vi.mock("./api", () => ({ useMyClubs: () => ({ data: memberships.data, isPending: false, isError: false }) }));
 vi.mock("@/features/clubs", () => ({ useMyClubRequests: () => ({ data: requests.data }) }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { login: "ana" } }) }));
-vi.mock("@/features/calendar", () => ({ useCampusCalendar: () => ({ data: [], isPending: false, isError: false }) }));
+vi.mock("@/features/calendar", () => ({
+  useCampusCalendar: () => ({ data: [], isPending: false, isError: false }),
+  useNextEvents: () => ({ data: [], isPending: false, isError: false, isSuccess: true }),
+}));
 vi.mock("@/features/chat", () => ({ useChatUnread: () => ({ data: [] }) }));
 vi.mock("@/features/forum", () => ({ useForumUnread: () => ({ data: [] }) }));
 vi.mock("@/features/feed", () => ({ ForYou: () => null }));

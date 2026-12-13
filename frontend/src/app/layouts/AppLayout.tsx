@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
-import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
+import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
+import { PostLoginRedirect, SessionEndedBanner, UserMenu, useMe } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell } from "@/features/notifications";
@@ -39,7 +39,7 @@ export function AppLayout() {
       <div className={cn("flex flex-col bg-background", chat ? "h-[var(--vv-height,100dvh)] overflow-hidden" : "min-h-svh",
                          tabs && "pb-[calc(var(--bottom-tabs-height)+var(--sa-bottom))] sm:pb-0")}>
         {/* E57-S08: the first thing Tab reaches, past the top bar to the page */}
-        <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-none transition-transform focus:translate-y-0 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none">
+        <a href="#main" className="fixed top-[calc(var(--sa-top,0px)+0.5rem)] left-[max(1rem,var(--sa-left,0px))] z-50 -translate-y-[calc(100%+var(--sa-top,0px)+1rem)] rounded-md border bg-card px-3 py-2 text-sm font-medium shadow-md outline-hidden transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none">
           Skip to content
         </a>
         <PostLoginRedirect />
@@ -85,7 +85,8 @@ export function AppLayout() {
         <UpdateBar />
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-        <main id="main" tabIndex={-1} className={cn("outline-none", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
+        <main id="main" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
+          <SessionEndedBanner />
           {me && <OwnershipInvitations />}
           <Outlet />
         </main>
@@ -105,6 +106,7 @@ function useRouteAnnouncement(pathname: string) {
   const [announcement, setAnnouncement] = useState("");
   const first = useRef(true);
   useEffect(() => {
+    if (routerAnnounces) return;                 // Next.js says it itself: one announcement per page (#1183)
     if (first.current) {
       first.current = false;
       return;

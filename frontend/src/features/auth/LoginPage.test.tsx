@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -33,11 +33,39 @@ function submit(username: string, password: string) {
 }
 
 describe("LoginPage", () => {
+  it("says once that this tab followed a logout in another (F408-3)", async () => {
+    sessionStorage.setItem("clubroom:logged-out-elsewhere", "1");
+    renderLogin();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("You logged out in another tab."));
+    expect(sessionStorage.getItem("clubroom:logged-out-elsewhere")).toBeNull();
+    cleanup();
+    renderLogin();
+    expect(screen.getByRole("status").textContent).toBe("");                 // there, and empty: ready to announce
+    expect(screen.queryByText("You logged out in another tab.")).toBeNull();
+  });
+
   it("sends someone signing in to an app back to it with a full page load (E20-S05)", () => {
     const authorize = "/oauth2/authorize?response_type=code&client_id=vcr_app_x&scope=forum%3Aread";
     renderLogin(`/login?returnTo=${encodeURIComponent(authorize)}`, { id: "u-1", login: "ada" });
 
     expect(loadPage).toHaveBeenCalledWith(authorize, { replace: true });
+  });
+
+  it("tells someone only in the Piscine what Clubroom is for, as a notice, not an error (FD-10, #1309)", () => {
+    renderLogin("/login?failure=piscine");
+    // F408-3's region is always there, empty unless another tab logged out: the Piscine notice is the one with words
+    const notice = screen.getAllByRole("status").find((region) => region.textContent)!;
+    expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);
+    expect(notice.textContent).toContain("Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.");
+    expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
+    expect(screen.queryByRole("alert")).toBeNull();                                // not a fault
+    expect(screen.queryByRole("link", { name: "Can't log in?" })).toBeNull();
+  });
+
+  it("shows only the Piscine notice, even with another reason in the address", () => {
+    renderLogin("/login?failure=piscine&error=unavailable");
+    expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);   // F408-3's stays empty
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("validates the form before calling the API", async () => {
@@ -54,6 +82,16 @@ describe("LoginPage", () => {
     expect(await screen.findByText("Invalid username or password.")).toBeTruthy();
   });
 
+  it("says too many tries when the proxy's login limit answers (DZ-6), and the shared words otherwise", async () => {
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(429, { status: 429, code: "LOGIN_RATE_LIMITED" }))
+      .mockRejectedValueOnce(new ApiError(500, { status: 500 }));
+    renderLogin();
+    submit("admin", "wrong");
+    expect(await screen.findByText("Too many tries. Wait a minute and try again.")).toBeTruthy();
+    submit("admin", "wrong");
+    expect(await screen.findByText("Something went wrong on our side. Try again.")).toBeTruthy();
+  });
+
   it("logs in and goes back to the page in returnTo", async () => {
     vi.mocked(api.POST).mockResolvedValueOnce({
       data: { id: "u1", login: "admin", displayName: "Administrator", provider: "LOCAL", admin: true },
@@ -66,7 +104,18 @@ describe("LoginPage", () => {
 
   it("tells the user when Login with 42 failed", () => {
     renderLogin("/login?error");
-    expect(screen.getByRole("alert").textContent).toContain("Logging in with 42 did not complete");
+    expect(screen.getByRole("alert").textContent).toContain("Logging in with 42 didn't work. Try again, or tell us if it keeps happening.");
+  });
+
+  it("says what went wrong with 42, with its next step (FD-1, #1195)", () => {
+    renderLogin("/login?error=unavailable");
+    expect(screen.getByRole("alert").textContent).toBe("42 isn't answering right now. Try again in a few minutes. Passwords still work.");
+    expect(screen.getByRole("button", { name: "Try again with 42" })).toBeTruthy();
+    cleanup();
+    renderLogin("/login?error=linked_elsewhere");
+    expect(screen.getByRole("alert").textContent).toContain("Ask an admin to merge them.");
+    expect(screen.getByRole("link", { name: "Can't log in?" }).getAttribute("href")).toBe("/cant-log-in?what=OTHER");
+    expect(screen.getByRole("button", { name: "Log in with 42" })).toBeTruthy();   // a permanent cause: no "Try again"
   });
 
   it("goes to the code page when the account has a second factor (E23-S02)", async () => {

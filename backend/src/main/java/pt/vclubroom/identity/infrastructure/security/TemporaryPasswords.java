@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /** #1081: whether someone still signs in with a temporary password (E37-S06), asked on each of their requests. */
 @Component
-class TemporaryPasswords {
+public class TemporaryPasswords {
 
     private final JdbcTemplate jdbc;
 
@@ -14,7 +14,7 @@ class TemporaryPasswords {
         this.jdbc = jdbc;
     }
 
-    boolean mustChange(UUID userId) {
+    public boolean mustChange(UUID userId) {
         return Boolean.TRUE.equals(jdbc.query("select password_must_change from identity.users where id = ?",
             rs -> rs.next() ? rs.getBoolean(1) : null, userId));
     }

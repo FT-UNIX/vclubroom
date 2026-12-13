@@ -127,6 +127,15 @@ public class PasswordResetService {
 
     /** E37-S06: uses a sign-in link once; empty when unknown, used or expired. */
     @Transactional
+    /** #1221: whose link this is, without using it up (mail scanners open links). */
+    public java.util.Optional<UUID> peekSignInLink(String token) {
+        Instant now = clock.instant();
+        return token == null ? java.util.Optional.empty() : jdbc.queryForList("""
+            select user_id from identity.password_resets
+            where token_hash = ? and used_at is null and expires_at > ? and purpose = 'SIGN_IN'""",
+            UUID.class, hash(token), Timestamp.from(now)).stream().findFirst();
+    }
+
     public java.util.Optional<UUID> useSignInLink(String token) {
         Instant now = clock.instant();
         return token == null ? java.util.Optional.empty() : jdbc.queryForList("""

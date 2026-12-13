@@ -52,6 +52,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, ex.code(), ex.getMessage());
     }
 
+    /** #1331: 429 with Retry-After. */
+    @ExceptionHandler(TooManyTriesException.class)
+    org.springframework.http.ResponseEntity<ProblemDetail> tooManyTries(TooManyTriesException ex) {
+        return org.springframework.http.ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(org.springframework.http.HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+            .body(problem(HttpStatus.TOO_MANY_REQUESTS, ex.code(), ex.getMessage()));
+    }
+
     @ExceptionHandler(UnavailableException.class)
     ProblemDetail unavailable(UnavailableException ex) {
         return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.code(), ex.getMessage());

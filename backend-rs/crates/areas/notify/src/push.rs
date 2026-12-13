@@ -276,6 +276,12 @@ fn tag(kind: Type, data: &Value, notification: Uuid) -> String {
     }
 }
 
+/// #1257: an event's reminder, change, cancellation or new host replaces the push before it under the same tag (the tray
+/// stays tidy) but still sounds, so a same-day "Moved" or "Cancelled" isn't silent.
+const fn renotify(kind: Type) -> bool {
+    matches!(kind, Type::EventReminder | Type::EventUpdated | Type::EventCancelled | Type::EventHostChanged)
+}
+
 /// The first [`BODY_CHARS`] characters, with an ellipsis when cut.
 fn first_chars(text: &str) -> String {
     let mut out: String = text.chars().take(BODY_CHARS).collect();
@@ -345,7 +351,7 @@ pub async fn queue(
             "link": draft.link,
             "tag": tag(draft.kind, &draft.data, *notification),
             "icon": icon,
-            "renotify": false,
+            "renotify": renotify(draft.kind),
             "type": draft.kind.name(),
             "notificationId": notification,
         });
@@ -715,6 +721,16 @@ mod tests {
         assert_eq!(tag(Type::NewComment, &json!({"postId": "p1"}), n), "post:p1");
         assert_eq!(tag(Type::FriendRequestReceived, &json!({}), n), "friend");
         assert_eq!(tag(Type::ClubApproved, &json!({"clubId": "c"}), n), format!("n:{n}"));
+    }
+
+    #[test]
+    fn event_changes_replace_the_last_push_with_a_sound() {
+        for kind in [Type::EventReminder, Type::EventUpdated, Type::EventCancelled, Type::EventHostChanged] {
+            assert!(renotify(kind), "{kind:?}");
+        }
+        assert!(
+            !renotify(Type::NewComment) && !renotify(Type::EventScheduled) && !renotify(Type::FriendRequestReceived)
+        );
     }
 
     #[test]

@@ -12,6 +12,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
+import { useUndoable } from "@/shared/ui/useUndoable";
 
 /**
  * A group's people (E27-S03): anyone adds a friend, whoever started it removes people, anyone renames it or leaves.
@@ -30,10 +31,11 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const [description, setDescription] = useState(conversation.description ?? "");
   const [pickerKey, setPickerKey] = useState(0);
   const act = useGroupAction(id);
+  const undo = useUndoable();                        // DC-1: removing a person or the picture goes at once, with Undo
   const { data: friends } = useFriends();
   const navigate = useNavigate();
-  const people = conversation.people ?? [];
-  const inIt = new Set(people.map((p) => p.id));
+  const people = (conversation.people ?? []).filter((p) => !undo.isHidden(`person:${p.id}`));
+  const inIt = new Set((conversation.people ?? []).map((p) => p.id));     // someone waiting to be removed isn't addable yet
   const addable = (Array.isArray(friends) ? friends : []).filter((f) => f.person?.id && !inIt.has(f.person.id));
   const creator = !!meId && conversation.createdBy === meId;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
@@ -63,11 +65,12 @@ export function GroupPanel({ conversation, meId, trigger }: {
           </form>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Picture</legend>
-            {conversation.picture?.url && (
+            {conversation.picture?.url && !undo.isHidden("picture") && (
               <div className="flex items-center gap-3">
                 <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-lg object-cover" />
                 <Button type="button" variant="outline" size="sm" disabled={act.isPending}
-                        onClick={() => run({ kind: "picture", mediaId: null }, "Picture removed.")}>Remove</Button>
+                        onClick={() => undo.run("picture", { message: "Picture removed.",
+                          commit: () => act.mutateAsync({ kind: "picture", mediaId: null }) })}>Remove</Button>
               </div>
             )}
             <MediaPicker key={pickerKey} purpose="GROUP_PICTURE" accept="image/*" max={1}
@@ -89,7 +92,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 </span>
                 {creator && (
                   <Button variant="ghost" size="sm" disabled={act.isPending}
-                          onClick={() => run({ kind: "remove", userId: p.id ?? "" }, `${p.displayName ?? p.login} was removed.`)}>Remove</Button>
+                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`,
+                            commit: () => act.mutateAsync({ kind: "remove", userId: p.id ?? "" }) })}>Remove</Button>
                 )}
               </li>
             ))}
@@ -97,7 +101,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
           {addable.length > 0 && people.length + 1 < 20 && (
             <div className="space-y-2">
               <p className="text-sm font-medium">Add a friend</p>
-              <ul aria-label="Friends to add" className="max-h-40 divide-y overflow-y-auto rounded-lg border">
+              <ul aria-label="Friends to add" className="divide-y rounded-lg border [@media(min-height:500px)]:max-h-40 [@media(min-height:500px)]:overflow-y-auto">
                 {addable.map((f) => (
                   <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
                     <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>

@@ -116,16 +116,9 @@ async fn run(roles: Roles) -> Result<(), String> {
     let me = platform::heartbeat::Me::from_vars(var, roles.names());
     let signals = me.signals.clone();
     tasks.spawn(platform::heartbeat::beat_periodically(heartbeat_redis, me, stopped(stopping.clone())));
-    // The media role's tasks: the only backend-rs role with a way out to the internet (ARCHITECTURE.md §15).
     if roles.has(Role::Media) {
-        let icons = platform::egress::Egress::new(social::icon_fetch::USER_AGENT)
-            .map_err(|e| format!("couldn't set up TLS for link icons: {e}"))?;
-        tasks.spawn(social::link_icons::run_periodically(pool.clone(), icons, stopped(stopping.clone())));
         let objects = state.objects.clone().ok_or("the media role has no object store")?;
-        tasks.spawn(media::uploads::clean_up_periodically(pool.clone(), objects.clone(), stopped(stopping.clone())));
-        tasks.spawn(media::uploads::report_storage_periodically(objects.clone(), signals, stopped(stopping.clone())));
-        tasks.spawn(media::sizes::consume(pool.clone(), objects, outbox.clone(), stopped(stopping.clone())));
-        tracing::info!("media: link icons, orphaned uploads, the buckets, storage's health and measuring uploads");
+        spawn_media(&mut tasks, &pool, objects, &outbox, signals, &stopping)?;
     }
     spawn_senders(&mut tasks, &roles, &pool, var, &stopping);
     // The worker role's tasks. Each is safe on several instances at once.
@@ -164,6 +157,34 @@ async fn run(roles: Roles) -> Result<(), String> {
     let _ = tokio::time::timeout(Duration::from_secs(10), tasks.join_all()).await;
     pool.close().await;
     tracing::info!("stopped");
+    Ok(())
+}
+
+/// The media role's tasks: the only backend-rs role with a way out to the internet (ARCHITECTURE.md §15).
+fn spawn_media(
+    tasks: &mut tokio::task::JoinSet<()>,
+    pool: &platform::db::PgPool,
+    objects: platform::objects::ObjectStore,
+    outbox: &platform::outbox::OutboxConfig,
+    signals: platform::heartbeat::Signals,
+    stopping: &tokio::sync::watch::Receiver<bool>,
+) -> Result<(), String> {
+    let stopped = || {
+        let mut rx = stopping.clone();
+        async move {
+            let _ = rx.wait_for(|s| *s).await;
+        }
+    };
+    let icons = platform::egress::Egress::new(social::icon_fetch::USER_AGENT)
+        .map_err(|e| format!("couldn't set up TLS for link icons: {e}"))?;
+    tasks.spawn(social::link_icons::run_periodically(pool.clone(), icons, stopped()));
+    tasks.spawn(media::uploads::clean_up_periodically(pool.clone(), objects.clone(), stopped()));
+    tasks.spawn(media::uploads::report_storage_periodically(objects.clone(), signals.clone(), stopped()));
+    tasks.spawn(media::sizes::consume(pool.clone(), objects, outbox.clone(), stopped()));
+    tasks.spawn(media::retention::purge_periodically(pool.clone(), signals, stopped())); // #1227
+    tracing::info!(
+        "media: link icons, orphaned uploads, the buckets, storage's health, measuring uploads and the daily purge"
+    );
     Ok(())
 }
 

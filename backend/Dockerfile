@@ -4,10 +4,12 @@ FROM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /workspace
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN --mount=type=cache,target=/root/.m2 chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+# The dependencies go into this layer, not a cache mount: CI restores layers from its cache, never cache mounts,
+# so with a mount every CI build that changed src/ downloaded them all again (#848).
+RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
 COPY src src
 # Spring Boot's repackaged jar (the plain one is *.jar.original), split into layers: application.jar + lib/.
-RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q package -DskipTests \
+RUN ./mvnw -B -q package -DskipTests \
  && cp target/*.jar application.jar \
  && java -Djarmode=tools -jar application.jar extract --layers --launcher --destination extracted
 
