@@ -70,7 +70,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                         onClick={() => run({ kind: "picture", mediaId: null }, "Picture removed.")}>Remove</Button>
               </div>
             )}
-            <MediaPicker key={pickerKey} purpose="GROUP_PICTURE" accept="image/*" max={1}
+            <MediaPicker key={pickerKey} purpose="GROUP_PICTURE" max={1}
                          onChange={(ids) => {
                            if (!ids[0]) return;
                            act.mutate({ kind: "picture", mediaId: ids[0] }, {
