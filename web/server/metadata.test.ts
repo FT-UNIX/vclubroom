@@ -8,7 +8,7 @@ describe("share previews (E43-S04, NX-4)", () => {
     expect(meta.openGraph).toMatchObject({ title: "Chess Club · Clubroom", description: "We play.", siteName: "Clubroom" });
     expect(meta.twitter).toMatchObject({ card: "summary_large_image" });
     expect(pageMetadata(null, "x").title).toBe("Clubroom");
-    expect(JSON.stringify(meta.openGraph)).toContain("/opengraph-image");          // the site's preview image
+    expect(meta.openGraph).toMatchObject({ images: [{ url: "/share-card.png", width: 1200, height: 630, alt: "Clubroom" }] });   // the share card (#1128)
     expect(pageMetadata("Chess Club", "x", { ownImage: true }).openGraph).not.toHaveProperty("images");   // its own file
   });
 

@@ -46,10 +46,21 @@ export function useRevokeInviteLink(clubId: string) {
   });
 }
 
-export function useInviteLinkPreview(token: string) {
+export function useInviteLinkPreview(token: string, enabled = true) {
   return useQuery({
     queryKey: membershipKeys.inviteLink(token),
     queryFn: async () => (await api.GET("/api/invite-links/{token}", { params: { path: { token } } })).data as InviteLinkPreview,
+    retry: false,
+    enabled,
+  });
+}
+
+/** #1128: an invite link for a visitor who isn't logged in: what may be shown of the club, never who sent it. */
+export function usePublicInvite(token: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...membershipKeys.inviteLink(token), "public"] as const,
+    queryFn: async () => (await api.GET("/api/public/invites/{token}", { params: { path: { token } } })).data!,
+    enabled,
     retry: false,
   });
 }
