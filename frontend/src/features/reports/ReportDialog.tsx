@@ -9,6 +9,7 @@ import { type ReportReason, type ReportTarget, useFileReport } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { WHAT } from "./ReportButton";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { toastError } from "@/shared/ui/toastError";
 
 const REASONS: { value: ReportReason; label: string }[] = [
   { value: "SPAM", label: "Spam or advertising" },
@@ -35,7 +36,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
       onSuccess: () => { setOpen(false); toast.success("Thanks for telling us. The people who look after this will review it."); },
       onError: (error) => {
         if (error instanceof ApiError && error.code === "ALREADY_REPORTED") { setOpen(false); toast.info?.(error.message); return; }
-        toast.error(error.message);
+        toastError(error, "send the report");
       },
     });
   }

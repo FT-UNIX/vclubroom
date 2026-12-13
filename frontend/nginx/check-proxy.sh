@@ -8,13 +8,22 @@
 # - login attempts are counted per IPv4 address and per IPv6 /64 (#1165);
 # - link-preview bots opening an invite get the backend's preview head, people get the page (#1128);
 # - the sign-in bridge (/_vc/whoami) is told the request it's about by nginx, never by the visitor (#1188): a stub on
-#   8080, where the Java and Rust upstreams point here, logs what reaches it.
+#   8080, where the Java and Rust upstreams point here, logs what reaches it;
+# - stored files stay inert (#1492): a public read reaches storage with no query (storage would honour
+#   response-content-type and response-content-disposition), uploads and presigned reads keep theirs, and both media
+#   locations answer with the sandbox CSP, Content-Disposition inline and nosniff.
 set -eu
 cat > /etc/nginx/conf.d/zz-storage-stub.conf <<'CONF'
 server {
     listen 8333;
     client_max_body_size 0;
-    location / { return 200; }
+    # Says what query reached it, and asks for a download, as storage would when told to (#1492)
+    location / {
+        default_type image/png;
+        add_header X-Stub-Args "$args" always;
+        add_header Content-Disposition "attachment" always;
+        return 200 "stored";
+    }
 }
 # The backend, saying which address it was asked for (its own log off: only the proxy's masked one is read back).
 # Its /internal/whoami logs what the sign-in bridge hears (#1188); one server, as nginx serves only the first on a port.
@@ -67,6 +76,24 @@ policy() {   # policy <path> <expected Referrer-Policy>
     if [ "$got" = "$2" ]; then echo "ok   $1 Referrer-Policy: $got"; else fail "$1 Referrer-Policy: \"$got\", expected \"$2\""; fi
 }
 policy "/reset-password?token=x" "no-referrer"
+
+# Stored files stay inert (#1492)
+media() {   # media <method> <path> <expected query at storage>
+    if [ "$1" = HEAD ]; then how=-I; else how="-X $1"; fi
+    headers=$(curl -s -o /dev/null -D - $how "http://127.0.0.1$2" | tr -d '\r')
+    field() { echo "$headers" | grep -i "^$1: " | head -1 | cut -d' ' -f2-; }
+    args=$(field X-Stub-Args) type=$(field Content-Type) csp=$(field Content-Security-Policy)
+    disposition=$(field Content-Disposition) sniff=$(field X-Content-Type-Options)
+    if [ "$args" != "$3" ]; then fail "$1 $2: storage got \"$args\", expected \"$3\""
+    elif [ "$type" != "image/png" ]; then fail "$1 $2: Content-Type \"$type\""
+    elif ! echo "$csp" | grep -q "default-src 'none'.*sandbox"; then fail "$1 $2: CSP \"$csp\""
+    elif [ "$disposition" != "inline" ] || [ "$sniff" != "nosniff" ]; then fail "$1 $2: \"$disposition\" \"$sniff\""
+    else echo "ok   $1 $2: storage got \"$args\", inert"; fi
+}
+media GET  "/media-public/club_avatar/x?response-content-type=text/html&response-content-disposition=attachment" ""
+media HEAD "/media-public/club_avatar/x?response-content-type=text/html" ""
+media PUT  "/media-public/club_avatar/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
+media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
 
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log

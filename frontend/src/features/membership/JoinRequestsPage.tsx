@@ -10,6 +10,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembership } from "./api";
 import { can } from "./can";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
@@ -42,14 +43,14 @@ export function JoinRequestsPage() {
   function onDecide(request: JoinRequest, approve: boolean) {
     const name = request.requester?.displayName ?? "This student";
     if (!approve) {
-      undo.run(request.id ?? "", {
+      undo.run(request.id ?? "", { action: "decline the request",
         message: `Request from ${name} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
       });
       return;
     }
     decide.mutate({ requestId: request.id ?? "", approve }, {
       onSuccess: () => toast.success(`${name} is now a member.`),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "answer the request"),
     });
   }
 

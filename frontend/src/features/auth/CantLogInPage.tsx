@@ -9,6 +9,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { ApiError } from "@/shared/api/errors";
 
 const WHAT = [
   ["NEW_FORTY_TWO_LOGIN", "I'm new and Log in with 42 doesn't work"],
@@ -22,7 +23,7 @@ const WHAT = [
 /** /cant-log-in (E37-S06): a support ticket for someone who can't sign in; the team answers by email. */
 export function CantLogInPage() {
   const [params] = useSearchParams();
-  // FD-1: Log in's "Can't log in?" comes with the reason that fits what went wrong
+  // FD-1, HR-6: Log in's "Can't log in?" and a public page's "Tell us about it" come with the reason that fits
   const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";
   const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: chosen as string, proof: "" });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
@@ -34,7 +35,7 @@ export function CantLogInPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Can't log in</CardTitle>
-          <CardDescription>Tell us who you are and what happened. We'll get back to you by email, usually within a day.</CardDescription>
+          <CardDescription>Tell us who you are and what happened. We'll get back to you by email, usually within 2 days.</CardDescription>
         </CardHeader>
         <CardContent>
           {send.isSuccess ? (
@@ -63,7 +64,7 @@ export function CantLogInPage() {
               <Field>
                 <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
                 <Input id="cli-email" type="email" required autoComplete="email" value={form.email} onChange={set("email")} maxLength={320} />
-                <p className="text-xs text-muted-foreground">We only use it to answer this ticket.</p>
+                <p className="text-xs text-muted-foreground">We only use it to answer this request.</p>
               </Field>
               <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
                 {WHAT.map(([value, label]) => <RadioOption key={value} value={value} label={label} />)}
@@ -76,7 +77,13 @@ export function CantLogInPage() {
                 {long && textLength(form.proof) > 2000 && <span id="cli-proof-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(form.proof), 2000)}</span>}
                 <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
               </Field>
-              {send.isError && <p role="alert" className="text-sm text-destructive">{send.error.message}</p>}
+              {send.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {/* HQ-1: from Can't log in the answer comes by email */}
+                  {send.error instanceof ApiError && send.error.code === "TOO_MANY_TICKETS"
+                    ? "You've already sent 3 requests today. We'll answer them by email." : send.error.message}
+                </p>
+              )}
               <Button type="submit" className="w-full" disabled={!form.email.trim() || send.isPending}>Send</Button>
             </form>
           )}

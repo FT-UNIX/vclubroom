@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { UsersPage } from "./UsersPage";
 
@@ -57,6 +58,7 @@ describe("UsersPage", () => {
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
       { params: { path: { userId: "u-nina" } }, body: { platformRole: "ADMIN", status: undefined, reason: "Runs the welcome week" } }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith("Nina Partner is an admin.");
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Disable" }));
     const disabling = await screen.findByRole("dialog");
@@ -76,6 +78,7 @@ describe("UsersPage", () => {
     fireEvent.click(within(enabling).getByRole("button", { name: "Enable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
       { params: { path: { userId: "u-sam" } }, body: { platformRole: undefined, status: "ACTIVE", reason: "Disabled by mistake" } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Sam Student can log in again."));   // #1064: says it's done
   });
 
   it("creates a local account with a generated temporary password", async () => {
@@ -85,7 +88,7 @@ describe("UsersPage", () => {
     const dialog = await screen.findByRole("dialog");
     const password = (within(dialog).getByLabelText("Temporary password") as HTMLInputElement).value;
     expect(password).toHaveLength(14);
-    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "Omar" } });
+    fireEvent.change(within(dialog).getByLabelText("Clubroom name"), { target: { value: "Omar" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
 
@@ -97,7 +100,7 @@ describe("UsersPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "omar" } });
+    fireEvent.change(within(dialog).getByLabelText("Clubroom name"), { target: { value: "omar" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
     fireEvent.click(within(dialog).getByRole("switch", { name: "Admin" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
@@ -117,7 +120,7 @@ describe("UsersPage", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "ana" } });
+    fireEvent.change(within(dialog).getByLabelText("Clubroom name"), { target: { value: "ana" } });
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Ana Silva" } });
     fireEvent.change(within(dialog).getByLabelText("Their 42 login (optional)"), { target: { value: "ASilva" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
@@ -130,7 +133,7 @@ describe("UsersPage", () => {
     vi.mocked(api.POST).mockResolvedValue({ data: { method: "TEMPORARY_PASSWORD", temporaryPassword: "temp-pass-1" } } as never);
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Restore access" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Help request (optional)"), { target: { value: "T-12" } });
+    fireEvent.change(within(dialog).getByLabelText("Request (optional)"), { target: { value: "T-12" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Set a temporary password" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Set temporary password" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/restore-access",

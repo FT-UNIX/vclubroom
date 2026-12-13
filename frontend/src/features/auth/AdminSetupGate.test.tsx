@@ -27,7 +27,7 @@ it("keeps an admin's new recovery codes on screen when 'me' is refetched before 
   render(<QueryClientProvider client={client}>{at(<RequireAuth>admin console</RequireAuth>)}</QueryClientProvider>);
 
   fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "secret" } });   // #376
-  fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
+  fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor login" }));
   await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor", { body: { password: "secret" } }));
   fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
@@ -54,7 +54,7 @@ it("moves on after 'I've saved them' even while 'me' still says a setup is neede
   render(<QueryClientProvider client={client}>{at(<RequireAuth>the consent page</RequireAuth>)}</QueryClientProvider>);
 
   fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "secret" } });
-  fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
+  fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor login" }));
   fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
   fireEvent.click(await screen.findByRole("button", { name: "I've saved them" }));

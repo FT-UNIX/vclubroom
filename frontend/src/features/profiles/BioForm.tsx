@@ -6,6 +6,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Textarea } from "@/shared/ui/textarea";
 import { useChangeBio, useProfile } from "./api";
 import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { toastError } from "@/shared/ui/toastError";
 
 const MAX = 500;
 
@@ -24,7 +25,7 @@ export function BioForm({ login }: { login: string }) {
       event.preventDefault();
       // PP-1 (PT-31, as FM-1): Save stays enabled; over the limit it says so at the field instead of sending
       if (tooLong) { setLong(true); document.getElementById("bio")?.focus(); return; }
-      change.mutate(bio, { onSuccess: () => toast.success("Profile saved."), onError: (error) => toast.error(error.message) });
+      change.mutate(bio, { onSuccess: () => toast.success("Bio saved."), onError: (error) => toastError(error, "save your bio") });
     }}>
       <Field>
         <FieldLabel htmlFor="bio">About you</FieldLabel>
