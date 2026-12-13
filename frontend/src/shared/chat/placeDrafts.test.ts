@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { readDraft, readReply, writeDraft, writeReply } from "./placeDrafts";
 
@@ -31,6 +31,19 @@ describe("placeDrafts (F408-1)", () => {
     expect(readReply("c1")).toBe(7);                     // a draft saved before this change still finds its message
     writeReply("c1", null);
     expect(readReply("c1")).toBeNull();
+  });
+
+  it("rewrites a reply draft saved whole before #1436 to its message's id, once, at the first read", async () => {
+    sessionStorage.setItem("clubroom:u:ada:reply.c7", JSON.stringify({ id: 12, body: "secret", author: { displayName: "Bea" } }));
+    sessionStorage.setItem("clubroom:u:ada:reply.c8", "not json");
+    vi.resetModules();
+    const fresh = await import("./placeDrafts");
+    const signed = await import("@/shared/lib/signedInAs");
+    signed.setSignedInAs("cy");                                  // anyone's first read sweeps the whole tab
+    fresh.readDraft("c1");
+    expect(sessionStorage.getItem("clubroom:u:ada:reply.c7")).toBe("12");
+    expect(sessionStorage.getItem("clubroom:u:ada:reply.c8")).toBeNull();
+    signed.setSignedInAs(undefined);
   });
 
   it("keeps nothing while nobody is logged in", () => {

@@ -10,7 +10,10 @@ import { personalKey } from "@/shared/lib/signedInAs";
 const DRAFT = "draft.";
 const REPLY = "reply.";
 
-/** Before F408-1 drafts were keyed by place alone: nobody's now, so they go. */
+/**
+ * Once per page: before F408-1 drafts were keyed by place alone, nobody's now, so they go. And before #1436 a reply
+ * draft kept the whole message (its text, its author) as JSON: it's rewritten to the message's id, or goes.
+ */
 let swept = false;
 function sweepUnowned() {
   if (swept) return;
@@ -19,8 +22,25 @@ function sweepUnowned() {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const key = sessionStorage.key(i);
       if (key?.startsWith("clubroom.draft.") || key?.startsWith("clubroom.reply.")) sessionStorage.removeItem(key);
+      else if (key && /^clubroom:u:[^:]+:reply\./.test(key)) {
+        const saved = sessionStorage.getItem(key) ?? "";
+        if (/^\d+$/.test(saved)) continue;
+        const id = replyId(saved);
+        if (id === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, String(id));
+      }
     }
   } catch { /* storage off */ }
+}
+
+/** The replied message's id in a saved reply: a bare id, or (from before #1436) the whole message as JSON. */
+function replyId(saved: string): number | null {
+  try {
+    const value: unknown = JSON.parse(saved);
+    const id = typeof value === "object" && value !== null ? (value as { id?: unknown }).id : value;
+    return typeof id === "number" && Number.isFinite(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 function read(name: string): string | null {
@@ -48,14 +68,7 @@ export const writeDraft = (place: string | undefined, body: string) => { if (pla
  */
 export function readReply(place: string | undefined): number | null {
   const saved = place ? read(REPLY + place) : null;
-  if (!saved) return null;
-  try {
-    const value: unknown = JSON.parse(saved);
-    const id = typeof value === "object" && value !== null ? (value as { id?: unknown }).id : value;
-    return typeof id === "number" && Number.isFinite(id) ? id : null;
-  } catch {
-    return null;
-  }
+  return saved ? replyId(saved) : null;
 }
 export const writeReply = (place: string | undefined, messageId: number | null | undefined) => {
   if (place) write(REPLY + place, typeof messageId === "number" ? String(messageId) : null);
