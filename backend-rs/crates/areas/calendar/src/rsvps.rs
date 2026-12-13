@@ -158,6 +158,50 @@ fn java_case_insensitive(a: &str, b: &str) -> Ordering {
     a.encode_utf16().map(fold).cmp(b.encode_utf16().map(fold))
 }
 
+/// How many of the first answers [`upcoming_in_club`] lists.
+pub const FIRST: i64 = 3;
+
+/// My GOING and INTERESTED answers to the club's scheduled events still to come: what leaving the club removes, as
+/// the hosts see it (`bridge::member_left` deletes every answer to a future event; a `NOT_GOING` one changes nothing
+/// anyone sees, and a cancelled event has no hosts waiting). Soonest first.
+///
+/// # Errors
+/// The database's.
+pub async fn upcoming_in_club(
+    conn: &mut PgConnection,
+    user: Uuid,
+    club: Uuid,
+    now: OffsetDateTime,
+) -> Result<crate::http::MyUpcomingRsvps, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT e.id, e.title, e.starts_at, r.status, count(*) OVER () AS "total!"
+           FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id
+           WHERE r.user_id = $1 AND e.club_id = $2 AND e.status = 'SCHEDULED' AND e.starts_at > $3
+             AND r.status IN ('GOING', 'INTERESTED')
+           ORDER BY e.starts_at, e.id
+           LIMIT $4"#,
+        user,
+        club,
+        now,
+        FIRST
+    )
+    .fetch_all(conn)
+    .await?;
+    let count = rows.first().map_or(0, |r| r.total);
+    let first = rows
+        .into_iter()
+        .filter_map(|r| {
+            Some(crate::http::UpcomingRsvp {
+                event_id: r.id,
+                title: r.title,
+                starts_at: r.starts_at,
+                status: Answer::parse(&r.status)?,
+            })
+        })
+        .collect();
+    Ok(crate::http::MyUpcomingRsvps { count, first })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -114,6 +114,7 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/events/{eventId}/attendees", EventsRead, attendees)
         .put("/api/events/{eventId}/rsvp", EventsWrite, answer)
         .delete("/api/events/{eventId}/rsvp", EventsWrite, withdraw)
+        .get("/api/clubs/{clubId}/my-upcoming-rsvps", EventsRead, my_upcoming_rsvps)
         .get("/api/me/calendar-feed", EventsRead, my_feed)
         .post("/api/me/calendar-feed", EventsWrite, new_feed)
         .delete("/api/me/calendar-feed", EventsWrite, drop_feed)
@@ -244,6 +245,16 @@ async fn withdraw(
     let view = events::get(&mut tx, &state.public_files, actor, id, now).await?;
     tx.commit().await?;
     Ok(Json(view))
+}
+
+/// What leaving the club would remove from my calendar (#985): zero for a club I never answered in, or none at all.
+async fn my_upcoming_rsvps(
+    State(state): State<AppState>,
+    Me(me): Me,
+    PathParam(club): PathParam<Uuid>,
+) -> Answer<http::MyUpcomingRsvps> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(rsvps::upcoming_in_club(&mut conn, me.0, club, OffsetDateTime::now_utc()).await?))
 }
 
 async fn my_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::CalendarFeed> {

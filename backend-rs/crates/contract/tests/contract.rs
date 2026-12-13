@@ -15,6 +15,8 @@ mod emoji;
 mod forum;
 #[path = "scenarios/goals.rs"]
 mod goals;
+#[path = "scenarios/leaving.rs"]
+mod leaving;
 #[path = "scenarios/media.rs"]
 mod media;
 #[path = "scenarios/moderation.rs"]

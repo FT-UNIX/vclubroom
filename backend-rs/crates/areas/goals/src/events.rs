@@ -89,3 +89,36 @@ pub async fn member_left(pool: &PgPool, left: MemberLeft) -> Result<(), sqlx::Er
     .await?;
     tx.commit().await
 }
+
+/// How many of the first goals [`progress_in_club`] lists.
+pub const FIRST: i64 = 3;
+
+/// The club's goals where I have something [`member_left`] removes: ticked items of my own, check-ins, or a join.
+/// Archived goals too, as leaving removes theirs as well. Newest first.
+///
+/// # Errors
+/// The database's.
+pub async fn progress_in_club(
+    conn: &mut PgConnection,
+    user: Uuid,
+    club: Uuid,
+) -> Result<crate::http::MyGoalProgress, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT g.id, g.title, count(*) OVER () AS "total!" FROM goals.goals g
+           WHERE g.club_id = $2 AND (
+                 EXISTS (SELECT 1 FROM goals.progress p JOIN goals.items i ON i.id = p.item_id
+                         WHERE i.goal_id = g.id AND p.user_id = $1)
+              OR EXISTS (SELECT 1 FROM goals.checkins c WHERE c.goal_id = g.id AND c.user_id = $1)
+              OR EXISTS (SELECT 1 FROM goals.joins j WHERE j.goal_id = g.id AND j.user_id = $1))
+           ORDER BY g.created_at DESC, g.id
+           LIMIT $3"#,
+        user,
+        club,
+        FIRST
+    )
+    .fetch_all(conn)
+    .await?;
+    let count = rows.first().map_or(0, |r| r.total);
+    let first = rows.into_iter().map(|r| crate::http::GoalRef { goal_id: r.id, title: r.title }).collect();
+    Ok(crate::http::MyGoalProgress { count, first })
+}

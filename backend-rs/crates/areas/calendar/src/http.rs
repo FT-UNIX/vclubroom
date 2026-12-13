@@ -375,3 +375,22 @@ mod tests {
         assert!(!web_address_or_empty(" https://a") && !web_address_or_empty("HTTPS://a"));
     }
 }
+
+/// What leaving a club would remove from the calendar (E81-S15, #985): my answers to its events still to come, how
+/// many and the first few, soonest first.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyUpcomingRsvps {
+    pub count: i64,
+    pub first: Vec<UpcomingRsvp>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpcomingRsvp {
+    pub event_id: Uuid,
+    pub title: String,
+    #[serde(with = "platform::instant")]
+    pub starts_at: OffsetDateTime,
+    pub status: Answer,
+}
