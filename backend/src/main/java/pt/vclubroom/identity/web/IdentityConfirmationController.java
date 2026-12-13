@@ -1,0 +1,87 @@
+package pt.vclubroom.identity.web;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import pt.vclubroom.identity.application.IdentityConfirmation;
+import pt.vclubroom.identity.application.SessionRevocationService;
+import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
+import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.security.AuthenticatedUser;
+
+/**
+ * #1188 (SD-1, SD-2): confirming it's you on this session, and logging out every other one. Sessions only (the
+ * scope check lists both as not for tokens).
+ */
+@RestController
+class IdentityConfirmationController {
+
+    private final IdentityConfirmation confirmation;
+    private final SessionRevocationService sessions;
+    private final Clock clock;
+
+    IdentityConfirmationController(IdentityConfirmation confirmation, SessionRevocationService sessions,
+                                   Clock clock) {
+        this.confirmation = confirmation;
+        this.sessions = sessions;
+        this.clock = clock;
+    }
+
+    record Proof(String password, String code) { }
+
+    @PostMapping("/api/me/confirm-identity")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void confirm(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody Proof proof, HttpServletRequest http) {
+        confirmation.confirm(me.userId(), proof == null ? null : proof.password(), proof == null ? null : proof.code());
+        http.getSession().setAttribute(SecondFactorSessions.CONFIRMED_AT, clock.instant());
+    }
+
+    record LoggedOut(int loggedOut) { }
+
+    /** SD-1: "Log out other devices", for everyone; this browser stays. Behind the SD-2 check. */
+    @PostMapping("/api/me/sessions/log-out-others")
+    LoggedOut logOutOthers(@AuthenticationPrincipal AuthenticatedUser me, HttpServletRequest http) {
+        confirmation.requireFresh(lastProof(http));
+        int gone = sessions.revokeAllExcept(me.userId(), currentId(http));
+        if (gone > 0) {
+            confirmation.tell(me.userId(), "OTHER_DEVICES_LOGGED_OUT", null);
+        }
+        return new LoggedOut(gone);
+    }
+
+    /** SD-1's "Your sessions": this browser first, then by last activity. */
+    @GetMapping("/api/me/sessions")
+    List<SessionRevocationService.SessionView> list(@AuthenticationPrincipal AuthenticatedUser me, HttpServletRequest http) {
+        return sessions.list(me.userId(), currentId(http));
+    }
+
+    /** Logs one of my browsers out (its row's Log out). */
+    @DeleteMapping("/api/me/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void end(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("id") String id) {
+        if (!sessions.end(me.userId(), id)) {
+            throw new NotFoundException("SESSION_NOT_FOUND", "That session already ended.");
+        }
+    }
+
+    private static String currentId(HttpServletRequest http) {
+        HttpSession session = http.getSession(false);
+        return session == null ? null : session.getId();
+    }
+
+    /** The later of this session's sign-in and its last confirmation. */
+    static Instant lastProof(HttpServletRequest http) {
+        return SecondFactorSessions.lastProof(http.getSession(false));
+    }
+}

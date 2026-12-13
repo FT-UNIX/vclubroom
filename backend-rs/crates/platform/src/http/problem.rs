@@ -91,6 +91,10 @@ pub enum EdgeError {
     /// 429, with `Retry-After`.
     #[error("rate limited")]
     RateLimited(Decision),
+    /// 403: something sensitive, and this session's last proof (a sign-in or a confirmation) is over 10 minutes old
+    /// (#1188, SD-2): `POST /api/me/confirm-identity` first. Java's `IdentityConfirmation` says the same.
+    #[error("sign in again")]
+    SignInAgain,
     /// 500: nginx's headers made no sense (W4: a problem, not `/error`).
     #[error("{0}")]
     BridgeBroken(BridgeFault),
@@ -150,6 +154,10 @@ impl IntoResponse for EdgeError {
                     format!("Too many requests. Try again in {} s.", decision.retry_after_seconds),
                 ),
                 Some((header::RETRY_AFTER, decision.retry_after_seconds.to_string())),
+            ),
+            Self::SignInAgain => (
+                Problem::new(403, "SIGN_IN_AGAIN", "Confirm it's you first: enter your password or a two-factor code."),
+                None,
             ),
             Self::BridgeBroken(fault) => {
                 tracing::error!(%fault, "refusing the request: the sign-in bridge is misconfigured");

@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use clubs::Actor;
 use domain::problem::Problem;
 use platform::AppState;
-use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
+use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, RecentProof, Scope, bad_parameter};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -304,10 +304,27 @@ async fn my_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::Cale
     Ok(Json(http::CalendarFeed { url: None, created_at }))
 }
 
-/// Makes or replaces my feed: the old URL stops working.
-async fn new_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::CalendarFeed> {
+/// Makes or replaces my feed: the old URL stops working. The only time its link is shown, so it asks for a recent
+/// sign-in or confirmation first, and tells its person (#1188, SD-2): the link is a key to their calendar.
+async fn new_feed(State(state): State<AppState>, Me(me): Me, _fresh: RecentProof) -> Answer<http::CalendarFeed> {
     let now = OffsetDateTime::now_utc();
-    let token = feeds::rotate(&state.pool, me.0, now).await?;
+    let mut tx = state.pool.begin().await?;
+    let token = feeds::rotate(&mut *tx, me.0, now).await?;
+    let draft = notify::Draft {
+        kind: notify::Type::SignInMethodChanged,
+        title: "A new calendar feed link was made".to_owned(),
+        body: Some(
+            "Any earlier link stopped working. If this wasn't you, turn the feed off in Settings and tell us through \
+             Help & feedback."
+                .to_owned(),
+        ),
+        link: Some("/settings/calendar".to_owned()),
+        data: serde_json::json!({ "change": "CALENDAR_FEED_RESET" }),
+        dedup_key: format!("CALENDAR_FEED_RESET:{}:{}", me.0, now.unix_timestamp_nanos() / 1000),
+    };
+    let request = notify::Request { draft, recipients: vec![me.0], actor_id: None, through_busy: false };
+    notify::dispatch::request(&mut tx, &request).await?;
+    tx.commit().await?;
     let created_at = feeds::created_at(&state.pool, me.0).await?;
     let url = format!("{}/ical/feeds/{token}.ics", state.public_url);
     Ok(Json(http::CalendarFeed { url: Some(url), created_at }))

@@ -116,6 +116,22 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** #1188 (SD-2, DE-1): something sensitive done from a session, so a stranger's never goes unnoticed. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.SecurityActionTaken e) {
+        String what = switch (e.action()) {
+            case "TOKEN_CREATED" -> "New token '" + e.name() + "' created";
+            case "OTHER_DEVICES_LOGGED_OUT" -> "Your other devices were logged out";
+            case "CALENDAR_FEED_RESET" -> "A new calendar feed link was made";
+            default -> "Your account's security settings changed";
+        };
+        dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
+            "This happened on " + day.format(e.at()) + ". If it wasn't you, tell us now through Help & feedback.",
+            "TOKEN_CREATED".equals(e.action()) ? AppLinks.tokenSettings() : AppLinks.securitySettings(),
+            Map.of("change", e.action()), "SECURITY_ACTION:" + e.userId() + ":" + e.action() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
     /** U-15: copy from the design lead. */
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.ClubroomNameNotice e) {
