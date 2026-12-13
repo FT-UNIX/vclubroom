@@ -93,6 +93,7 @@ describe("PreferencesForm", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-preferences",
       { body: [{ type: "NEW_POST", inApp: true, email: true }] }));
     expect(await screen.findByText("Changed")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Saved.");                  // PU-4: said politely
   });
 
   it("puts a switch back when the server refuses", async () => {
@@ -101,7 +102,7 @@ describe("PreferencesForm", () => {
 
     const inApp = await toggle("Comments on my posts: in-app");
     fireEvent.click(inApp);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save. Try again."));   // PU-4
     expect(inApp.getAttribute("aria-checked")).toBe("true");
   });
 
