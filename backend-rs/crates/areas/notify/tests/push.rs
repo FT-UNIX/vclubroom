@@ -357,7 +357,9 @@ async fn a_browser_whose_session_ended_gets_no_pushes() {
         .await
         .unwrap();
     let (fresh, _) = device(&pool, ana, Some("new")).await;
-    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW).await.unwrap();
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW)
+        .await
+        .unwrap();
     assert!(queued(&pool, old.id).await.iter().all(|p| p.get("title").is_none()), "nothing new for the stale browser");
     assert_eq!(queued(&pool, fresh).await.len(), 1);
 
@@ -372,8 +374,46 @@ async fn a_browser_whose_session_ended_gets_no_pushes() {
     let back = push::subscribe(&mut c, ana, Some("newer"), &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
     let mine: Vec<_> = push::list(&mut c, ana, Some("newer")).await.unwrap();
     assert!(mine.iter().any(|d| d.id == back.id && d.this_device));
-    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW).await.unwrap();
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW)
+        .await
+        .unwrap();
     assert_eq!(queued(&pool, back.id).await.len(), 1);
+}
+
+/// #1423: a browser that loads Clubroom on day 13 is seen again, so it still gets pushes past the first 14 days.
+#[tokio::test]
+async fn a_browser_seen_again_keeps_its_pushes() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-seen-ana").await;
+    let endpoint = format!("https://fcm.googleapis.com/fcm/send/{}", Uuid::now_v7());
+    let mut c = pool.acquire().await.unwrap();
+    let day = time::Duration::days(1);
+    let first =
+        push::subscribe(&mut c, ana, Some("s"), &subscription(&endpoint), None, NOW - 13 * day).await.unwrap().unwrap();
+    let again = push::subscribe(&mut c, ana, Some("s"), &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
+    assert_eq!(again.id, first.id, "the same subscription, seen again");
+    let later = NOW + 2 * day; // 15 days after the first time
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-seen-{}", Uuid::now_v7()), &[ana]), later)
+        .await
+        .unwrap();
+    assert_eq!(queued(&pool, first.id).await.len(), 1);
+    let (sender, _) = Sender::memory();
+    send_for(&pool, &sender, &[first.id], later).await;
+    let left: Vec<Uuid> = push::list(&mut c, ana, None).await.unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(left, vec![first.id], "not dropped");
+}
+
+/// #1423: [`push::STALE_AFTER`] is the session timeout.
+#[test]
+fn stale_after_is_the_session_timeout() {
+    let yml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../backend/src/main/resources/application.yml"
+    ))
+    .unwrap();
+    let session = yml.split("\n  session:\n").nth(1).expect("spring.session");
+    let timeout = session.lines().find_map(|l| l.trim().strip_prefix("timeout: ")).expect("spring.session.timeout");
+    assert_eq!(timeout, format!("{}d", push::STALE_AFTER.whole_days()));
 }
 
 #[tokio::test]

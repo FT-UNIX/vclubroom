@@ -33,8 +33,9 @@ pub const TESTS_PER_HOUR: i64 = 3;
 /// The body's length in characters (PU-5: the first 120).
 pub const BODY_CHARS: usize = 120;
 
-/// A subscription not seen for longer than a session lasts (`spring.session.timeout`, 14 days idle) belongs to a browser
-/// nobody is signed in on any more (#1423): no push goes to it, and [`send_due`] deletes it.
+/// A subscription not seen for longer than a session lasts belongs to a browser nobody is signed in on any more (#1423):
+/// no push goes to it, and [`send_due`] deletes it. Sessions are Spring Session's, idle for `spring.session.timeout`
+/// (backend/src/main/resources/application.yml, 14d); a test keeps the two the same.
 pub const STALE_AFTER: time::Duration = time::Duration::days(14);
 /// Rows claimed at a time: each is one POST of at most 10 seconds, so a batch fits well inside its lease.
 pub const BATCH: i64 = 20;
@@ -533,9 +534,12 @@ pub async fn send_due(
 ) -> Result<Vec<Outcome>, sqlx::Error> {
     let lease = now + LEASE;
     // #1423: a browser not seen for a session's length goes, with whatever was still queued for it.
-    sqlx::query!("DELETE FROM notification.push_subscriptions WHERE seen_at < $1", now - STALE_AFTER)
-        .execute(pool)
-        .await?;
+    sqlx::query!(
+        "DELETE FROM notification.push_subscriptions WHERE platform = 'web' AND seen_at < $1",
+        now - STALE_AFTER
+    )
+    .execute(pool)
+    .await?;
     let due = sqlx::query_as!(
         Due,
         r#"WITH claimed AS (
