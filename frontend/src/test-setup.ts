@@ -18,3 +18,19 @@ afterEach(() => {
   forgetOutboxes();
   sessionStorage.clear();
 });
+
+// jsdom 31.1 added a real window.matchMedia that evaluates queries against its 1024 px window, so "(min-width: 64rem)"
+// matched and a conversation sat beside the list (its name an h2, not the h1). Before 31.1 there was none, and every
+// query read as false. The tests are written for that: a phone with no preferences. Pin it on every jsdom version; a
+// test that needs a match stubs its own (Composer, customEmoji).
+Object.defineProperty(window, "matchMedia", {
+  configurable: true,
+  writable: true,
+  value: (query: string) => ({
+    matches: false, media: query, onchange: null,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+  }),
+});
+
+// jsdom has no layout, so no scrollIntoView (HomePage's "#for-you" jump logged a TypeError in router.test).
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
