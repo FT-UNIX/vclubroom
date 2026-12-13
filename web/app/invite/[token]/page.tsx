@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import { InviteLinkPage } from "../../../client/invite";
+import { inviteMetadata } from "../../../server/invite-preview";
 
-// #1128: public (a visitor sees the club first), but never in search results. Link previews come from the backend's
-// preview head for now (nginx sends the bots there); generateMetadata takes over when Next serves production (#528).
-export const metadata: Metadata = { title: "Invite · Clubroom", robots: { index: false, follow: false } };
+/**
+ * #1128: public, outside (member) and its login gate, so a visitor sees the club first; Join and Ask to join go
+ * through Log in with returnTo. Its tab and share preview follow DV2-10 (server/invite-preview.ts); never in search.
+ */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  return inviteMetadata((await params).token);
+}
 
 export default function Page() {
   return <InviteLinkPage />;
