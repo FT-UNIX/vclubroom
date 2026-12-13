@@ -8,7 +8,7 @@ export const BURST_AT = 4;
 /**
  * AO-3, SF-4 (#1223): the one announcer queue every chat uses (club chat, DMs, groups, Community rooms). Others' new
  * messages are read one by one, "Ana Silva: Sure, see you at 18:00.". From the 4th inside 5 s it stops reading lines
- * and says "5 new messages in # lounge." once the chat goes quiet for 5 s (or every 5 s while it keeps going), then
+ * and says "5 new messages in the lounge channel." once the chat goes quiet for 5 s (or every 5 s while it keeps going), then
  * reads single lines again.
  */
 export class ChatAnnouncer {
@@ -55,7 +55,7 @@ export type AnnouncedMessage = { id?: number; authorId?: string; line: string; s
 
 /**
  * Reads others' messages newer than the newest one seen: never my own sends, never older pages being loaded, nothing
- * on opening a chat (or a new place, `resetKey`). `where` reads "in # lounge"; false while nothing new can arrive
+ * on opening a chat (or a new place, `resetKey`). `where` reads "in the lounge channel"; false while nothing new can arrive
  * (an earlier era). Returns the live region's text and a number that changes with each announcement, so a repeated
  * line is read again.
  */

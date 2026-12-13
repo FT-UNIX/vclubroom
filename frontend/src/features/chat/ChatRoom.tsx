@@ -17,7 +17,7 @@ export interface ChatChannel {
   canWrite?: boolean;
   canModerate?: boolean;
   currentEra?: number;
-  /** For screen readers' "5 new messages in # lounge." (#1223). */
+  /** For screen readers' "5 new messages in the lounge channel." (#1223, CY-1). */
   name?: string;
 }
 
@@ -90,7 +90,7 @@ export function ChatRoom({ channel, readFrom }: {
     <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
                 onSeen={viewingHistory ? undefined : onSeen}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
-                announceWhere={!viewingHistory && `in # ${channel.name ?? "chat"}`}
+                announceWhere={!viewingHistory && (channel.name ? `in the ${channel.name} channel` : "in this channel")}
                 header={viewingHistory && (
                   <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="flex items-center gap-2"><HistoryIcon className="size-4" aria-hidden="true" /> Era {era}: read-only history.</span>

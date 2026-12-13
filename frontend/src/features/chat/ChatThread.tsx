@@ -126,7 +126,7 @@ export function ChatThread<M extends ThreadMessage>({
   hideTabsOnPhone?: boolean;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
   /**
-   * AO-3 (#1223): where screen readers hear others' new messages are, in a burst: "in # lounge"; false while nothing
+   * AO-3 (#1223): where screen readers hear others' new messages are, in a burst: "in the lounge channel"; false while nothing
    * new arrives (an earlier era).
    */
   announceWhere?: string | false;
