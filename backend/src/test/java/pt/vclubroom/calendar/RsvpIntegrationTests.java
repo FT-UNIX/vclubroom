@@ -184,7 +184,9 @@ class RsvpIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ada, false)))
             .andExpect(jsonPath("$.items[*].type", hasItem("EVENT_UPDATED")))
             .andExpect(jsonPath("$.items[0].type").value("EVENT_CANCELLED"))
-            .andExpect(jsonPath("$.items[0].body").value("Room unavailable")));
+            .andExpect(jsonPath("$.items[0].body").value(org.hamcrest.Matchers.allOf(   // #1019: says when it was, then why
+                org.hamcrest.Matchers.startsWith("It was on "), org.hamcrest.Matchers.containsString("(Lisbon time)"),
+                org.hamcrest.Matchers.endsWith(". Reason: Room unavailable")))));
         assertThat(jdbc.queryForObject("""
             select email_requested from notification.notifications where recipient_id = ? and type = 'EVENT_CANCELLED'""",
             Boolean.class, ada)).as("going: emailed through Busy").isTrue();
