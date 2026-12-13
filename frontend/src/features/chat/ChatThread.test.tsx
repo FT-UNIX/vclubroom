@@ -27,6 +27,11 @@ function Thread({ messages, ...rest }: { messages: ThreadMessage[] } & Partial<P
 afterEach(cleanup);
 
 describe("one chat thread (E58-S05)", () => {
+  it("opens a new conversation on its composer (R7F-21)", () => {
+    render(<Thread messages={[]} focusComposer write={{ send: () => Promise.resolve() }} />);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Write a message" }));
+  });
+
   it("leaves no trace of a deleted message; a reply to it says so in its quote (DA-1)", () => {
     render(<Thread messages={[
       { id: 1, author: carol, body: "the first take", createdAt: at(1), deleted: true, reactionCounts: { "👍": 3 } },

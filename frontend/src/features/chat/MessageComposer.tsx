@@ -12,7 +12,7 @@ const MAX_ATTACHMENTS = 4;
  * attachment, and waits for its uploads. The paperclip inside the field at the left, the emoji button and Send at the
  * right. `:name` suggests the place's emoji; in a group DM, `@` suggests its people (E38-S03).
  */
-export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…", maxLength = 4000, attachments = true, people = [], above, draftKey, describedBy }: {
+export function MessageComposer({ onSend, onTyping, placeholder = "Write a message…", maxLength = 4000, attachments = true, people = [], above, draftKey, describedBy, autoFocus = false }: {
   onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; placeholder?: string; maxLength?: number;
   /** The paperclip (U-44: in every chat). */
   attachments?: boolean;
@@ -24,6 +24,8 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
   draftKey?: string;
   /** R7F-6: the id of what the field is about, the reply bar's "Replying to …". */
   describedBy?: string;
+  /** Focus the field on mount (R7F-21: a new conversation opens on it). */
+  autoFocus?: boolean;
 }) {
   const [body, setBody] = useState(() => readDraft(draftKey));
   useEffect(() => writeDraft(draftKey, body), [draftKey, body]);
@@ -57,6 +59,7 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
         aria-label="Write a message"
         data-composer=""
         aria-describedby={describedBy}
+        autoFocus={autoFocus}
         placeholder={placeholder}
         rows={1}
         maxLength={maxLength}

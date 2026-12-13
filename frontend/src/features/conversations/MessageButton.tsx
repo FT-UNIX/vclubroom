@@ -16,14 +16,15 @@ export function MessageButton({ userId, friend = false, iconOnly = false, name, 
   const start = useStartConversation();
   const navigate = useNavigate();
   if (!friend && allowed !== true) return null;
-  const go = () => start.mutate({ userIds: [userId] }, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toast.error(e.message) });
+  // R7F-21: aria-disabled while starting, so focus stays on the button until the conversation opens on its composer
+  const go = () => start.isPending || start.mutate({ userIds: [userId] }, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toast.error(e.message) });
   return iconOnly ? (
-    <Button variant="outline" size="icon" aria-label={name ? `Message ${name}` : "Message"} title="Message" disabled={start.isPending} onClick={go}
+    <Button variant="outline" size="icon" aria-label={name ? `Message ${name}` : "Message"} title="Message" aria-disabled={start.isPending || undefined} onClick={go}
             className={cn("size-9 pointer-coarse:size-11", className)}>
       <MessageCircleIcon aria-hidden="true" />
     </Button>
   ) : (
-    <Button variant="outline" size="sm" disabled={start.isPending} onClick={go} aria-label={name ? `Message ${name}` : undefined} className={className}>
+    <Button variant="outline" size="sm" aria-disabled={start.isPending || undefined} onClick={go} aria-label={name ? `Message ${name}` : undefined} className={className}>
       <MessageCircleIcon aria-hidden="true" /> Message
     </Button>
   );

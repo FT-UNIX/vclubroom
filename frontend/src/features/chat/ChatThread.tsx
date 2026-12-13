@@ -78,7 +78,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  */
 export function ChatThread<M extends ThreadMessage>({
   label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty,
-  hideTabsOnPhone, scrollProps, announce,
+  hideTabsOnPhone, scrollProps, announce, focusComposer = false,
 }: {
   label: string;
   header?: ReactNode;
@@ -124,6 +124,8 @@ export function ChatThread<M extends ThreadMessage>({
   closed?: string;
   /** No messages yet. */
   empty: ReactNode;
+  /** R7F-21 (PT-14): open on the composer, for a conversation with no message yet. */
+  focusComposer?: boolean;
   hideTabsOnPhone?: boolean;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
   /** For screen readers, other people's new messages (a live region). */
@@ -180,7 +182,7 @@ export function ChatThread<M extends ThreadMessage>({
       <TypingLine names={typing?.names ?? []} />
       <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
-                       describedBy={replyingTo ? "replying-to" : undefined}
+                       describedBy={replyingTo ? "replying-to" : undefined} autoFocus={focusComposer}
                        above={replyingTo && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
                            <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
