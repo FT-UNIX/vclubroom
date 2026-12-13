@@ -54,6 +54,33 @@ describe("the chat composer (E58-S04)", () => {
     expect(onSend).toHaveBeenCalledWith("row 3");
   });
 
+  it("on a phone's own keyboard, Return is a new line and only Send sends; a hardware keyboard still sends (MS-5, #1176)", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList);
+    const screenHeight = window.screen.height;
+    const innerHeight = window.innerHeight;
+    try {
+      const onSend = vi.fn();
+      render(<Box onSend={onSend} />);
+      const box = screen.getByRole("textbox");
+      fireEvent.change(box, { target: { value: "row 3" } });
+      Object.defineProperty(window, "innerHeight", { value: 400, configurable: true });       // the keyboard took the rest
+      Object.defineProperty(window.screen, "height", { value: 800, configurable: true });
+      expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);                             // not prevented: a new line
+      expect(onSend).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(onSend).toHaveBeenCalledWith("row 3");
+
+      fireEvent.change(box, { target: { value: "row 4" } });
+      Object.defineProperty(window, "innerHeight", { value: 780, configurable: true });       // a tablet with a keyboard case
+      fireEvent.keyDown(box, { key: "Enter" });
+      expect(onSend).toHaveBeenCalledWith("row 4");
+    } finally {
+      vi.unstubAllGlobals();
+      Object.defineProperty(window, "innerHeight", { value: innerHeight, configurable: true });
+      Object.defineProperty(window.screen, "height", { value: screenHeight, configurable: true });
+    }
+  });
+
   it("says Send waits for uploads", () => {
     render(<Box onSend={() => {}} waiting />);
     expect(screen.getByRole("button", { name: "Send" }).getAttribute("aria-describedby")).toBe("composer-waiting");

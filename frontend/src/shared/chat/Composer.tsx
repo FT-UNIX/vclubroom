@@ -10,9 +10,24 @@ export function isPlainEnter(event: KeyboardEvent) {
   return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
 }
 
-/** The keys of every message field (E58-S04): Enter sends or saves, Shift+Enter is a new line, Esc cancels an edit. */
+/**
+ * Whether the on-screen keyboard is up (MS-5): a touch screen, and the keyboard covering the page (iOS: the visual
+ * viewport shrinks under it) or the window much shorter than the screen (Android resizes the page for it). A hardware
+ * keyboard on an iPad or a Chromebook shows no on-screen keyboard, so this stays false there.
+ */
+export function onScreenKeyboard(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia?.("(pointer: coarse)").matches) return false;
+  const vv = window.visualViewport;
+  const covered = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
+  return covered > 80 || window.innerHeight < window.screen.height * 0.7;
+}
+
+/**
+ * The keys of every message field (E58-S04): Enter sends or saves, Shift+Enter is a new line, Esc cancels an edit.
+ * MS-5 (#1176): on a phone's own keyboard Return is a new line and the Send button sends, as in every phone app.
+ */
 export function messageKeys(event: KeyboardEvent, { onEnter, onEscape }: { onEnter: () => void; onEscape?: () => void }) {
-  if (isPlainEnter(event)) {
+  if (isPlainEnter(event) && !onScreenKeyboard()) {
     event.preventDefault();
     onEnter();
     return true;
