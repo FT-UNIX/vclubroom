@@ -10,10 +10,10 @@ import { useState } from "react";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture } from "./api";
 import { RemoveWithReasonDialog } from "./RemoveWithReasonDialog";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
-import { toastError } from "@/shared/ui/toastError";
 
 /**
  * RQ-1 (#1448): someone else decided the report first, or it's about me. The server's words (approved with the ticket),
@@ -91,7 +91,7 @@ function RemoveContentDialog({ report, onClose }: { report: Report | null; onClo
   const name = shown?.targetAuthor?.displayName;
   const what = shown?.targetType === "COMMENT" ? "comment" : "post";
   return (
-    <RemoveWithReasonDialog open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
+    <RemoveWithReasonDialog action={`remove the ${what}`} open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
                             title={`Remove ${name ? `${name}'s` : "this"} ${what}?`}
                             description="It disappears for members. They're told the reason and your note, never who removed it."
                             onConfirm={(removal) => remove.mutateAsync({ report: report!, removal })
@@ -108,7 +108,7 @@ function RemovePictureDialog({ report, onClose }: { report: Report | null; onClo
   const shown = useLastNonNull(report);                        // keeps the name while the dialog fades out
   const name = shown?.targetAuthor?.displayName;
   return (
-    <ConfirmDialog open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
+    <ConfirmDialog action="remove the picture" open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
                    description="Their profile shows initials instead. An uploaded picture is deleted; a 42 picture can't be used again until it changes on 42. They're told an admin removed it, but not your reason."
                    withReason confirmLabel="Remove picture" busyLabel="Removing…"
                    onConfirm={(reason) => remove.mutateAsync({ reportId: report?.id ?? "", reason: reason ?? "" })

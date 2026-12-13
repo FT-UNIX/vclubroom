@@ -44,7 +44,7 @@ describe("TwoFactorPanel", () => {
     status = { available: true, enabled: false, recoveryCodesLeft: 0 };
     backend();
     const router = renderPanel();
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor sign-in" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor login" }));
     fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await screen.findByRole("list", { name: "Recovery codes" });
@@ -69,9 +69,9 @@ describe("TwoFactorPanel", () => {
     })) as never);
     renderPanel();
     const field = await screen.findByLabelText("Your password, to confirm it's you");
-    expect(screen.getByRole("button", { name: "Turn on two-factor sign-in" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Turn on two-factor login" }).hasAttribute("disabled")).toBe(true);
     fireEvent.change(field, { target: { value: "s3cret" } });
-    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor login" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor", expect.objectContaining({ body: expect.objectContaining({ password: "s3cret" }) })));
   });
 
@@ -80,7 +80,7 @@ describe("TwoFactorPanel", () => {
     backend();
     renderPanel();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor sign-in" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor login" }));
     expect((await screen.findByRole("img", { name: "QR code for your authenticator app" })).getAttribute("src"))
       .toBe("data:image/png;base64,QR");
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP")).toBeTruthy();
@@ -110,7 +110,7 @@ describe("TwoFactorPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
 
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/two-factor", { body: { code: "654321" } }));
-    expect(await screen.findByRole("button", { name: "Turn on two-factor sign-in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Turn on two-factor login" })).toBeTruthy();
   });
 
   it("turns off with a recovery code when the phone is lost, and makes new codes with one (#957, #1147)", async () => {
@@ -140,7 +140,7 @@ describe("TwoFactorPanel", () => {
     fireEvent.change(field(), { target: { value: "KMNPQ RSTUV" } });            // typed loosely: the server reads it so
     fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/two-factor", { body: { code: "KMNPQ RSTUV" } }));
-    expect(await screen.findByRole("button", { name: "Turn on two-factor sign-in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Turn on two-factor login" })).toBeTruthy();
   });
 
   it("says so when the server has no key for it", async () => {
@@ -148,7 +148,7 @@ describe("TwoFactorPanel", () => {
     backend();
     renderPanel();
 
-    expect(await screen.findByText("Two-factor sign-in isn't available on this server yet.")).toBeTruthy();
+    expect(await screen.findByText("Two-factor login isn't available yet.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

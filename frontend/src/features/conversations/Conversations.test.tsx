@@ -89,6 +89,11 @@ describe("MessagesPage (E27-S02)", () => {
     expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
     expect(within(screen.getByRole("list", { name: "Chats" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "nobody" } });
+    expect(screen.getByText("No conversation matches “nobody”.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));                // MS-2: the way out
+    expect((screen.getByRole("searchbox", { name: "Search conversations" }) as HTMLInputElement).value).toBe("");
+    expect(await screen.findByRole("list", { name: "Chats" })).toBeTruthy();
   });
 
   it("asks to pick a conversation in the right pane until one is open (E58-S06)", async () => {

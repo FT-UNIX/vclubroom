@@ -123,7 +123,7 @@ describe("one chat thread (E58-S05)", () => {
     render(<Thread messages={[{ id: 1, author: carol, body: "spam", createdAt: at(1) }]}
                    moderate={{ can: () => true, run: moderate }} remove={{ can: () => false, run: vi.fn() }} />);
     fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove as moderator" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove message" }));
     await waitFor(() => expect(moderate).toHaveBeenCalledWith(expect.objectContaining({ id: 1 })));
   });
