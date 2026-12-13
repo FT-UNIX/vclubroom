@@ -59,7 +59,7 @@ class InviteLinkIntegrationTests {
     @Autowired
     JdbcTemplate jdbc;
 
-    private final UUID founder = UUID.randomUUID();
+    private UUID founder;                     // a real account: the invite page names who invited (#1128)
     private UUID clubId;
 
     private ResultActions send(MockHttpServletRequestBuilder request, UUID as, String json) throws Exception {
@@ -74,6 +74,7 @@ class InviteLinkIntegrationTests {
     /** An APPROVAL club (the default): joining normally needs a request. */
     @BeforeEach
     void aClub() {
+        founder = person();
         clubId = clubs.requestCreation(new Actor(founder, false),
             new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of())).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
@@ -194,9 +195,9 @@ class InviteLinkIntegrationTests {
         String clubName = jdbc.queryForObject("select name from club.clubs where id = ?", String.class, clubId);
         String open = previewOf(token);
         org.assertj.core.api.Assertions.assertThat(open)
-            .contains("<meta property=\"og:title\" content=\"You&#39;re invited to " + clubName + "\">")
-            .contains("og:description\" content=\"1 member on Clubroom.\"")
-            .contains("/icons/icon-512.png")
+            .contains("<meta property=\"og:title\" content=\"" + clubName + " on Clubroom\">")
+            .contains("og:description\" content=\"Join " + clubName + ", a club at 42 Lisboa.\"")   // no count under 10
+            .contains("/share-card.png").contains("og:image:width\" content=\"1200\"")
             .contains("/invite/" + token)
             .contains("twitter:card");
 
@@ -210,14 +211,36 @@ class InviteLinkIntegrationTests {
         jdbc.update("update club.clubs set status = 'ARCHIVED' where id = ?", clubId);
         org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains(clubName + " was archived, so it isn&#39;t taking members.");
         jdbc.update("update club.clubs set status = 'REJECTED' where id = ?", clubId);
-        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("Clubroom invite").doesNotContain(clubName);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("<title>Clubroom</title>").contains("Clubs and events at 42 Lisboa.").doesNotContain(clubName);
         jdbc.update("update club.clubs set status = 'ACTIVE' where id = ?", clubId);
 
         jdbc.update("update membership.invite_links set expires_at = now() - interval '1 minute' where club_id = ?", clubId);
-        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("Clubroom invite").doesNotContain(clubName);
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("<title>Clubroom</title>").contains("Clubs and events at 42 Lisboa.").doesNotContain(clubName);
         jdbc.update("update membership.invite_links set expires_at = now() + interval '1 day', revoked_at = now() where club_id = ?", clubId);
-        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("Clubroom invite").doesNotContain(clubName);
-        org.assertj.core.api.Assertions.assertThat(previewOf("no-such-token\"><script>")).contains("Clubroom invite")
-            .contains("Clubroom is for the 42 Lisboa community.").doesNotContain("<script>");
+        org.assertj.core.api.Assertions.assertThat(previewOf(token)).contains("<title>Clubroom</title>").contains("Clubs and events at 42 Lisboa.").doesNotContain(clubName);
+        mvc.perform(get("/api/public/invites/{token}", token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("UNAVAILABLE")).andExpect(jsonPath("$.club").doesNotExist());
+        org.assertj.core.api.Assertions.assertThat(previewOf("no-such-token\"><script>")).contains("<title>Clubroom</title>").contains("Clubs and events at 42 Lisboa.").doesNotContain("<script>");
+    }
+
+    /** #1128: the logged-out page gets the club but never the inviter; logged in, the inviter while still a member. */
+    @Test
+    void theInvitePageKnowsTheClubAndWhoInvited() throws Exception {
+        String token = create("{\"expiresInHours\":24,\"maxUses\":null}");
+        String clubName = jdbc.queryForObject("select name from club.clubs where id = ?", String.class, clubId);
+        mvc.perform(get("/api/public/invites/{token}", token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andExpect(jsonPath("$.club.name").value(clubName))
+            .andExpect(jsonPath("$.club.memberCount").doesNotExist())                // DV2-10: only from 10
+            .andExpect(jsonPath("$.inviterName").doesNotExist());
+        UUID ada = person();
+        send(get("/api/invite-links/{token}", token), ada, "").andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andExpect(jsonPath("$.memberCount").value(1))
+            .andExpect(jsonPath("$.inviterName").isNotEmpty());
+        send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.landingPath").value(org.hamcrest.Matchers.startsWith("/c/")));
+        jdbc.update("update membership.invite_links set revoked_at = now() where club_id = ?", clubId);
+        send(get("/api/invite-links/{token}", token), ada, "").andExpect(jsonPath("$.state").value("REVOKED"))
+            .andExpect(jsonPath("$.clubName").doesNotExist());
     }
 }

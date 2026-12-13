@@ -19,7 +19,8 @@ import pt.vclubroom.membership.application.InviteLinkService;
 @RestController
 class InvitePreviewController {
 
-    static final String DEFAULT_PICTURE = "/icons/icon-512.png";
+    /** The 1200×630 share card (DV2-10; the frontend ships the file), for the generic card and clubs without a picture. */
+    static final String SHARE_CARD = "/share-card.png";
 
     private final InviteLinkService links;
     private final String publicUrl;
@@ -33,8 +34,10 @@ class InvitePreviewController {
     ResponseEntity<String> preview(@PathVariable("token") String token) {
         InviteCard card = links.card(token);
         String page = publicUrl + pt.vclubroom.shared.web.AppLinks.invite(UriUtils.encodePathSegment(token, java.nio.charset.StandardCharsets.UTF_8));
-        String picture = card.pictureUrl() == null ? publicUrl + DEFAULT_PICTURE
+        String picture = card.pictureUrl() == null ? publicUrl + SHARE_CARD
             : card.pictureUrl().startsWith("/") ? publicUrl + card.pictureUrl() : card.pictureUrl();
+        String size = card.pictureUrl() == null
+            ? "<meta property=\"og:image:width\" content=\"1200\">\n<meta property=\"og:image:height\" content=\"630\">\n" : "";
         String html = """
             <!DOCTYPE html>
             <html lang="en"><head><meta charset="utf-8">
@@ -45,14 +48,15 @@ class InvitePreviewController {
             <meta property="og:title" content="%1$s">
             <meta property="og:description" content="%2$s">
             <meta property="og:image" content="%3$s">
+            %5$s<meta property="og:image:alt" content="Clubroom">
             <meta property="og:url" content="%4$s">
-            <meta name="twitter:card" content="summary">
+            <meta name="twitter:card" content="summary_large_image">
             <meta name="twitter:title" content="%1$s">
             <meta name="twitter:description" content="%2$s">
             <meta name="twitter:image" content="%3$s">
             <meta http-equiv="refresh" content="0; url=%4$s">
             </head><body><a href="%4$s">%1$s</a></body></html>
-            """.formatted(esc(card.title()), esc(card.description()), esc(picture), esc(page));
+            """.formatted(esc(card.title()), esc(card.description()), esc(picture), esc(page), size);
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(5)).cachePublic())
             .header("X-Robots-Tag", "noindex").body(html);
     }
