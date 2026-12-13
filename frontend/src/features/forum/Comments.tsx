@@ -15,6 +15,7 @@ import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -25,6 +26,7 @@ export function Comments({ post }: { post: Post }) {
   const postId = post.id ?? "";
   const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useComments(postId);
   usePostLive(postId);                                      // other people's comments and reactions, live
+  useClearPushTag(postId ? `post:${postId}` : undefined);    // PE-3b: where a forum post is read, its pushes go
   // One mutation for the thread: it stays mounted when the reply box closes, so the error toast still runs.
   const add = useAddComment(postId, post.channelId ?? "");
   const [replyTo, setReplyTo] = useState<string | null>(null);
