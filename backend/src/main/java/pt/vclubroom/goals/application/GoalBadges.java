@@ -1,5 +1,6 @@
 package pt.vclubroom.goals.application;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -17,8 +18,17 @@ import pt.vclubroom.club.api.ClubSnapshot;
 @Service
 public class GoalBadges {
 
-    /** goalTitle and cadence: the goal that earned it, while it exists (for words like "7 days in a row: Code 30 min"). */
-    public record Badge(String kind, UUID clubId, String clubSlug, String clubName, Instant earnedAt, String goalTitle, String cadence) { }
+    /**
+     * goalTitle and cadence: the goal that earned it, while it exists (for words like "7 days in a row: Code 30 min").
+     * The club and goal fields are null for a viewer who may not know the club (#1092); the schema says so (#1340).
+     */
+    public record Badge(String kind,
+                        @Schema(types = {"string", "null"}, format = "uuid") UUID clubId,
+                        @Schema(types = {"string", "null"}) String clubSlug,
+                        @Schema(types = {"string", "null"}) String clubName,
+                        Instant earnedAt,
+                        @Schema(types = {"string", "null"}) String goalTitle,
+                        @Schema(types = {"string", "null"}) String cadence) { }
 
     /** shown: whether the person shows them (only told to themselves; others just get an empty list when hidden). */
     public record Badges(Boolean shown, List<Badge> badges) { }
