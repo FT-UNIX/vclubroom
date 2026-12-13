@@ -1,16 +1,41 @@
-import { readPerson, writePerson } from "@/shared/lib/personStorage";
+import { personalKey } from "@/shared/lib/signedInAs";
 
 /**
  * What someone was writing in each chat place (a channel, a DM, a Community room), kept for this tab (WA-2, WA-3,
  * #1155): the composer's text and the message being replied to. Switching away and back restores both; sending or
- * cancelling clears them. sessionStorage, so a reload keeps them and another tab doesn't see them. Kept per person and
- * kept through a logout (U-142 A; U-190 may change that for Log out): a draft never comes back for someone else.
+ * cancelling clears them. sessionStorage, so a reload keeps them and another tab doesn't see them. Keyed by the person
+ * too (F408-1): after a logout and someone else's login in this tab, they find an empty composer, not the last one's text.
  */
 const DRAFT = "draft.";
 const REPLY = "reply.";
 
-const read = (key: string) => readPerson("session", key);
-const write = (key: string, value: string | null) => writePerson("session", key, value || null);
+/** Before F408-1 drafts were keyed by place alone: nobody's now, so they go. */
+let swept = false;
+function sweepUnowned() {
+  if (swept) return;
+  swept = true;
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith("clubroom.draft.") || key?.startsWith("clubroom.reply.")) sessionStorage.removeItem(key);
+    }
+  } catch { /* storage off */ }
+}
+
+function read(name: string): string | null {
+  sweepUnowned();
+  const key = personalKey(name);
+  if (!key) return null;
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+function write(name: string, value: string | null) {
+  sweepUnowned();
+  const key = personalKey(name);
+  if (!key) return;
+  try {
+    if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key);
+  } catch { /* storage full or off: the draft lives as long as the page */ }
+}
 
 export const readDraft = (place: string | undefined) => (place && read(DRAFT + place)) || "";
 export const writeDraft = (place: string | undefined, body: string) => { if (place) write(DRAFT + place, body); };

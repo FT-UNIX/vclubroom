@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { answerConfirm, confirmAsked } from "@/shared/lib/confirmIdentity";
@@ -20,6 +21,12 @@ function wrap() {
 }
 
 describe("Sign-in methods (E37-S01)", () => {
+  it("back from linking 42 without a reason, says the neutral line (LF-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: false, passwordSet: true, canRemovePassword: false, canUnlinkFortyTwo: false } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/settings/account?link-error=forty-two"><SignInMethodsCard /></TestRouter></QueryClientProvider>);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Linking 42 didn't work. Try again, or tell us if it keeps happening."));
+  });
+
   it("a password account confirms with its password before going to 42", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: false, passwordSet: true, canRemovePassword: false, canUnlinkFortyTwo: false } } as never);
     vi.mocked(api.POST).mockResolvedValue({ data: { redirect: "/oauth2/authorization/fortytwo" } } as never);

@@ -1,5 +1,7 @@
 # Secrets
 .env
+.env.*
+!.env.example
 deploy/seaweedfs/s3.prod.json
 
 # Generated at deploy (E19-S03); the folder itself stays, owned by you rather than by Docker

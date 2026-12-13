@@ -18,3 +18,4 @@ export { SessionWatch } from "./SessionWatch";
 export { SessionsCard } from "./SessionsCard";
 export { ConfirmIdentityDialog } from "./ConfirmIdentityDialog";
 export { ConfirmResumeNote, useConfirmResume } from "./confirmResume";
+export { SessionEndedBanner } from "./SessionEndedBanner";

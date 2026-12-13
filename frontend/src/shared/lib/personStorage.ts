@@ -1,3 +1,4 @@
+import { personalKey } from "./signedInAs";
 /**
  * Storage that belongs to the person logged in (SD-3, SD-4, #1188): drafts, replies, emoji recents, hints. Every key is
  * `clubroom:u:<person id>:<name>`, so one person's leftovers never show for the next on a shared cluster iMac, and
@@ -8,16 +9,12 @@ const PREFIX = "clubroom:u:";
 /** Keys from before #1188, not tied to a person: wiped with the rest. */
 const OLD = ["clubroom.draft.", "clubroom.reply.", "clubroom:recent-emoji:", "people-moved-hint"];
 
-let person: string | null = null;
-
-/** Who is logged in; the shell sets it as soon as /api/me answers. */
-export function setPerson(id: string | null | undefined) {
-  person = id || null;
-}
-
-export function personKey(name: string): string | null {
-  return person ? `${PREFIX}${person}:${name}` : null;
-}
+/**
+ * Who is logged in comes from signedInAs (F408-1), which followSessionAcrossTabs keeps to ["me"]: one person for drafts,
+ * recents and hints alike, under the same clubroom:u:<id>: keys.
+ */
+export { setSignedInAs as setPerson } from "./signedInAs";
+export const personKey = (name: string): string | null => personalKey(name);
 
 type Kind = "local" | "session";
 const store = (kind: Kind): Storage | null => {

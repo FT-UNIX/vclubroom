@@ -95,6 +95,23 @@ class SecondFactorSignInIntegrationTests {
         return response.getCookie("SESSION");
     }
 
+    @Autowired
+    pt.vclubroom.identity.application.PasswordResetService links;
+
+    /** #1221 (U-79 A): an admin's sign-in link never skips the second factor; the session waits for the code. */
+    @Test
+    void aSignInLinkStillAsksForTheSecondFactor() throws Exception {
+        String token = links.createSignInLink(me.id());
+        MockHttpServletResponse response = send(post("/api/public/sign-in-link"), null, "{\"token\":\"" + token + "\"}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.next").value(org.hamcrest.Matchers.startsWith("/login/two-factor?returnTo=")))
+            .andReturn().getResponse();
+        Cookie waiting = response.getCookie("SESSION");
+        mvc.perform(get("/api/me").cookie(waiting))
+            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("TWO_FACTOR_REQUIRED"));
+        send(post("/api/auth/two-factor"), waiting, "{\"code\":\"" + code(0) + "\"}").andExpect(status().isOk());
+    }
+
     @Test
     void aWaitingSessionCanOnlyAnswerUntilTheRightCodeSignsItIn() throws Exception {
         Cookie waiting = password();

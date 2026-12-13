@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { z } from "zod/mini";   // the tree-shakable build (E43-S15)
@@ -20,6 +20,7 @@ import { fortyTwoFailure } from "./fortyTwoErrors";
 import { peekReturnTo, rememberReturnTo, resumesOnServer } from "./returnTo";
 import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
+import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
 
 const loginSchema = z.object({
   username: z.string().check(z.trim(), z.minLength(1, "Enter your username.")),
@@ -33,6 +34,7 @@ function ResumeOnServer({ to }: { to: string }) {
 }
 
 export function LoginPage() {
+  const loggedOutElsewhere = useLoggedOutElsewhere();
   usePageTitle("Log in");                                         // "Log in · Clubroom", like every other page
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
@@ -41,6 +43,8 @@ export function LoginPage() {
   // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
+  const notice = loggedOutElsewhere ? "You logged out in another tab."
+    : params.get("ended") === "1" && !params.has("error") && !piscine ? "Your session ended. Log in again to carry on." : "";
   const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
@@ -82,9 +86,12 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          {/* F408-3: one status region, there (empty) from the first render, so its text is announced when it arrives;
+              EF-1 (#1221): why they're here after the session ended under a page */}
+          <p role="status" className={notice ? "rounded-lg bg-muted px-3 py-2 text-sm" : "sr-only"}>{notice}</p>
           {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              This sign-in link has expired or was already used. Contact support for a new one.
+              This login link has expired or was already used. Ask an admin for a new one.
             </p>
           )}
           {piscine && (
@@ -170,4 +177,17 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
       </FieldGroup>
     </form>
   );
+}
+
+/** F408-3: once, after this tab reloaded because another tab logged out (followSessionAcrossTabs leaves the note). */
+function useLoggedOutElsewhere(): boolean {
+  const [noted, setNoted] = useState(false);       // read after hydrating: the server render can't know
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(LOGGED_OUT_ELSEWHERE) !== "1") return;
+      sessionStorage.removeItem(LOGGED_OUT_ELSEWHERE);
+      setNoted(true);
+    } catch { /* storage off: no note */ }
+  }, []);
+  return noted;
 }
