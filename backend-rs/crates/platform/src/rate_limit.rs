@@ -86,7 +86,7 @@ impl Default for Limits {
             session_writes: l(60, 1200),
             chat_messages: l(30, 600),
             reports: l(5, 20),
-            password_resets: l(20, 200),   // #1238: campus-sized, as Java
+            password_resets: l(20, 200), // #1238: campus-sized, as Java
             public: l(600, 36_000),
         }
     }
