@@ -76,4 +76,22 @@ describe("StatusMenuItems", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenLastCalledWith("/api/me/status",
       { body: expect.objectContaining({ text: "Exams", emoji: "📚", expiresAt: expect.any(String) }) }));
   });
+
+  it("keeps Invisible or Busy, waits for the status, and stays open with the text when saving fails (R7E-2, #1221)", async () => {
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.GET).mockReturnValue(new Promise((resolve) => { answer = resolve; }) as never);
+    vi.mocked(api.PUT).mockRejectedValue(new Error("Couldn't save your status."));
+    const onClose = vi.fn();
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CustomStatusDialog open onClose={onClose} /></QueryClientProvider>);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();          // nothing to save before the status is in
+    await act(async () => answer({ data: { mode: "INVISIBLE", text: "Exams" } }));
+    const box = await screen.findByRole("textbox", { name: "Status text" });
+    expect((box as HTMLInputElement).value).toBe("Exams");
+    fireEvent.change(box, { target: { value: "Exams week" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: expect.objectContaining({ mode: "INVISIBLE", text: "Exams week" }) }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false));
+    expect(onClose).not.toHaveBeenCalled();
+    expect((screen.getByRole("textbox", { name: "Status text" }) as HTMLInputElement).value).toBe("Exams week");
+  });
 });

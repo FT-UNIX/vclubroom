@@ -1,6 +1,5 @@
 import { CheckIcon, StarIcon, XIcon } from "lucide-react";
-import { useState } from "react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { PushOffer } from "@/features/notifications";
 import { cn } from "@/shared/lib/utils";
@@ -32,8 +31,10 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
   function answer(status: RsvpStatus) {
     if (saving) return;                                                       // one answer at a time
     const next = mine === status ? null : status;
-    rsvp.mutate(next, { onError: () => toast.error("Couldn't save your answer. Try again."),            // design QA, #343
-                        onSuccess: () => { if (next === "GOING") setWentGoing(true); } });
+    rsvp.mutate(next, {
+      onError: () => toast.error("Couldn't save your answer. Try again."),   // design QA, #343
+      onSuccess: () => { if (next === "GOING") setWentGoing(true); },        // PU-1
+    });
   }
 
   if (!event.canRsvp) {
