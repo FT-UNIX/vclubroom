@@ -71,9 +71,9 @@ export function CantLogInPage() {
               <Field>
                 <FieldLabel htmlFor="cli-proof">Anything that helps us check it's you</FieldLabel>
                 <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")}
-                          aria-invalid={(long && isTooLong(form.proof, 2000)) || undefined} aria-describedby="cli-proof-count" />
+                          aria-invalid={(long && isTooLong(form.proof, 2000)) || undefined} aria-describedby={long && isTooLong(form.proof, 2000) ? "cli-proof-count cli-proof-error" : "cli-proof-count"} />
                 <LengthCounter id="cli-proof-count" value={form.proof} max={2000} />
-                {long && isTooLong(form.proof, 2000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(2000)}</span>}
+                {long && isTooLong(form.proof, 2000) && <span id="cli-proof-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(2000)}</span>}
                 <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
               </Field>
               {send.isError && <p role="alert" className="text-sm text-destructive">{send.error.message}</p>}

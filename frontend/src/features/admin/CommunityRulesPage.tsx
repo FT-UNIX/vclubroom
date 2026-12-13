@@ -118,12 +118,12 @@ export function CommunityRulesPage() {
             <div className="grid gap-1">
               <label htmlFor="rules-body" className="sr-only">Rules, in Markdown</label>
               <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-[13px]" value={draft} aria-invalid={(long && tooLong) || !draft.trim()}
-                        aria-describedby={counts(draft, MAX_BODY) ? "rules-hint rules-count" : "rules-hint"}
+                        aria-describedby={["rules-hint", counts(draft, MAX_BODY) && "rules-count", long && tooLong && "rules-error"].filter(Boolean).join(" ")}
                         onChange={(e) => setEditing({ ...editing, draft: e.target.value })} />
               <p id="rules-hint" className="text-xs text-muted-foreground">Markdown: ## for a rule's heading, - for a list.</p>
               {/* F1355-3: the shared counter (PT-31), from 80 % of the limit */}
               <LengthCounter id="rules-count" value={draft} max={MAX_BODY} />
-              {long && tooLong && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(MAX_BODY)}</span>}
+              {long && tooLong && <span id="rules-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(MAX_BODY)}</span>}
             </div>
           ) : (
             <div role="tabpanel" aria-label="Preview" className="rounded-xl border p-5">

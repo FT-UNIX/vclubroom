@@ -87,9 +87,9 @@ export function TicketPage() {
               <Field>
                 <FieldLabel htmlFor="reply">Your reply</FieldLabel>
                 <Textarea id="reply" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
-                          aria-invalid={(long && isTooLong(body, 5000)) || undefined} aria-describedby="reply-count" />
+                          aria-invalid={(long && isTooLong(body, 5000)) || undefined} aria-describedby={long && isTooLong(body, 5000) ? "reply-count reply-error" : "reply-count"} />
                 <LengthCounter id="reply-count" value={body} max={5000} />
-                {long && isTooLong(body, 5000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(5000)}</span>}
+                {long && isTooLong(body, 5000) && <span id="reply-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(5000)}</span>}
               </Field>
               <Button type="submit" disabled={!body.trim() || reply.isPending}>Send reply</Button>
             </form>

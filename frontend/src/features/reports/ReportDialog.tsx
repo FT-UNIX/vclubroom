@@ -60,9 +60,9 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
             <Field>
               <FieldLabel htmlFor="report-details">Anything else they should know? (optional)</FieldLabel>
               <Textarea id="report-details" rows={3} value={details} onChange={(e) => setDetails(e.target.value)}
-                        aria-invalid={(long && isTooLong(details.trim(), 1000)) || undefined} aria-describedby="report-details-count" />
+                        aria-invalid={(long && isTooLong(details.trim(), 1000)) || undefined} aria-describedby={long && isTooLong(details.trim(), 1000) ? "report-details-count report-details-error" : "report-details-count"} />
               <LengthCounter id="report-details-count" value={details.trim()} max={1000} />
-              {long && isTooLong(details.trim(), 1000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(1000)}</span>}
+              {long && isTooLong(details.trim(), 1000) && <span id="report-details-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(1000)}</span>}
             </Field>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

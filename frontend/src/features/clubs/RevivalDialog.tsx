@@ -56,9 +56,9 @@ export function RevivalDialog({ club }: { club: Club }) {
               <FieldLabel htmlFor="revival-motivation">Why bring it back?</FieldLabel>
               <Textarea id="revival-motivation" rows={5} value={motivation}
                 onChange={(event) => setMotivation(event.target.value)}
-                aria-invalid={(long && isTooLong(motivation.trim(), 2000)) || undefined} aria-describedby="revival-motivation-count" />
+                aria-invalid={(long && isTooLong(motivation.trim(), 2000)) || undefined} aria-describedby={long && isTooLong(motivation.trim(), 2000) ? "revival-motivation-count revival-motivation-error" : "revival-motivation-count"} />
               <LengthCounter id="revival-motivation-count" value={motivation.trim()} max={2000} />
-              {long && isTooLong(motivation.trim(), 2000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(2000)}</span>}
+              {long && isTooLong(motivation.trim(), 2000) && <span id="revival-motivation-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(2000)}</span>}
               <FieldDescription>Who is with you, and what you plan to do. The admins read this.</FieldDescription>
             </Field>
             <DialogFooter>

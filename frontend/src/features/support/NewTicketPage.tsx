@@ -76,9 +76,9 @@ export function NewTicketPage() {
         <Field>
           <FieldLabel htmlFor="ticket-description">Details</FieldLabel>
           <Textarea id="ticket-description" rows={7} value={description} onChange={(e) => setDescription(e.target.value)}
-                    aria-invalid={(long && isTooLong(description, 5000)) || undefined} aria-describedby="ticket-description-count" />
+                    aria-invalid={(long && isTooLong(description, 5000)) || undefined} aria-describedby={long && isTooLong(description, 5000) ? "ticket-description-count ticket-description-error" : "ticket-description-count"} />
           <LengthCounter id="ticket-description-count" value={description} max={5000} />
-          {long && isTooLong(description, 5000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(5000)}</span>}
+          {long && isTooLong(description, 5000) && <span id="ticket-description-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(5000)}</span>}
           <FieldDescription>
             {type === "BUG" ? "What you did, what you expected, and what happened instead." : "Everything the team should know."}
           </FieldDescription>

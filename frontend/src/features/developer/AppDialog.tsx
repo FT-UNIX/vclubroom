@@ -62,9 +62,9 @@ export function AppDialog({ app, onClose, onRegistered }: {
           <Field>
             <FieldLabel htmlFor="app-description">What it does</FieldLabel>
             <Textarea id="app-description" rows={2} value={description} onChange={(e) => setDescription(e.target.value)}
-                      aria-invalid={(long && isTooLong(description, 500)) || undefined} aria-describedby="app-description-count" />
+                      aria-invalid={(long && isTooLong(description, 500)) || undefined} aria-describedby={long && isTooLong(description, 500) ? "app-description-count app-description-error" : "app-description-count"} />
             <LengthCounter id="app-description-count" value={description} max={500} />
-            {long && isTooLong(description, 500) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(500)}</span>}
+            {long && isTooLong(description, 500) && <span id="app-description-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(500)}</span>}
           </Field>
           <Field>
             <FieldLabel htmlFor="app-homepage">Homepage</FieldLabel>

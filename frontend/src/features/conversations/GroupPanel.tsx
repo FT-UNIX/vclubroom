@@ -64,8 +64,8 @@ export function GroupPanel({ conversation, meId, trigger }: {
             <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" rows={2} className="resize-none"
                       value={description} onChange={(e) => setDescription(e.target.value)}
                       aria-invalid={(long && isTooLong(description, 200)) || undefined}
-                      aria-describedby={counts(description, 200) ? "group-description-count" : undefined} />
-            {long && isTooLong(description, 200) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(200)}</span>}
+                      aria-describedby={[counts(description, 200) && "group-description-count", long && isTooLong(description, 200) && "group-description-error"].filter(Boolean).join(" ") || undefined} />
+            {long && isTooLong(description, 200) && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(200)}</span>}
             <div className="flex items-center justify-between gap-2">
               <LengthCounter id="group-description-count" value={description} max={200} />
               <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>

@@ -136,10 +136,10 @@ export function MergeAccountsPage() {
                   <textarea id="merge-reason" rows={2} placeholder="A support ticket number, say" value={reason}
                             onChange={(e) => setReason(e.target.value)}
                             aria-invalid={(long && isTooLong(reason.trim(), 300)) || undefined}
-                            aria-describedby={counts(reason.trim(), 300) ? "merge-reason-count merge-reason-hint" : "merge-reason-hint"}
+                            aria-describedby={[counts(reason.trim(), 300) && "merge-reason-count", long && isTooLong(reason.trim(), 300) && "merge-reason-error", "merge-reason-hint"].filter(Boolean).join(" ")}
                             className="rounded-md border bg-background px-2 py-1" />
                   <LengthCounter id="merge-reason-count" value={reason.trim()} max={300} />
-                  {long && isTooLong(reason.trim(), 300) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(300)}</span>}
+                  {long && isTooLong(reason.trim(), 300) && <span id="merge-reason-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(300)}</span>}
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">

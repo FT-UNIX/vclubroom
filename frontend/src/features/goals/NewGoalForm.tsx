@@ -46,9 +46,9 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
       <Input aria-label="Goal title" placeholder="Read Dune together" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
       <Textarea id="goal-description" aria-label="Description" placeholder="What is it, and why? (optional)" rows={2}
                 value={description} onChange={(e) => setDescription(e.target.value)}
-                aria-invalid={(long && isTooLong(description, 1000)) || undefined} aria-describedby="goal-description-count" />
+                aria-invalid={(long && isTooLong(description, 1000)) || undefined} aria-describedby={long && isTooLong(description, 1000) ? "goal-description-count goal-description-error" : "goal-description-count"} />
       <LengthCounter id="goal-description-count" value={description} max={1000} className="block" />
-      {long && isTooLong(description, 1000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(1000)}</span>}
+      {long && isTooLong(description, 1000) && <span id="goal-description-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(1000)}</span>}
       <div className="flex flex-wrap gap-4 text-sm">
         <RadioGroup aria-label="Kind" className="flex flex-wrap gap-x-3 gap-y-0" value={kind} onValueChange={(k) => setKind(k as typeof kind)}>
           {(["MILESTONES", "CHECKLIST", "CHALLENGE"] as const).map((k) => (
