@@ -36,6 +36,7 @@ const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined>
   EVENT_SCHEDULED: { label: "New events in my clubs" },
   EVENT_UPDATED: { label: "An event I answered changes" },
   EVENT_CANCELLED: { label: "An event I answered is cancelled" },
+  EVENT_HOST_CHANGED: { label: "I'm made the host of an event" },
   EVENT_REMINDER: { label: "Reminders before events I'm going to" },
   NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
   DIRECT_MESSAGE_MENTION: { label: "Someone mentions me in a group conversation" },
