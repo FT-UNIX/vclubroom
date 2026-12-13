@@ -33,7 +33,7 @@ public enum NotificationType {
     CLUBROOM_NAME_ASSIGNED(true, true),         // U-15: 42 logins were hidden, so your Clubroom name was made up
     FT_LOGIN_SHOWN_AGAIN(true, false),          // U-15: 42 logins show for everyone again
     FT_LOGIN_HIDDEN_BY_ADMIN(true, true),       // U-15: an admin hid your 42 login
-    FT_LOGIN_SHOWN_BY_ADMIN(true, false),       // U-15: an admin made your 42 login visible again
+    FT_LOGIN_SHOWN_BY_ADMIN(true, true),        // U-15: an admin made your 42 login visible again (locked: emailed, #407)
     PROFILE_PICTURE_REMOVED(true, true),        // E42-S02: an admin removed your profile picture after a report
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins

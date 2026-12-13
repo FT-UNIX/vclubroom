@@ -60,7 +60,7 @@ types! {
     ClubroomNameAssigned = (true, true),
     FtLoginShownAgain = (true, false),
     FtLoginHiddenByAdmin = (true, true),
-    FtLoginShownByAdmin = (true, false),
+    FtLoginShownByAdmin = (true, true),
     ProfilePictureRemoved = (true, true),
     TwoFactorLockouts = (true, true),
     ReportReceived = (true, false),
@@ -193,6 +193,13 @@ impl Type {
         )
     }
 
+    /// Locked, so always in the bell and by email, but never pushed (#407): not urgent, and one admin switch would
+    /// reach hundreds of phones at once.
+    #[must_use]
+    pub const fn quiet(self) -> bool {
+        matches!(self, Self::FtLoginHiddenByAdmin | Self::FtLoginShownByAdmin | Self::ClubroomNameAssigned)
+    }
+
     /// Emailed even while the person is Busy (owner decision, 2026-12-03).
     #[must_use]
     pub fn security(self) -> bool {
@@ -234,9 +241,6 @@ impl Type {
                 | Self::SupportTicketClosed
                 | Self::CommunityContentRemoved
                 | Self::ProfilePictureRemoved
-                | Self::FtLoginHiddenByAdmin
-                | Self::FtLoginShownByAdmin
-                | Self::ClubroomNameAssigned
                 | Self::SignInMethodChanged
                 | Self::TwoFactorReset
                 | Self::AccessRestored
@@ -310,9 +314,12 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (24, 3));
+        assert_eq!((on, never.len()), (21, 3));
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
-        assert!(Type::ALL.iter().filter(|t| t.locked() && t.pushable()).all(|t| t.push_default()), "locked ones push");
+        let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
+        assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");
+        assert!(Type::ALL.iter().filter(|t| t.quiet()).all(|t| t.locked() && !t.push_default()), "quiet ones are locked, unpushed");
+        assert!(Type::ALL.iter().filter(|t| t.locked()).all(|t| t.defaults().1), "#407: locked ones are always emailed");
         assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());
         assert!(!Type::NewPost.push_default() && !Type::GoalDueSoon.push_default());
     }
