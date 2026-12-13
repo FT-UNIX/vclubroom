@@ -12,6 +12,7 @@ import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPo
 import { CommunityComposer } from "./CommunityComposer";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
+import { toastError } from "@/shared/ui/toastError";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
@@ -95,7 +96,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
         )}
         {post.mine && !post.rootId && (
           <Button variant="ghost" size="sm" aria-label="Pin to my profile" disabled={pin.isPending}
-                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile"), onError: (e) => toast.error(e.message) })}>
+                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") })}>
             <PinIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}
