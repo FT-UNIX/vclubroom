@@ -68,6 +68,19 @@ class ClubroomNameIntegrationTests {
         return out.toString();
     }
 
+    /** Someone took a new student's 42 login as their Clubroom name before that student first logged in: they still can. */
+    @Test
+    void aStudentWhoseLoginIsAlreadySomeonesNameCanStillSignUp() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "late" + letters();
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+
+        UUID late = student(login, "Late " + letters());
+        org.assertj.core.api.Assertions.assertThat(late).isNotEqualTo(early);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select handle from identity.users where id = ?", String.class, late))
+            .isNotEqualTo(login);
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder request, UUID who, boolean admin, String json) throws Exception {
         return mvc.perform(request.with(user(who, admin)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(json));
     }
