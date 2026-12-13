@@ -1390,6 +1390,10 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "joinPolicy" : {
+            "enum" : [ "OPEN", "APPROVAL" ],
+            "type" : "string"
+          },
           "name" : {
             "maxLength" : 60,
             "minLength" : 3,
