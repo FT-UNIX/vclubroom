@@ -4,10 +4,9 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { logout } from "./logout";
+import { confirmed, needsConfirm } from "@/shared/lib/confirmIdentity";
 
 const MIN = 10;
 const KEY = ["sign-in-methods"] as const;
@@ -41,7 +40,6 @@ export function SignInMethodsCard() {
   const [password, setPassword] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
-  const [signInAgain, setSignInAgain] = useState(false);
 
   useEffect(() => {                                                      // back from 42
     if (params.get("linked") === "forty-two") toast.success("42 is linked. You can log in with it from now on.");
@@ -58,7 +56,8 @@ export function SignInMethodsCard() {
   }, [params, setParams]);
 
   const run = useMutation({
-    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => call(action, proof, next),
+    // SD-2: SIGN_IN_AGAIN opens "Confirm it's you", then tries again
+    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => confirmed(() => call(action, proof, next)),
     onSuccess: (result, { action }) => {
       if ("redirect" in result) {
         window.location.assign(result.redirect);                         // to 42, and back here
@@ -72,8 +71,7 @@ export function SignInMethodsCard() {
       toast.success({ unlink: "42 is unlinked.", remove: "Your password is removed.", set: "Your password is set.", link: "" }[action]);
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      if (!needsConfirm(error)) toast.error(error.message);     // SIGN_IN_AGAIN: "Confirm it's you" was cancelled
     },
   });
 
@@ -82,10 +80,6 @@ export function SignInMethodsCard() {
     else run.mutate({ action });                                         // proof: a recent sign-in
   }
 
-  async function reauthenticate() {
-    await logout().catch(() => undefined);
-    window.location.assign(`/login?returnTo=${encodeURIComponent("/settings/security")}`);
-  }
 
   if (!methods) return null;
   const restored = params.get("restored") === "1";                     // E37-S06: back in through support
@@ -151,12 +145,6 @@ export function SignInMethodsCard() {
         </form>
       )}
 
-      {signInAgain && (
-        <div role="alert" className="rounded-lg border p-3 text-sm">
-          <p>For your safety, log in again first: this needs a login from the last 10 minutes.</p>
-          <Button size="sm" className="mt-2" onClick={() => void reauthenticate()}>Log in again</Button>
-        </div>
-      )}
     </div>
   );
 }

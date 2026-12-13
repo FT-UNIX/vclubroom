@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { useLeaveGuard } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
@@ -18,9 +17,9 @@ import {
   useTwoFactorStatus,
 } from "./twoFactor";
 import { CodeField, codeReady, notReadyWords } from "./CodeField";
-import { logout } from "./logout";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
+import { needsConfirm } from "@/shared/lib/confirmIdentity";
 
 /**
  * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
@@ -56,21 +55,15 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   const start = useStartTwoFactor();
   const { data: me } = useMe();
   const [password, setPassword] = useState("");
-  const [signInAgain, setSignInAgain] = useState(false);
   const { data: methods } = useSignInMethods();
   // E47-S01: a 42 account can have a password too (E37-S01), and then the server asks for it
   const hasPassword = methods?.passwordSet ?? me?.provider === "LOCAL";
   const run = () => start.mutate(hasPassword ? password : undefined, {
     onSuccess: onStarted,
     onError: (error) => {
-      if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      if (!needsConfirm(error)) toast.error(error.message);     // SIGN_IN_AGAIN: "Confirm it's you" was cancelled
     },
   });
-  async function reauthenticate() {
-    await logout().catch(() => undefined);
-    window.location.assign(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
-  }
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
       <p className="text-sm text-muted-foreground">
@@ -83,12 +76,6 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
           <Input id="two-factor-password" type="password" autoComplete="current-password" value={password}
                  onChange={(event) => setPassword(event.target.value)} />
         </Field>
-      )}
-      {signInAgain && (
-        <p role="alert" className="text-sm">
-          For your safety, turning this on needs a login from the last 10 minutes.{" "}
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Log in again</Button>
-        </p>
       )}
       <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor sign-in</Button>
     </form>

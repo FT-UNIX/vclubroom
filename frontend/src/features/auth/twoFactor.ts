@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { confirmed } from "@/shared/lib/confirmIdentity";
 
 export type TwoFactorStatus = components["schemas"]["TwoFactorStatus"];
 export type TwoFactorSetup = components["schemas"]["TwoFactorSetup"];
@@ -15,10 +16,14 @@ export function useTwoFactorStatus() {
   });
 }
 
-/** password: the account's own; accounts without one (Login with 42) need a recent sign-in instead (#376). */
+/**
+ * password: the account's own; accounts without one (Login with 42) need a recent login instead (#376). SIGN_IN_AGAIN
+ * opens "Confirm it's you" and tries again once confirmed (SD-2).
+ */
 export function useStartTwoFactor() {
   return useMutation({
-    mutationFn: async (password?: string) => (await api.POST("/api/me/two-factor", { body: { password } })).data as TwoFactorSetup,
+    mutationFn: (password?: string) =>
+      confirmed(async () => (await api.POST("/api/me/two-factor", { body: { password } })).data as TwoFactorSetup),
   });
 }
 

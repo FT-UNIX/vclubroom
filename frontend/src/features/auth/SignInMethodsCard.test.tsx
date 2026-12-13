@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { answerConfirm, confirmAsked } from "@/shared/lib/confirmIdentity";
 import { SignInMethodsCard } from "./SignInMethodsCard";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
@@ -36,7 +37,7 @@ describe("Sign-in methods (E37-S01)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("a 42 account can't unlink without a password, and is asked to sign in again when needed", async () => {
+  it("a 42 account can't unlink without a password, and is asked to confirm it's you when needed", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: true, fortyTwoLogin: "ana", passwordSet: false, canUnlinkFortyTwo: false } } as never);
     vi.mocked(api.PUT).mockRejectedValue(new ApiError(403, { code: "SIGN_IN_AGAIN", detail: "Sign in again first" } as never));
     wrap();
@@ -46,7 +47,8 @@ describe("Sign-in methods (E37-S01)", () => {
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "long-enough-1" } });
     fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "long-enough-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Log in again" })).toBeTruthy();
+    await waitFor(() => expect(confirmAsked()).not.toBeNull());            // SD-2: "Confirm it's you", not a log-in-again note
+    expect(screen.queryByText(/last 10 minutes/)).toBeNull();
+    answerConfirm(false);
   });
 });

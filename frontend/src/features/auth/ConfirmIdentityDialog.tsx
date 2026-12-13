@@ -54,7 +54,7 @@ export function ConfirmIdentityDialog() {
         <DialogHeader>
           <DialogTitle>Confirm it's you</DialogTitle>
           <DialogDescription>
-            {needs42 ? "Log in with 42 again to confirm it's you. You'll come back here to finish." : "This is a sensitive change. Enter your password or a two-factor code."}
+            {needs42 ? "Log in with 42 again to confirm it's you." : "Confirm it's you first: enter your password or a two-factor code."}
           </DialogDescription>
         </DialogHeader>
         {needs42 ? (
