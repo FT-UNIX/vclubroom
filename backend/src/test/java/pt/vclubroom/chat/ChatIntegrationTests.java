@@ -75,7 +75,7 @@ class ChatIntegrationTests {
     @BeforeEach
     void aClubWithItsLounge() throws Exception {
         clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(clubId, founder));
         tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));

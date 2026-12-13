@@ -75,7 +75,7 @@ public class StatusService {
             new ServiceStatus("app", "App", ServiceState.OPERATIONAL),             // it is answering
             new ServiceStatus("database", "Database", indicator("db")),
             new ServiceStatus("sessions", "Logins and live updates", indicator("redis")),
-            new ServiceStatus("storage", "Images and files", storage.reachable() ? ServiceState.OPERATIONAL : ServiceState.DOWN),
+            new ServiceStatus("storage", "Pictures and files", storage.reachable() ? ServiceState.OPERATIONAL : ServiceState.DOWN),
             new ServiceStatus("email", "Email", emails.backlog().retrying() > 0 ? ServiceState.DEGRADED : ServiceState.OPERATIONAL),
             new ServiceStatus("tickets", "Help and feedback", trackerLate(tickets.backlog(), now) ? ServiceState.DEGRADED : ServiceState.OPERATIONAL));
         boolean essentialDown = services.stream()
