@@ -31,6 +31,10 @@ public class FortyTwoOAuth2UserService implements OAuth2UserService<OAuth2UserRe
         this.provisioning = provisioning;
     }
 
+    static final String DISABLED = "account_disabled";
+    static final String LOGIN_TAKEN = "login_taken";
+    static final String LINKED_ELSEWHERE = "linked_elsewhere";
+
     @Override
     public OAuth2User loadUser(OAuth2UserRequest request) throws OAuth2AuthenticationException {
         OAuth2User raw = delegate.loadUser(request);
@@ -40,10 +44,15 @@ public class FortyTwoOAuth2UserService implements OAuth2UserService<OAuth2UserRe
             java.util.Optional<java.util.UUID> linking = FortyTwoLinkIntent.current();     // E37-S01: from Settings
             user = linking.isPresent() ? signInMethods.completeLink(linking.get(), profile) : provisioning.provisionFromFortyTwo(profile);
         } catch (ConflictException e) {
-            throw new OAuth2AuthenticationException(new OAuth2Error("login_conflict"), e.getMessage());
+            String code = switch (e.code()) {                                              // #1363 (LG-1): the page says why
+                case "LOGIN_TAKEN" -> LOGIN_TAKEN;
+                case "FORTY_TWO_LINKED_ELSEWHERE" -> LINKED_ELSEWHERE;
+                default -> "login_conflict";
+            };
+            throw new OAuth2AuthenticationException(new OAuth2Error(code), e.getMessage());
         }
         if (!user.active()) {
-            throw new OAuth2AuthenticationException(new OAuth2Error("account_disabled"), "This account is disabled.");
+            throw new OAuth2AuthenticationException(new OAuth2Error(DISABLED), "This account is disabled.");
         }
         return new ClubroomOAuth2User(user.id(), user.login(), user.admin());
     }

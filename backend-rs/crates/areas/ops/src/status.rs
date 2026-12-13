@@ -51,7 +51,30 @@ pub const ARRIVING_LATE: &str = "Notifications and emails are arriving late.";
 pub const NOT_DELIVERED: &str = "Some emails aren't being delivered.";
 pub const REPLIES_SLOW: &str = "Replies to requests may be slow.";
 /// #1200: a ticket the tracker refused waits for the team (it no longer counts as late, but isn't fine either).
+/// #1363 (LG-5): 42 is a soft dependency of logging in: refused or down makes the row Partly working, never Down.
+pub const FORTY_TWO_LOGIN: &str = "Log in with 42 isn't working right now. Logging in with a password still works.";
 pub const TICKETS_NEED_ATTENTION: &str = "Requests may take longer to reach the team, and topic statuses may be late.";
+
+/// #1363: what Java's 42 app check says, worst last (so `max` is the worst said).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FortyTwoLogin {
+    Working,
+    Down,
+    Refused,
+}
+
+impl FortyTwoLogin {
+    #[must_use]
+    pub fn parse(said: &str) -> Option<Self> {
+        match said {
+            "working" => Some(Self::Working),
+            "down" => Some(Self::Down),
+            "refused" => Some(Self::Refused),
+            _ => None,
+        }
+    }
+}
 
 /// What a row needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,6 +267,16 @@ impl Snapshot {
         if said.is_empty() { None } else { Some(said.contains(&true)) }
     }
 
+    /// #1363 (FD-3, LG-5): whether 42 accepts Clubroom's app, from Java's beats' `fortyTwoLogin`: the worst said
+    /// ("refused", then "down", then "working"); None while no live beat knows.
+    #[must_use]
+    pub fn forty_two_login(&self) -> Option<FortyTwoLogin> {
+        self.alive()?
+            .filter_map(|b| b.signals.get("fortyTwoLogin").and_then(serde_json::Value::as_str))
+            .filter_map(FortyTwoLogin::parse)
+            .max()
+    }
+
     /// The largest of a numeric signal over the live beats.
     #[must_use]
     pub fn signal_max(&self, name: &str) -> Option<f64> {
@@ -334,6 +367,10 @@ impl Snapshot {
                     Signal::Fine
                 })
             }
+            "signing-in" => Some(match self.forty_two_login() {
+                Some(FortyTwoLogin::Refused | FortyTwoLogin::Down) => Signal::Degraded(FORTY_TWO_LOGIN),
+                _ => Signal::Fine, // unknown: a soft dependency doesn't make the row unknown
+            }),
             _ => Some(Signal::Fine),
         }
     }
@@ -625,6 +662,23 @@ mod tests {
             ..healthy()
         };
         assert_eq!(states(&s).0, State::Operational);
+    }
+
+    /// #1363 (LG-5): 42 refusing our app, or down, leaves Signing in Partly working (passwords still work), never Down.
+    #[test]
+    fn forty_two_trouble_leaves_signing_in_partly_working() {
+        for said in ["refused", "down"] {
+            let mut s = healthy();
+            s.beats.as_mut().unwrap()[0].signals.insert("fortyTwoLogin".into(), said.into());
+            assert_eq!(row(&s, "signing-in"), (State::Degraded, Some(FORTY_TWO_LOGIN)), "{said}");
+            assert_eq!(row(&s, "clubs").0, State::Operational);
+        }
+        assert_eq!(FORTY_TWO_LOGIN, "Log in with 42 isn't working right now. Logging in with a password still works.");
+        let mut s = healthy();
+        assert_eq!(row(&s, "signing-in").0, State::Operational); // unknown: fine
+        s.beats.as_mut().unwrap()[0].signals.insert("fortyTwoLogin".into(), "working".into());
+        assert_eq!(row(&s, "signing-in").0, State::Operational);
+        assert_eq!(s.forty_two_login(), Some(FortyTwoLogin::Working));
     }
 
     #[test]

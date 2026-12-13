@@ -127,7 +127,8 @@ class SecurityConfig {
                                             SecurityContextRepository securityContextRepository,
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
-                                            SessionRevocationService revocation, TemporaryPasswords temporary)
+                                            SessionRevocationService revocation, TemporaryPasswords temporary,
+                                            FortyTwoAppCheck fortyTwoApp)
         throws Exception {
         http
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
@@ -158,8 +159,14 @@ class SecurityConfig {
                     }
                     response.sendRedirect(secondFactor.signIn(authentication, request, response) ? AppLinks.secondFactor() : AppLinks.home());   // E23-S02
                 })
-                .failureHandler((request, response, exception) -> response.sendRedirect(
-                    FortyTwoLinkIntent.finish(request.getSession(false)) ? AppLinks.securitySettings() + "?link-error=forty-two" : AppLinks.login() + "?error")))
+                .failureHandler((request, response, exception) -> {
+                    // #1363 (LG-1): say why, as the login page and Settings read it (fortyTwoErrors.ts)
+                    java.util.Optional<String> reason = FortyTwoLoginFailure.reason(exception);
+                    reason.ifPresent(fortyTwoApp::loginFailed);
+                    response.sendRedirect(FortyTwoLinkIntent.finish(request.getSession(false))
+                        ? AppLinks.securitySettings() + "?link-error=forty-two" + reason.map(r -> "&reason=" + r).orElse("")
+                        : AppLinks.login() + "?error" + reason.map(r -> "=" + r).orElse(""));
+                }))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
                 .addLogoutHandler((request, response, authentication) -> {       // E46-S01: its pushes stop

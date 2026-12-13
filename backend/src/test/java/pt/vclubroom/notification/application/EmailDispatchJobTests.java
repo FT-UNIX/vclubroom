@@ -127,6 +127,26 @@ class EmailDispatchJobTests {
         assertThat(row(inAppOnly).get("email_sent_at")).isNull();
     }
 
+    /** #1363 (AC-15): the 42 app notice reads as an admin's email, as the Rust mail role writes it. */
+    @Test
+    void theFortyTwoAppNoticeReadsAsAnAdminsEmail() {
+        notification("admin@example.test", true, "FORTY_TWO_APP_REJECTED", "42 is refusing Clubroom's app",
+            "Since 10:05, nobody can log in with 42.", "/admin/settings#forty-two-app");
+
+        job.sendPendingEmails();
+
+        verify(emailSender).send(new OutgoingEmail("admin@example.test", "[Clubroom] 42 is refusing Clubroom's app", """
+            Since 10:05, nobody can log in with 42.
+
+            Logging in with a password still works for people who set one.
+
+            Check the 42 app: https://clubroom.test/admin/settings#forty-two-app
+
+            --
+            You get this because you're a Clubroom admin.
+            """));
+    }
+
     @Test
     void supportEmailsComeFromTheSupportAddressAndSaySo() {
         notification("ada@example.test", true, "SUPPORT_TICKET_REPLIED", "T-17: the team answered “Login”", "Which browser?", "/support/17");
