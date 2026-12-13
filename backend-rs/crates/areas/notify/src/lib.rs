@@ -251,11 +251,19 @@ async fn send_test(
             Ok(StatusCode::ACCEPTED)
         }
         Err(push::TestRefused::NotMine) => Err(device_not_found()),
-        Err(push::TestRefused::TooMany) => Err(Problem::new(
+        Err(push::TestRefused::TooMany(next)) => Err(Problem::new(
             429,
             "TOO_MANY_PUSH_TESTS",
-            "You've sent three tests to this device in the last hour. Try again later.",
+            format!("You can send {} tests an hour. Try again at {}.", push::TESTS_PER_HOUR, lisbon_time(next)),
         )
         .into()),
     }
+}
+
+/// #1315 (TP-2): a moment as Lisbon's 24-hour clock shows it ("21:05").
+fn lisbon_time(at: OffsetDateTime) -> String {
+    jiff::Timestamp::from_second(at.unix_timestamp())
+        .ok()
+        .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
+        .map_or_else(String::new, |z| z.strftime("%H:%M").to_string())
 }
