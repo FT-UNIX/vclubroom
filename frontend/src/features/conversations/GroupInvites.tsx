@@ -38,14 +38,14 @@ export function GroupInvites() {
 
 /**
  * #1203, #349: Join / No thanks under a GROUP_INVITED notice ("Ana wants to add you back to Study 02."), for the
- * pending invitation it's about. Notices carry no invitation id yet, so it's the pending one whose group the title
- * names; with none pending (answered already), nothing.
+ * pending invitation its link names (/messages?invite={id}); once answered (none pending with that id), nothing.
  */
-export function GroupInviteActions({ title }: { title: string }) {
+export function GroupInviteActions({ link }: { link: string }) {
+  const inviteId = new URL(link, "https://clubroom.invalid").searchParams.get("invite");
   const { data } = useConversationInvites();
   const answer = useAnswerInvite();
   const navigate = useNavigate();
-  const invite = (Array.isArray(data) ? data : []).find((i) => !!i.title && title.includes(i.title));
+  const invite = inviteId ? (Array.isArray(data) ? data : []).find((i) => i.id === inviteId) : undefined;
   if (!invite) return null;
   const reply = (join: boolean) => answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => { if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`); },

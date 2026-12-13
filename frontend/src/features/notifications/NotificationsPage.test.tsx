@@ -44,7 +44,7 @@ describe("NotificationsPage", () => {
   });
 
   it("answers a group's invitation right on its notice (#1203, #349)", async () => {
-    const invited = { id: "n3", type: "GROUP_INVITED", title: "Ana wants to add you back to Study 02.", link: "/messages", read: false, createdAt: new Date().toISOString() };
+    const invited = { id: "n3", type: "GROUP_INVITED", title: "Ana wants to add you back to Study 02.", link: "/messages?invite=i1", read: false, createdAt: new Date().toISOString() };
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
       data: path === "/api/notifications/unread-count" ? { count: 1 }
         : path === "/api/conversations/invites" ? [{ id: "i1", conversationId: "c9", title: "Study 02", invitedBy: { displayName: "Ana" } }]
