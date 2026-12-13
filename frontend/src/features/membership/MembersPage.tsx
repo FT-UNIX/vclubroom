@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { formatDate } from "@/shared/lib/dates";
 import { useDebounce } from "@/shared/lib/useDebounce";
 import { PersonLink } from "@/shared/ui/PersonLink";
@@ -25,6 +26,7 @@ import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { JoinButton } from "./JoinButton";
+import { useMe } from "@/features/auth";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -42,8 +44,24 @@ export function MembersPage() {
   const [removing, setRemoving] = useState<Member | null>(null);
   const [blocking, setBlocking] = useState<Member | null>(null);
   const [assigning, setAssigning] = useState<Member | null>(null);
-  const canRemove = can(membership, "MEMBER_REMOVE");
-  const canAssign = can(membership, "ROLE_MANAGE");
+  const { data: me } = useMe();
+  // #1079 review: nothing changes in a club that isn't active (archived, pending), and nobody acts on their own row
+  const active = club.status === undefined || club.status === "ACTIVE";
+  const canRemove = active && can(membership, "MEMBER_REMOVE");
+  const canAssign = active && can(membership, "ROLE_MANAGE");
+  // MB-1 (#1079): the server only lets me remove someone whose roles are all within my permissions (as the Roles
+  // dialog's `within`); owners always can. Until the roles are in, nobody's Remove shows.
+  const { data: roles } = useRoles(clubId, canRemove && !membership?.owner);
+  const removable = (member: Member) => {
+    if (!canRemove || member.owner || member.userId === me?.id) return false;
+    if (membership?.owner) return true;
+    const held = new Set(membership?.permissions ?? []);
+    const byId = new Map((roles ?? []).map((role) => [role.id, role]));
+    return !!roles && (member.roles ?? []).every((role) => {
+      const full = byId.get(role.id);
+      return !!full && (full.permissions ?? []).every((p) => held.has(p));
+    });
+  };
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const total = data?.pages[0]?.totalElements ?? 0;
 
@@ -83,12 +101,12 @@ export function MembersPage() {
                   Roles
                 </Button>
               )}
-              {canRemove && !member.owner && (
+              {removable(member) && (
                 <Button variant="ghost" size="sm" aria-label={`Remove ${member.displayName}`} onClick={() => setRemoving(member)}>
                   Remove
                 </Button>
               )}
-              {canRemove && !member.owner && (
+              {removable(member) && (
                 // U-160 A (#1185): next to Remove; keeps them out until someone unblocks them
                 <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${member.displayName}`} onClick={() => setBlocking(member)}>
                   Remove and block…
@@ -122,13 +140,15 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   onClose: () => void;
 }) {
   const block = useBlockMember(clubId);
+  const queryClient = useQueryClient();
   const shown = useLastNonNull(member);
   const club = clubName ?? "the club";
   return (
     <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
                    description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
-                   onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal }).then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); })} />
+                   onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
+                     .then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); }, refreshIfAbove(queryClient, clubId))} />
   );
 }
 
@@ -139,12 +159,14 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   onClose: () => void;
 }) {
   const remove = useRemoveMember(clubId);
+  const queryClient = useQueryClient();
   const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
   return (
     <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
                    description="What they posted stays. They can join again (with approval, if the club asks for it)."
                    confirmLabel="Remove"
-                   onConfirm={(removal) => remove.mutateAsync({ userId: member?.userId ?? "", removal }).then(() => { toast.success(`${shown?.displayName} was removed.`); })} />
+                   onConfirm={(removal) => remove.mutateAsync({ userId: member?.userId ?? "", removal })
+                     .then(() => { toast.success(`${shown?.displayName} was removed.`); }, refreshIfAbove(queryClient, clubId))} />
   );
 }
 
@@ -216,4 +238,16 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
       </DialogContent>
     </Dialog>
   );
+}
+
+/**
+ * MB-1 (#1079): a page from before their roles changed (or mine) offered Remove. The dialog says the server's words
+ * (MEMBER_ABOVE_YOU: "You can only act on members whose permissions you also have.") and the rows are read again, so
+ * the button goes. Any failure still reaches the dialog.
+ */
+function refreshIfAbove(queryClient: QueryClient, clubId: string) {
+  return (error: unknown): never => {
+    if (error instanceof ApiError && error.code === "MEMBER_ABOVE_YOU") void queryClient.invalidateQueries({ queryKey: ["club", clubId] });
+    throw error;
+  };
 }
