@@ -53,7 +53,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
   const form = useForm<EventFormValues>({
     resolver: zodResolver(eventFormSchema),
     defaultValues: event ? eventToForm(event) : emptyEventForm(openSpaces[0]?.id ?? ""),
-    mode: "onTouched",
+    mode: "onSubmit",
   });
   const { errors } = form.formState;
   const spaceId = form.watch("spaceId");

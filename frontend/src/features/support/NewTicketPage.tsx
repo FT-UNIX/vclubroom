@@ -11,6 +11,7 @@ import { type TicketType, useSubmitTicket } from "./api";
 import { TICKET_TYPES } from "./ticketTypes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
+import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
 
 /** A page of this app, from ?from= (the user menu sets it): anything else is ignored. */
 function appPath(value: string | null): string | null {
@@ -27,12 +28,14 @@ export function NewTicketPage() {
   const [type, setType] = useState<TicketType | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to send details over the limit
   const [includePage, setIncludePage] = useState(true);
   const chosen = TICKET_TYPES.find((t) => t.type === type);
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!type) return;
+    if (isTooLong(description, 5000)) { setLong(true); document.getElementById("ticket-description")?.focus(); return; }   // FM-1
     submit.mutate({
       type, title, description,
       pageUrl: from && includePage ? from : undefined,
@@ -72,7 +75,10 @@ export function NewTicketPage() {
         </Field>
         <Field>
           <FieldLabel htmlFor="ticket-description">Details</FieldLabel>
-          <Textarea id="ticket-description" rows={7} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Textarea id="ticket-description" rows={7} value={description} onChange={(e) => setDescription(e.target.value)}
+                    aria-invalid={(long && isTooLong(description, 5000)) || undefined} aria-describedby="ticket-description-count" />
+          <LengthCounter id="ticket-description-count" value={description} max={5000} />
+          {long && isTooLong(description, 5000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(5000)}</span>}
           <FieldDescription>
             {type === "BUG" ? "What you did, what you expected, and what happened instead." : "Everything the team should know."}
           </FieldDescription>

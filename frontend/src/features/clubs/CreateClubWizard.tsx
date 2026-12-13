@@ -26,7 +26,7 @@ const STEPS = [
 export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
-  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onTouched" });
+  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onSubmit" });
   const requestClub = useRequestClub();
 
   async function next() {

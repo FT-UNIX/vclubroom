@@ -199,7 +199,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="new-username">Login</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`" />
+          <Input id="new-username" maxLength={30} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva`" />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
@@ -302,7 +302,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>
-          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
+          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

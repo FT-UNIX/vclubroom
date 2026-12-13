@@ -16,6 +16,7 @@ import { LinkedWork } from "./LinkedWork";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
 
 /** One message: the team's answers render their Markdown; mine show as typed. */
 function MessageItem({ message }: { message: Message }) {
@@ -38,6 +39,7 @@ export function TicketPage() {
   const { data: ticket, isPending, isError } = useTicket(number);
   const reply = useReply(number);
   const [body, setBody] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to send a reply over the limit
   useSupportLive();
 
   if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
@@ -48,6 +50,7 @@ export function TicketPage() {
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (isTooLong(body, 5000)) { setLong(true); document.getElementById("reply")?.focus(); return; }   // FM-1
     reply.mutate(body, {
       onSuccess: () => setBody(""),
       onError: (error) => toast.error(error.message),
@@ -83,7 +86,10 @@ export function TicketPage() {
             <form onSubmit={onSubmit} className="space-y-2">
               <Field>
                 <FieldLabel htmlFor="reply">Your reply</FieldLabel>
-                <Textarea id="reply" rows={4} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
+                <Textarea id="reply" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
+                          aria-invalid={(long && isTooLong(body, 5000)) || undefined} aria-describedby="reply-count" />
+                <LengthCounter id="reply-count" value={body} max={5000} />
+                {long && isTooLong(body, 5000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(5000)}</span>}
               </Field>
               <Button type="submit" disabled={!body.trim() || reply.isPending}>Send reply</Button>
             </form>

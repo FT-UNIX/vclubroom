@@ -46,7 +46,7 @@ export function ClubSettingsProfile() {
   const club = useCurrentClub();
   const { data: categories = [] } = useCategories();
   const update = useUpdateClub(club.id!);
-  const form = useForm({ resolver: clubFormResolver, values: formValues(club), mode: "onTouched" });
+  const form = useForm({ resolver: clubFormResolver, values: formValues(club), mode: "onSubmit" });
   const [open, setOpen] = useState(club.joinPolicy === "OPEN");
   const [avatar, setAvatar] = useState<Picked | null>(null);
   const [banner, setBanner] = useState<Picked | null>(null);

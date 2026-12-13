@@ -8,6 +8,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type ReportReason, type ReportTarget, useFileReport } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { WHAT } from "./ReportButton";
+import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
 
 const REASONS: { value: ReportReason; label: string }[] = [
   { value: "SPAM", label: "Spam or advertising" },
@@ -22,12 +23,14 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to send a text over the limit
   const file = useFileReport();
   const what = WHAT[targetType];
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!reason) return;
+    if (isTooLong(details.trim(), 1000)) { setLong(true); document.getElementById("report-details")?.focus(); return; }   // FM-1
     file.mutate({ targetType, targetId, reason, details: details.trim() || undefined }, {
       onSuccess: () => { setOpen(false); toast.success("Thanks for telling us. The people who look after this will review it."); },
       onError: (error) => {
@@ -56,7 +59,10 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
             </a>
             <Field>
               <FieldLabel htmlFor="report-details">Anything else they should know? (optional)</FieldLabel>
-              <Textarea id="report-details" rows={3} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} />
+              <Textarea id="report-details" rows={3} value={details} onChange={(e) => setDetails(e.target.value)}
+                        aria-invalid={(long && isTooLong(details.trim(), 1000)) || undefined} aria-describedby="report-details-count" />
+              <LengthCounter id="report-details-count" value={details.trim()} max={1000} />
+              {long && isTooLong(details.trim(), 1000) && <span className="text-xs font-medium text-destructive-ink">{tooLongLine(1000)}</span>}
             </Field>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

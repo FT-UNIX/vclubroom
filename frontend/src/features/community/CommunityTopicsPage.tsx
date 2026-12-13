@@ -56,7 +56,7 @@ export function CommunityTopicsPage() {
           e.preventDefault();
           moderatorAction.mutate({ appoint: login.trim() }, { onSuccess: () => setLogin(""), onError });
         }}>
-          <Input aria-label="Login of the new moderator" placeholder="Their login" value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
+          <Input aria-label="Login of the new moderator" placeholder="Their login" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
           <Button type="submit" disabled={!login.trim() || moderatorAction.isPending}>Appoint</Button>
         </form>
         {!!moderators?.length && (
