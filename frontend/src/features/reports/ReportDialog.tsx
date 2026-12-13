@@ -66,7 +66,8 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
             </div>
             {/* KA-6: says it opens a new tab, so the report isn't lost */}
             <a href="/rules" target="_blank" rel="noopener" className="text-link inline-flex items-center gap-1 text-xs underline underline-offset-4">
-              Read the community rules<ExternalLinkIcon aria-hidden="true" className="size-3" /><span className="sr-only"> (opens in a new tab)</span>
+              {/* the space sits outside the span: a name trims each element's own text, so " (opens" lost its space */}
+              Read the community rules{" "}<span className="sr-only">(opens in a new tab)</span><ExternalLinkIcon aria-hidden="true" className="size-3" />
             </a>
             <Field>
               <FieldLabel htmlFor="report-details">Anything else they should know? (optional)</FieldLabel>
