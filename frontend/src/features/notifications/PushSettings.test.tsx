@@ -2,7 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TestRouter } from "@/shared/navigation/testing";
-import { sayOutcome, ThisDeviceCard } from "./PushSettings";
+import { ApiError } from "@/shared/api/errors";
+import { sayOutcome, testFailure, ThisDeviceCard } from "./PushSettings";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("./push", () => ({
@@ -25,5 +26,13 @@ describe("blocked push (F1315-4)", () => {
   it("opens the steps when Settings › Notifications is reached from that toast", () => {
     render(<TestRouter url="/settings/notifications?help=blocked" path="/settings/notifications"><ThisDeviceCard /></TestRouter>);
     expect(screen.getByRole("dialog", { name: "Allow notifications again" })).toBeTruthy();
+  });
+});
+
+describe("the test push (TP-2)", () => {
+  it("says the hourly limit and when to try again, in Lisbon time", () => {
+    const limited = new ApiError(429, { status: 429, code: "TOO_MANY_PUSH_TESTS", retryAt: "2026-12-13T15:20:00Z" } as never);
+    expect(testFailure(limited)).toBe("You can send 3 tests an hour. Try again at 15:20.");
+    expect(testFailure(new Error("x"))).toBe("Couldn't send a test. Try again.");
   });
 });
