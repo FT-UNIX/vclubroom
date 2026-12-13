@@ -76,7 +76,7 @@ export function LoginPage() {
           )}
           {piscine && (
             <div role="status" className="space-y-2 rounded-lg bg-muted px-3 py-2 text-sm">
-              <p>Clubroom is for 42 Lisboa students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.</p>
+              <p>Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.</p>
               <Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>
             </div>
           )}
