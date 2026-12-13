@@ -117,20 +117,24 @@ export function PreferencesForm() {
   const save = useSavePreferences();
   const saveGroup = useSavePreferenceGroup();
   const [open, setOpen] = useState<ReadonlySet<PreferenceGroup>>(new Set());
+  const [saved, setSaved] = useState("");
   const { data: devices } = usePushDevices();
   const pushOnSomewhere = (devices?.length ?? 0) > 0;
 
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
-  const onError = (error: Error) => toast.error(error.message);
+  // PU-4: a polite "Saved." after each switch; a failure says so plainly (the switch has rolled back by then)
+  const onError = () => { setSaved(""); toast.error("Couldn't save. Try again."); };
+  const onSuccess = () => setSaved((now) => (now === "Saved." ? "Saved. " : "Saved."));   // changes, so it's read again
 
   function choose(choices: PreferenceChoice[]) {
-    save.mutate(choices, { onError });
+    save.mutate(choices, { onError, onSuccess });
   }
 
   return (
     <div className="space-y-4">
+      <p role="status" className="sr-only">{saved}</p>
       {AREAS.map(({ group, title, about }) => {
         const rows = visible.filter((p) => areaOf(p) === group);
         if (rows.length === 0) return null;
@@ -151,7 +155,7 @@ export function PreferencesForm() {
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
                       <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
                               checked={state === "on"} disabled={saveGroup.isPending}
-                              onCheckedChange={() => saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
+                              onCheckedChange={() => saveGroup.mutate({ group, [channel]: state !== "on" }, { onError, onSuccess })} />
                       <span>{name}{state === "some" && <span className="block font-mono text-[11px] font-normal text-muted-foreground">some</span>}</span>
                     </label>
                   );
