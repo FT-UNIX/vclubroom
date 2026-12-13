@@ -52,9 +52,9 @@ describe("ChatView (E58-S01)", () => {
 
   it("puts the day and the New divider right above their messages", () => {
     render(<Frame newId={2} />);
-    const separators = screen.getAllByRole("separator");
-    expect(separators.map((s) => s.getAttribute("aria-label"))).toEqual([expect.any(String), "New messages"]);
-    expect(separators[1]!.nextElementSibling?.textContent).toContain("quotes still break");
+    expect(screen.getAllByRole("separator")).toHaveLength(1);                       // the day
+    // R7F-4 (#1223): the New divider is a heading, so H jumps to it
+    expect(screen.getByRole("heading", { name: "New messages" }).nextElementSibling?.textContent).toContain("quotes still break");
   });
 
   it("calls my own messages You", () => {

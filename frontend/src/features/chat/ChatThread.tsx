@@ -7,7 +7,7 @@ import { BlockedContent } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
   ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
-  plainText, readDraft, readReply, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
+  plainText, readDraft, readReply, useChatAnnouncer, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
 } from "@/shared/chat";
 import { TypingLine } from "@/shared/realtime/typing";
 import { Button } from "@/shared/ui/button";
@@ -77,7 +77,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  */
 export function ChatThread<M extends ThreadMessage>({
   label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty,
-  hideTabsOnPhone, scrollProps, announce,
+  hideTabsOnPhone, scrollProps, announceWhere = "in this chat",
 }: {
   label: string;
   header?: ReactNode;
@@ -125,8 +125,11 @@ export function ChatThread<M extends ThreadMessage>({
   empty: ReactNode;
   hideTabsOnPhone?: boolean;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
-  /** For screen readers, other people's new messages (a live region). */
-  announce?: string;
+  /**
+   * AO-3 (#1223): where screen readers hear others' new messages are, in a burst: "in # lounge"; false while nothing
+   * new arrives (an earlier era).
+   */
+  announceWhere?: string | false;
 }) {
   const undo = useUndoable();
   // WA-2 (#1155): the place's reply, outbox and (in the composer) draft are its own, back when the place is
@@ -136,13 +139,22 @@ export function ChatThread<M extends ThreadMessage>({
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
   const writing = write && "send" in write ? write : undefined;
+  // what this thread sent: its echo is never announced, even before the author is known
+  const sentHere = useRef(new Set<string>());
   // #1168: the message being answered was deleted meanwhile: it goes as a plain message (same nonce: no second copy)
-  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce).catch((error: unknown) =>
-    item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error)),
-  (nonce) => known.has(nonce), resetKey);
+  const outbox = usePendingSends<Outgoing>((item, nonce) => {
+    sentHere.current.add(nonce);
+    return writing!.send(item, nonce).catch((error: unknown) =>
+      item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
+  }, (nonce) => known.has(nonce), resetKey);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
+  const said = useChatAnnouncer(messages.map((m) => ({
+    id: m.id, authorId: m.author?.id, skip: m.deleted || m.hidden || sentHere.current.has(m.clientNonce ?? "") || !!system?.(m),
+    line: `${m.author?.displayName ?? m.author?.login ?? "Someone"}: ${plainText(m.body, m.mentions).trim()
+      || (m.media?.length === 1 ? "1 attachment" : `${m.media?.length ?? 0} attachments`)}`,
+  })), me?.id, resetKey, announceWhere);
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
@@ -217,7 +229,8 @@ export function ChatThread<M extends ThreadMessage>({
                                  onConfirm={() => moderate.run(removing!)} />
                 )}
               </>}>
-      {announce !== undefined && <p aria-live="polite" className="sr-only">{announce}</p>}
+      {/* AO-3: one polite region per chat; a new node per announcement, so the same line twice is read twice */}
+      <p aria-live="polite" className="sr-only"><span key={said.seq}>{said.text}</span></p>
       <OlderMessages topRef={scroll.topRef} hasOlder={older.has} loading={older.loading} onLoad={() => void older.load()} />
       {loading ? (
         <Skeleton className="h-16" aria-hidden="true" />

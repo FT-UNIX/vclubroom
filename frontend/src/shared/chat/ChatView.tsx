@@ -116,7 +116,8 @@ export function DaySeparator({ label }: { label: string }) {
 /** Where I had stopped reading: duck yellow, not red, so it doesn't read as an error (findings S3). */
 export function NewDivider() {
   return (
-    <li role="separator" aria-label="New messages"
+    // R7F-4 (#1223): a heading, so H jumps to where the new messages start
+    <li role="heading" aria-level={3} aria-label="New messages"
         className="mt-3 mb-1 flex items-center gap-2.5 text-xs font-semibold text-accent-duck before:h-px before:flex-1 before:bg-accent-duck/55 after:h-px after:flex-1 after:bg-accent-duck/55">
       <span aria-hidden="true">New</span>
     </li>

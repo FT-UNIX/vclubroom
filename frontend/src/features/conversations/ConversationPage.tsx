@@ -101,6 +101,8 @@ export function ConversationPage() {
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
     <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={header}
+                // #1223: DMs and groups were silent for screen readers
+                announceWhere={group ? `in ${name}` : `from ${name}`}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
                 older={{ has: !!messages.hasNextPage, loading: messages.isFetchingNextPage, load: messages.fetchNextPage }}
                 // E27-S03: who joined, left, was removed, or renamed it
