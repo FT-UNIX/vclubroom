@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "@/shared/navigation";
+import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -10,6 +10,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 
 const WHAT = [
+  ["NEW_FORTY_TWO_LOGIN", "I'm new and Log in with 42 doesn't work"],
   ["LOST_42", "I lost access to my 42 account"],
   ["NO_PASSWORD", "I never set a password and 42 login doesn't work"],
   ["FORGOT_PASSWORD", "I forgot my password"],
@@ -18,7 +19,10 @@ const WHAT = [
 
 /** /cant-log-in (E37-S06): a support ticket for someone who can't sign in; the team answers by email. */
 export function CantLogInPage() {
-  const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: "LOST_42", proof: "" });
+  const [params] = useSearchParams();
+  // FD-1: Log in's "Can't log in?" comes with the reason that fits what went wrong
+  const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";
+  const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: chosen as string, proof: "" });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
   return (

@@ -16,7 +16,8 @@ import { Duck } from "@/shared/ui/Duck";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
-import { rememberReturnTo, resumesOnServer, takeReturnTo } from "./returnTo";
+import { fortyTwoFailure } from "./fortyTwoErrors";
+import { peekReturnTo, rememberReturnTo, resumesOnServer } from "./returnTo";
 import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 
@@ -35,13 +36,10 @@ export function LoginPage() {
   usePageTitle("Log in");                                         // "Log in · Clubroom", like every other page
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
-  const returnTo = safeReturnTo(params.get("returnTo"));
+  // FD-2: back from a failed Log in with 42 (?error, no ?returnTo), the page they came for is still remembered
+  const returnTo = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
+  const failure = params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
-
-  // A failed Login with 42 comes back here (/login?error): forget the page it was meant to resume.
-  useEffect(() => {
-    takeReturnTo();
-  }, []);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
   // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
@@ -68,15 +66,21 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {params.has("error") && (
+          {params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {params.get("error") === "link"
-                ? "This sign-in link has expired or was already used. Contact support for a new one."
-                : "Logging in with 42 did not complete. Please try again."}
+              This sign-in link has expired or was already used. Contact support for a new one.
             </p>
           )}
+          {failure && (
+            <div role="alert" className="space-y-1 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p>{failure.line}</p>
+              {failure.help && (
+                <Link to={`/cant-log-in?what=${failure.help}`} className="font-semibold text-link underline underline-offset-4">Can't log in?</Link>
+              )}
+            </div>
+          )}
           <Button size="lg" className="w-full" onClick={loginWith42}>
-            Log in with 42
+            {failure?.retry === "again" ? "Try again with 42" : "Log in with 42"}
           </Button>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <Separator className="flex-1" />
