@@ -135,13 +135,21 @@ class SignInMethodsIntegrationTests {
     void tenWrongPasswordsPauseThePasswordChecks() throws Exception {
         String login = "pause-" + TestRequests.suffix();
         UUID me = users.save(User.createLocal(login, "Pat", null, passwords.encode("right-password-1"), PlatformRole.USER, Instant.now())).id();
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 3; i++) {                                    // F404-4: empty ones don't count
+            send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        }
+        for (int i = 0; i < 10; i++) {                                   // all ten are answered: no pause before the tenth
             send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"nope\"}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
         }
         send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
             .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"))
             .andExpect(jsonPath("$.detail").value("Too many tries. Wait 15 minutes and try again, or reset your password."))
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));;
+        // F404-3: keyed by the account, so a new name neither resets nor hands on the pause.
+        jdbc.update("UPDATE identity.users SET login = ?, handle = ? WHERE id = ?", login + "x", login + "x", me);
+        send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
+            .andExpect(status().isTooManyRequests());
     }
 }
