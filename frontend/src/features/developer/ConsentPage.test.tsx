@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { loadPage } from "@/shared/lib/loadPage";
+import { ApiError } from "@/shared/api/errors";
 import { ConsentPage } from "./ConsentPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
@@ -50,8 +51,10 @@ describe("ConsentPage", () => {
     expect(screen.getByText(/Logged in as @ada.lopes/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "stats.example" }).getAttribute("href")).toBe("https://stats.example/about");
     expect(api.GET).toHaveBeenCalledWith("/api/oauth/consent", { params: { query: { client_id: "vcr_app_stats", scope: "profile:read forum:read" } } });
-    expect(screen.getByText("Read your profile")).toBeTruthy();
-    expect(screen.getByText("Read your forum")).toBeTruthy();
+    expect(screen.getByText("See your name, picture, 42 login and status")).toBeTruthy();       // #1026, MD-4's words
+    expect(screen.getByText(/Read posts and comments in clubs and Community you can see, including other people's/)).toBeTruthy();
+    expect(screen.getByText("Includes other people's messages")).toBeTruthy();
+    expect(screen.getByText("Apps can never read your direct messages.")).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();                                   // all or nothing
     expect(screen.queryByText("Verified")).toBeNull();
     expect(screen.getByText("Clubroom admins haven't checked this app. Authorize only apps you trust.")).toBeTruthy();
@@ -99,7 +102,28 @@ describe("ConsentPage", () => {
   it("explains itself when opened without an app's request", () => {
     renderConsent(stats, "");
 
-    expect(screen.getByText(/part of signing in to an app/)).toBeTruthy();
+    expect(screen.getByText(/part of logging in to an app/)).toBeTruthy();
     expect(api.GET).not.toHaveBeenCalledWith("/api/oauth/consent", expect.anything());
+  });
+
+  it("refuses, rather than hides, a scope it can't describe (#1026)", async () => {
+    renderConsent({ ...stats, scopes: ["profile:read", "polls:read"] });
+    expect(await screen.findByText(/asks for access this page can't describe/, {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Authorize" })).toBeNull();
+  });
+
+  it.each([
+    [new ApiError(404, { status: 404, code: "APP_NOT_FOUND" }), "This app doesn't exist any more."],
+    [new ApiError(400, { status: 400, code: "UNKNOWN_SCOPE" }), /asks for access Clubroom doesn't have/],
+    [new ApiError(500, { status: 500 }), /Something went wrong on our side/],
+  ])("tells its failures apart (#1026): %s", async (error, text) => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me" ? Promise.resolve({ data: { login: "ada.lopes" } })
+      : Promise.reject(error)) as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TestRouter url="/oauth/consent?client_id=vcr_app_stats&scope=profile:read&state=s" path="/oauth/consent"><ConsentPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(text, {}, { timeout: 3000 })).toBeTruthy();
   });
 });

@@ -110,7 +110,7 @@ export async function answerConsent(clientId: string, state: string, scopes: str
     headers: { Accept: "application/json" },
     body,
   });
-  if (!response.ok) throw new Error("This request has expired: go back to the app and sign in again.");
+  if (!response.ok) throw new Error("This request has expired: go back to the app and log in again.");
   return ((await response.json()) as { redirectUri: string }).redirectUri;
 }
 

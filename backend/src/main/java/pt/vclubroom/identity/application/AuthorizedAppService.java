@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.ApiScopes;
 
@@ -43,8 +44,14 @@ public class AuthorizedAppService {
     /** For the consent page: the app behind clientId, and the scopes it asks for that exist (others are ignored). */
     @Transactional(readOnly = true)
     public ConsentRequestView consentRequest(UUID userId, String clientId, String scope) {
+        Set<String> requested = new LinkedHashSet<>(Arrays.asList(scope == null || scope.isBlank() ? new String[0] : scope.trim().split("\\s+")));
+        // #1026: never show fewer than asked. The authorization server refuses an app's unknown scopes first
+        // (invalid_scope), so an unknown one here is a call made by hand; it fails rather than being left out.
+        if (!known().containsAll(requested)) {
+            throw new InvalidRequestException("UNKNOWN_SCOPE", "This app asks for access Clubroom doesn't have.");
+        }
         Set<String> asked = new LinkedHashSet<>(known());
-        asked.retainAll(Set.of(scope == null ? new String[0] : scope.trim().split("\\s+")));
+        asked.retainAll(requested);
         if (asked.stream().anyMatch(FIRST_PARTY_SCOPES::contains)) {
             asked.remove("openid");                         // a first-party sign-in scope already says it (E28-S03)
         }

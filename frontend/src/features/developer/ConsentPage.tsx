@@ -5,7 +5,8 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/shared/ui/card";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { answerConsent, useConsentRequest } from "./api";
-import { ConsentLine, consentLine } from "./scopes";
+import { ConsentLine, consentLine, NO_DIRECT_MESSAGES } from "./scopes";
+import { ApiError } from "@/shared/api/errors";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -27,21 +28,24 @@ export function ConsentPage() {
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
-  const { data: request, isPending, isError } = useConsentRequest(clientId, params.get("scope") ?? "");
+  const { data: request, isPending, error } = useConsentRequest(clientId, params.get("scope") ?? "");
   const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [loggedOut, setLoggedOut] = useState(false);
 
   if (!clientId || !state) {
-    return <Notice>This page is part of signing in to an app. Start again from the app.</Notice>;
+    return <Notice>This page is part of logging in to an app. Start again from the app.</Notice>;
   }
   if (loggedOut) return <Notice>You're logged out. Go back to the app and log in again with your own account.</Notice>;
   if (isPending) return <FullPageSpinner />;
-  if (isError || !request) return <Notice>This app doesn't exist any more.</Notice>;
+  if (error || !request) return <Notice>{consentFailure(error)}</Notice>;
 
   const scopes = request.scopes ?? [];
-  const lines = scopes.map((scope) => ({ scope, text: consentLine(scope, request.fortyTwoLogin) })).filter((l) => l.text);
+  // #1026: never ask for less than is granted. A scope with no line here (a newer backend's) stops the page.
+  if (scopes.some((scope) => !consentLine(scope, request.fortyTwoLogin))) {
+    return <Notice>This app asks for access this page can't describe, so it can't be authorized here. Reload the page, or try again later.</Notice>;
+  }
 
   async function answer(chosen: string[]) {
     setBusy(true);
@@ -89,13 +93,14 @@ export function ConsentPage() {
           <div>
             <p className="mb-2 font-medium">{request.name} wants to:</p>
             <ul className="space-y-2">
-              {lines.map((l) => (
-                <li key={l.scope} className="flex items-start gap-2">
+              {scopes.map((scope) => (
+                <li key={scope} className="flex items-start gap-2">
                   <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span><ConsentLine scope={l.scope} fortyTwoLogin={request.fortyTwoLogin} /></span>
+                  <span><ConsentLine scope={scope} fortyTwoLogin={request.fortyTwoLogin} /></span>
                 </li>
               ))}
             </ul>
+            <p className="mt-2 text-muted-foreground">{NO_DIRECT_MESSAGES}</p>
           </div>
           <p className="text-muted-foreground">You can remove its access any time in Settings › Connected apps.</p>
           {!request.verified && (
@@ -110,6 +115,19 @@ export function ConsentPage() {
       </Card>
     </div>
   );
+}
+
+/**
+ * Why the request couldn't be shown (#1026): the app is gone, it asked for something Clubroom doesn't have, or the
+ * server failed. A bad redirect never gets here: the authorization server refuses it on its own page first.
+ */
+function consentFailure(error: Error | null): string {
+  if (error instanceof ApiError && error.status === 404) return "This app doesn't exist any more.";
+  if (error instanceof ApiError && error.code === "UNKNOWN_SCOPE") {
+    return "This app asks for access Clubroom doesn't have, so it can't be authorized. Tell the app's maker.";
+  }
+  if (error instanceof ApiError && error.status === 400) return "This app's request isn't valid. Start again from the app.";
+  return "Something went wrong on our side, so the request can't be shown. Reload the page, or try again later.";
 }
 
 function Notice({ children }: { children: string }) {

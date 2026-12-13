@@ -1,5 +1,8 @@
 import { CopyIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { Skeleton } from "@/shared/ui/skeleton";
+
 import { toast } from "sonner";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -22,7 +25,7 @@ function copy(value: string) {
  */
 export function AppsPanel() {
   const origin = useOrigin();                       // the discovery address, once in the browser (E43-S07)
-  const { data: apps } = useApps();
+  const { data: apps, isPending, isError, refetch, isRefetching } = useApps();
   const newSecret = useNewAppSecret();
   const remove = useDeleteApp();
   const [editing, setEditing] = useState<App | "new" | null>(null);
@@ -34,7 +37,7 @@ export function AppsPanel() {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
-        Build an app other students sign in to with their Clubroom account (OAuth 2, authorization code with PKCE).
+        Build an app other students log in to with their Clubroom account (OAuth 2, authorization code with PKCE).
         It asks them for the scopes it needs, and they can take its access back at any time.
       </p>
       <p className="text-muted-foreground">
@@ -55,6 +58,8 @@ export function AppsPanel() {
           <p className="text-muted-foreground">Keep it on your server only, never in a browser or a mobile app.</p>
         </div>
       )}
+      {isPending && <Skeleton className="h-16" aria-hidden="true" />}
+      {isError && <ErrorState compact what="your apps" onRetry={refetch} retrying={isRefetching} />}
       {apps?.length === 0 && <p>You have no apps.</p>}
       <ul aria-label="Your apps" className="space-y-2">
         {apps?.map((app) => (
@@ -95,7 +100,7 @@ export function AppsPanel() {
                      onConfirm={async () => setSecret(await newSecret.mutateAsync(renewing?.id ?? ""))}
                      onClose={() => setRenewing(null)} />
       <ConfirmDialog open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
-                     description="Nobody can sign in to it any more, and everyone's access through it ends. This can't be undone."
+                     description="Nobody can log in to it any more, and everyone's access through it ends. This can't be undone."
                      onConfirm={async () => {
                        await remove.mutateAsync(deleting?.id ?? "");
                        if (secret?.app?.id === deleting?.id) setSecret(null);

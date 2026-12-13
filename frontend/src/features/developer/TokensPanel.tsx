@@ -1,5 +1,8 @@
 import { CopyIcon, KeyRoundIcon } from "lucide-react";
 import { useState } from "react";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { Skeleton } from "@/shared/ui/skeleton";
+
 import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
@@ -15,7 +18,7 @@ import { MAX_ACTIVE_TOKENS, describeScopes } from "./scopes";
  * shown once, right after it is made; the list shows what each may do, when it expires and when it was last used.
  */
 export function TokensPanel() {
-  const { data: tokens } = useTokens();
+  const { data: tokens, isPending, isError, refetch, isRefetching } = useTokens();
   const revoke = useRevokeToken();
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
@@ -43,6 +46,8 @@ export function TokensPanel() {
           <p className="text-muted-foreground">Anyone with it can act as you within its scopes: keep it out of code you share.</p>
         </div>
       )}
+      {isPending && <Skeleton className="h-16" aria-hidden="true" />}
+      {isError && <ErrorState compact what="your tokens" onRetry={refetch} retrying={isRefetching} />}
       {tokens?.length === 0 && <p>You have no tokens.</p>}
       <ul aria-label="Your tokens" className="space-y-2">
         {tokens?.map((token) => (
@@ -65,7 +70,7 @@ export function TokensPanel() {
           </li>
         ))}
       </ul>
-      <Button disabled={full} onClick={() => setCreating(true)}><KeyRoundIcon aria-hidden="true" /> New token</Button>
+      <Button disabled={full || isPending || isError} onClick={() => setCreating(true)}><KeyRoundIcon aria-hidden="true" /> New token</Button>
       {full && <p className="text-muted-foreground">You have {MAX_ACTIVE_TOKENS} active tokens: revoke one to create another.</p>}
       {creating && (
         <CreateTokenDialog onClose={() => setCreating(false)}
