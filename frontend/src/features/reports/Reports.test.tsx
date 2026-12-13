@@ -5,10 +5,14 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ReportButton } from "./ReportButton";
+import type { Report } from "./api";
 import { ReportQueue } from "./ReportQueue";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+/** A loaded query, as the report pages pass it (#1137). */
+const loaded = (data: Report[]) => ({ data, isPending: false, isError: false, isRefetching: false, refetch: () => undefined });
 
 function renderWith(ui: React.ReactNode) {
   vi.mocked(api.POST).mockResolvedValue({ data: { id: "r1" } } as never);
@@ -43,10 +47,10 @@ describe("reports (E25-S02)", () => {
   });
 
   it("lists open reports without the reporter, and dismisses or marks one handled", async () => {
-    renderWith(<ReportQueue isPending={false} reports={[
+    renderWith(<ReportQueue query={loaded([
       { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" }, details: "again" },
       { id: "r2", targetType: "COMMENT", reason: "OTHER", deleted: true, link: "/posts/p2", targetAuthor: { displayName: "Cy" } },
-    ]} />);
+    ])} />);
 
     const [first, second] = within(screen.getByRole("list", { name: "Reports" })).getAllByRole("listitem");
     expect(within(first).getByText("Buy now")).toBeTruthy();
@@ -62,9 +66,9 @@ describe("reports (E25-S02)", () => {
   it("removes a reported post from the club queue in one step, with a reason, and marks it handled (OM-4, #1185)", async () => {
     vi.mocked(api.POST).mockResolvedValue({} as never);
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
-    renderWith(<ReportQueue isPending={false} reports={[
+    renderWith(<ReportQueue query={loaded([
       { id: "r1", targetType: "POST", targetId: "p1", clubId: "c1", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" } },
-    ]} />);
+    ])} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Remove Mo's post?")).toBeTruthy();
@@ -78,9 +82,9 @@ describe("reports (E25-S02)", () => {
 
   it("shows a reported picture as it was, and removes it only with a reason (E42-S02)", async () => {
     vi.mocked(api.POST).mockResolvedValue({} as never);
-    render(<QueryClientProvider client={new QueryClient()}><TestRouter><ReportQueue isPending={false} reports={[
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><ReportQueue query={loaded([
       { id: "r9", targetType: "PROFILE_PICTURE", reason: "INAPPROPRIATE", pictureUrl: "https://media/p.png", link: "/u/mo", targetAuthor: { displayName: "Mo" } },
-    ]} /></TestRouter></QueryClientProvider>);
+    ])} /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("img", { name: "Reported picture of Mo" }).getAttribute("src")).toBe("https://media/p.png");
     expect(screen.queryByRole("button", { name: "Handled" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));

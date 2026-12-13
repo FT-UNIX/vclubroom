@@ -23,6 +23,9 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { Switch } from "@/shared/ui/switch";
 import { EndDateEditor } from "./EndDateEditor";
 import { endsLine } from "./endsOn";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { ApiError } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -30,22 +33,27 @@ export function GoalPage() {
   const club = useOutletContext<{ slug?: string; name?: string; status?: string }>();
   // GA-1 (R6D-6): an archived club's goals can be read, not ticked, checked in to or changed
   const clubOpen = !club.status || club.status === "ACTIVE";
-  const { data: goal, isPending, isError, error } = useGoal(goalId);
+  const goalQuery = useGoal(goalId);
+  const { data: goal, isPending, error } = goalQuery;
+  const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
   const join = useJoinGoal(goalId);
   const announceMine = useAnnounceMyFinishes(goalId);
-  const share = useShareFinish(goalId, club.name);
+  const share = useShareFinish(goalId);
   const undo = useUndoable();
   const [editingEnd, setEditingEnd] = useState(false);
   const change = useChangeGoal(goalId);
   const remove = useDeleteGoal(goalId);
   const tick = useTickWithUndo();
   const navigate = useNavigate();
-  usePageTitle(goal?.title ?? "Goal");
+  usePageTitle(gone ? "Goal isn't available" : goal?.title ?? "Goal");
 
   if (isPending) return <Skeleton className="h-48" />;
-  if (isError || !goal) return <EmptyState title="Goal not found" description={error?.message} />;
+  // EO-26 (S-3): missing or not mine read "isn't available", never the server's words; any other failure, Try again
+  const failed = gone ? null : failedLoad(goalQuery, "this goal");
+  if (failed) return failed;
+  if (gone || !goal) return <EmptyState title="This goal isn't available." />;
   const personal = goal.progress === "PERSONAL";
   const total = goal.itemCount ?? 0;
   const done = goal.myDone ?? 0;
@@ -55,7 +63,10 @@ export function GoalPage() {
   // #1097 (R2CG-29): leaving goes at once with Undo; progress is kept 30 days anyway (U-125 A)
   const joined = !!goal.joined && !undo.isHidden("leave");
   const leave = () => undo.run("leave", { message: `You left ${goal.title}.`, commit: () => join.mutateAsync(false) });
-  const shareFinish = () => share.mutate(undefined, { onSuccess: () => toast.success(`Shared in ${club.name ?? "the club"}'s chat.`), onError });
+  const shareFinish = () => share.mutate(undefined, {
+    onSuccess: () => toast.success(`Shared in ${club.name ?? "the club"}'s chat.`),
+    onError: (e) => toastError(e, "share it", { known: { GOAL_ANNOUNCE_OFF: `${club.name ?? "This club"} doesn't share finishes in chat any more.` } }),   // GF-3
+  });
   // the tick that finishes my own goal: "You finished …!", with Share in chat when that's mine to do (F457-1)
   const finishing = (doneByMe?: boolean) => personal && !goal.challenge && joined && !doneByMe && done + 1 >= total
     ? { goal: goal.title, share: goal.announceFinish && !goal.announceMyFinishes ? shareFinish : undefined } : undefined;
