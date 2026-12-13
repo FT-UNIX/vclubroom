@@ -40,9 +40,19 @@ fn writable(access: ChannelAccess) -> Result<ChannelAccess, Error> {
 }
 
 /// One message as `me` sees it.
-async fn mine(conn: &mut PgConnection, files: Files<'_>, me: Uuid, m: Row, now: OffsetDateTime) -> Result<ChatMessageView, Error> {
+async fn mine(
+    conn: &mut PgConnection,
+    files: Files<'_>,
+    me: Uuid,
+    m: Row,
+    now: OffsetDateTime,
+) -> Result<ChatMessageView, Error> {
     let blocks = Blocks::of(conn, me).await?;
-    Page::load(conn, files, vec![m], now).await?.view(Viewer::Me(me, &blocks)).pop().ok_or_else(|| Refusal::MessageNotFound.into())
+    Page::load(conn, files, vec![m], now)
+        .await?
+        .view(Viewer::Me(me, &blocks))
+        .pop()
+        .ok_or_else(|| Refusal::MessageNotFound.into())
 }
 
 /// Pushes a message to everyone on its channel (the shared copy) and answers with `me`'s.
@@ -187,14 +197,9 @@ pub async fn edit(
     if text.is_empty() {
         return Err(Refusal::EmptyEdit.into());
     }
-    sqlx::query!(
-        "UPDATE chat.messages SET body = $2, edited_at = $3 WHERE id = $1",
-        id,
-        text,
-        micros(now)
-    )
-    .execute(&mut *conn)
-    .await?;
+    sqlx::query!("UPDATE chat.messages SET body = $2, edited_at = $3 WHERE id = $1", id, text, micros(now))
+        .execute(&mut *conn)
+        .await?;
     let row = rows(conn, &[id]).await?.remove(&id).ok_or(Refusal::MessageNotFound)?;
     tell(conn, files, actor.user, row, "message.updated", now).await
 }
@@ -312,7 +317,13 @@ pub async fn typing(
     let Some(person) = identity::summaries(&mut *conn, &[me]).await?.remove(&me) else { return Ok(()) };
     let blocks = Blocks::of(conn, me).await?;
     let except = blocks.mine.iter().chain(blocks.theirs.iter()).copied().chain([me]);
-    let push = Push::to_subscribers_of(topic(channel), except, QUEUE, "chat.typing", json!({ "channelId": channel, "user": person }));
+    let push = Push::to_subscribers_of(
+        topic(channel),
+        except,
+        QUEUE,
+        "chat.typing",
+        json!({ "channelId": channel, "user": person }),
+    );
     let _ = realtime::publish_ephemeral(&mut redis, crate::messages::channel(), &push).await;
     Ok(())
 }

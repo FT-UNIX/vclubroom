@@ -151,7 +151,8 @@ mod tests {
     fn sends_and_edits_are_validated_as_java_validates_them() {
         let missing = SendRequest { body: Some("hi".into()), ..SendRequest::default() }.validate().err().unwrap();
         assert_eq!(missing.errors[0].field, "clientNonce");
-        let long = SendRequest { body: Some("x".repeat(4001)), client_nonce: Some(Uuid::nil()), ..SendRequest::default() };
+        let long =
+            SendRequest { body: Some("x".repeat(4001)), client_nonce: Some(Uuid::nil()), ..SendRequest::default() };
         assert_eq!(long.validate().err().unwrap().errors[0].message, "size must be between 0 and 4000");
         assert!(EditRequest { body: Some(" \t".into()) }.validate().is_err());
         assert_eq!(EditRequest { body: Some("\u{2003}".into()) }.validate().unwrap(), "\u{2003}", "not blank to Java");

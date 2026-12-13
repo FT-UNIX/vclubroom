@@ -4,6 +4,7 @@
 //! `notify::request` in the change's own transaction.
 
 pub mod access;
+pub mod chat;
 pub mod conversations;
 pub mod http;
 pub mod invites;
@@ -93,6 +94,8 @@ pub struct Named {
 pub enum Error {
     Db(sqlx::Error),
     Refused(Refusal),
+    /// Club chat's refusals (E61-S09b).
+    Chat(chat::Refusal),
     Named(Named),
     Media(media::Error),
 }
@@ -109,6 +112,12 @@ impl From<Refusal> for Error {
     }
 }
 
+impl From<chat::Refusal> for Error {
+    fn from(r: chat::Refusal) -> Self {
+        Self::Chat(r)
+    }
+}
+
 impl From<media::Error> for Error {
     fn from(e: media::Error) -> Self {
         Self::Media(e)
@@ -120,6 +129,7 @@ impl From<Error> for ApiProblem {
         match e {
             Error::Db(e) | Error::Media(media::Error::Db(e)) => e.into(),
             Error::Refused(r) => r.problem().into(),
+            Error::Chat(r) => r.problem().into(),
             Error::Named(n) => Problem::new(n.status, n.code, n.detail).into(),
             Error::Media(media::Error::NotAttachable(detail)) => {
                 Problem::new(422, "MEDIA_NOT_ATTACHABLE", detail).into()
@@ -155,6 +165,139 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/me/messaging", s, my_settings)
         .put("/api/me/messaging", s, save_settings)
         .get("/api/users/{userId}/can-message", s, can_message)
+        .merge(chat_routes())
+}
+
+/// Club chat's routes (E61-S09b): the chat area for tokens (chat:read, chat:write), but typing, a session's only.
+fn chat_routes() -> ApiRoutes<AppState> {
+    use platform::http::Scope::{ChatRead, ChatWrite};
+    ApiRoutes::new()
+        .get("/api/channels/{channelId}/messages", ChatRead, chat_history)
+        .post("/api/channels/{channelId}/messages", ChatWrite.limited(ExtraLimit::ChatMessages), chat_send)
+        .put("/api/channels/{channelId}/messages/read", ChatWrite, chat_read)
+        .post("/api/channels/{channelId}/typing", Access::SessionOnly, chat_typing)
+        .get("/api/clubs/{clubId}/chat-unread", ChatRead, chat_unread)
+        .patch("/api/messages/{messageId}", ChatWrite, chat_edit)
+        .delete("/api/messages/{messageId}", ChatWrite, chat_delete)
+        .put("/api/messages/{messageId}/reactions/{emoji}", ChatWrite, chat_react)
+        .delete("/api/messages/{messageId}/reactions/{emoji}", ChatWrite, chat_unreact)
+}
+
+/// A query number as Spring reads it: absent or empty is none; anything else must parse.
+fn number<T: std::str::FromStr>(name: &str, value: Option<&str>) -> Result<Option<T>, ApiProblem> {
+    match value.filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        Some(v) => v.parse().map(Some).map_err(|_| bad_parameter(format!("{name}: {v:?} is not a number."))),
+    }
+}
+
+async fn chat_history(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(channel): PathParam<Uuid>,
+    Params(p): Params<chat::http::History>,
+) -> Answer<chat::http::ChatPage> {
+    let before = number::<i64>("before", p.before.as_deref())?;
+    let era = number::<i32>("era", p.era.as_deref())?;
+    let limit = number::<i64>("limit", p.limit.as_deref())?;
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(chat::messages::history(&mut conn, files(&state), actor, channel, before, era, limit, now()).await?))
+}
+
+async fn chat_send(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(channel): PathParam<Uuid>,
+    Body(body): Body<Option<chat::http::SendRequest>>,
+) -> Result<(StatusCode, Json<chat::http::ChatMessageView>), ApiProblem> {
+    let send = body.unwrap_or_default().validate()?;
+    let mut tx = state.pool.begin().await?;
+    let view = chat::messages::send(&mut tx, files(&state), actor, channel, send, now()).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+async fn chat_read(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(channel): PathParam<Uuid>,
+    Body(body): Body<Option<chat::http::ReadRequest>>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    chat::reads::mark(&mut conn, actor, channel, body.unwrap_or_default().last_seen_message_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn chat_typing(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(channel): PathParam<Uuid>,
+) -> Result<StatusCode, ApiProblem> {
+    let mut conn = state.pool.acquire().await?;
+    chat::messages::typing(&mut conn, &state.redis, actor, channel, now()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn chat_unread(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(club): PathParam<Uuid>,
+) -> Answer<Vec<chat::http::ChannelUnread>> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(chat::reads::unread(&mut conn, actor, club).await?))
+}
+
+async fn chat_edit(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(id): PathParam<i64>,
+    Body(body): Body<Option<chat::http::EditRequest>>,
+) -> Answer<chat::http::ChatMessageView> {
+    let text = body.unwrap_or_default().validate()?;
+    let mut tx = state.pool.begin().await?;
+    let view = chat::messages::edit(&mut tx, files(&state), actor, id, &text, now()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn chat_delete(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam(id): PathParam<i64>,
+) -> Answer<chat::http::ChatMessageView> {
+    let mut tx = state.pool.begin().await?;
+    let view = chat::messages::delete(&mut tx, files(&state), actor, id, now()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn chat_reaction(
+    state: &AppState,
+    actor: clubs::Actor,
+    id: i64,
+    emoji: &str,
+    add: bool,
+) -> Answer<chat::http::ChatMessageView> {
+    let mut tx = state.pool.begin().await?;
+    let view = chat::messages::react(&mut tx, files(state), actor, id, emoji, add, now()).await?;
+    tx.commit().await?;
+    Ok(Json(view))
+}
+
+async fn chat_react(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam((id, emoji)): PathParam<(i64, String)>,
+) -> Answer<chat::http::ChatMessageView> {
+    chat_reaction(&state, actor, id, &emoji, true).await
+}
+
+async fn chat_unreact(
+    State(state): State<AppState>,
+    actor: clubs::Actor,
+    PathParam((id, emoji)): PathParam<(i64, String)>,
+) -> Answer<chat::http::ChatMessageView> {
+    chat_reaction(&state, actor, id, &emoji, false).await
 }
 
 type Answer<T> = Result<Json<T>, ApiProblem>;

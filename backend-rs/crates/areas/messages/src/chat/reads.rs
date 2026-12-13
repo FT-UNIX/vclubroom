@@ -46,9 +46,10 @@ pub async fn unread(conn: &mut PgConnection, actor: Actor, club: Uuid) -> Result
     if channels.is_empty() {
         return Ok(Vec::new());
     }
-    let blocked: Vec<Uuid> = sqlx::query_scalar!("SELECT blocked_id FROM identity.blocks WHERE blocker_id = $1", actor.user)
-        .fetch_all(&mut *conn)
-        .await?;
+    let blocked: Vec<Uuid> =
+        sqlx::query_scalar!("SELECT blocked_id FROM identity.blocks WHERE blocker_id = $1", actor.user)
+            .fetch_all(&mut *conn)
+            .await?;
     let rows = sqlx::query!(
         r#"SELECT c.id AS "channel_id!", r.last_read_message_id AS "last_read?",
                   (SELECT count(*) FROM (

@@ -173,7 +173,8 @@ mod tests {
     #[test]
     fn the_subscribers_wire_is_javas() {
         let (a, b) = (Uuid::from_u128(2), Uuid::from_u128(1));
-        let push = Push::to_subscribers_of("/topic/channels/c/chat", [a, b, a], "/queue/chat", "chat.typing", json!({}));
+        let push =
+            Push::to_subscribers_of("/topic/channels/c/chat", [a, b, a], "/queue/chat", "chat.typing", json!({}));
         let wire = push.wire(None, at(0));
         assert_eq!(wire["kind"], "SUBSCRIBERS");
         assert_eq!(wire["topic"], "/topic/channels/c/chat");
