@@ -37,6 +37,8 @@ describe("PushBridge", () => {
     const router = renderWithRouter(<PushBridge />, { url: "/clubs" });
     await act(async () => {
       worker.dispatchEvent(new MessageEvent("message", { data: { type: "clubroom:navigate", to: "https://evil.example/" } }));
+      worker.dispatchEvent(new MessageEvent("message", { data: { type: "clubroom:navigate", to: "//evil.example/" } }));
+      worker.dispatchEvent(new MessageEvent("message", { data: { type: "clubroom:navigate", to: "/\t/evil.example/" } }));
     });
     expect(router.location().pathname).toBe("/clubs");
     expect(markRead).not.toHaveBeenCalled();

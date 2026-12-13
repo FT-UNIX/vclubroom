@@ -1,5 +1,7 @@
 import { CheckIcon, StarIcon, XIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { PushOffer } from "@/features/notifications";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { type ClubEvent, type RsvpStatus, useRsvp } from "./api";
@@ -17,6 +19,7 @@ const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] =
  */
 export function RsvpButtons({ event }: { event: ClubEvent }) {
   const rsvp = useRsvp(event.id ?? "");
+  const [wentGoing, setWentGoing] = useState(false);              // PU-1: the reminder offer, right after "Going"
   const saving = rsvp.isPending;
   const mine = saving ? (rsvp.variables ?? undefined) : event.myRsvp;
   const counts: Partial<Record<RsvpStatus, number>> = {
@@ -26,7 +29,11 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
 
   function answer(status: RsvpStatus) {
     if (saving) return;                                                       // one answer at a time
-    rsvp.mutate(mine === status ? null : status, { onError: () => toast.error("Couldn't save your answer. Try again.") });   // design QA, #343
+    const next = mine === status ? null : status;
+    rsvp.mutate(next, {
+      onError: () => toast.error("Couldn't save your answer. Try again."),     // design QA, #343
+      onSuccess: () => { if (next === "GOING") setWentGoing(true); },
+    });
   }
 
   if (!event.canRsvp) {
@@ -37,6 +44,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     );
   }
   return (
+    <div className="space-y-2">
     <div role="group" aria-label="Your answer" className="flex flex-wrap gap-2">
       {CHOICES.map(({ status, label, icon: Icon }) => {
         const pressed = mine === status;
@@ -50,6 +58,8 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           </Button>
         );
       })}
+    </div>
+    {wentGoing && event.myRsvp === "GOING" && <PushOffer moment="events" text="Want a reminder on this device the day before?" />}
     </div>
   );
 }

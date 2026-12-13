@@ -1,9 +1,21 @@
 import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "@/shared/navigation";
 import { useMarkRead, useUnreadCount } from "./api";
+import { noteFirstVisit } from "./PushOffer";
 import { pushSupported, serviceWorker } from "./push";
 
 type FromWorker = { type?: string; to?: string; notificationId?: string };
+
+/** A path on this site, or nothing: "//elsewhere" and tab or line-break tricks resolve to another origin (#1150). */
+function ownPath(to: string | undefined): string | undefined {
+  if (!to?.startsWith("/")) return undefined;
+  try {
+    const url = new URL(to, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * The page's half of push (E46, #541), mounted for someone logged in:
@@ -19,12 +31,15 @@ export function PushBridge() {
   const { data: unread } = useUnreadCount();
   const { mutate } = markRead;
 
+  useEffect(noteFirstVisit, []);                             // PU-1: no offers in this device's first session
+
   useEffect(() => {
     if (!pushSupported() || Notification.permission !== "granted") return;
     void serviceWorker().catch(() => {});                     // no worker: push just doesn't arrive, nothing to say here
     const heard = (event: MessageEvent<FromWorker>) => {
-      if (event.data?.type !== "clubroom:navigate" || !event.data.to?.startsWith("/")) return;
-      navigate(event.data.to);
+      const to = ownPath(event.data?.to);
+      if (event.data?.type !== "clubroom:navigate" || !to) return;
+      navigate(to);
       if (event.data.notificationId) mutate(event.data.notificationId);
     };
     navigator.serviceWorker.addEventListener("message", heard);

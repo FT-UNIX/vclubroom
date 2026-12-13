@@ -53,7 +53,7 @@ export type Outgoing = { body: string; mediaIds: string[]; replyTo?: ThreadMessa
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, empty,
+  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, empty,
   hideTabsOnPhone, scrollProps, announce,
 }: {
   label: string;
@@ -93,6 +93,8 @@ export function ChatThread<M extends ThreadMessage>({
   moderate?: { can: (message: M) => boolean; run: (message: M) => Promise<unknown> };
   report?: ReportTarget;
   typing?: { names: string[] };
+  /** Above the composer: an offer (push PU-1). Hidden on touch screens while typing, so it never pushes the composer up. */
+  aboveComposer?: ReactNode;
   /** No messages yet. */
   empty: ReactNode;
   hideTabsOnPhone?: boolean;
@@ -135,7 +137,8 @@ export function ChatThread<M extends ThreadMessage>({
   );
 
   const footer = writing ? (
-    <>
+    <div data-chat-footer="" className="space-y-1">
+      {aboveComposer && <div className="pointer-coarse:[[data-chat-footer]:has(textarea:focus)_&]:hidden">{aboveComposer}</div>}
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
         <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
@@ -161,7 +164,7 @@ export function ChatThread<M extends ThreadMessage>({
                          outbox.send({ body, mediaIds, replyTo: replyingTo ?? undefined });
                          setReplyingTo(null);
                        }} />
-    </>
+    </div>
   ) : write && "note" in write ? (
     <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{write.note}</p>
   ) : null;
