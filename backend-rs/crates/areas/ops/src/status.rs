@@ -49,9 +49,9 @@ pub const TAKING_LONGER: &str = "This update is taking longer than usual.";
 pub const SLOWER: &str = "Slower than usual.";
 pub const ARRIVING_LATE: &str = "Notifications and emails are arriving late.";
 pub const NOT_DELIVERED: &str = "Some emails aren't being delivered.";
-pub const REPLIES_SLOW: &str = "Replies to tickets may be slow.";
+pub const REPLIES_SLOW: &str = "Replies to requests may be slow.";
 /// #1200: a ticket the tracker refused waits for the team (it no longer counts as late, but isn't fine either).
-pub const TICKETS_NEED_ATTENTION: &str = "Some tickets need the team's attention.";
+pub const TICKETS_NEED_ATTENTION: &str = "Requests may take longer to reach the team, and topic statuses may be late.";
 
 /// What a row needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,7 +134,7 @@ pub const ROWS: [Row; 7] = [
         name: "Help and feedback",
         group: "outside",
         needs: &[Process("java"), Database],
-        down: "You can't send tickets or feedback right now.",
+        down: "You can't send requests or feedback right now.",
     },
 ];
 
@@ -430,7 +430,7 @@ pub fn legacy(snapshot: &Snapshot) -> [(&'static str, &'static str, State); 5] {
         ("sessions", "Logins and live updates", up(snapshot.beats.is_some())),
         (
             "storage",
-            "Images and files",
+            "Pictures and files",
             match snapshot.storage() {
                 Some(ok) => up(ok),
                 None => State::Degraded,
@@ -696,6 +696,7 @@ mod tests {
         assert_eq!(row(&s, "tickets").0, State::Operational);
         s.db.as_mut().unwrap().tracker_oldest_unsent = Some(NOW - time::Duration::minutes(11));
         assert_eq!(row(&s, "tickets"), (State::Degraded, Some(REPLIES_SLOW)));
+        assert_eq!(REPLIES_SLOW, "Replies to requests may be slow."); // #1352 (RC-2, SP-4)
     }
 
     /// #1200: a ticket the tracker refused doesn't make the sync late, but the row needs attention.
@@ -704,6 +705,32 @@ mod tests {
         let mut s = healthy();
         s.db.as_mut().unwrap().tracker_refused = 1;
         assert_eq!(row(&s, "tickets"), (State::Degraded, Some(TICKETS_NEED_ATTENTION)));
+        assert_eq!(
+            TICKETS_NEED_ATTENTION,
+            "Requests may take longer to reach the team, and topic statuses may be late."
+        );
+    }
+
+    /// #1352 (RC-2): help is "requests", never "tickets", on the status page.
+    #[test]
+    fn help_and_feedback_speaks_of_requests() {
+        let help = ROWS.iter().find(|r| r.id == "tickets").unwrap();
+        assert_eq!(help.down, "You can't send requests or feedback right now.");
+        for row in &ROWS {
+            assert!(!row.down.contains("ticket"), "{}", row.down);
+        }
+    }
+
+    /// #1352 (RC-3): "They'll be sent when this is fixed" is true only because every sender works from a queue
+    /// that keeps what it couldn't send: the worker the notice rows, the mail and push roles their outboxes. A new
+    /// sender on this row must keep one too, or the sentence has to change.
+    #[test]
+    fn notifications_promise_rests_on_the_notice_queue() {
+        let row = ROWS.iter().find(|r| r.id == "notifications").unwrap();
+        assert!(row.down.ends_with(" They'll be sent when this is fixed."), "{}", row.down);
+        let senders: Vec<_> =
+            row.needs.iter().filter_map(|n| if let Need::Process(p) = n { Some(*p) } else { None }).collect();
+        assert_eq!(senders, ["worker", "mail", "push", "java"], "queued senders (java's listeners write rows)");
     }
 
     #[test]
@@ -786,6 +813,7 @@ mod tests {
         let mut s = healthy();
         s.db.as_mut().unwrap().emails_retrying = 1;
         let legacy = legacy(&s);
+        assert_eq!(legacy[3].1, "Pictures and files", "#1352 (RC-4): the row's own name");
         assert_eq!(
             legacy.map(|l| l.2),
             [State::Operational, State::Operational, State::Operational, State::Operational, State::Degraded]

@@ -180,6 +180,22 @@ class ReminderIntegrationTests {
             String.class, ada)).as("notices to someone removed from the club").isEmpty();
     }
 
+    /** #1257 (R9E): a reminder whose moment passed while the backends were down is skipped, not sent late. */
+    @Test
+    void aReminderMissedDuringDowntimeIsSkipped() throws Exception {
+        String id = schedule(inHours(30));
+        send(put("/api/events/{id}/rsvp", id), ada, "{\"status\":\"GOING\"}").andExpect(status().isOk());
+        jdbc.update("update calendar.event_reminders set remind_at = now() - interval '20 minutes' where event_id = ?::uuid and kind = 'DAY_BEFORE'", id);
+
+        scheduler.sendDueReminders();
+
+        assertThat(jdbc.queryForObject("select count(*) from calendar.event_reminders where event_id = ?::uuid and kind = 'DAY_BEFORE' and sent_at is null",
+            Integer.class, id)).isZero();
+        Thread.sleep(500);
+        assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'EVENT_REMINDER'",
+            Integer.class, ada)).isZero();
+    }
+
     @Test
     void aReminderOfACancelledEventGoesNowhere() throws Exception {
         String id = schedule(inHours(30));

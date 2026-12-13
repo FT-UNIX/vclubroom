@@ -10,7 +10,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -18,10 +18,13 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useMyMembership, useRemoveMember, useRoles } from "./api";
+import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useBlockMember, useMyMembership, useRemoveMember, useRoles } from "./api";
 import { can } from "./can";
+import { RemoveWithReasonDialog } from "@/features/reports";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { JoinButton } from "./JoinButton";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -29,13 +32,15 @@ import { Checkbox } from "@/shared/ui/checkbox";
  * outlet context (see JoinRequestsPage).
  */
 export function MembersPage() {
-  const club = useOutletContext<{ id?: string; name?: string }>();
+  const club = useOutletContext<{ id?: string; name?: string; status?: string; joinPolicy?: string; slug?: string; hidden?: boolean }>();
   const clubId = club.id ?? "";
   const [text, setText] = useState("");
   const query = useDebounce(text, 300);
   const { data: membership } = useMyMembership(clubId);
-  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useMembers(clubId, query);
+  const membersQuery = useMembers(clubId, query);
+  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = membersQuery;
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [blocking, setBlocking] = useState<Member | null>(null);
   const [assigning, setAssigning] = useState<Member | null>(null);
   const canRemove = can(membership, "MEMBER_REMOVE");
   const canAssign = can(membership, "ROLE_MANAGE");
@@ -43,7 +48,9 @@ export function MembersPage() {
   const total = data?.pages[0]?.totalElements ?? 0;
 
   if (error instanceof ApiError && error.status === 403) {
-    return <EmptyState icon={LockIcon} title="Members only" description="Join the club to see who is in it." />;
+    // LS-2: the way in, right where it's needed
+    return <EmptyState icon={LockIcon} title="Members only" description="Join the club to see who is in it."
+                       action={<JoinButton club={{ id: clubId, name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug, hidden: club.hidden }} />} />;
   }
   return (
     <>
@@ -52,7 +59,7 @@ export function MembersPage() {
              value={text} onChange={(event) => setText(event.target.value)} />
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
-      ) : members.length === 0 ? (
+      ) : failedLoad(membersQuery, "the members") ?? (members.length === 0 ? (
         <NoResults query={text} onClear={() => setText("")}
                    wider={text.trim().length >= 2 ? { label: `Search everyone for “${text.trim()}”`, to: `/people/discover?q=${encodeURIComponent(text.trim())}` } : undefined} />
       ) : (
@@ -81,10 +88,16 @@ export function MembersPage() {
                   Remove
                 </Button>
               )}
+              {canRemove && !member.owner && (
+                // U-160 A (#1185): next to Remove; keeps them out until someone unblocks them
+                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${member.displayName}`} onClick={() => setBlocking(member)}>
+                  Remove and block…
+                </Button>
+              )}
             </li>
           ))}
         </ul>
-      )}
+      ))}
       {hasNextPage && (
         <div className="mt-4 flex justify-center">
           <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
@@ -93,11 +106,29 @@ export function MembersPage() {
         </div>
       )}
       <RemoveMemberDialog clubId={clubId} clubName={club.name} member={removing} onClose={() => setRemoving(null)} />
+      <BlockMemberDialog clubId={clubId} clubName={club.name} member={blocking} onClose={() => setBlocking(null)} />
       {assigning && (
         <AssignRolesDialog clubId={clubId} member={assigning} held={new Set(membership?.permissions ?? [])}
                            onClose={() => setAssigning(null)} />
       )}
     </>
+  );
+}
+
+function BlockMemberDialog({ clubId, clubName, member, onClose }: {
+  clubId: string;
+  clubName?: string;
+  member: Member | null;
+  onClose: () => void;
+}) {
+  const block = useBlockMember(clubId);
+  const shown = useLastNonNull(member);
+  const club = clubName ?? "the club";
+  return (
+    <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
+                   description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
+                   confirmLabel="Remove and block"
+                   onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal }).then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); })} />
   );
 }
 
@@ -110,10 +141,10 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   const remove = useRemoveMember(clubId);
   const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
+    <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
                    description="What they posted stays. They can join again (with approval, if the club asks for it)."
-                   confirmLabel="Remove" busyLabel="Removing…"
-                   onConfirm={() => remove.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${shown?.displayName} was removed.`); })} />
+                   confirmLabel="Remove"
+                   onConfirm={(removal) => remove.mutateAsync({ userId: member?.userId ?? "", removal }).then(() => { toast.success(`${shown?.displayName} was removed.`); })} />
   );
 }
 
@@ -127,6 +158,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
   held: Set<ClubPermission>;
   onClose: () => void;
 }) {
+  // load-state: picker options in the roles dialog
   const { data: roles = [] } = useRoles(clubId);
   const assign = useAssignRoles(clubId);
   const holds = new Set((member.roles ?? []).filter((role) => !role.system).map((role) => role.id));
