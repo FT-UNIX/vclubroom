@@ -32,16 +32,32 @@ const CHIP: Record<string, string> = {
   delete: "text-destructive-ink",
 };
 
+/** F1368-1: springdoc's default names that don't read well once the "-controller" goes. */
+const AREA_NAMES: Record<string, string> = {
+  "Cant log in": "Can't log in",
+  "O auth app": "OAuth apps",
+  "O auth consent": "OAuth consent",
+  "Ical feed": "iCal feed",
+  "Rsvp": "RSVPs",
+  "Ops": "Operations",
+  "Me": "Your account",
+  "Auth": "Logging in",
+  "Sign in link": "Login links",
+  "Sign in methods": "Login methods",
+  "Two factor": "Two-factor login",
+};
+
 /** Springdoc names an untagged controller's area "club-event-controller"; until AD-14 tags them, "Club event". */
 export function areaName(tag: string) {
   const words = tag.replace(/-controller$/, "").replace(/-/g, " ").trim();
-  return words ? words[0]!.toUpperCase() + words.slice(1) : tag;
+  const name = words ? words[0]!.toUpperCase() + words.slice(1) : tag;
+  return AREA_NAMES[name] ?? name;
 }
 
 const anchor = (tag: string) => `area-${tag.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 const schemaName = (ref?: string) => ref?.split("/").at(-1);
 
-/** The areas in the document's order: its tags list first, then any tag only operations name, in path order. */
+/** The areas, A to Z by name; each lists its operations in the document's order. */
 export function areasOf(doc: OpenApi) {
   const rows = new Map<string, Row[]>();
   for (const { name } of doc.tags ?? []) rows.set(name, []);
@@ -55,7 +71,9 @@ export function areasOf(doc: OpenApi) {
     }
   }
   const described = new Map((doc.tags ?? []).map((t) => [t.name, t.description]));
-  return [...rows].filter(([, list]) => list.length > 0).map(([tag, list]) => ({ tag, description: described.get(tag), rows: list }));
+  return [...rows].filter(([, list]) => list.length > 0)
+    .map(([tag, list]) => ({ tag, name: areaName(tag), description: described.get(tag), rows: list }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));            // F1368-1: A to Z by the name shown
 }
 
 /**
@@ -118,15 +136,18 @@ export function ApiReferencePage() {
         </p>
       ) : (
         <>
-          <nav aria-labelledby="on-this-page" className="space-y-2 text-sm">
+          {/* F1368-2: phones get it folded, with the count; wider screens a list in 2 columns, 3 from 1024 px */}
+          <details className="text-sm sm:hidden">
+            <summary className="cursor-pointer font-semibold">On this page ({areas.length} {areas.length === 1 ? "area" : "areas"})</summary>
+            <AreaLinks areas={areas} className="mt-2 grid gap-1" />
+          </details>
+          <nav aria-labelledby="on-this-page" className="hidden space-y-2 text-sm sm:block">
             <h2 id="on-this-page" className="font-semibold">On this page</h2>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1">
-              {areas.map(({ tag }) => <li key={tag}><a href={`#${anchor(tag)}`} className="text-link underline underline-offset-4">{areaName(tag)}</a></li>)}
-            </ul>
+            <AreaLinks areas={areas} className="grid grid-cols-2 gap-x-4 gap-y-1 lg:grid-cols-3" />
           </nav>
-          {areas.map(({ tag, description, rows }) => (
+          {areas.map(({ tag, name, description, rows }) => (
             <section key={tag} aria-labelledby={anchor(tag)} className="space-y-2">
-              <h2 id={anchor(tag)} className="scroll-mt-20 text-lg font-semibold">{areaName(tag)}</h2>
+              <h2 id={anchor(tag)} className="scroll-mt-20 text-lg font-semibold">{name}</h2>
               {description && <p className="text-sm text-muted-foreground">{description}</p>}
               <ul className="divide-y rounded-xl border">
                 {rows.map((row) => <li key={`${row.method} ${row.path}`}><OperationRow {...row} /></li>)}
@@ -136,6 +157,14 @@ export function ApiReferencePage() {
         </>
       )}
     </div>
+  );
+}
+
+function AreaLinks({ areas, className }: { areas: { tag: string; name: string }[]; className: string }) {
+  return (
+    <ul className={className}>
+      {areas.map(({ tag, name }) => <li key={tag}><a href={`#${anchor(tag)}`} className="text-link underline underline-offset-4">{name}</a></li>)}
+    </ul>
   );
 }
 

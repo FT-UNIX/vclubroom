@@ -10,9 +10,10 @@ export const TOKEN_LIMITS = {
 
 const n = (count: number) => count.toLocaleString("en-GB");
 
-/** "Limits: 60 requests at once per token, then 1,000 an hour; writes: 10 at once, then 60 an hour. …" */
+/** The design lead's words (#1368): "Limits per token: 1,000 requests an hour, in bursts of up to 60. …" */
 export function limitsLine() {
   const { requests, writes } = TOKEN_LIMITS;
-  return `Limits: ${n(requests.burst)} requests at once per token, then ${n(requests.perHour)} an hour; `
-    + `writes: ${n(writes.burst)} at once, then ${n(writes.perHour)} an hour. Over that, you get 429 with Retry-After.`;
+  return `Limits per token: ${n(requests.perHour)} requests an hour, in bursts of up to ${n(requests.burst)}. `
+    + `Writes (POST, PUT, PATCH, DELETE): ${n(writes.perHour)} an hour, in bursts of up to ${n(writes.burst)}. `
+    + "Over a limit you get 429, and Retry-After says how many seconds to wait.";
 }

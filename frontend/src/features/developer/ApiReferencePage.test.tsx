@@ -35,12 +35,16 @@ describe("the API reference (#1368, AD-17)", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Clubroom App API v1" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Download OpenAPI (JSON)" }).getAttribute("href")).toBe("/v3/api-docs");
-    expect(screen.getByText(/Limits: 60 requests at once per token, then 1,000 an hour/)).toBeTruthy();
+    expect(screen.getByText("Limits per token: 1,000 requests an hour, in bursts of up to 60. Writes (POST, PUT, PATCH, DELETE): "
+      + "60 an hour, in bursts of up to 10. Over a limit you get 429, and Retry-After says how many seconds to wait.")).toBeTruthy();
     // logged out, Settings › Developer goes through Log in
     expect(screen.getByRole("link", { name: "Settings › Developer" }).getAttribute("href")).toBe("/login?returnTo=%2Fsettings%2Fdeveloper");
 
     const posts = await screen.findByRole("region", { name: "Post" });
-    expect(screen.getByRole("link", { name: "Me" }).getAttribute("href")).toBe("#area-me-controller");
+    const links = screen.getByRole("navigation", { name: "On this page" });
+    expect(within(links).getAllByRole("link").map((a) => a.textContent)).toEqual(["Post", "Your account"]);   // A to Z
+    expect(within(links).getByRole("link", { name: "Your account" }).getAttribute("href")).toBe("#area-me-controller");
+    expect(screen.getByText("On this page (2 areas)")).toBeTruthy();                           // phones: folded
     const create = within(posts).getByText("/api/clubs/{clubId}/posts", { selector: "code" }).closest("details")!;
     expect(create.id).toBe("createPost");
     expect(within(create).getByText("POST")).toBeTruthy();
@@ -71,5 +75,8 @@ describe("the API reference (#1368, AD-17)", () => {
   it("names springdoc's default areas in words until they're tagged", () => {
     expect(areaName("club-event-controller")).toBe("Club event");
     expect(areaName("Clubs")).toBe("Clubs");
+    expect(areaName("cant-log-in-controller")).toBe("Can't log in");
+    expect(areaName("o-auth-app-controller")).toBe("OAuth apps");
+    expect(areaName("two-factor-controller")).toBe("Two-factor login");
   });
 });
