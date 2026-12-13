@@ -49,7 +49,7 @@ export function CommunityTopicsPage() {
             </li>
           ))}
         </ul>
-      ))}
+      )}
       <section aria-labelledby="moderators-heading" className="mt-10 max-w-2xl space-y-3">
         <h3 id="moderators-heading" className="font-semibold">Moderators</h3>
         <p className="text-sm text-muted-foreground">
