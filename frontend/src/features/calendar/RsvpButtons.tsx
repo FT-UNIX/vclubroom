@@ -50,9 +50,11 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           </Button>
         );
       })}
-      {/* #1260 (calendar.md): an answer other than Going says what it means */}
-      {event.myRsvp === "INTERESTED" && <p className="basis-full text-sm text-muted-foreground">You might go.</p>}
-      {event.myRsvp === "NOT_GOING" && <p className="basis-full text-sm text-muted-foreground">You can't go.</p>}
+      {/* #1260 (calendar.md): an answer other than Going says what it means. KA-1: one polite region that is always
+          there and whose text is replaced, so a change of answer is read once and lines never stack */}
+      <p role="status" className="basis-full text-sm text-muted-foreground empty:hidden">
+        {event.myRsvp === "INTERESTED" ? "You might go." : event.myRsvp === "NOT_GOING" ? "You can't go." : ""}
+      </p>
     </div>
   );
 }

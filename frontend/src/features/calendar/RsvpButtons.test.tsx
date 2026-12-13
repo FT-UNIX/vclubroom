@@ -63,6 +63,18 @@ describe("RsvpButtons", () => {
     expect(screen.queryByText(/Interested|Not going/)).toBeNull();
   });
 
+  it("says the meaning in one polite region that is replaced, never stacked (KA-1)", () => {
+    const client = new QueryClient();
+    const { rerender } = render(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "INTERESTED" }} /></QueryClientProvider>);
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("You might go.");
+    rerender(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "NOT_GOING" }} /></QueryClientProvider>);
+    expect(screen.getAllByRole("status")).toEqual([region]);                                      // the same element
+    expect(region.textContent).toBe("You can't go.");
+    rerender(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "GOING" }} /></QueryClientProvider>);
+    expect(region.textContent).toBe("");
+  });
+
   it("is closed once the event is over", () => {
     renderButtons({ ...blitz, canRsvp: false });
     expect(screen.queryByRole("group", { name: "Your answer" })).toBeNull();
