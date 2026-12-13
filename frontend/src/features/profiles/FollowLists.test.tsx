@@ -124,9 +124,12 @@ describe("follower lists (E42-S07, E42-S08)", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { visibility: "EVERYONE" } } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: { visibility: "ONLY_ME" } } as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><FollowPrivacyForm login="ana" /></TestRouter></QueryClientProvider>);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Everyone" }).getAttribute("aria-pressed")).toBe("true"));
-    fireEvent.click(screen.getByRole("button", { name: "Only me" }));
+    // R7B-25: a radio group named by its label, saved when changed, with "Saved." (SM-2)
+    expect(await screen.findByRole("radiogroup", { name: "Who can see my followers and who I follow" })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Everyone" }).getAttribute("aria-checked")).toBe("true"));
+    fireEvent.click(screen.getByRole("radio", { name: "Only me" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/follow-privacy", { body: { visibility: "ONLY_ME" } }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "See your followers" }).getAttribute("href")).toBe("/u/ana/followers");
   });
 });
