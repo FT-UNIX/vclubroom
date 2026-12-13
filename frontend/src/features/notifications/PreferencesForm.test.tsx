@@ -163,7 +163,18 @@ describe("PreferencesForm", () => {
     expect(shown).toEqual(["Clubs", "Events", "Messages", "Goals", "People", "Moderation", "Account", "Admin"]);
     expect(groups.filter((g) => g !== "BADGES").length).toBe(shown.length);
     expect(screen.getByText("Reports to review, and what moderators decide about your posts and reports")).toBeTruthy();
-    expect(screen.getByText(/changes an admin makes to your account, and invitations to co-own a club\.$/)).toBeTruthy();   // F407-4
+    expect(screen.getByText(/changes an admin makes to your account, invitations to co-own a club, and being removed from a club\.$/)).toBeTruthy();   // F407-4, NS-4
+  });
+
+  it("puts Community removals in Moderation, even while the server says People (NS-2)", async () => {
+    const row = (type: string, group: string) => ({ type, group, inApp: true, email: false, defaultInApp: true, defaultEmail: false });
+    const rows = [row("COMMUNITY_CONTENT_REMOVED", "PEOPLE"), row("COMMUNITY_CONTENT_RESTORED", "PEOPLE")];
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/me" ? { id: "u1", login: "erin" } : rows,
+    })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><PreferencesForm /></QueryClientProvider>);
+    await screen.findByRole("heading", { name: "Moderation" }, { timeout: 3000 });
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Moderation"]);
   });
 });
 

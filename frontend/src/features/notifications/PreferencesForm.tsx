@@ -35,12 +35,14 @@ export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidd
 
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
 function areaOf(p: Preference): PreferenceGroup {
-  if (p.group) return p.group;
   const t = p.type ?? "";
+  // NS-2: Community removals and put-backs are Moderation's, even while the server still says People. Drop this
+  // override once Rust's group() moves them there (NS-1).
+  if (t === "COMMUNITY_CONTENT_REMOVED" || t === "COMMUNITY_CONTENT_RESTORED") return "MODERATION";
+  if (p.group) return p.group;
   if (t.startsWith("EVENT_")) return "EVENTS";
   if (t.startsWith("GOAL_")) return "GOALS";
   if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
-  if (t === "COMMUNITY_CONTENT_REMOVED" || t === "COMMUNITY_CONTENT_RESTORED") return "MODERATION";   // NS-2
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
   if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
   return "CLUBS";
