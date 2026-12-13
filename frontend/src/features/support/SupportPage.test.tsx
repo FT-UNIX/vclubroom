@@ -35,6 +35,7 @@ describe("SupportPage", () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [] } as never);
     renderPage();
     expect(await screen.findByText("No requests yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "New request" }).getAttribute("href")).toBe("/support/new");
+    // the header's, and the empty state's own button (DO-6)
+    expect(screen.getAllByRole("link", { name: "New request" }).map((l) => l.getAttribute("href"))).toEqual(["/support/new", "/support/new"]);
   });
 });

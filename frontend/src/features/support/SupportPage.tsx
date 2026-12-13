@@ -23,7 +23,9 @@ export function SupportPage() {
         {isPending && <Skeleton className="h-20" />}
         {isError && <ErrorState what="your requests" onRetry={refetch} retrying={isRefetching} />}
         {tickets?.length === 0 && (
-          <EmptyState icon={InboxIcon} title="No requests yet" description="Requests you send appear here, with the team's answers." />
+          // DO-6 (#1076): the empty list's own way forward, an outline button under the text (DO-7)
+          <EmptyState icon={InboxIcon} title="No requests yet" description="Requests you send appear here, with the team's answers."
+                      action={<Link to="/support/new" className={buttonVariants({ variant: "outline" })}>New request</Link>} />
         )}
         <ul className="space-y-3">
           {tickets?.map((ticket) => (
