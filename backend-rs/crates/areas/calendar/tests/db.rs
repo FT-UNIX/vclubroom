@@ -391,4 +391,19 @@ async fn the_meeting_link_and_who_can_t_go_are_for_those_going_and_the_hosts() {
         hosts_see.iter().map(|a| (a.user.id, a.status)).collect::<Vec<_>>(),
         [(w.member.user, Answer::NotGoing)]
     );
+
+    // A host who isn't a manager has the same view while in the club, and loses it on leaving.
+    sqlx::query("UPDATE calendar.events SET created_by = $1 WHERE id = $2")
+        .bind(w.member.user)
+        .bind(event)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, link, "the host");
+    assert_eq!(rsvps::attendees(&mut conn, w.member, event, &all).await.unwrap().len(), 1, "the host sees can't-go");
+    clubs::testing::leave(&w.pool, w.club, w.member.user).await;
+    let after = events::get(&mut conn, &files(), w.member, event, now).await.ok().and_then(|e| e.online_url);
+    assert_eq!(after, None, "a host who left has no link");
+    let after = rsvps::attendees(&mut conn, w.member, event, &all).await.map_or(0, |a| a.len());
+    assert_eq!(after, 0, "nor the can't-go list");
 }

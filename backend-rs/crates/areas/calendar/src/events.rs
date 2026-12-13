@@ -342,7 +342,9 @@ async fn view(
     };
     let answers = rsvps::summaries(conn, &[event.id], actor.user).await?.remove(&event.id).unwrap_or_default();
     // #1119 (CE-1, EV-1): the meeting link only for those going, the host and the club's event managers.
-    let sees_link = manages || event.created_by == actor.user || answers.mine == Some(Answer::Going);
+    // The host's rights last while they're in the club: a creator who left or was removed loses them.
+    let hosts = event.created_by == actor.user && clubs::is_active_member(&mut *conn, club.id, actor.user).await?;
+    let sees_link = manages || hosts || answers.mine == Some(Answer::Going);
     Ok(EventView {
         id: event.id,
         club_id: club.id,
