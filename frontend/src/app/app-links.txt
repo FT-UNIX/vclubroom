@@ -5,6 +5,7 @@
 /
 /login
 /login/two-factor
+/sign-in-link
 /reset-password
 /oauth/consent
 /posts/:postId
