@@ -4,7 +4,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use contract::{Client, Person, cast, person, run};
+use contract::{Client, Mode, Person, SETTINGS, cast, person, run};
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -167,6 +167,11 @@ fn an_event_is_scheduled_answered_changed_and_cancelled() {
         let going = member.browser.put(&format!("/api/events/{event}/rsvp"), json!({"status": "GOING"})).await;
         going.status(200).matches_schema("/api/events/{eventId}/rsvp");
         assert_eq!((going.body["going"].clone(), going.body["myRsvp"].clone()), (json!(1), json!("GOING")));
+        if SETTINGS.mode == Mode::Routed {
+            // #1119 (CE-1): the meeting link only once going (Rust only; Java showed it to every reader).
+            assert_eq!((seen.body["onlineUrl"].clone(), seen.body["hasOnlineUrl"].clone()), (Value::Null, json!(true)));
+            assert_eq!(going.body["onlineUrl"], "https://meet.example/x");
+        }
         member.browser.put(&format!("/api/events/{event}/rsvp"), json!({})).await.problem(400, "VALIDATION_FAILED");
         let interested = owner.browser.put(&format!("/api/events/{event}/rsvp"), json!({"status": "INTERESTED"})).await;
         assert_eq!((interested.body["going"].clone(), interested.body["interested"].clone()), (json!(1), json!(1)));
