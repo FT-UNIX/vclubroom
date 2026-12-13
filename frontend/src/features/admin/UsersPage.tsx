@@ -21,6 +21,7 @@ import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useRese
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { Loading } from "@/shared/ui/Loading";
 
 type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
 
@@ -61,7 +62,7 @@ export function UsersPage() {
         <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input aria-label="Search users" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
-      {isPending && <Skeleton className="h-24" />}
+      {isPending && <Loading label="Loading people…"><Skeleton className="h-24" /></Loading>}
       {data?.items?.length === 0 && <NoResults query={query} onClear={query ? () => setQuery("") : undefined} />}
       <ul aria-label="Users" className="space-y-2">
         {data?.items?.map((user) => {

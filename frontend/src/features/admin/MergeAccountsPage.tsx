@@ -13,6 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MergeCount, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 
 type Side = components["schemas"]["MergeSide"];
 
@@ -97,7 +98,7 @@ export function MergeAccountsPage() {
       </BackLink>
       <PageHeader title="Merge accounts" description="Bring someone's duplicate account into the one they keep. Everything moves over, and the other account is closed." />
 
-      {isPending && !keep ? <Skeleton className="h-40" /> : keep && (
+      {isPending && !keep ? <Loading label="Loading the account…"><Skeleton className="h-40" /></Loading> : keep && (
         <div className="grid items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
           <SideCard title="Keep" side={keep} />
           <ArrowRightIcon aria-hidden="true" className="mx-auto hidden size-5 rotate-180 self-center text-muted-foreground md:block" />

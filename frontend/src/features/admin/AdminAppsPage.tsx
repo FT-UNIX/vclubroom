@@ -8,6 +8,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * Admin › Apps (E31-S03): every app people registered for "Sign in with Clubroom". U-23: every app asks for
@@ -21,7 +22,7 @@ export function AdminAppsPage() {
     <>
       <PageHeader title="Apps" level={2}
                   description="Apps people registered to sign in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
-      {isPending ? <Skeleton className="h-32" /> : !apps?.length ? (
+      {isPending ? <Loading label="Loading apps…"><Skeleton className="h-32" /></Loading> : !apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
         <ul aria-label="Apps" className="divide-y rounded-xl border">

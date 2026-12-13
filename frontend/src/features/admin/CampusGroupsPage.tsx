@@ -16,6 +16,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Loading } from "@/shared/ui/Loading";
 import {
   type CampusGroup, useAdminCampusGroups, useCampusGroupMembers, useCampusGroupMembership, useDeleteCampusGroup, useSaveCampusGroup,
 } from "./api";
@@ -35,7 +36,7 @@ export function CampusGroupsPage() {
   return (
     <>
       <PageHeader title="Campus groups" actions={<Button onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> New group</Button>} />
-  {isPending && <Skeleton className="h-24" />}
+  {isPending && <Loading label="Loading campus groups…"><Skeleton className="h-24" /></Loading>}
   <section aria-labelledby="manual-heading" className="mb-8 space-y-3">
   <h2 id="manual-heading" className="text-lg font-semibold">Manual groups</h2>
   {groups && manual.length === 0 && <EmptyState icon={UsersIcon} title="No manual groups yet" description="Create one for staff, tutors or a student association." />}

@@ -5,6 +5,10 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { ReactionPicker } from "@/shared/ui/ReactionBar";
 
+/** R7F-10: what the emoji shortcut is called here, Cmd+E on Apple devices (AO-2, PT-11). */
+const EMOJI_SHORTCUT = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+  ? "Meta+E" : "Control+E";
+
 /** Enter, not while an input method is composing (there Enter confirms a character; Safari reports keyCode 229). */
 export function isPlainEnter(event: KeyboardEvent) {
   return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
@@ -133,7 +137,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
           {attach}
           <div ref={fieldBox} className="min-w-0 flex-1">{children}</div>
           {onEmoji && (
-            <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts="Control+E" aria-expanded={!!picker}
+            <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts={EMOJI_SHORTCUT} aria-expanded={!!picker}
                     onClick={() => (picker ? close("outside") : open())} className={cn(HIT_AREA_44, iconButton)}>
               <SmilePlusIcon aria-hidden="true" className="size-[18px]" />
             </button>

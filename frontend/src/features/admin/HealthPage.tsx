@@ -8,6 +8,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
 import { type HealthInstance, type HealthService, usePlatformHealth } from "./api";
 import { OpsCard } from "./OpsCard";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * /admin/health (E34-S06, E61-S14 SP-3): one table per service in the public page's order, one row per instance, with
@@ -28,7 +29,7 @@ export function HealthPage() {
             Pause refresh
           </label>
         </div>
-        {isPending ? <Skeleton className="h-64" /> : isError && !data ? (
+        {isPending ? <Loading label="Loading health checks…"><Skeleton className="h-64" /></Loading> : isError && !data ? (
           <ErrorState what="the platform's health" onRetry={refetch} retrying={isRefetching} />
         ) : data && (
           <>

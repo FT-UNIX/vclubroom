@@ -53,20 +53,25 @@ export function HomePage() {
           <span aria-hidden="true" className="ml-1 inline-block h-[0.8em] w-[0.4em] translate-y-[0.06em] bg-duck motion-safe:animate-[ns-blink_1.1s_steps(1)_infinite]" />
         </h1>
         <TodayStrip />
-        {live.map((event) => (
-          <section key={event.id} aria-label="Happening now"
-                   className="max-w-2xl rounded-xl border-2 border-dashed border-duck bg-card p-4">
-            <p className="flex items-center gap-2 font-mono text-xs text-live-ink">
-              <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
-              happening now · {event.clubName}
-            </p>
-            <p className="mt-1 text-[17px] font-bold">{event.title}</p>
-            <p className="font-mono text-xs text-muted-foreground">
-              {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
-            </p>
-            <Link to={`/events/${event.id}`} className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
+        {/* R7F-11: one region for every live event; each names itself with a heading, and its link says which */}
+        {live.length > 0 && (
+          <section aria-label="Happening now" className="flex flex-col gap-4">
+            {live.map((event) => (
+              <div key={event.id} className="max-w-2xl rounded-xl border-2 border-dashed border-duck bg-card p-4">
+                <p className="flex items-center gap-2 font-mono text-xs text-live-ink">
+                  <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
+                  happening now · {event.clubName}
+                </p>
+                <h2 className="mt-1 text-[17px] font-bold">{event.title}</h2>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
+                </p>
+                <Link to={`/events/${event.id}`} aria-label={`Open ${event.title}`}
+                      className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
+              </div>
+            ))}
           </section>
-        ))}
+        )}
       </div>
       <aside className="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-6">
         <MyClubs />
