@@ -25,6 +25,8 @@ describe("UpcomingEvents", () => {
 
     expect((await screen.findAllByRole("link")).map((link) => link.textContent)).toEqual(["Event 1", "Event 3", "Event 4"]);
     expect(screen.getByRole("link", { name: "Event 1" }).getAttribute("href")).toBe("/events/1");
+    // QS-3 (#1180): the next ones however far away, not a window of weeks
+    expect(api.GET).toHaveBeenCalledWith("/api/clubs/{clubId}/events/next", { params: { path: { clubId: "c1" }, query: { after: undefined, limit: 3 } } });
   });
 
   it("says when nothing is planned", async () => {

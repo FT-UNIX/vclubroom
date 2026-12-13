@@ -70,6 +70,9 @@ pub enum EdgeError {
     /// 401: an unknown, revoked or expired token.
     #[error("invalid token")]
     TokenInvalid,
+    /// 403: someone still on a temporary password (#1081).
+    #[error("password change required")]
+    PasswordChangeRequired,
     /// 403: a token without the route's scope.
     #[error("token lacks {0}")]
     InsufficientScope(Scope),
@@ -96,7 +99,14 @@ pub enum EdgeError {
 impl IntoResponse for EdgeError {
     fn into_response(self) -> Response {
         let (problem, extra): (Problem, Option<(header::HeaderName, String)>) = match &self {
-            Self::Unauthenticated => (Problem::new(401, "UNAUTHENTICATED", "Sign in to do this."), None),
+            // #1221: as Java's, so the app offers to log in again whichever backend answered.
+            Self::Unauthenticated => (
+                Problem {
+                    title: "You're not logged in".into(),
+                    ..Problem::new(401, "SESSION_ENDED", "Log in to continue.")
+                },
+                None,
+            ),
             Self::SecondFactorPending => (
                 Problem::new(
                     401,
@@ -115,6 +125,14 @@ impl IntoResponse for EdgeError {
                 Some((header::WWW_AUTHENTICATE, format!("Bearer error=\"insufficient_scope\", scope=\"{scope}\""))),
             ),
             Self::TokenNotAllowed => (Problem::new(403, "TOKEN_NOT_ALLOWED", "This can't be done with a token."), None),
+            Self::PasswordChangeRequired => (
+                Problem::new(
+                    403,
+                    "PASSWORD_CHANGE_REQUIRED",
+                    "Choose a new password first: you signed in with a temporary one.",
+                ),
+                None,
+            ),
             Self::AdminHeldBack => (
                 Problem::new(
                     403,

@@ -1,7 +1,6 @@
 package pt.vclubroom.support.infrastructure;
 
 import java.util.Collection;
-import java.util.Locale;
 import pt.vclubroom.support.domain.TicketStatus;
 import pt.vclubroom.support.domain.TicketType;
 import pt.vclubroom.support.domain.WorkState;
@@ -19,9 +18,21 @@ final class ForgejoLabels {
     private ForgejoLabels() {
     }
 
-    /** BUG → "type/bug". */
+    /**
+     * The tracker label of each ticket type (#1200: said explicitly, so a new type can't ask for a label that doesn't
+     * exist; ForgejoLabelsTests checks each is in labels.txt). Can't log in tickets are account problems.
+     */
     static String type(TicketType type) {
-        return "type/" + type.name().toLowerCase(Locale.ROOT);
+        return switch (type) {
+            case BUG -> "type/bug";
+            case SUGGESTION -> "type/suggestion";
+            case QUESTION -> "type/question";
+            case ACCOUNT, CANT_LOG_IN -> "type/account";
+            case REPORT -> "type/report";
+            case ACCESSIBILITY -> "type/accessibility";
+            case PRIVACY -> "type/privacy";
+            case OTHER -> "type/other";
+        };
     }
 
     /** What an issue's state and labels mean for its reporter (E17-S03). */

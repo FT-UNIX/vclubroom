@@ -66,6 +66,12 @@ class PreparedAccountsIntegrationTests {
         ProvisionedUser signedIn = provisioning.provisionFromFortyTwo(profile(ft));
         org.assertj.core.api.Assertions.assertThat(signedIn.id().toString()).isEqualTo(id);
         UUID me = signedIn.id();
+        // The admin's temporary password was never used: it goes, so the account is 42-only (and audited).
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select password_hash is null and not password_must_change from identity.users where id = ?", Boolean.class, me)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from audit.entries where action = 'TEMPORARY_PASSWORD_REMOVED' and target_id = ?", Integer.class,
+            me.toString())).isEqualTo(1);
         mvc.perform(get("/api/me").with(user(me, false)))
             .andExpect(jsonPath("$.welcomePending").value(true)).andExpect(jsonPath("$.fortyTwoLogin").value(ft))
             .andExpect(jsonPath("$.login").value(org.hamcrest.Matchers.startsWith("ana-club-")));        // the admin's name stays
@@ -74,6 +80,18 @@ class PreparedAccountsIntegrationTests {
         org.assertj.core.api.Assertions.assertThat(provisioning.provisionFromFortyTwo(profile(ft)).id()).isNotEqualTo(me);  // a new ftId: not this one
 
         create("late-" + TestRequests.suffix(), ft).andExpect(jsonPath("$.code").value("FORTY_TWO_LINKED_ELSEWHERE"));
+    }
+
+    /** The temporary-password gate holds only sessions that logged in with it, never one that logged in with 42. */
+    @Test
+    void aFortyTwoSessionIsNeverHeldByATemporaryPassword() throws Exception {
+        String id = JsonPath.read(create("held-" + TestRequests.suffix(), "held" + TestRequests.suffix())
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        UUID account = UUID.fromString(id);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select password_must_change from identity.users where id = ?", Boolean.class, account)).isTrue();
+        mvc.perform(get("/api/me/memberships").with(user(account, false))).andExpect(status().isOk());
+        mvc.perform(post("/api/me/welcome-seen").with(user(account, false)).with(xsrf(mvc))).andExpect(status().isNoContent());
     }
 
     @Test

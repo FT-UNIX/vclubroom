@@ -1,7 +1,7 @@
 import { cn } from "@/shared/lib/utils";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/shared/ui/button";
-import { useBlockedIds } from "./api";
+import { useBlockedIds } from "./blocks";
 
 /**
  * E25-S01: what someone I blocked wrote, collapsed to one line for me ("Show" opens it). Nothing changes for anyone

@@ -90,4 +90,35 @@ class PasswordResetIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
             "select count(*) from notification.notifications where recipient_id = ? and type = 'SIGN_IN_METHOD_CHANGED'", Integer.class, me) == 1);
     }
+
+    /** #1238 (PF-12): 3 links an hour and 6 a day per account, with the same answer as always. */
+    @Test
+    void anAccountGetsThreeLinksAnHourAndSixADay() throws Exception {
+        String login = "rl" + pt.vclubroom.TestRequests.suffix();
+        UUID me = users.save(User.createLocal(login, "Ria Limit", login + "@example.test", passwords.encode("an-old-password-1"),
+            PlatformRole.USER, java.time.Instant.now())).id();
+        String earlier = "insert into identity.password_resets (token_hash, user_id, created_at, expires_at) "
+            + "values (?, ?, now() - ?::interval, now() - ?::interval + interval '30 minutes')";
+        for (int i = 0; i < 3; i++) {
+            jdbc.update(earlier, "h1" + i + login, me, (10 + i) + " minutes", (10 + i) + " minutes");
+        }
+        ask(login).andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThat(count(me)).isEqualTo(3);                               // the hour is full
+
+        jdbc.update("update identity.password_resets set created_at = created_at - interval '2 hours' where user_id = ?", me);
+        ask(login).andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThat(count(me)).isEqualTo(4);                               // a new hour
+
+        for (int i = 0; i < 2; i++) {
+            jdbc.update(earlier, "h2" + i + login, me, (3 + i) + " hours", (3 + i) + " hours");
+        }
+        jdbc.update("update identity.password_resets set created_at = created_at - interval '1 hour' where user_id = ? "
+            + "and created_at > now() - interval '1 hour'", me);
+        ask(login).andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThat(count(me)).isEqualTo(6);                               // six today: no more until tomorrow
+    }
+
+    private int count(UUID user) {
+        return jdbc.queryForObject("select count(*) from identity.password_resets where user_id = ?", Integer.class, user);
+    }
 }

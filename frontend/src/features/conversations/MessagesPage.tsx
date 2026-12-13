@@ -97,10 +97,10 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
       </div>
       <GroupInvites />
       {conversations.length >= SEARCH_FROM && (
-        <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring">
+        <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
           <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={(e) => setQuery(e.target.value)}
-                 className="min-w-0 flex-1 bg-transparent text-foreground outline-none" />
+                 className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-muted-foreground" />
         </label>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
@@ -126,7 +126,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
               return (
                 <li key={c.id}>
                   <Link to={`/messages/${c.id}`} aria-current={selected ? "page" : undefined}
-                        className={cn("group/conv flex items-center gap-3 rounded-lg px-2.5 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                        className={cn("group/conv flex items-center gap-3 rounded-lg px-2.5 py-2 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
                                       selected && "bg-muted")}>
                     {/* one 54 px column (a group's pair), so every name starts on the same line (design review) */}
                     <span className="flex w-[54px] shrink-0">

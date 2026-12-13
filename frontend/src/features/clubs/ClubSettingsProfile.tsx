@@ -2,7 +2,7 @@ import { ImageIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { type MediaPurpose, uploadMedia } from "@/features/media";
+import { fileProblem, IMAGE_ACCEPT, type MediaPurpose, PICTURE_HINT, tooBig, uploadMedia, UploadTooLarge } from "@/features/media";
 import { ApiError } from "@/shared/api/errors";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -17,7 +17,6 @@ import { clubFormResolver, parseTags, type ClubFormValues } from "./clubForm";
 import { ClubAddressForm } from "./ClubAddressForm";
 import { useCurrentClub } from "./currentClub";
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;                 // app.media.limits for images (R-12)
 
 function formValues(club: Club): ClubFormValues {
   return {
@@ -44,6 +43,7 @@ function changes(club: Club, values: ClubFormValues): UpdateClubInput {
  */
 export function ClubSettingsProfile() {
   const club = useCurrentClub();
+  // load-state: picker options in a form
   const { data: categories = [] } = useCategories();
   const update = useUpdateClub(club.id!);
   const form = useForm({ resolver: clubFormResolver, values: formValues(club), mode: "onTouched" });
@@ -169,17 +169,18 @@ function ImageField({ label, purpose, picked, onPicked, preview }: {
   async function choose(file: File | undefined) {
     if (!file) return;
     setError(null);
-    if (!file.type.startsWith("image/")) return setError("Choose an image.");
-    if (file.size > MAX_IMAGE_BYTES) return setError("Too large: images can be up to 10 MB.");
+    // IV14-3 (PT-32): the file's own problem, named, at the picker
+    const problem = fileProblem(file, true);
+    if (problem) return setError(problem);
     if (picked?.previewUrl) URL.revokeObjectURL(picked.previewUrl);
     const previewUrl = URL.createObjectURL(file);
     onPicked({ previewUrl, uploading: true, progress: 0 });
     try {
       const mediaId = await uploadMedia(file, purpose, (progress) => onPicked({ previewUrl, uploading: true, progress }));
       onPicked({ previewUrl, mediaId, uploading: false, progress: 100 });
-    } catch {
+    } catch (caught) {
       onPicked(null);
-      setError("The upload failed. Please try again.");
+      setError(caught instanceof UploadTooLarge ? tooBig(file.name, "image") : "Couldn't upload. Try again.");
     }
   }
 
@@ -188,13 +189,14 @@ function ImageField({ label, purpose, picked, onPicked, preview }: {
       {preview(picked?.previewUrl)}
       <div className="space-y-1">
         <p className="text-sm font-medium">{label}</p>
-        <input ref={input} type="file" accept="image/*" className="hidden" tabIndex={-1} aria-label={`${label} file`}
+        <input ref={input} type="file" accept={IMAGE_ACCEPT} className="hidden" tabIndex={-1} aria-label={`${label} file`}
           onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = ""; }} />
         <Button type="button" variant="outline" size="sm" disabled={picked?.uploading} onClick={() => input.current?.click()}>
           {picked?.uploading ? `Uploading… ${picked.progress}%` : `Change ${label.toLowerCase()}`}
         </Button>
         {picked?.mediaId && <p className="text-xs text-muted-foreground">New {label.toLowerCase()} ready: save to use it.</p>}
-        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        {!picked?.mediaId && !error && <p className="text-xs text-muted-foreground">{PICTURE_HINT}</p>}
+        {error && <p role="alert" className="text-xs text-destructive-ink">{error}</p>}
       </div>
     </div>
   );

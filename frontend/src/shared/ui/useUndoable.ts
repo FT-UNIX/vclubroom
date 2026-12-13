@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { holdSend } from "@/shared/lib/heldSends";
 
 /** How long Undo stays on offer (AUDIT P-4, DA-1): 10 s since #954 (PT-1), long enough to read the toast and reach it. Every Undo toast uses it. */
 export const UNDO_MS = 10_000;
@@ -8,7 +9,8 @@ export const UNDO_MS = 10_000;
  * Reversible destructive actions (E57-S03, AUDIT P-4): the thing hides at once, a toast offers Undo for 10 seconds
  * (paused while it's hovered or focused, WCAG 2.2.1), and the server call only happens when the toast goes, or at once
  * when the page or the tab is left. Undo just shows it again; a
- * failed call shows it again with the error. Nothing is asked first.
+ * failed call shows it again with the error. Nothing is asked first. A change of person in another tab drops what's
+ * waiting, unsent (#1398).
  *
  * `run(key, { message, commit })` hides `key` (check it with `isHidden`). `commit` should resolve once the data no
  * longer has the thing (a mutation that waits for its refetch), so it doesn't flash back.
@@ -50,10 +52,12 @@ export function useUndoable() {
     pending.current.get(key)?.();                              // the same thing again: settle the earlier one first
     setHidden((h) => new Set(h).add(key));
     let settled = false;
+    let release = () => {};
     const settle = () => {
       if (settled) return false;
       settled = true;
       pending.current.delete(key);
+      release();
       return true;
     };
     const doCommit = () => {
@@ -63,13 +67,17 @@ export function useUndoable() {
         (error: Error) => { show(key); toast.error(error.message); },
       );
     };
-    pending.current.set(key, doCommit);
-    toast(message, {                                           // neutral: deleting isn't a success
+    const shown = toast(message, {                             // neutral: deleting isn't a success
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { if (settle()) show(key); } },
       onAutoClose: doCommit,
       onDismiss: doCommit,
     });
+    // Committed early (the page left, or the same thing again): the toast goes too, so no Undo is left that can't undo (#1168)
+    // (sonner always has dismiss; the many test mocks of toast() don't, hence the check)
+    pending.current.set(key, () => { doCommit(); if (typeof toast.dismiss === "function") toast.dismiss(shown); });
+    // #1398: another person now: forget it unsent (settled first, so the toast's dismiss doesn't send it)
+    release = holdSend(() => { settle(); if (typeof toast.dismiss === "function") toast.dismiss(shown); });
   }, [show]);
 
   const isHidden = useCallback((key: string) => hidden.has(key), [hidden]);

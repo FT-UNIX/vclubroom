@@ -92,6 +92,19 @@ class RevivalIntegrationTests {
         return mvc.perform(get(path, vars).with(user(as, as.equals(admin))));
     }
 
+    /** #1174: page and size out of range are brought in, not a 500, and the answer says what was used. */
+    @Test
+    void theAdminListsTakeAnyPageAndSize() throws Exception {
+        for (String path : List.of("/api/admin/revival-requests", "/api/admin/clubs")) {
+            mvc.perform(get(path).param("page", "-1").param("size", "0").with(user(admin, true)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.page").value(0))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.size").value(1));
+            mvc.perform(get(path).param("size", "100000").with(user(admin, true)))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.size").value(100));
+        }
+    }
+
     private String requestRevival(UUID as) throws Exception {
         return JsonPath.read(send(post("/api/clubs/{id}/revival-requests", clubId), as, "{\"motivation\":\"A new promo wants it back\"}")
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");

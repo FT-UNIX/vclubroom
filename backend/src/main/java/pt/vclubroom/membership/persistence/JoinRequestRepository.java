@@ -30,6 +30,9 @@ public interface JoinRequestRepository extends JpaRepository<JoinRequest, UUID> 
     /** A club's queue, oldest first (first come, first served). */
     List<JoinRequest> findByClubIdAndStatusOrderByCreatedAtAsc(UUID clubId, JoinRequestStatus status);
 
+    /** #1369: someone's own requests, newest first. */
+    List<JoinRequest> findByUserIdAndStatusOrderByCreatedAtDesc(UUID userId, JoinRequestStatus status);
+
     default List<JoinRequest> findAllPending(UUID clubId) {
         return findByClubIdAndStatusOrderByCreatedAtAsc(clubId, JoinRequestStatus.PENDING);
     }

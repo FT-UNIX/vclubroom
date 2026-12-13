@@ -235,6 +235,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* TW-2 (#1354): Tailwind 4 dropped preflight's pointer on buttons. One rule for what can be pressed, instead of
+     one-off cursor-pointer classes: buttons, button roles and options, summaries, and labels around a live checkbox or radio (not the search boxes' wrappers) */
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="option"]:not([aria-disabled="true"]), summary,
+  label:has(:is(input[type="checkbox"], input[type="radio"], [role="radio"], [role="checkbox"]):not(:disabled, [aria-disabled="true"], [data-disabled])) {
+    cursor: pointer;
+  }
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
@@ -327,10 +333,15 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
 /* PT-1: on phones toasts sit above the bottom-most fixed bar, which sets --toast-bottom: the tab bar, or the composer
    of a conversation that hides it (ChatView) */
 body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
+/* #1147: with the on-screen keyboard open (--keyboard-inset, shared/lib/visualViewport.ts), above the keyboard: iOS
+   doesn't resize the layout for it, so a toast at the bottom sat behind it */
+:root [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: max(var(--offset-bottom, 24px), calc(var(--keyboard-inset, 0px) + 0.75rem));
+}
 @media (max-width: 639.98px) {
   /* :root outranks sonner's own [data-sonner-toaster][data-y-position=bottom], which it injects after this sheet */
   :root [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(var(--toast-bottom, 0px) + var(--sa-bottom) + 0.75rem);
+    bottom: max(calc(var(--toast-bottom, 0px) + var(--sa-bottom) + 0.75rem), calc(var(--keyboard-inset, 0px) + 0.75rem));
   }
 }
 

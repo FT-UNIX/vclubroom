@@ -35,6 +35,9 @@ import pt.vclubroom.club.api.JoinPolicy;
 import pt.vclubroom.club.application.ClubService;
 import pt.vclubroom.club.application.CreateClubCommand;
 import pt.vclubroom.club.persistence.ClubRepository;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.shared.security.Actor;
 
@@ -58,6 +61,9 @@ class SpaceManagementIntegrationTests {
 
     @Autowired
     TransactionTemplate tx;
+
+    @Autowired
+    UserRepository users;
 
     private final UUID founder = UUID.randomUUID();
     private final UUID ada = UUID.randomUUID();
@@ -128,6 +134,51 @@ class SpaceManagementIntegrationTests {
 
         create(space("Notices", rule("CLUB_MEMBERS"), rule("PUBLIC")));                                    // R-23
         spacesOf(bob, false).andExpect(jsonPath("$[?(@.name == 'Notices')].writeLevel", contains("CLUB_MEMBERS")));
+    }
+
+    /** #1082: a GROUPS rule narrows who reads among the club's members; a campus group doesn't let an outsider in. */
+    @Test
+    void aCampusGroupDoesNotLetAnOutsiderIn() throws Exception {
+        UUID eve = users.save(User.createLocal("eve-" + TestRequests.suffix(), "Eve", null, "{noop}x", PlatformRole.USER,
+            Instant.now())).id();
+        UUID cy = users.save(User.createLocal("cy-" + TestRequests.suffix(), "Cy", null, "{noop}x", PlatformRole.USER,
+            Instant.now())).id();
+        send(post("/api/clubs/{id}/join", clubId), cy, "{}").andExpect(status().isCreated());
+        UUID admin = UUID.randomUUID();
+        String campus = JsonPath.read(mvc.perform(post("/api/admin/campus-groups").with(user(admin, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Tutors " + TestRequests.suffix() + "\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        for (UUID who : List.of(eve, cy)) {
+            mvc.perform(put("/api/admin/campus-groups/{id}/members/{u}", campus, who).with(user(admin, true)).with(xsrf(mvc)))
+                .andExpect(status().isNoContent());
+        }
+        String tutoring = create(space("Tutoring", rule("GROUPS", campus), rule("GROUPS", campus)));
+        String forum = JsonPath.read(send(post("/api/spaces/{id}/channels", tutoring), founder, "{\"type\":\"FORUM\",\"name\":\"Help\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+
+        mvc.perform(get("/api/channels/{id}/posts", forum).with(user(cy, false))).andExpect(status().isOk());
+        mvc.perform(get("/api/channels/{id}/posts", forum).with(user(eve, false)))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHANNEL_READ_DENIED"));
+        mvc.perform(get("/api/clubs/{id}/forum-unread", clubId).with(user(eve, false)))
+            .andExpect(jsonPath("$[*].channelId", not(hasItem(forum))));
+        spacesOf(eve, false).andExpect(jsonPath("$[*].name", not(hasItem("Tutoring"))));
+    }
+
+    /** #1078: an archived channel leaves the club's counts and feed of those who no longer read it. */
+    @Test
+    void anArchivedChannelLeavesTheCountsOfThoseWhoCannotReadIt() throws Exception {
+        String lounge = create(space("Lounge three", rule("CLUB_MEMBERS"), rule("CLUB_MEMBERS")));
+        String forum = JsonPath.read(send(post("/api/spaces/{id}/channels", lounge), founder, "{\"type\":\"FORUM\",\"name\":\"Old\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/api/clubs/{id}/forum-unread", clubId).with(user(bob, false)))
+            .andExpect(jsonPath("$[*].channelId", hasItem(forum)));
+        send(post("/api/channels/{id}/archive", forum), founder, "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/clubs/{id}/forum-unread", clubId).with(user(bob, false)))
+            .andExpect(jsonPath("$[*].channelId", not(hasItem(forum))));
+        mvc.perform(get("/api/clubs/{id}/forum-unread", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$[*].channelId", hasItem(forum)));
+        mvc.perform(get("/api/clubs/{id}/feed", UUID.randomUUID()).with(user(bob, false)))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CLUB_NOT_FOUND"));
     }
 
     @Test

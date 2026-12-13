@@ -63,13 +63,35 @@ class ForgejoTicketTracker implements TicketTracker {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record User(String login) { }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Team(long id, String name) { }
+
+    private static final ParameterizedTypeReference<List<Team>> TEAMS = new ParameterizedTypeReference<>() { };
+
+    /** A login's answer, kept STAFF_FOR. */
+    private record Staff(boolean staff, Instant until) { }
+
+    /** How long a login's access is trusted before asking again (#1428). */
+    static final Duration STAFF_FOR = Duration.ofMinutes(10);
+
     private final RestClient http;
     private final String repo;                                        // "/repos/vclubroom/support"
     private final String development;                                 // "vclubroom/vclubroom"
     private final Map<String, Long> labelIds = new ConcurrentHashMap<>();
     private volatile String botLogin;
+    private final Map<String, Staff> staff = new ConcurrentHashMap<>();
+    private final String organisation;
+    private final String staffTeam;
+    private volatile Long staffTeamId;
+    private final java.time.Clock clock;
 
+    @org.springframework.beans.factory.annotation.Autowired
     ForgejoTicketTracker(ForgejoProperties properties) {
+        this(properties, java.time.Clock.systemUTC());
+    }
+
+    ForgejoTicketTracker(ForgejoProperties properties, java.time.Clock clock) {
+        this.clock = clock;
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         requests.setReadTimeout(Duration.ofSeconds(10));               // never let the tracker hold the job up
@@ -80,6 +102,8 @@ class ForgejoTicketTracker implements TicketTracker {
             .build();
         this.repo = "/repos/" + properties.repository();
         this.development = properties.development();
+        this.organisation = properties.organisation();
+        this.staffTeam = properties.staffTeam();
     }
 
     @Override
@@ -132,12 +156,89 @@ class ForgejoTicketTracker implements TicketTracker {
                     linkedWork(i.number())))
                 .toList();
             List<TrackerChanges.Comment> comments = pages(repo + "/issues/comments?since=" + from + "&", COMMENTS).stream()
-                .map(c -> new TrackerChanges.Comment(c.id(), issueNumber(c.issueUrl()), c.user() != null && bot.equals(c.user().login()), c.body()))
+                .map(c -> new TrackerChanges.Comment(c.id(), issueNumber(c.issueUrl()), c.user() != null && bot.equals(c.user().login()),
+                    c.user() == null ? null : c.user().login(), c.body()))
                 .toList();
             List<LinkedWork> work = pages("/repos/" + development + "/issues?state=all&type=issues&since=" + from + "&", ISSUES)
                 .stream().map(ForgejoTicketTracker::work).toList();
             return new TrackerChanges(issues, comments, work);
         });
+    }
+
+    /**
+     * #1428: the support team is the members of the organisation's staff team (owner's choice B), asked once per
+     * login every 10 minutes. Forgejo shows a team's members only to its members, so the bot is one (tickets-setup.sh
+     * gives the team write on the support repository only, as the bot had), and its token reads organisations. A 403
+     * or a missing team is the setup's fault, not the person's: nobody counts and the sync stops until it's fixed.
+     */
+    @Override
+    public boolean isStaff(String login) {
+        if (login == null || login.isBlank()) {
+            return false;
+        }
+        Instant now = clock.instant();
+        Staff known = staff.get(login);
+        if (known != null && now.isBefore(known.until())) {
+            return known.staff();
+        }
+        long team = staffTeam();
+        boolean member = call(() -> {
+            try {
+                http.get().uri("/teams/{team}/members/{login}", team, login).retrieve().toBodilessEntity();
+                return true;
+            } catch (RestClientResponseException e) {
+                if (e.getStatusCode().value() == 404) {                 // not in the team, or no such user: unless the team is gone
+                    teamStillThere(team);
+                    return false;
+                }
+                if (e.getStatusCode().value() == 403) {
+                    throw setup("can't see the members of the team " + staffTeam, e);
+                }
+                throw e;
+            }
+        });
+        staff.put(login, new Staff(member, now.plus(STAFF_FOR)));
+        return member;
+    }
+
+    /** The staff team's id, looked up once by its name. */
+    private long staffTeam() {
+        Long known = staffTeamId;
+        if (known != null) {
+            return known;
+        }
+        long id = call(() -> {
+            try {
+                List<Team> teams = http.get().uri("/orgs/{org}/teams?limit=" + PAGE, organisation).retrieve().body(TEAMS);
+                return (teams == null ? List.<Team>of() : teams).stream().filter(t -> staffTeam.equals(t.name())).findFirst()
+                    .map(Team::id).orElseThrow(() -> setup("finds no team " + staffTeam + " in " + organisation, null));
+            } catch (RestClientResponseException e) {
+                if (e.getStatusCode().value() == 403 || e.getStatusCode().value() == 404) {
+                    throw setup("can't list the teams of " + organisation, e);
+                }
+                throw e;
+            }
+        });
+        staffTeamId = id;
+        return id;
+    }
+
+    /** A team deleted (or recreated under a new id) answers 404 too: then nobody counts until it's looked up again. */
+    private void teamStillThere(long team) {
+        try {
+            http.get().uri("/teams/{team}", team).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404 || e.getStatusCode().value() == 403) {
+                staffTeamId = null;
+                throw setup("can't find the team " + staffTeam + " it was in", e);
+            }
+            throw e;
+        }
+    }
+
+    private TrackerException setup(String problem, Exception cause) {
+        return new TrackerException("The tracker's account " + problem + ": rerun scripts/tickets-setup.sh, which puts it in "
+            + "the team and gives its token read:organization", cause);
     }
 
     /** The development issues a support issue depends on; dependencies elsewhere aren't shown to reporters. */
@@ -183,7 +284,7 @@ class ForgejoTicketTracker implements TicketTracker {
         }
         Long id = labelIds.get(name);
         if (id == null) {
-            throw new TrackerException("Label " + name + " is missing in " + repo.substring(7) + ": run scripts/tickets-setup.sh", null);
+            throw new TrackerException("Label " + name + " is missing in " + repo.substring(7) + ": run scripts/tickets-setup.sh", null, true);
         }
         return id;
     }
@@ -196,7 +297,8 @@ class ForgejoTicketTracker implements TicketTracker {
         try {
             return call.run();
         } catch (RestClientResponseException e) {
-            throw new TrackerException("Forgejo answered " + e.getStatusCode().value() + " " + e.getStatusText(), e);
+            int code = e.getStatusCode().value();                  // #1200: 400/404/422 are about this item, not Forgejo
+            throw new TrackerException("Forgejo answered " + code + " " + e.getStatusText(), e, code == 400 || code == 404 || code == 422);
         } catch (RestClientException e) {
             throw new TrackerException("Forgejo unreachable: " + e.getMessage(), e);
         }

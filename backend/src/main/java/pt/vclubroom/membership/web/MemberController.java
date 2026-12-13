@@ -40,8 +40,9 @@ class MemberController {
                                       @RequestParam(name = "query", required = false) String query,
                                       @RequestParam(name = "roleId", required = false) UUID roleId,
                                       @RequestParam(name = "page", defaultValue = "0") int page,
-                                      @RequestParam(name = "size", defaultValue = "50") int size) {
-        var result = queries.members(clubId, me.actor(), query, roleId, Math.max(page, 0), Math.clamp(size, 1, 100));
+                                      @RequestParam(name = "size", defaultValue = "50") int size,
+                                      @RequestParam(name = "excludeBlocked", defaultValue = "false") boolean excludeBlocked) {
+        var result = queries.members(clubId, me.actor(), query, roleId, Math.max(page, 0), Math.clamp(size, 1, 100), excludeBlocked);
         return new PageResponse<>(result.items().stream().map(MemberResponse::from).toList(),
             result.page(), result.size(), result.totalElements());
     }

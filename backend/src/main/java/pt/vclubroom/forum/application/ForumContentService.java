@@ -1,6 +1,9 @@
 package pt.vclubroom.forum.application;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +30,16 @@ class ForumContentService implements ForumContent {
     public Optional<ContentRef> post(UUID postId) {
         return posts.findById(postId).map(p -> new ContentRef(p.clubId(), p.channelId(), p.authorId(),
             p.isDeleted() ? null : excerpt(p.title() == null ? p.body() : p.title() + " — " + p.body()),
-            AppLinks.post(p.id()), p.isDeleted()));
+            AppLinks.post(p.id()), p.isDeleted(),
+            p.isDeleted() ? null : p.title() == null ? p.body() : p.title() + "\n\n" + p.body(),       // #1237
+            p.isDeleted() ? java.util.List.of() : p.mediaIds(), p.editedAt(), p.deletedByModerator()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> channelsOf(Collection<UUID> postIds) {
+        return postIds.isEmpty() ? Map.of()
+            : posts.findAllById(postIds).stream().collect(Collectors.toMap(p -> p.id(), p -> p.channelId()));
     }
 
     @Override
@@ -35,7 +47,7 @@ class ForumContentService implements ForumContent {
     public Optional<ContentRef> comment(UUID commentId) {
         return comments.findById(commentId).flatMap(c -> posts.findById(c.postId()).map(p ->
             new ContentRef(p.clubId(), p.channelId(), c.authorId(), c.isDeleted() ? null : excerpt(c.body()), AppLinks.post(p.id()),
-                c.isDeleted())));
+                c.isDeleted(), c.isDeleted() ? null : c.body(), java.util.List.of(), c.editedAt(), c.deletedByModerator())));
     }
 
     static String excerpt(String text) {

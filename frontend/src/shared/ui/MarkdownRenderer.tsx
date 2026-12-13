@@ -1,9 +1,10 @@
 // The Markdown renderer (react-markdown, GFM, sanitizing): about 30 KB, loaded only for a body that needs it (Markdown.tsx).
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/shared/lib/utils";
+import { Link } from "@/shared/navigation";
 import { EmojiText } from "./customEmoji";
 import { isSameSite, MARKDOWN_CLASS } from "./Markdown";
 
@@ -28,18 +29,65 @@ const linkClass = "text-link underline underline-offset-4"; // E57-S07: never du
 
 
 /**
- * Links in user content open in a new tab and pass no referrer or ranking (07-security §7). Images from this site are
- * sized to fit the post; others become a link to the image, named by its alt text.
+ * Links in user content to other sites open in a new tab and pass no referrer or ranking (07-security §7). Links to
+ * Clubroom's own pages open in the same tab, as the app moves (#1176): a new tab per club or event link left phones with
+ * piles of tabs. Images from this site are sized to fit the post; others become a link to the image, named by its alt text.
  */
+/**
+ * F1360-1: code or a table that's wider than the post scrolls sideways, and only then takes focus (a group with its
+ * name and the focus ring), so a post with five short snippets doesn't add five stops and landmarks.
+ */
+function Scrollable({ as: Tag, label, className, children }: { as: "pre" | "div"; label: string; className?: string; children?: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const check = () => setOverflows(element.scrollWidth > element.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const focusable = overflows ? { tabIndex: 0, role: "group", "aria-label": label } : {};
+  return (
+    <Tag ref={ref as never} {...focusable}
+         className={cn(className, "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden")}>
+      {children}
+    </Tag>
+  );
+}
+
 const components: Components & { "emoji-text"?: (props: { children?: React.ReactNode }) => React.ReactNode } = {
   "emoji-text": ({ children }) => <EmojiText>{String(children ?? "")}</EmojiText>,
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => {
+    const own = typeof href === "string" ? ownPage(href) : null;
+    if (own) return <Link to={own} className={linkClass}>{children}</Link>;
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
+        {children}
+      </a>
+    );
+  },
   img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
+  // PH-2 (#1360): wide code and tables scroll sideways; a keyboard (Safari) can only scroll what takes focus
+  pre: ({ children }) => <Scrollable as="pre" label="Code">{children}</Scrollable>,
+  table: ({ children }) => <Scrollable as="div" label="Table" className="max-w-full overflow-x-auto rounded"><table>{children}</table></Scrollable>,
 };
+
+/**
+ * The app path of a link to one of Clubroom's pages, or null: another site, a file (uploads, the API, feeds open as
+ * themselves), or something that isn't a page.
+ */
+export function ownPage(href: string): string | null {
+  if (!isSameSite(href)) return null;
+  let url: URL;
+  try { url = new URL(href, window.location.href); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol) || /^\/(api|assets|media-private|media-public|ical|_next|_vc|connect|login|oauth2|internal|swagger-ui|v3|ws|userinfo|\.well-known)(\/|$)/.test(url.pathname)) return null;
+  if (/\.[a-z0-9]{2,5}$/i.test(url.pathname)) return null;
+  return url.pathname + url.search + url.hash;
+}
 
 /** A picture in user content: this site's sized to fit, others a link named by the alt text. */
 function PostImage({ src, alt }: { src?: unknown; alt?: string }) {
@@ -94,7 +142,7 @@ export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
       if (typeof src !== "string" || !src || !isSameSite(src)) return <PostImage src={src} alt={alt} />;
       return (
         <button type="button" onClick={() => onImage(src)} aria-label={`Open picture: ${alt || "picture in the post"}`}
-                className="inline-block cursor-zoom-in rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring">
+                className="inline-block cursor-zoom-in rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
           <img src={src} alt={alt ?? ""} loading="lazy" className="inline-block h-auto max-h-[28rem] max-w-full rounded-lg" />
         </button>
       );
