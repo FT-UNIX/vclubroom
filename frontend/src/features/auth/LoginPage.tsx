@@ -119,7 +119,7 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
     <form onSubmit={onSubmit} noValidate>
       <FieldGroup>
         <Field data-invalid={!!errors.username}>
-          <FieldLabel htmlFor="username">Username</FieldLabel>
+          <FieldLabel htmlFor="username">Clubroom name</FieldLabel>
           <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!errors.username} {...form.register("username")} />
           <FieldError errors={[errors.username]} />
         </Field>

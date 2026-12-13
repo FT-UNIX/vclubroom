@@ -55,7 +55,7 @@ export function InviteLinksPage() {
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Anyone signed in who opens one of these links joins the club at once, even if the club asks for approval.
+        Anyone logged in who opens one of these links joins the club at once, even if the club asks for approval.
         Share them only with people you'd approve.
       </p>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">

@@ -34,11 +34,11 @@ export function AppsPanel() {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
-        Build an app other students sign in to with their Clubroom account (OAuth 2, authorization code with PKCE).
+        Build an app other students log in to with their Clubroom account (OAuth 2, authorization code with PKCE).
         It asks them for the scopes it needs, and they can take its access back at any time.
       </p>
       <p className="text-muted-foreground">
-        To offer “Sign in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
+        To offer “Log in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
         nonce, the token response includes an ID token with the person's id, username and name. Discovery:{" "}
         <code>{origin}/.well-known/openid-configuration</code>. Add <code>clubs:roles</code> to learn,
         if they allow it, their clubs: a <code>clubs</code> claim with each club's <code>slug</code>, <code>owner</code>,

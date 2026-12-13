@@ -32,7 +32,7 @@ type Request = NonNullable<FriendRequests["received"]>[number];
 const SEARCH_FROM = 10;
 
 /** The tabs, in order, with their titles (the path is the tab's id, Friends at /people). */
-const TITLES = { friends: "Friends", requests: "Friend requests", following: "Following", followers: "Followers", discover: "Discover" } as const;
+const TITLES = { friends: "Friends", requests: "Friend requests", following: "Following", followers: "Followers", discover: "Find people" } as const;
 type Tab = keyof typeof TITLES;
 
 /**
@@ -58,7 +58,7 @@ export function PeoplePage() {
     { path: "requests", id: "requests", label: "Requests", extra: <CountBadge count={received.length} /> },
     { path: "following", id: "following", label: "Following", extra: count(stats?.following) },
     { path: "followers", id: "followers", label: "Followers", extra: count(stats?.followers) },
-    { path: "discover", id: "discover", label: "Discover", extra: null },
+    { path: "discover", id: "discover", label: "Find people", extra: null },
   ];
   return (
     <>
@@ -114,7 +114,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   if (friends.isError && !friends.data) return <ErrorState what="your friends" onRetry={friends.refetch} retrying={friends.isRefetching} />;
   if (list.length === 0) {
     return (
-      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs in Discover, or send a request from someone's profile."
+      <EmptyState icon={UsersIcon} title="No friends yet" description="Find people from your clubs in Find people, or send a request from someone's profile."
                   action={<Link to="/people/discover" className={cn(buttonVariants({ variant: "outline" }))}>Find people</Link>} />
     );
   }

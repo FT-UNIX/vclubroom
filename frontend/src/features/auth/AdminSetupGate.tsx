@@ -21,7 +21,7 @@ export function AdminSetupGate({ onDone }: { onDone: () => void }) {
         <CardHeader>
           <CardTitle className="text-xl">Set up two-factor login</CardTitle>
           <CardDescription>
-            Administrators must sign in with a code from an authenticator app as well as their password. Your
+            Admins log in with a code from an authenticator app as well as their password. Your
             administrator rights come back as soon as it's set up.
           </CardDescription>
         </CardHeader>

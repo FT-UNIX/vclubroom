@@ -27,7 +27,7 @@ function renderLogin(path = "/login", me: object | null = null, waiting = false)
 }
 
 function submit(username: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Username"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Clubroom name"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
 }

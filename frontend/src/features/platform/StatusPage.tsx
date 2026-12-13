@@ -28,7 +28,7 @@ const WHAT: Record<string, string> = {
   "live-updates": "New messages, typing and who's online appear without refreshing",
   pictures: "Uploading and showing pictures and attachments",
   notifications: "The bell, emails and phone notifications",
-  "public-pages": "Calendar subscriptions and club pages for people not signed in",
+  "public-pages": "Calendar subscriptions and club pages for people who aren't logged in",
   tickets: "Sending tickets and feedback",
 };
 
