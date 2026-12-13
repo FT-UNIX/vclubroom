@@ -8,7 +8,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type ReportReason, type ReportTarget, useFileReport } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { WHAT } from "./ReportButton";
-import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 
 const REASONS: { value: ReportReason; label: string }[] = [
   { value: "SPAM", label: "Spam or advertising" },
@@ -30,7 +30,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!reason) return;
-    if (isTooLong(details.trim(), 1000)) { setLong(true); document.getElementById("report-details")?.focus(); return; }   // FM-1
+    if (textLength(details.trim()) > 1000) { setLong(true); document.getElementById("report-details")?.focus(); return; }   // FM-1
     file.mutate({ targetType, targetId, reason, details: details.trim() || undefined }, {
       onSuccess: () => { setOpen(false); toast.success("Thanks for telling us. The people who look after this will review it."); },
       onError: (error) => {
@@ -60,9 +60,9 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
             <Field>
               <FieldLabel htmlFor="report-details">Anything else they should know? (optional)</FieldLabel>
               <Textarea id="report-details" rows={3} value={details} onChange={(e) => setDetails(e.target.value)}
-                        aria-invalid={(long && isTooLong(details.trim(), 1000)) || undefined} aria-describedby={long && isTooLong(details.trim(), 1000) ? "report-details-count report-details-error" : "report-details-count"} />
-              <LengthCounter id="report-details-count" value={details.trim()} max={1000} />
-              {long && isTooLong(details.trim(), 1000) && <span id="report-details-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(1000)}</span>}
+                        aria-invalid={(long && textLength(details.trim()) > 1000) || undefined} aria-describedby={long && textLength(details.trim()) > 1000 ? "report-details-count report-details-error" : "report-details-count"} />
+              <CharacterCount id="report-details-count" length={textLength(details.trim())} limit={1000} />
+              {long && textLength(details.trim()) > 1000 && <span id="report-details-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(details.trim()), 1000)}</span>}
             </Field>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

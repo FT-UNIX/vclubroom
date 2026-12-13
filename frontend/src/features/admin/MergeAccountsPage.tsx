@@ -13,7 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MergeCount, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
-import { counts, isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 type Side = components["schemas"]["MergeSide"];
@@ -82,7 +82,7 @@ export function MergeAccountsPage() {
 
   async function confirm() {
     if (!keep || !mergeIn) return;
-    if (isTooLong(reason.trim(), 300)) { setLong(true); document.getElementById("merge-reason")?.focus(); return; }   // FM-1
+    if (textLength(reason.trim()) > 300) { setLong(true); document.getElementById("merge-reason")?.focus(); return; }   // FM-1
     try {
       await merge.mutateAsync({ keepId, mergeInId: mergeIn.id, confirmLogin: typed.trim(), reason: reason.trim() });
       toast.success(`@${mergeIn.handle} was merged into @${keep.handle}`);
@@ -138,11 +138,11 @@ export function MergeAccountsPage() {
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
                   <textarea id="merge-reason" rows={2} placeholder="A help request number, say T-214" value={reason}
                             onChange={(e) => setReason(e.target.value)}
-                            aria-invalid={(long && isTooLong(reason.trim(), 300)) || undefined}
-                            aria-describedby={[counts(reason.trim(), 300) && "merge-reason-count", long && isTooLong(reason.trim(), 300) && "merge-reason-error", "merge-reason-hint"].filter(Boolean).join(" ")}
+                            aria-invalid={(long && textLength(reason.trim()) > 300) || undefined}
+                            aria-describedby={[counterShown(textLength(reason.trim()), 300) && "merge-reason-count", long && textLength(reason.trim()) > 300 && "merge-reason-error", "merge-reason-hint"].filter(Boolean).join(" ")}
                             className="rounded-md border bg-background px-2 py-1 placeholder:text-muted-foreground" />
-                  <LengthCounter id="merge-reason-count" value={reason.trim()} max={300} />
-                  {long && isTooLong(reason.trim(), 300) && <span id="merge-reason-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(300)}</span>}
+                  <CharacterCount id="merge-reason-count" length={textLength(reason.trim())} limit={300} />
+                  {long && textLength(reason.trim()) > 300 && <span id="merge-reason-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(reason.trim()), 300)}</span>}
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">

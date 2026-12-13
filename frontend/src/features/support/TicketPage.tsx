@@ -16,7 +16,7 @@ import { LinkedWork } from "./LinkedWork";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
-import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
 
@@ -57,7 +57,7 @@ export function TicketPage() {
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (isTooLong(body, 5000)) { setLong(true); document.getElementById("reply")?.focus(); return; }   // FM-1
+    if (textLength(body) > 5000) { setLong(true); document.getElementById("reply")?.focus(); return; }   // FM-1
     reply.mutate(body, {
       onSuccess: () => setBody(""),
       onError: (error) => toast.error(error.message),
@@ -94,9 +94,9 @@ export function TicketPage() {
               <Field>
                 <FieldLabel htmlFor="reply">Your reply</FieldLabel>
                 <Textarea id="reply" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
-                          aria-invalid={(long && isTooLong(body, 5000)) || undefined} aria-describedby={long && isTooLong(body, 5000) ? "reply-count reply-error" : "reply-count"} />
-                <LengthCounter id="reply-count" value={body} max={5000} />
-                {long && isTooLong(body, 5000) && <span id="reply-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(5000)}</span>}
+                          aria-invalid={(long && textLength(body) > 5000) || undefined} aria-describedby={long && textLength(body) > 5000 ? "reply-count reply-error" : "reply-count"} />
+                <CharacterCount id="reply-count" length={textLength(body)} limit={5000} />
+                {long && textLength(body) > 5000 && <span id="reply-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(body), 5000)}</span>}
               </Field>
               <Button type="submit" disabled={!body.trim() || reply.isPending}>Send reply</Button>
             </form>

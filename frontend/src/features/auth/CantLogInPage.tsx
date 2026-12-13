@@ -8,7 +8,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
-import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 
 const WHAT = [
   ["NEW_FORTY_TWO_LOGIN", "I'm new and Log in with 42 doesn't work"],
@@ -46,7 +46,7 @@ export function CantLogInPage() {
           ) : (
             <form className="space-y-3" onSubmit={(e) => {
               e.preventDefault();
-              if (isTooLong(form.proof, 2000)) { setLong(true); document.getElementById("cli-proof")?.focus(); return; }   // FM-1
+              if (textLength(form.proof) > 2000) { setLong(true); document.getElementById("cli-proof")?.focus(); return; }   // FM-1
               send.mutate();
             }}>
               <Field>
@@ -71,9 +71,9 @@ export function CantLogInPage() {
               <Field>
                 <FieldLabel htmlFor="cli-proof">Anything that helps us check it's you</FieldLabel>
                 <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")}
-                          aria-invalid={(long && isTooLong(form.proof, 2000)) || undefined} aria-describedby={long && isTooLong(form.proof, 2000) ? "cli-proof-count cli-proof-error" : "cli-proof-count"} />
-                <LengthCounter id="cli-proof-count" value={form.proof} max={2000} />
-                {long && isTooLong(form.proof, 2000) && <span id="cli-proof-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(2000)}</span>}
+                          aria-invalid={(long && textLength(form.proof) > 2000) || undefined} aria-describedby={long && textLength(form.proof) > 2000 ? "cli-proof-count cli-proof-error" : "cli-proof-count"} />
+                <CharacterCount id="cli-proof-count" length={textLength(form.proof)} limit={2000} />
+                {long && textLength(form.proof) > 2000 && <span id="cli-proof-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(form.proof), 2000)}</span>}
                 <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
               </Field>
               {send.isError && <p role="alert" className="text-sm text-destructive">{send.error.message}</p>}

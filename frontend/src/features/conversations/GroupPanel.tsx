@@ -12,7 +12,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
-import { counts, isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { useUndoable } from "@/shared/ui/useUndoable";
 
 /**
@@ -59,17 +59,17 @@ export function GroupPanel({ conversation, meId, trigger }: {
           </form>
           <form className="space-y-2" onSubmit={(e) => {
             e.preventDefault();
-            if (isTooLong(description, 200)) { setLong(true); document.getElementById("group-description")?.focus(); return; }   // FM-1
+            if (textLength(description) > 200) { setLong(true); document.getElementById("group-description")?.focus(); return; }   // FM-1
             run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed.");
           }}>
             {/* FM-1 (#1355): no maxLength, so a pasted description isn't cut; the shared counter replaces the old n/200 */}
             <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" rows={2} className="resize-none"
                       value={description} onChange={(e) => setDescription(e.target.value)}
-                      aria-invalid={(long && isTooLong(description, 200)) || undefined}
-                      aria-describedby={[counts(description, 200) && "group-description-count", long && isTooLong(description, 200) && "group-description-error"].filter(Boolean).join(" ") || undefined} />
-            {long && isTooLong(description, 200) && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(200)}</span>}
+                      aria-invalid={(long && textLength(description) > 200) || undefined}
+                      aria-describedby={[counterShown(textLength(description), 200) && "group-description-count", long && textLength(description) > 200 && "group-description-error"].filter(Boolean).join(" ") || undefined} />
+            {long && textLength(description) > 200 && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 200)}</span>}
             <div className="flex items-center justify-between gap-2">
-              <LengthCounter id="group-description-count" value={description} max={200} />
+              <CharacterCount id="group-description-count" length={textLength(description)} limit={200} />
               <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>
             </div>
           </form>

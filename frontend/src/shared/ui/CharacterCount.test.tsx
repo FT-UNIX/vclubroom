@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { CharacterCount, overLimitError } from "./CharacterCount";
+import { CharacterCount, overLimitError, textLength } from "./CharacterCount";
 
 afterEach(cleanup);
 
@@ -49,5 +49,10 @@ describe("PT-31 counter", () => {
     expect(status.textContent).toBe("1 character over");                    // the visible counter moves on; the live region doesn't
     expect(status.firstChild).toBe(node);
   });
-});
 
+  it("counts characters as people do, and as the server does (FM-1, #1355)", () => {
+    expect(textLength("🦆".repeat(3))).toBe(3);                              // three ducks, though six UTF-16 units
+    expect(overLimitError(textLength("🦆".repeat(3)), 3)).toBeNull();
+    expect(overLimitError(textLength("abcd"), 3)).toBe("Use 3 characters or fewer. You're 1 over.");
+  });
+});

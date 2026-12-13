@@ -9,7 +9,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { type App, type RegisteredApp, useRegisterApp, useUpdateApp } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
-import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 
 /**
  * Registering an OAuth app, or editing one (E20-S04). What people see when asked to let it in: its name, what it is
@@ -33,7 +33,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (isTooLong(description, 500)) { setLong(true); document.getElementById("app-description")?.focus(); return; }   // FM-1
+    if (textLength(description) > 500) { setLong(true); document.getElementById("app-description")?.focus(); return; }   // FM-1
     const input = { name: name.trim(), description, homepageUrl, redirectUris: uris, confidential };
     try {
       if (app?.id) {
@@ -62,9 +62,9 @@ export function AppDialog({ app, onClose, onRegistered }: {
           <Field>
             <FieldLabel htmlFor="app-description">What it does</FieldLabel>
             <Textarea id="app-description" rows={2} value={description} onChange={(e) => setDescription(e.target.value)}
-                      aria-invalid={(long && isTooLong(description, 500)) || undefined} aria-describedby={long && isTooLong(description, 500) ? "app-description-count app-description-error" : "app-description-count"} />
-            <LengthCounter id="app-description-count" value={description} max={500} />
-            {long && isTooLong(description, 500) && <span id="app-description-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(500)}</span>}
+                      aria-invalid={(long && textLength(description) > 500) || undefined} aria-describedby={long && textLength(description) > 500 ? "app-description-count app-description-error" : "app-description-count"} />
+            <CharacterCount id="app-description-count" length={textLength(description)} limit={500} />
+            {long && textLength(description) > 500 && <span id="app-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 500)}</span>}
           </Field>
           <Field>
             <FieldLabel htmlFor="app-homepage">Homepage</FieldLabel>

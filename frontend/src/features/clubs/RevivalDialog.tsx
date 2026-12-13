@@ -8,7 +8,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/shared/ui/field";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Club, useRequestRevival } from "./api";
-import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 
 /**
  * "Request a revival" on an archived club (D-14): a motivation for the admins. If they approve, the club starts a
@@ -27,7 +27,7 @@ export function RevivalDialog({ club }: { club: Club }) {
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (isTooLong(motivation.trim(), 2000)) { setLong(true); document.getElementById("revival-motivation")?.focus(); return; }   // FM-1
+    if (textLength(motivation.trim()) > 2000) { setLong(true); document.getElementById("revival-motivation")?.focus(); return; }   // FM-1
     request.mutate(motivation.trim(), {
       onSuccess: () => {
         toast.success("Request sent. You will be notified when an admin decides.");
@@ -56,9 +56,9 @@ export function RevivalDialog({ club }: { club: Club }) {
               <FieldLabel htmlFor="revival-motivation">Why bring it back?</FieldLabel>
               <Textarea id="revival-motivation" rows={5} value={motivation}
                 onChange={(event) => setMotivation(event.target.value)}
-                aria-invalid={(long && isTooLong(motivation.trim(), 2000)) || undefined} aria-describedby={long && isTooLong(motivation.trim(), 2000) ? "revival-motivation-count revival-motivation-error" : "revival-motivation-count"} />
-              <LengthCounter id="revival-motivation-count" value={motivation.trim()} max={2000} />
-              {long && isTooLong(motivation.trim(), 2000) && <span id="revival-motivation-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(2000)}</span>}
+                aria-invalid={(long && textLength(motivation.trim()) > 2000) || undefined} aria-describedby={long && textLength(motivation.trim()) > 2000 ? "revival-motivation-count revival-motivation-error" : "revival-motivation-count"} />
+              <CharacterCount id="revival-motivation-count" length={textLength(motivation.trim())} limit={2000} />
+              {long && textLength(motivation.trim()) > 2000 && <span id="revival-motivation-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(motivation.trim()), 2000)}</span>}
               <FieldDescription>Who is with you, and what you plan to do. The admins read this.</FieldDescription>
             </Field>
             <DialogFooter>

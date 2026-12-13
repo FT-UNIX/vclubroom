@@ -26,7 +26,7 @@ describe("BioForm", () => {
     expect(screen.getAllByText("1 character over").length).toBeGreaterThan(0);   // PP-1: never "501 / 500"
     expect(screen.queryByText("501 / 500")).toBeNull();
     fireEvent.click(save);                                                // enabled: says why instead of sending
-    expect(screen.getByText("Use 500 characters or fewer.")).toBeTruthy();
+    expect(screen.getByText("Use 500 characters or fewer. You're 1 over.")).toBeTruthy();   // PT-31
     expect(document.activeElement).toBe(field);
     expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: "Chess and climbing." } });

@@ -13,7 +13,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
-import { counts, isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { copyText } from "@/shared/lib/copyText";
 
 const MAX_BODY = 20_000;
@@ -46,7 +46,7 @@ export function CommunityRulesPage() {
   const [long, setLong] = useState(false);                 // F1355-3: tried to publish over the limit
   if (!current) return null;
   const draft = editing?.draft ?? "";
-  const tooLong = isTooLong(draft, MAX_BODY);
+  const tooLong = textLength(draft) > MAX_BODY;
   const unchanged = draft.trim() === current.body.trim();
   const canPublish = !!editing && !!draft.trim() && !unchanged && (!tell || !!note.trim());
 
@@ -119,12 +119,12 @@ export function CommunityRulesPage() {
             <div className="grid gap-1">
               <label htmlFor="rules-body" className="sr-only">Rules, in Markdown</label>
               <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-[13px]" value={draft} aria-invalid={(long && tooLong) || !draft.trim()}
-                        aria-describedby={["rules-hint", counts(draft, MAX_BODY) && "rules-count", long && tooLong && "rules-error"].filter(Boolean).join(" ")}
+                        aria-describedby={["rules-hint", counterShown(textLength(draft), MAX_BODY) && "rules-count", long && tooLong && "rules-error"].filter(Boolean).join(" ")}
                         onChange={(e) => setEditing({ ...editing, draft: e.target.value })} />
               <p id="rules-hint" className="text-xs text-muted-foreground">Markdown: ## for a rule's heading, - for a list.</p>
               {/* F1355-3: the shared counter (PT-31), from 80 % of the limit */}
-              <LengthCounter id="rules-count" value={draft} max={MAX_BODY} />
-              {long && tooLong && <span id="rules-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(MAX_BODY)}</span>}
+              <CharacterCount id="rules-count" length={textLength(draft)} limit={MAX_BODY} />
+              {long && tooLong && <span id="rules-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(draft), MAX_BODY)}</span>}
             </div>
           ) : (
             <div role="tabpanel" aria-label="Preview" className="rounded-xl border p-5">

@@ -7,7 +7,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { useCreateGoal } from "./api";
 import { TemplatePicker } from "./TemplatePicker";
 import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
-import { isTooLong, LengthCounter, tooLongLine } from "@/shared/ui/LengthCounter";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 
 /**
  * Managers start a goal (E36-S01): milestones (with due dates), a checklist or a challenge, personal or shared progress;
@@ -28,7 +28,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   return (
     <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => {
       e.preventDefault();
-      if (isTooLong(description, 1000)) { setLong(true); document.getElementById("goal-description")?.focus(); return; }   // FM-1
+      if (textLength(description) > 1000) { setLong(true); document.getElementById("goal-description")?.focus(); return; }   // FM-1
       create.mutate({ title, description, kind, progress: challenge ? "PERSONAL" : progress, ...(challenge ? { cadence } : {}),
         items: challenge ? [] : items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })) }, {
         onSuccess: () => { toast.success("Goal started"); onDone(); },
@@ -46,9 +46,9 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
       <Input aria-label="Goal title" placeholder="Read Dune together" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
       <Textarea id="goal-description" aria-label="Description" placeholder="What is it, and why? (optional)" rows={2}
                 value={description} onChange={(e) => setDescription(e.target.value)}
-                aria-invalid={(long && isTooLong(description, 1000)) || undefined} aria-describedby={long && isTooLong(description, 1000) ? "goal-description-count goal-description-error" : "goal-description-count"} />
-      <LengthCounter id="goal-description-count" value={description} max={1000} className="block" />
-      {long && isTooLong(description, 1000) && <span id="goal-description-error" className="text-xs font-medium text-destructive-ink">{tooLongLine(1000)}</span>}
+                aria-invalid={(long && textLength(description) > 1000) || undefined} aria-describedby={long && textLength(description) > 1000 ? "goal-description-count goal-description-error" : "goal-description-count"} />
+      <CharacterCount id="goal-description-count" length={textLength(description)} limit={1000} className="block" />
+      {long && textLength(description) > 1000 && <span id="goal-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 1000)}</span>}
       <div className="flex flex-wrap gap-4 text-sm">
         <RadioGroup aria-label="Kind" className="flex flex-wrap gap-x-3 gap-y-0" value={kind} onValueChange={(k) => setKind(k as typeof kind)}>
           {(["MILESTONES", "CHECKLIST", "CHALLENGE"] as const).map((k) => (
