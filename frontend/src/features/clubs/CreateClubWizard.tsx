@@ -50,6 +50,8 @@ export function CreateClubWizard() {
     moved.current = false;
     heading.current?.focus();
   }, [step, submitted]);
+  // WZ-1: once sent, focus goes to "Request sent", so it's heard and Tab reaches its links next
+  useEffect(() => { if (submitted) document.getElementById("request-sent-title")?.focus(); }, [submitted]);
 
   async function next() {
     // the first field in error takes focus, with its message
@@ -74,6 +76,7 @@ export function CreateClubWizard() {
       <EmptyState
         icon={CircleCheckIcon}
         title="Request sent"
+        titleId="request-sent-title"
         description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it.`}
         action={
           <div className="flex flex-col items-center gap-3">

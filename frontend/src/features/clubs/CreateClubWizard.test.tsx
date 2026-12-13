@@ -88,6 +88,7 @@ describe("CreateClubWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
 
     expect(await screen.findByText("Request sent")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Request sent" })));   // WZ-1
     expect(screen.getByRole("link", { name: "See your request" }).getAttribute("href")).toBe("/c/chess-club");
     expect(api.POST).toHaveBeenCalledWith("/api/clubs", { body: {
       name: "Chess Club", tagline: undefined, description: "**Blitz** on Fridays", category: "Games",
