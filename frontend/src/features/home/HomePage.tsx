@@ -17,6 +17,7 @@ import { Duck } from "@/shared/ui/Duck";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MyClub, useMyClubs } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { useMyJoinRequests } from "@/features/membership";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -93,12 +94,17 @@ function MyClubs() {
   // R3E-1: a founder becomes a member only on approval, so a club waiting for review shows here too
   const { data: requests } = useMyClubRequests();
   const waiting = (requests ?? []).filter((club) => club.status === "PENDING_APPROVAL");
+  // FR-B2 (#1369): clubs I asked to join show too; counted with the clubs, so a failure never reads as no clubs
+  const asked = useMyJoinRequests();
+  const askedTo = asked.data ?? [];
+  const failed = (isError && !clubs) || (asked.isError && !asked.data);
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
-      {isPending ? <Skeleton className="h-24" /> : isError && !clubs ? (
-        <ErrorState compact what="your clubs" onRetry={refetch} retrying={isRefetching} />
-      ) : !clubs?.length && waiting.length === 0 ? (
+      {isPending || asked.isPending ? <Skeleton className="h-24" /> : failed ? (
+        <ErrorState compact what="your clubs" retrying={isRefetching || asked.isRefetching}
+                    onRetry={() => { if (isError) void refetch(); if (asked.isError) void asked.refetch(); }} />
+      ) : !clubs?.length && waiting.length === 0 && askedTo.length === 0 ? (
         <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
           <Duck pose="clipboard" size={60} />
           <div>
@@ -115,6 +121,9 @@ function MyClubs() {
         <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
           {waiting.map((club) => <WaitingTile key={club.id} name={club.name ?? "Club"} slug={club.slug ?? ""} avatarUrl={club.avatarUrl} />)}
           {clubs?.map((club) => <ClubTile key={club.clubId} club={club} />)}
+          {askedTo.map((request) => (
+            <WaitingTile key={request.requestId} name={request.name ?? "Club"} slug={request.slug ?? ""} avatarUrl={request.avatarUrl} note="Asked to join" />
+          ))}
         </ul>
       )}
     </section>
@@ -138,15 +147,18 @@ function ClubTile({ club }: { club: MyClub }) {
   );
 }
 
-/** A club I asked for, not approved yet: opens its page, which says what happens next. */
-function WaitingTile({ name, slug, avatarUrl }: { name: string; slug: string; avatarUrl?: string | null }) {
+/**
+ * A club I asked for, not approved yet, or (FR-B2) one I asked to join, not answered yet: opens its page, which says
+ * what happens next (Request sent, with Cancel request).
+ */
+function WaitingTile({ name, slug, avatarUrl, note = "Waiting for review" }: { name: string; slug: string; avatarUrl?: string | null; note?: string }) {
   return (
     <li className="w-20 shrink-0">
       <Link to={`/c/${slug}`} className="group flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-            aria-label={`${name}, waiting for review`}>
+            aria-label={`${name}, ${note.toLowerCase()}`}>
         <span className="opacity-60 [&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
-        <span className="text-[11px] leading-3 text-muted-foreground">Waiting for review</span>
+        <span className="text-[11px] leading-3 text-muted-foreground">{note}</span>
       </Link>
     </li>
   );
