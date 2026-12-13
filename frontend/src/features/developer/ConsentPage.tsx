@@ -9,6 +9,8 @@ import { ConsentLine, consentLine } from "./scopes";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { ApiError } from "@/shared/api/errors";
 
 function hostOf(url: string): string {
   try {
@@ -27,7 +29,8 @@ export function ConsentPage() {
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
-  const { data: request, isPending, isError } = useConsentRequest(clientId, params.get("scope") ?? "");
+  const requestQuery = useConsentRequest(clientId, params.get("scope") ?? "");
+  const { data: request, isPending, error } = requestQuery;
   const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -38,7 +41,10 @@ export function ConsentPage() {
   }
   if (loggedOut) return <Notice>You're logged out. Go back to the app and log in again with your own account.</Notice>;
   if (isPending) return <FullPageSpinner />;
-  if (isError || !request) return <Notice>This app doesn't exist any more.</Notice>;
+  // EO-25: only a 404 means the app is gone; any other failure says it couldn't load, with Try again
+  const failed = error instanceof ApiError && error.status === 404 ? null : failedLoad(requestQuery, "this app's request");
+  if (failed) return failed;
+  if (!request) return <Notice>This app doesn't exist any more.</Notice>;
 
   const scopes = request.scopes ?? [];
   const lines = scopes.map((scope) => ({ scope, text: consentLine(scope, request.fortyTwoLogin) })).filter((l) => l.text);

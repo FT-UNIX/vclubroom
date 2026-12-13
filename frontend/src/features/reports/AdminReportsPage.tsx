@@ -4,18 +4,18 @@ import { toast } from "sonner";
 import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { ErrorState } from "@/shared/ui/ErrorState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useAdminClubContentReports, useAdminReports, useDecideReport } from "./api";
 import { ReportQueue } from "./ReportQueue";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * /admin/reports (E34-S06, U-10): one place for every open report. Club content from every club first (its moderators
  * can decide too), then reports about people and direct messages.
  */
 export function AdminReportsPage() {
-  const { data, isPending, isError, refetch, isFetching } = useAdminReports();
+  const reports = useAdminReports();
   return (
     <>
       <PageHeader title="Reports" description="Every open report, longest waiting first." />
@@ -23,9 +23,7 @@ export function AdminReportsPage() {
         <ClubContentQueue />
         <section aria-labelledby="people-reports" className="space-y-3">
           <h2 id="people-reports" className="text-lg font-bold">People and direct messages</h2>
-          {/* R8J-2 (#1215): a failed load is never "No open reports" */}
-          {isError ? <ErrorState what="the reports" onRetry={refetch} retrying={isFetching} />
-            : <ReportQueue reports={data} isPending={isPending} />}
+          <ReportQueue query={reports} />
         </section>
       </div>
     </>
@@ -33,7 +31,8 @@ export function AdminReportsPage() {
 }
 
 function ClubContentQueue() {
-  const { data, isPending, isError, refetch, isFetching } = useAdminClubContentReports();
+  const query = useAdminClubContentReports();
+  const { data, isPending } = query;
   const decide = useDecideReport();
   const rows = data?.items ?? [];
 
@@ -49,7 +48,7 @@ function ClubContentQueue() {
   return (
     <section aria-labelledby="club-reports" className="space-y-3">
       <h2 id="club-reports" className="text-lg font-bold">Club content{rows.length > 0 && ` (${data?.totalElements ?? rows.length})`}</h2>
-      {isPending ? <Skeleton className="h-24" /> : isError ? <ErrorState what="the reports" onRetry={refetch} retrying={isFetching} /> : rows.length === 0 ? (
+      {isPending ? <Skeleton className="h-24" /> : failedLoad(query, "the reports", { compact: true }) ?? (rows.length === 0 ? (
         <EmptyState pose="nap" title="Nothing reported" description="Posts, comments and chat messages reported in any club show up here." />
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
@@ -80,7 +79,7 @@ function ClubContentQueue() {
             );
           })}
         </ul>
-      )}
+      ))}
     </section>
   );
 }
