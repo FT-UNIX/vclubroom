@@ -65,6 +65,9 @@ class MemberListIntegrationTests {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher events;
+
     private final UUID admin = UUID.randomUUID();
     private UUID founder;
     private UUID bob;
@@ -259,6 +262,10 @@ class MemberListIntegrationTests {
             .andExpect(jsonPath("$[0].canUnblock").value(false));
         mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, dan).with(user(carol, false)).with(xsrf(mvc)))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BLOCK_OUTRANKED"));
+        block(carol, dan, "mine now").andExpect(status().isForbidden())                  // blocking again can't take it over
+            .andExpect(jsonPath("$.code").value("BLOCK_OUTRANKED"));
+        mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(carol, false)))
+            .andExpect(jsonPath("$[0].blockedBy.name").value("Bob Martins"));
         mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(founder, false)))
             .andExpect(jsonPath("$[0].canUnblock").value(true));
 
@@ -268,6 +275,30 @@ class MemberListIntegrationTests {
             .andExpect(jsonPath("$[0].canUnblock").value(true));
         mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, dan).with(user(carol, false)).with(xsrf(mvc)))
             .andExpect(status().isNoContent());
+    }
+
+    /**
+     * #1142: a block that lands between a revival's approval and its handover leaves the club with the owners it had,
+     * and the handover is done, never retried. An admin's stale Find-an-owner pick is refused with what to do.
+     */
+    @Test
+    void aBlockedPersonNeverTakesTheClubOver() throws Exception {
+        UUID dan = person("Dan Blocked");
+        block(founder, dan, null).andExpect(status().isNoContent());
+        UUID request = UUID.randomUUID();
+        tx.executeWithoutResult(s -> events.publishEvent(new pt.vclubroom.club.events.ClubRevived(clubId, "Club", 2, dan,
+            UUID.randomUUID(), request, Instant.now())));
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject("""
+            select count(*) from public.event_publication where completion_date is not null
+            and event_type like '%ClubRevived' and serialized_event like ?""", Long.class, "%" + request + "%") > 0);
+        assertThat(authorization.isOwner(clubId, founder)).isTrue();
+        assertThat(authorization.activeMemberIds(clubId)).doesNotContain(dan);
+
+        mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(UUID.randomUUID(), true)).with(xsrf(mvc))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"userId\":\"" + dan + "\"}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(
+                ". Unblock them in Members › Blocked first, or pick someone else.")));
     }
 
     /** #1185: a plain removal can carry a reason and note; with none, it says she can join again. */

@@ -12,4 +12,10 @@ import pt.vclubroom.shared.security.Actor;
 public interface ClubManagementGuard {
 
     boolean canManageSettings(UUID clubId, Actor actor);
+
+    /** #1142: whether the club's moderators blocked this person (they can't revive it either). */
+    boolean isBlocked(UUID clubId, UUID userId);
+
+    /** #1142: who among these people is blocked from the club. */
+    java.util.Set<UUID> blockedAmong(UUID clubId, java.util.Collection<UUID> userIds);
 }

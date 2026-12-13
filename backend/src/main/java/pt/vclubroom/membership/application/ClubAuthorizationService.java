@@ -27,6 +27,14 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     private final ClubRoleRepository roles;
     private final ClubCatalog clubs;
 
+    private ClubBlocks blocks;
+
+    /** Set after construction: ClubBlocks is plain JDBC, but keeps this constructor as tests build it. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void blocks(ClubBlocks blocks) {
+        this.blocks = blocks;
+    }
+
     ClubAuthorizationService(MembershipRepository memberships, ClubRoleRepository roles, ClubCatalog clubs) {
         this.memberships = memberships;
         this.roles = roles;
@@ -89,5 +97,15 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     @Override
     public boolean canManageSettings(UUID clubId, Actor actor) {
         return hasPermission(clubId, actor, ClubPermission.CLUB_SETTINGS_MANAGE);
+    }
+
+    @Override
+    public boolean isBlocked(UUID clubId, UUID userId) {
+        return blocks.isBlocked(clubId, userId);
+    }
+
+    @Override
+    public java.util.Set<UUID> blockedAmong(UUID clubId, java.util.Collection<UUID> userIds) {
+        return blocks.among(clubId, userIds);
     }
 }

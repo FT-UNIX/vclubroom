@@ -96,6 +96,18 @@ class MembershipMergeStep implements AccountMergeStep {
         m.move("membership.ownership_invitations", "invitee_id");
         m.move("membership.ownership_invitations", "invited_by");
         m.move("membership.invite_links", "created_by");
+        // #1142: blocks carry over like removals: except from a club the account that stays owns (BR-05), and none
+        // between the two accounts.
+        jdbc.update("""
+            delete from membership.club_blocks b where (b.user_id = ? and b.blocked_by = ?) or (b.user_id = ? and b.blocked_by = ?)
+               or (b.user_id = ? and exists (
+                   select 1 from membership.memberships ms
+                   join membership.membership_roles mr on mr.membership_id = ms.id
+                   join membership.club_roles r on r.id = mr.role_id and r.system_role = 'OWNER'
+                   where ms.user_id = ? and ms.club_id = b.club_id and ms.status = 'ACTIVE'))""",
+            from, into, into, from, from, into);
+        m.moveDistinct("membership.club_blocks", "user_id", null, "club_id");
+        m.move("membership.club_blocks", "blocked_by");
         m.moveDistinct("membership.invite_link_uses", "user_id", null, "link_id");
 
         return List.of(MergeCount.of("CLUBS", clubsMoved), MergeCount.of("OWNED_CLUBS", owned),

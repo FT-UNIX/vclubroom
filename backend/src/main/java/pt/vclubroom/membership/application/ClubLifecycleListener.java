@@ -29,6 +29,8 @@ import pt.vclubroom.membership.persistence.OwnershipInvitationRepository;
 @Component
 class ClubLifecycleListener {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ClubLifecycleListener.class);
+
     private final ClubRoleRepository roles;
     private final MembershipRepository memberships;
     private final JoinRequestRepository joinRequests;
@@ -85,6 +87,12 @@ class ClubLifecycleListener {
         Instant now = clock.instant();
         ClubRole owner = roles.findSystemRoleForUpdate(event.clubId(), SystemRole.OWNER)
             .orElseThrow(() -> new IllegalStateException("Owner role missing for " + event.clubId()));
+        // #1142: approving refuses a blocked requester, but a block can land between the approval and this. Then the
+        // club stays with the owners it had (none: admins' Find an owner), never half handed over, and nothing retries.
+        if (blocks.isBlocked(event.clubId(), event.newOwnerId())) {
+            log.warn("Club {} was revived for someone blocked from it since: its owners are unchanged", event.clubId());
+            return;
+        }
 
         memberships.findActiveWithRole(event.clubId(), owner.id()).stream()
             .filter(m -> !m.userId().equals(event.newOwnerId()))

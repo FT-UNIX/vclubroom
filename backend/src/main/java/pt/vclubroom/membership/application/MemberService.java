@@ -98,6 +98,13 @@ public class MemberService {
             throw new ForbiddenException("CANNOT_BLOCK_SELF", "You can't remove yourself this way. Leave the club instead.");
         }
         ensureRemovable(actor, clubId, userId);
+        // As lifting it (CB-3): blocking again would make the block yours, so it takes the rank of whoever blocked them.
+        Optional<ClubBlocks.Block> existing = blocks.find(clubId, userId);
+        if (existing.isPresent() && existing.get().blockedBy() != null
+            && !MemberRank.covers(authorization, roles, clubId, actor, existing.get().blockedBy())) {
+            throw new ForbiddenException("BLOCK_OUTRANKED",
+                "Someone with more permissions than you blocked them, so only they or someone above can change it.");
+        }
         Instant now = clock.instant();
         String why = clean(reason, 300);
         String said = clean(note, 1000);
