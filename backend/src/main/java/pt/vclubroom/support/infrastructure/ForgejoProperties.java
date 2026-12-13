@@ -1,6 +1,7 @@
 package pt.vclubroom.support.infrastructure;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -13,6 +14,11 @@ public record ForgejoProperties(@DefaultValue("http://localhost:3000") String ur
                                 @DefaultValue("vclubroom/support") String repository,
                                 @DefaultValue("vclubroom/vclubroom") String development,
                                 @DefaultValue("staff") String staffTeam) {
+
+    /** Binding takes this one: with a second constructor, Spring needs to be told. */
+    @ConstructorBinding
+    public ForgejoProperties {
+    }
 
     public ForgejoProperties(String url, String token, String repository, String development) {
         this(url, token, repository, development, "staff");
