@@ -1,5 +1,5 @@
 "use client";
-import { RequireAuth } from "@/features/auth/RequireAuth";
+import { RequireAuth } from "@/features/auth";
 import { HomePage } from "@/features/home/HomePage";
 
 /**
