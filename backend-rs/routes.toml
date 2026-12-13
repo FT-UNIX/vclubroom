@@ -55,6 +55,7 @@ route = [
   { method = "PATCH", path = "/api/admin/users/{userId}",                                served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
   { method = "GET", path = "/api/admin/users/{userId}/merge",                            served = "java", crate = "admin", role = "api", java = "identity/AdminAccountMergeController" },
   { method = "POST", path = "/api/admin/users/{userId}/merge",                           served = "java", crate = "admin", role = "api", java = "identity/AdminAccountMergeController" },
+  { method = "POST", path = "/api/admin/users/{userId}/delete",                          served = "java", crate = "identity", role = "api", java = "identity/AdminAccountDeletionController" },
   { method = "POST", path = "/api/admin/users/{userId}/password",                        served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
   { method = "POST", path = "/api/admin/users/{userId}/restore-access",                  served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
   { method = "DELETE", path = "/api/admin/users/{userId}/tokens",                        served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },

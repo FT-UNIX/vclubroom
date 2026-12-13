@@ -172,6 +172,12 @@ public class LocalAccountService {
             throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Ask another admin to change your own role or status.");
         }
         User user = load(userId);
+        if (user.status() == UserStatus.DELETED) {
+            throw new BusinessRuleException("ACCOUNT_DELETED", "This account was deleted.");
+        }
+        if (status == UserStatus.DELETED) {                 // #1226: only through Delete account, which clears the row
+            throw new InvalidRequestException("STATUS_INVALID", "Use Delete account to delete an account.");
+        }
         boolean demotes = role != null && role != PlatformRole.ADMIN && user.isAdmin();
         boolean disables = status == UserStatus.DISABLED && user.status() != UserStatus.DISABLED && user.isAdmin();
         UserStatus after = status != null ? status : user.status();
