@@ -45,6 +45,7 @@ describe("one chat thread (E58-S05)", () => {
     render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send, replies: true }} />);
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     expect(screen.getByText(/Replying to/).textContent).toContain("Carol Silva: who's in tonight?");
+    expect(screen.getByRole("textbox", { name: "Write a message" }).getAttribute("aria-describedby")).toBe("replying-to");   // R7F-6
     const box = screen.getByRole("textbox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "me!" } });
     fireEvent.keyDown(box, { key: "Enter" });
