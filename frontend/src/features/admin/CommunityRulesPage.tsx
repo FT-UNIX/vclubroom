@@ -13,9 +13,9 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { copyText } from "@/shared/lib/copyText";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { Skeleton } from "@/shared/ui/skeleton";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -40,6 +40,7 @@ export function CommunityRulesPage() {
   const [conflict, setConflict] = useState(false);
   const [viewing, setViewing] = useState<RulesVersion | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [replacing, setReplacing] = useState<number | null>(null);       // RU-3: a version waiting to replace a draft
   const leaving = useRef(false);                               // proceeded: the blocker mustn't be reset after that
 
   const dirty = !!editing && !!current && (editing.draft.trim() !== current.body.trim() || note.trim() !== "");
@@ -85,14 +86,20 @@ export function CommunityRulesPage() {
     }
   }
 
-  async function copyToEditor(version: number) {
+  /** RU-3: unsaved edits are never replaced without asking. */
+  function copyToEditor(version: number) {
+    if (dirty) setReplacing(version);
+    else void copyNow(version);
+  }
+
+  async function copyNow(version: number) {
     try {
       const v = await fetchRulesVersion(version);
       startEditing(v.body);
       setViewing(null);
       toast.success(`Version ${version} is in the editor. Nothing changes until you publish.`);
-    } catch (error) {
-      toast.error((error as Error).message);
+    } catch {
+      toast.error(`Couldn't open version ${version}. Try again.`);
     }
   }
 
@@ -176,8 +183,8 @@ export function CommunityRulesPage() {
                   {v.version === current.version && <span className="text-muted-foreground"> · current</span>}</p>
                 {v.note && <p className="text-muted-foreground">{v.note}</p>}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, (e: Error) => toast.error(e.message))}>View</Button>
-              <Button size="sm" variant="ghost" onClick={() => void copyToEditor(v.version)}>Copy to editor</Button>
+              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, () => toast.error(`Couldn't open version ${v.version}. Try again.`))}>View</Button>
+              <Button size="sm" variant="ghost" onClick={() => copyToEditor(v.version)}>Copy to editor</Button>
             </li>
           ))}
         </ol>}
@@ -198,12 +205,16 @@ export function CommunityRulesPage() {
               <Markdown className={RULES_STYLE}>{viewing.body}</Markdown>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setViewing(null)}>Close</Button>
-                <Button variant="outline" onClick={() => void copyToEditor(viewing.version)}>Copy to editor</Button>
+                <Button variant="outline" onClick={() => copyToEditor(viewing.version)}>Copy to editor</Button>
               </DialogFooter>
             </>
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog action="copy that version" open={replacing !== null} onClose={() => setReplacing(null)} tone="default" title="Replace your changes?"
+                     description={`Version ${replacing} takes the place of what's in the editor. Your changes are lost.`}
+                     confirmLabel="Replace" cancelLabel="Keep my changes" onConfirm={async () => { await copyNow(replacing!); }} />
 
       <ConfirmDialog action="leave" open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
                      confirmLabel="Leave" cancelLabel="Stay"

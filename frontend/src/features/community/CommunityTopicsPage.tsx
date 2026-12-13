@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -57,7 +58,9 @@ export function CommunityTopicsPage() {
         </p>
         <form className="flex gap-2" onSubmit={(e) => {
           e.preventDefault();
-          moderatorAction.mutate({ appoint: login.trim() }, { onSuccess: () => setLogin(""), onError });
+          const who = login.trim();
+          // CO-7 (#1064): appointing and dismissing say they're done (the person's own notice comes with #1353)
+          moderatorAction.mutate({ appoint: who }, { onSuccess: () => { setLogin(""); toast.success(`@${who} is a Community moderator.`); }, onError });
         }}>
           <Input aria-label="Login of the new moderator" placeholder="Their login" value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
           <Button type="submit" disabled={!login.trim() || moderatorAction.isPending}>Appoint</Button>
@@ -70,7 +73,11 @@ export function CommunityTopicsPage() {
                 {/* PH-3: a long name wraps instead of pushing Dismiss off a phone */}
                 <span className="min-w-0 break-words">{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
                 <Button variant="outline" size="sm" disabled={moderatorAction.isPending}
-                        onClick={() => moderatorAction.mutate({ dismiss: m.person?.id ?? "" }, { onError })}>
+                        onClick={() => {
+                          const name = m.person?.displayName ?? m.person?.login ?? "They";   // F1064-3: captured before the row goes
+                          moderatorAction.mutate({ dismiss: m.person?.id ?? "" },
+                            { onSuccess: () => toast.success(`${name} ${name === "They" ? "are" : "is"} no longer a Community moderator.`), onError });
+                        }}>
                   Dismiss
                 </Button>
               </li>

@@ -57,12 +57,12 @@ describe("reports (E25-S02)", () => {
     expect(within(first).getByText("Buy now")).toBeTruthy();
     expect(within(first).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/posts/p1");
     expect(within(second).getByText("Already deleted.")).toBeTruthy();
-    fireEvent.click(within(first).getByRole("button", { name: "Handled" }));
+    fireEvent.click(within(first).getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Marked handled. The reporter is told it was dealt with."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Marked handled. Everyone who reported it is told."));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. The reporter is told we didn't find a rule broken."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. Everyone who reported it is told no rule was broken."));
   });
 
   it("says when someone else already decided a report, or it's about me, and reads the queue again (RQ-1, #1448)", async () => {
@@ -71,7 +71,7 @@ describe("reports (E25-S02)", () => {
     const report: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } };
     render(<QueryClientProvider client={client}><TestRouter><ReportQueue query={loaded([report])} /></TestRouter></QueryClientProvider>);
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "REPORT_ALREADY_HANDLED", detail: "Someone already handled this report." }));
-    fireEvent.click(screen.getByRole("button", { name: "Handled" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Someone already handled this report.", expect.objectContaining({ action: undefined })));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
 
@@ -86,9 +86,9 @@ describe("reports (E25-S02)", () => {
     let fail: (error: unknown) => void = () => {};
     renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);
     vi.mocked(api.POST).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }) as never);
-    fireEvent.click(screen.getByRole("button", { name: "Handled" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Dismiss" }).getAttribute("aria-disabled")).toBe("true"));
-    expect(screen.getByRole("button", { name: "Handled" }).hasAttribute("disabled")).toBe(false);   // FC2-5: focus stays
+    expect(screen.getByRole("button", { name: "Mark handled" }).hasAttribute("disabled")).toBe(false);   // FC2-5: focus stays
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));                              // ignored while it works
     expect(api.POST).toHaveBeenCalledTimes(1);
     fail(new ApiError(500, { status: 500 }));
@@ -119,7 +119,7 @@ describe("reports (E25-S02)", () => {
       { id: "r9", targetType: "PROFILE_PICTURE", reason: "INAPPROPRIATE", pictureUrl: "https://media/p.png", link: "/u/mo", targetAuthor: { displayName: "Mo" } },
     ])} /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("img", { name: "Reported picture of Mo" }).getAttribute("src")).toBe("https://media/p.png");
-    expect(screen.queryByRole("button", { name: "Handled" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Remove picture" }) as HTMLButtonElement;
