@@ -75,7 +75,7 @@ export function LoginPage() {
           {params.has("error") && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {params.get("error") === "link"
-                ? "This sign-in link has expired or was already used. Contact support for a new one."
+                ? "This login link has expired or was already used. Ask an admin for a new one."
                 : "Logging in with 42 did not complete. Please try again."}
             </p>
           )}
