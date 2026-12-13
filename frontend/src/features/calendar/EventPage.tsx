@@ -17,6 +17,7 @@ import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
+import { ErrorState } from "@/shared/ui/ErrorState";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -28,12 +29,14 @@ function when(event: ClubEvent): string {
 /** /events/:eventId (08-frontend §4): an event for whoever can read its space, with the answers and who is coming. */
 export function EventPage() {
   const { eventId = "" } = useParams();
-  const { data: event, error, isPending } = useEvent(eventId);
+  const { data: event, error, isPending, fetchStatus, refetch, isRefetching } = useEvent(eventId);
   const unavailable = error instanceof ApiError && (error.status === 403 || error.status === 404);
   usePageTitle(unavailable ? "Event isn't available" : event?.title);
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
+  // F370-3: a load waiting offline, or a failure other than not-there, couldn't load (with Try again), never the crash page
+  if (isPending && fetchStatus === "paused") return <ErrorState what="this event" onRetry={() => void refetch()} retrying={isRefetching} />;
   if (isPending) return <FullPageSpinner />;
   if (error) {
     // WQ-4: one answer for missing and not allowed, so the page never confirms that an event exists
@@ -42,7 +45,7 @@ export function EventPage() {
                          // a router link, never history: opened from Discord, "back" would leave Clubroom
                          action={<Link to="/calendar" className={buttonVariants({ variant: "outline" })}>← Calendar</Link>} />;
     }
-    throw error;
+    return <ErrorState what="this event" onRetry={() => void refetch()} retrying={isRefetching} />;
   }
 
   const cancelled = event.status === "CANCELLED";

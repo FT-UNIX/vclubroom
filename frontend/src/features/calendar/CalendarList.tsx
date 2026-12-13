@@ -7,6 +7,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
 import type { CalendarDeadline } from "./CalendarView";
+import { placeOf } from "./place";
 
 /**
  * PT-15's List view (E43-S15): a month of events by day, in our own markup, so the calendar's first view needs no
@@ -109,7 +110,7 @@ export function rowsByDay(items: CalendarItem[], deadlines: CalendarDeadline[], 
         : day === first ? `from ${formatTime(start)}` : day === last && end ? `until ${formatTime(end)}` : "All day";
       add(day, {
         key: `${id}-${day}`, link: `/events/${id}`, time, title: item.title ?? "", club: item.clubName, clubId: item.clubId,
-        place: item.location || (item.online ? "Online" : undefined),
+        place: placeOf(item),
         part: span.length > 1 ? `Day ${index + 1} of ${span.length}` : undefined,
         cancelled: item.status === "CANCELLED", rsvp, deadline: false, sort: day === first ? start : `${day}T00:00`,
       });

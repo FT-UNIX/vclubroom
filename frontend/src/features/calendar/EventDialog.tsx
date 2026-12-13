@@ -68,12 +68,7 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
       if (event) {
         // errors: caught below and shown on the form
         await edit.mutateAsync(toEditRequest(values));
-        const moved = (values.location ?? "").trim() !== (event.location ?? "").trim();
-        toast.success("Saved.", moved && firstPlaceChange() ? {
-          // ED-1: once, so hosts know why someone might still see the old place
-          description: `People who added ${event.title} to Google or Outlook see the change within a few hours. Those who subscribed by link may see the old place until their calendar refreshes.`,
-          duration: 12_000,
-        } : undefined);
+        toast.success("Saved.");
         onDone();
       } else {
         // errors: caught below and shown on the form
@@ -139,6 +134,12 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
           <FieldLabel htmlFor="event-location">Where</FieldLabel>
           <Input id="event-location" placeholder="Cluster 2, the cafeteria…" {...form.register("location")} />
           <FieldError errors={[errors.location]} />
+          {/* ED-1, F370-5: said beside the change, before saving, not in a long toast after it */}
+          {event && (form.watch("location") ?? "").trim() !== (event.location ?? "").trim() && (
+            <FieldDescription>
+              People who added this event to Google or Outlook see the new place within a few hours. Those who subscribed by link may see the old place until their calendar refreshes.
+            </FieldDescription>
+          )}
         </Field>
         <Field data-invalid={!!errors.onlineUrl}>
           <FieldLabel htmlFor="event-url">Online link</FieldLabel>
@@ -167,13 +168,4 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
       </DialogFooter>
     </form>
   );
-}
-
-/** ED-1: whether this browser's host hasn't yet been told how calendar apps catch up with a new place. */
-function firstPlaceChange(): boolean {
-  try {
-    if (localStorage.getItem("clubroom.placeChangeNote")) return false;
-    localStorage.setItem("clubroom.placeChangeNote", "seen");
-  } catch { /* storage off: say it each time */ }
-  return true;
 }

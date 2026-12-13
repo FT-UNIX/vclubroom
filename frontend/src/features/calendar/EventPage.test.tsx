@@ -75,6 +75,12 @@ describe("EventPage", () => {
     renderPage(new ApiError(404, { status: 404, code: "NOT_FOUND" }));
     expect(await screen.findByText("This event isn't available.")).toBeTruthy();
   });
+
+  it("says it couldn't load, with Try again, on another failure, never the crash page (F370-3)", async () => {
+    renderPage(new ApiError(500, { status: 500 }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load this event");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
 });
 
 describe("Maps beside a place (design QA, #343)", () => {
