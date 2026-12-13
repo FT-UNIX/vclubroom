@@ -67,8 +67,11 @@ export function CommunityTopicsPage() {
               <li key={m.person?.id} className="flex items-center justify-between gap-2 p-3 text-sm">
                 <span>{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
                 <Button variant="outline" size="sm" disabled={moderatorAction.isPending}
-                        onClick={() => moderatorAction.mutate({ dismiss: m.person?.id ?? "" },
-                          { onSuccess: () => toast.success(`${m.person?.displayName ?? m.person?.login} is no longer a Community moderator.`), onError })}>
+                        onClick={() => {
+                          const name = m.person?.displayName ?? m.person?.login ?? "They";   // F1064-3: captured before the row goes
+                          moderatorAction.mutate({ dismiss: m.person?.id ?? "" },
+                            { onSuccess: () => toast.success(`${name} ${name === "They" ? "are" : "is"} no longer a Community moderator.`), onError });
+                        }}>
                   Dismiss
                 </Button>
               </li>

@@ -32,7 +32,7 @@ export function HealthPage() {
         {/* HE-2 (#1064): a refresh that fails after a first success says so, so a dead backend never looks healthy */}
         {isError && data && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive-ink">
-            <span>Couldn't refresh. Showing {formatTime(data.checkedAt)}.</span>
+            <span>Couldn't refresh. Showing what was checked at {formatTime(data.checkedAt)}.</span>
             <Button variant="outline" size="sm" disabled={isRefetching} onClick={() => void refetch()}>{isRefetching ? "Trying again…" : "Try again"}</Button>
           </div>
         )}

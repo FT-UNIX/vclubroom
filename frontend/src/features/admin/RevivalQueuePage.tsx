@@ -45,7 +45,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
 
   function onApprove() {
     approve.mutate(request.id!, {
-      onSuccess: (club) => toast.success(`${club.name} is active again, in era ${club.currentEra}.`
+      onSuccess: (club) => toast.success(`${club.name} is back.`
         + (others === 0 ? "" : others === 1 ? " The other request for it is turned down." : ` The other ${others} requests for it are turned down.`)),
       onError: () => toast.error("Couldn't approve the revival. Try again."),
     });

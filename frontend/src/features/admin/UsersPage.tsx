@@ -85,7 +85,7 @@ export function UsersPage() {
                         ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
                         : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
                       {user.expectedFortyTwoLogin && (
-                        <Badge variant="outline" title="Their first Log in with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
+                        <Badge variant="outline" title={`When they first log in with 42 as ${user.expectedFortyTwoLogin}, they land in this account.`}>Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
                       )}
                       {user.mergedIntoHandle
                         ? <Badge variant="secondary">Merged into @{user.mergedIntoHandle}</Badge>
@@ -218,7 +218,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         <Field>
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
           <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
-          <p className="text-xs text-muted-foreground">Their first Log in with 42 with this login lands in this account, with everything you set up.</p>
+          <p className="text-xs text-muted-foreground">When they first log in with 42 as that login, they land in this account, with everything you set up.</p>
         </Field>
         <Field>
           <FieldLabel htmlFor="new-label">Label</FieldLabel>
@@ -306,7 +306,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
-          <DialogDescription>Their first Log in with 42 with this login lands in this account and links it. Leave it empty to stop waiting.</DialogDescription>
+          <DialogDescription>When they first log in with 42 as that login, they land in this account, and it's linked. Leave it empty to stop waiting.</DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>

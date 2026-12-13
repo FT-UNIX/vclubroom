@@ -23,7 +23,7 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
     // RP-3 (#1064): a dismissal isn't "dealt with". The reporter's own notice for it comes with #1353; until then the
     // toast claims nothing about it
-    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed."),
+    onSuccess: () => toast.success(handled ? "Marked handled. The reporters are told." : "Dismissed."),
     onError: () => toast.error(handled ? "Couldn't mark the report handled. Try again." : "Couldn't dismiss the report. Try again."),
   });
   return (

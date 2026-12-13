@@ -43,7 +43,7 @@ describe("RevivalQueuePage", () => {
     expect(within(film).getByRole("link", { name: "Film Society" }).getAttribute("href")).toBe("/c/film-society");
 
     fireEvent.click(within(film).getByRole("button", { name: "Approve" }));
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Film Society is active again, in era 2."));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Film Society is back."));
     expect(api.POST).toHaveBeenCalledWith("/api/admin/revival-requests/{requestId}/approve", { params: { path: { requestId: "r1" } } });
   });
 
