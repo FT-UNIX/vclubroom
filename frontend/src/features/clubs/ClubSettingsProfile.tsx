@@ -68,7 +68,7 @@ export function ClubSettingsProfile() {
       setBanner(null);
       toast.success(body.joinPolicy === "OPEN" ? "Saved. Anyone can join now, and everyone waiting is in." : "Saved.");
     } catch (error) {
-      showServerErrors(form, error, "save the profile");  // #1146 (FC2-4): on the fields where they belong, else at the form
+      showServerErrors<ClubFormValues>(form, error, "save the profile");  // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 
