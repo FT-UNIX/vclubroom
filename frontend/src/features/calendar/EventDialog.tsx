@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
+import { failureText } from "@/shared/api/errors";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -76,7 +77,9 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
         void navigate(`/events/${created.id}`);
       }
     } catch (error) {
-      form.setError("root", { message: error instanceof Error ? error.message : "Saving failed. Please try again." });
+      // FC2-7: the failure in our words, never an exception's own message
+      const action = event ? "save the event" : "schedule the event";
+      form.setError("root", { message: failureText(error, { action }).text || `Couldn't ${action}. Check the form and try again.` });
     }
   });
 

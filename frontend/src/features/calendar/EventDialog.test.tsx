@@ -55,6 +55,19 @@ describe("EventDialog", () => {
     await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
   }, SLOW);
 
+  it("says a failed save in its own words, never the error's message (FC2-7)", async () => {
+    renderDialog();
+    vi.mocked(api.POST).mockRejectedValue(new TypeError("e.map is not a function"));
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    type("Starts", "2026-10-23T18:00");
+    type("Ends", "2026-10-23T21:00");
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+
+    expect(await screen.findByText("Couldn't schedule the event. Try again.")).toBeTruthy();
+    expect(screen.queryByText(/is not a function/)).toBeNull();
+  }, SLOW);
+
   it("edits every field but the space", async () => {
     renderDialog({
       id: "e1", spaceId: "s2", title: "Blitz night", location: "Cluster 2",
