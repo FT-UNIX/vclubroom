@@ -341,20 +341,27 @@ async fn a_browser_whose_session_ended_gets_no_pushes() {
     let then = NOW - push::STALE_AFTER - time::Duration::hours(1);
     let endpoint = format!("https://fcm.googleapis.com/fcm/send/{}", Uuid::now_v7());
     let mut c = pool.acquire().await.unwrap();
-    let old = push::subscribe(&mut c, ana, Some("old"), &subscription(&endpoint), None, then).await.unwrap().unwrap();
-    let (fresh, _) = device(&pool, ana, Some("new")).await;
-    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW).await.unwrap();
-    assert!(queued(&pool, old.id).await.is_empty(), "nothing queued for the stale browser");
-    assert_eq!(queued(&pool, fresh).await.len(), 1);
-
-    // Queued before it went stale: the sender deletes the subscription instead of sending.
+    let old = push::subscribe(&mut c, ana, Some("old"), &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
+    // Queued while it was still seen (stale only afterwards, so another test's sender can't drop it first).
     sqlx::query("INSERT INTO notification.push_deliveries (id, subscription_id, payload, next_attempt_at, created_at) VALUES ($1, $2, '{}', $3, $3)")
         .bind(Uuid::now_v7())
+        .bind(old.id)
+        .bind(NOW)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE notification.push_subscriptions SET seen_at = $2 WHERE id = $1")
         .bind(old.id)
         .bind(then)
         .execute(&pool)
         .await
         .unwrap();
+    let (fresh, _) = device(&pool, ana, Some("new")).await;
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW).await.unwrap();
+    assert!(queued(&pool, old.id).await.iter().all(|p| p.get("title").is_none()), "nothing new for the stale browser");
+    assert_eq!(queued(&pool, fresh).await.len(), 1);
+
+    // What was queued before: the sender deletes the subscription instead of sending.
     let (sender, memory) = Sender::memory();
     assert_eq!(send_for(&pool, &sender, &[old.id], NOW).await, vec![], "never sent to it");
     assert!(memory.lock().unwrap().sent.is_empty());
