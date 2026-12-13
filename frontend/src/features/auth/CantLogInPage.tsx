@@ -14,6 +14,7 @@ const WHAT = [
   ["LOST_42", "I lost access to my 42 account"],
   ["NO_PASSWORD", "I never set a password and 42 login doesn't work"],
   ["FORGOT_PASSWORD", "I forgot my password"],
+  ["LOST_2FA", "I lost my phone and my recovery codes"],
   ["OTHER", "Something else"],
 ] as const;
 

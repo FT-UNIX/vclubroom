@@ -32,6 +32,12 @@ describe("Recovery through support (E37-S06)", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Request T-9 sent. We'll email you at ana@example.test.");
   });
 
+  it("comes from the second-factor page's lost-phone link with that reason chosen (SR-1b)", () => {
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/cant-log-in?what=LOST_2FA"><CantLogInPage /></TestRouter></QueryClientProvider>);
+    expect((screen.getByRole("radio", { name: "I lost my phone and my recovery codes" }) as HTMLInputElement).getAttribute("aria-checked")
+      ?? String((screen.getByRole("radio", { name: "I lost my phone and my recovery codes" }) as HTMLInputElement).checked)).toBe("true");
+  });
+
   it("after a temporary password, the person picks their own before anything else", async () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
     wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
