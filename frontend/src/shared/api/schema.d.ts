@@ -5880,6 +5880,21 @@ export interface components {
                 /** Format: date-time */
                 startsAt: string;
                 status: string;
+                /** @description #985: I host this event */
+                hosting?: boolean;
+            }[];
+            /**
+             * Format: int64
+             * @description #985 (LC-1): the club's upcoming events I host, answered or not
+             */
+            hostedCount?: number;
+            hosted?: {
+                /** Format: uuid */
+                eventId: string;
+                title: string;
+                /** Format: date-time */
+                startsAt: string;
+                hosting: boolean;
             }[];
         };
         /** @description #985 (Rust): the club's goals I have progress on: how many, and the first few */

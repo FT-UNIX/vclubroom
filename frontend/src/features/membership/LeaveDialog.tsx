@@ -1,5 +1,9 @@
 import { toast } from "sonner";
-import { Link } from "@/shared/navigation";
+import { ApiError } from "@/shared/api/errors";
+import { arriveThenSay } from "@/shared/lib/arriveThenSay";
+import { formatDate } from "@/shared/lib/dates";
+import { holdSend } from "@/shared/lib/heldSends";
+import { Link, useLocation, useNavigate } from "@/shared/navigation";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useLeaveClub, useLeavingCounts, useMyMembership } from "./api";
@@ -17,11 +21,12 @@ export function listed(first: Named[], count: number): string {
 /**
  * #985 (JR-7, LC-1, LC-2, U-125 A): leaving says what goes and what stays, with live counts. Upcoming RSVPs are
  * removed (the hosts see the person isn't going), goal progress is kept for 30 days (#986), roles end, and messages,
- * posts and DMs stay. An owner is pointed to Ownership, where a sole owner hands the club on first. Leaving waits
+ * posts and DMs stay, and events I host pass to an owner (LD-1). An owner is pointed to Ownership, where a sole owner
+ * hands the club on first. Leaving lands on the club's home, or Clubs for a hidden club (#1288, F392-2), and waits
  * 10 s behind "You left {club}." with Undo.
  */
 export function LeaveDialog({ club, owner = false, open, onClose }: {
-  club: { id: string; name: string; slug?: string; joinPolicy: string };
+  club: { id: string; name: string; slug?: string; joinPolicy: string; hidden?: boolean; status?: string };
   owner?: boolean;
   open: boolean;
   onClose: () => void;
@@ -29,19 +34,36 @@ export function LeaveDialog({ club, owner = false, open, onClose }: {
   const leave = useLeaveClub(club.id);
   const { rsvps, goals } = useLeavingCounts(club.id, open);
   const { data: membership } = useMyMembership(club.id);
-  const comeBack = club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again.";
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
+  const comeBack = club.status === "ARCHIVED" ? "It's archived, so you can't join again unless it's revived."    // F392-3 (#1206)
+    : club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back, you'll need to ask to join again.";
   // LC-1: the roles that end with membership (Member is everyone's; Owner is handled through Ownership)
   const roles = (membership?.roles ?? []).filter((role) => !role.system).map((role) => role.name ?? "");
 
   const lines = (() => {
     if (rsvps.isPending || goals.isPending) return <Skeleton className="h-10" aria-label="Checking what leaving removes" />;
-    if (rsvps.isError || goals.isError) return <li>Your upcoming RSVPs are removed. Goal progress is kept for 30 days.</li>;
+    if (rsvps.isError || goals.isError) {
+      return <li>Your upcoming RSVPs are removed. Goal progress is kept for 30 days. Events you host pass to an owner.</li>;   // LD-5
+    }
     const r = rsvps.data;
     const g = goals.data;
+    // LD-1 (H462-1): events I host have their own line, so they're out of the RSVP line and its count
+    const hostedAnswered = r.first.filter((item) => item.hosting).length;
+    const answered = r.first.filter((item) => !item.hosting);
+    const answeredCount = Math.max(0, r.count - hostedAnswered);
+    const hosted = r.hosted ?? [];
+    const hostedCount = r.hostedCount ?? hosted.length;
+    const firstHosted = hosted[0];
     return (
       <>
-        {r.count === 1 && <li>Your RSVP to {listed(r.first, 1)} is removed (the host sees you're not going).</li>}
-        {r.count > 1 && <li>Your {r.count} upcoming RSVPs are removed (the hosts see you're not going): {listed(r.first, r.count)}.</li>}
+        {firstHosted && hostedCount === 1 && <li>You host {firstHosted.title} ({formatDate(firstHosted.startsAt)}). It passes to one of the club's owners.</li>}
+        {firstHosted && hostedCount > 1 && (
+          <li>You host {firstHosted.title} ({formatDate(firstHosted.startsAt)}) and {hostedCount - 1} more {hostedCount === 2 ? "event" : "events"}. They pass to one of the club's owners.</li>
+        )}
+        {answeredCount === 1 && <li>Your RSVP to {listed(answered, 1)} is removed (the host sees you're not going).</li>}
+        {answeredCount > 1 && <li>Your {answeredCount} upcoming RSVPs are removed (the hosts see you're not going): {listed(answered, answeredCount)}.</li>}
         {g.count === 1 && <li>Your progress on {listed(g.first, 1)} is kept for 30 days in case you come back. Badges you earned stay.</li>}
         {g.count > 1 && <li>Your progress on {g.count} goals is kept for 30 days in case you come back. Badges you earned stay.</li>}
       </>
@@ -54,9 +76,13 @@ export function LeaveDialog({ club, owner = false, open, onClose }: {
                      <>You own {club.name}. If you're its only owner, hand it to someone or step down in{" "}
                        {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Ownership</Link> : "Ownership"} first.</>
                    ) : comeBack}
-                   confirmLabel="Leave club" busyLabel="Leaving…"
-                   // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
-                   onConfirm={() => { leaveWithUndo(club.id, club.name, () => leave.mutateAsync(undefined)); return Promise.resolve(); }}>
+                   tone="danger" cancelLabel="Stay" confirmLabel="Leave club" busyLabel="Leaving…"      // LD-4
+                   onConfirm={() => {
+                     // #1288: a channel, settings or members page is for members; the club's home is for everyone
+                     if (home && pathname !== home) navigate(home, { replace: true });
+                     arriveThenSay(() => leaveWithUndo(club.name, () => leave.mutateAsync(undefined)));
+                     return Promise.resolve();
+                   }}>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         {lines}
         {roles.length > 0 && <li>Your {listed(roles.map((title) => ({ title })), roles.length)} {roles.length === 1 ? "role ends" : "roles end"}.</li>}
@@ -68,26 +94,45 @@ export function LeaveDialog({ club, owner = false, open, onClose }: {
 }
 
 /**
- * LC-2: "You left {club}." with Undo for 10 s; the leave is sent when the toast goes, or at once if the page closes.
- * Kept outside the dialog, which is gone as soon as it closes.
+ * LC-2: "You left {club}." with Undo for 10 s. Kept outside the dialog (the toast lives in the app's region, like
+ * Leave goal), so moving to another page inside the app doesn't lose it. MX-2: it's sent when the toast goes, or at once
+ * when the tab closes (pagehide, through the API client's keepalive), and dropped unsent only when the session changes
+ * in another tab (#1398's heldSends).
  */
-const waiting = new Map<string, () => void>();
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => { for (const send of [...waiting.values()]) send(); });
+const waiting = new Set<() => void>();
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => { for (const send of [...waiting]) send(); });
 
 export const LEAVE_UNDO_MS = 10_000;
-export function leaveWithUndo(clubId: string, name: string, send: () => Promise<unknown>) {
+export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
   let settled = false;
-  const commit = () => {
-    if (settled) return;
+  let release = () => {};
+  const settle = () => {
+    if (settled) return false;
     settled = true;
     clearTimeout(timer);
-    waiting.delete(clubId);
-    send().catch(() => toast.error(`Couldn't leave ${name}. Try again.`));
+    waiting.delete(commit);
+    release();
+    return true;
   };
+  const attempt = () => {
+    send().catch((error: unknown) => {
+      // LD-3: with Try again, except where trying again can't help. TO REVIEW: LAST_OWNER's words, and the swap to
+      // failureText now that #440 is on main.
+      const known: Record<string, string> = {
+        LAST_OWNER: `Couldn't leave ${name}. You're its only owner: hand it to someone or step down in Ownership first.`,
+      };
+      const own = error instanceof ApiError && error.code ? known[error.code] : undefined;
+      if (own) toast.error(own);
+      else toast.error(`Couldn't leave ${name}.`, { action: { label: "Try again", onClick: attempt } });
+    });
+  };
+  const commit = () => { if (settle()) attempt(); };
   const timer = setTimeout(commit, LEAVE_UNDO_MS);
-  waiting.set(clubId, commit);
-  toast.success(`You left ${name}.`, {
+  waiting.add(commit);
+  const shown = toast.success(`You left ${name}.`, {
     duration: LEAVE_UNDO_MS,
-    action: { label: "Undo", onClick: () => { settled = true; clearTimeout(timer); waiting.delete(clubId); } },
+    action: { label: "Undo", onClick: () => { settle(); } },
   });
+  // (sonner always has dismiss; the test mocks of toast may not)
+  release = holdSend(() => { settle(); if (typeof toast.dismiss === "function") toast.dismiss(shown); });
 }
