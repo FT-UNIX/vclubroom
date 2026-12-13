@@ -20,9 +20,19 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * Codes whose server text isn't fit to show (R2C-6, #1079): the server names a raw permission or status
+ * ("Missing club permission MEMBER_REMOVE.", "This club is ARCHIVED and is read-only.").
+ */
+const CODE_WORDS: Record<string, string> = {
+  PERMISSION_DENIED: "You can't do this any more: your role changed.",
+  CLUB_NOT_ACTIVE: "This club is archived, so nothing can change.",
+};
+
 /** A 4xx without a reason of its own, in words; a 5xx is always SERVER_WORDS (the server's text stays in `problem`). */
 function wordsFor(status: number, problem: ProblemDetail | null): string {
   if (status >= 500) return SERVER_WORDS;
+  if (problem?.code && CODE_WORDS[problem.code]) return CODE_WORDS[problem.code]!;
   if (problem?.detail) return problem.detail;
   if (status === 401) return "You're logged out. Log in again to carry on.";
   if (status === 403) return "You can't do that any more.";
