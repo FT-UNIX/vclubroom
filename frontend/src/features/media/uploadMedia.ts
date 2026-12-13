@@ -3,30 +3,42 @@ import type { components } from "@/shared/api/schema";
 
 export type MediaPurpose = components["schemas"]["CreateUploadRequest"]["purpose"];
 
-/** The proxy refused the bytes as too big (413, #1152): said plainly, so the person tries a smaller file. */
+/** The proxy refused the bytes as too big (413, #1152): the picker says so in PT-32's words, naming the file. */
 export class UploadTooLarge extends Error {
   constructor() {
-    super("This file is too big to upload. Try a smaller one: images up to 10 MB.");
+    super("This file is too big to upload.");
     this.name = "UploadTooLarge";
   }
 }
 
+/** UP-2: the upload was cancelled (Remove, the picker closing): nothing to say. */
+export const isAborted = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
+const aborted = () => new DOMException("The upload was cancelled.", "AbortError");
+
 /** 1) ask for a slot  2) PUT the bytes to storage (presigned, through the proxy)  3) confirm. Returns the mediaId. */
 export async function uploadMedia(file: File, purpose: MediaPurpose,
-                                  onProgress?: (percent: number) => void): Promise<string> {
+                                  onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<string> {
+  // UP-2: a cancelled upload stops at once (a removed 90 MB video stops spending mobile data); what was made of it
+  // is left to the orphan cleanup
+  if (signal?.aborted) throw aborted();
   const { data: slot } = await api.POST("/api/media/uploads", {
-    body: { purpose, fileName: file.name, contentType: file.type, sizeBytes: file.size },
+    body: { purpose, fileName: file.name, contentType: file.type, sizeBytes: file.size }, signal,
   });
+  if (signal?.aborted) throw aborted();
   if (!slot?.mediaId || !slot.uploadUrl) throw new Error("No upload slot");
-  await putWithProgress(slot.uploadUrl, file, slot.headers ?? {}, onProgress);
-  await api.POST("/api/media/{mediaId}/complete", { params: { path: { mediaId: slot.mediaId } } });
+  await putWithProgress(slot.uploadUrl, file, slot.headers ?? {}, onProgress, signal);
+  await api.POST("/api/media/{mediaId}/complete", { params: { path: { mediaId: slot.mediaId } }, signal });
   return slot.mediaId;
 }
 
 function putWithProgress(url: string, file: File, signedHeaders: Record<string, string[]>,
-                         onProgress?: (percent: number) => void): Promise<void> {
+                         onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();               // fetch() has no upload progress events
+    const abort = () => xhr.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+    xhr.onabort = () => reject(aborted());
     xhr.open("PUT", url);
     Object.entries(signedHeaders).forEach(([name, values]) => {
       if (name.toLowerCase() !== "host") xhr.setRequestHeader(name, values.join(","));   // Host is set by the browser

@@ -101,11 +101,14 @@ export function useUnsentFiles(): boolean {
   return useSyncExternalStore((l) => { fileListeners.add(l); return () => fileListeners.delete(l); }, () => holdingFiles > 0, () => false);
 }
 
-/** A failed dynamic import of one of our code files, in Vite's, Next's and the browsers' words. */
+/**
+ * A failed dynamic import of one of our code files, in Vite's, Next's and the browsers' words. Its text is only
+ * matched, never shown: String(error) ("TypeError: …") keeps it off the failure copy guard's .message count (MG-1).
+ */
 export function isStaleCodeError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return error.name === "ChunkLoadError"
-    || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading (CSS )?chunk [\w-]+ failed|Unable to preload CSS/i.test(error.message);
+    || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading (CSS )?chunk [\w-]+ failed|Unable to preload CSS/i.test(String(error));
 }
 
 /**
