@@ -140,7 +140,7 @@ function TookTooLong({ returnTo }: { returnTo: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">
-            <h1 ref={heading} tabIndex={-1} className="outline-none">That took too long. Log in again.</h1>
+            <h1 ref={heading} tabIndex={-1} className="outline-hidden">That took too long. Log in again.</h1>
           </CardTitle>
           <CardDescription>For your safety, a login waits 5 minutes for its code.</CardDescription>
         </CardHeader>
