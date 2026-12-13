@@ -85,11 +85,15 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
     );
   }
   // R2C-12, F1079-3: an owner leaving stops being an owner (stepping down keeps them a member); the owner who stays, named
-  const other = summary?.owners?.find((person) => person.id !== me?.id);
+  const others = (summary?.owners ?? []).filter((person) => person.id !== me?.id);
+  const other = others[0];
+  // F424-1: "Carol Silva stays as owner.", "Carol Silva and 1 other stay as owners.", "… and 2 others …"
+  const more = others.length - 1;
+  const staying = other && `${other.displayName || other.login || "another owner"}${more > 0 ? ` and ${more} ${more === 1 ? "other" : "others"} stay as owners` : " stays as owner"}`;
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    description={owner && other ? (
-                     <>You'll stop being an owner; {other.displayName || other.login || "another owner"} stays as owner. To stay a
+                     <>You'll stop being an owner; {staying}. To stay a
                        member, step down in{" "}
                        {ownership ? <Link to={ownership} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} instead.</>
                    ) : owner ? (

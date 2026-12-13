@@ -281,6 +281,13 @@ describe("JoinButton", () => {
     dialog = await leaveDialog();
     expect(await within(dialog).findByText(/You'll stop being an owner; Ada Lovelace stays as owner\./)).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Leave club" })).toBeTruthy();
+    cleanup();
+
+    backend({ ...member, owner: true });                                   // F424-1: several stay
+    withOwners([{ id: "u1", login: "student" }, { id: "u9", login: "ada", displayName: "Ada Lovelace" },
+      { id: "u8", login: "bo" }, { id: "u7", login: "cy" }]);
+    dialog = await leaveDialog();
+    expect(await within(dialog).findByText(/Ada Lovelace and 2 others stay as owners\./)).toBeTruthy();
   });
 
   it("says what leaving removes, with live counts, and what stays (#985)", async () => {
