@@ -189,10 +189,12 @@ public class InviteLinkService {
         return membership.id();
     }
 
-    /** Whether their latest membership of the club ended in a removal (#376: there's no ban, so this is the guard). */
+    /**
+     * Whether their latest membership of the club ended in a moderation removal (one with a reason, CF-2, #1185): a
+     * plain removal lets an invite link bring them back like anyone. Blocks (#1142) are checked separately.
+     */
     private boolean removed(UUID clubId, UUID userId) {
-        return memberships.findStatusesLatestFirst(clubId, userId).stream().findFirst()
-            .map(status -> status == pt.vclubroom.membership.domain.MembershipStatus.REMOVED).orElse(false);
+        return memberships.latestEndedWithReason(clubId, userId);
     }
 
     /**

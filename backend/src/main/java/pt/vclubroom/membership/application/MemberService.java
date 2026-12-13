@@ -131,7 +131,7 @@ public class MemberService {
     private void end(Actor actor, UUID clubId, Membership member, String reason, String note, boolean blocked) {
         Instant now = clock.instant();
         String why = clean(reason, 300);
-        member.remove(actor.userId(), now);
+        member.remove(actor.userId(), now, why);
         if (why != null && !blocked) {
             audit.record(actor.userId(), "CLUB_MEMBER_REMOVED", "USER", member.userId().toString(), null,
                 java.util.Map.of("clubId", clubId.toString(), "reason", why));

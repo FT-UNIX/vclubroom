@@ -42,6 +42,9 @@ public class Membership {
     @Column(name = "role_id", nullable = false)
     private Set<UUID> roleIds = new HashSet<>();
 
+    @Column(name = "removal_reason")
+    private String removalReason;
+
     @Column(name = "joined_at", nullable = false)
     private Instant joinedAt;
 
@@ -93,7 +96,13 @@ public class Membership {
     }
 
     public void remove(UUID by, Instant now) {
+        remove(by, now, null);
+    }
+
+    /** CF-2 (#1185): with the moderator's reason, it's a moderation removal (invite links can't bring them back). */
+    public void remove(UUID by, Instant now, String reason) {
         end(MembershipStatus.REMOVED, by, now);
+        this.removalReason = reason;
     }
 
     private void end(MembershipStatus endStatus, UUID by, Instant now) {

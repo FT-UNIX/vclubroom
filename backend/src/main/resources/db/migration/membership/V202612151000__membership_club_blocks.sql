@@ -12,3 +12,7 @@ create table membership.club_blocks
     primary key (club_id, user_id)
 );
 create index ix_club_blocks_club on membership.club_blocks (club_id, blocked_at desc);
+
+-- CF-2 (#1185): why a membership was removed, when the moderator gave a reason (a moderation removal). A plain removal
+-- (no reason) lets an invite link bring them back; a moderation removal doesn't (they ask to join instead).
+alter table membership.memberships add column removal_reason varchar(300);

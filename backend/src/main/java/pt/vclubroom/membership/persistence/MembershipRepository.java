@@ -33,6 +33,13 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
            """)
     List<pt.vclubroom.membership.domain.MembershipStatus> findStatusesLatestFirst(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
 
+    /** CF-2: whether their latest membership ended in a removal with a reason (a moderation removal). */
+    @Query(value = """
+           select coalesce((select status = 'REMOVED' and removal_reason is not null from membership.memberships
+                            where club_id = :clubId and user_id = :userId order by joined_at desc limit 1), false)""",
+           nativeQuery = true)
+    boolean latestEndedWithReason(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
+
     @Query("""
            select m from Membership m join m.roleIds r
            where m.clubId = :clubId and r = :roleId
