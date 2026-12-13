@@ -133,7 +133,7 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
           <SettingsIcon aria-hidden="true" />
         </Link>
       )}
-      <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "" }} />
+      <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", slug: club.slug, status: club.status ?? "", joinPolicy: club.joinPolicy ?? "" }} />
     </>
   );
   if (compact) {

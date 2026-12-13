@@ -4,15 +4,16 @@ import { useLocation, useNavigate, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
+import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
+import { LeaveDialog } from "./LeaveDialog";
 
 export interface JoinableClub {
   id: string;
   name: string;
   status: string;
   joinPolicy: string;
+  slug?: string;
 }
 
 /**
@@ -88,7 +89,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {action}
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
-      <LeaveDialog club={club} open={leaving} onClose={() => setLeaving(false)} />
+      <LeaveDialog club={club} owner={!!membership.owner} open={leaving} onClose={() => setLeaving(false)} />
     </>
   );
 }
@@ -102,13 +103,3 @@ function joinFeedback(clubName: string) {
   };
 }
 
-function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
-  const leave = useLeaveClub(club.id);
-  return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
-                   description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
-                   confirmLabel="Leave club" busyLabel="Leaving…"
-                   // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
-                   onConfirm={() => leave.mutateAsync(undefined).then(() => { toast.success(`You left ${club.name}.`); })} />
-  );
-}

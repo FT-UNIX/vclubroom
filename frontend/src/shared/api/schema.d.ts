@@ -3748,6 +3748,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/my-upcoming-rsvps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myUpcomingRsvps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/my-goal-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myGoalProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/members/me": {
         parameters: {
             query?: never;
@@ -5527,6 +5559,29 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             pictureUrl?: string | null;
+        };
+        /** @description #985 (Rust): my upcoming answers in a club, soonest first: how many, and the first few */
+        MyUpcomingRsvps: {
+            /** Format: int64 */
+            count: number;
+            first: {
+                /** Format: uuid */
+                eventId: string;
+                title: string;
+                /** Format: date-time */
+                startsAt: string;
+                status: string;
+            }[];
+        };
+        /** @description #985 (Rust): the club's goals I have progress on: how many, and the first few */
+        MyGoalProgress: {
+            /** Format: int64 */
+            count: number;
+            first: {
+                /** Format: uuid */
+                goalId: string;
+                title: string;
+            }[];
         };
         MembershipView: {
             member?: boolean;
@@ -12446,6 +12501,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    myUpcomingRsvps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyUpcomingRsvps"];
+                };
+            };
+        };
+    };
+    myGoalProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyGoalProgress"];
+                };
             };
         };
     };

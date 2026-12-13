@@ -203,6 +203,34 @@ export function useJoinClub(clubId: string) {
   });
 }
 
+/**
+ * #985 (JR-7): what leaving would remove, asked when the leave dialog opens: my upcoming RSVPs and the goals I have
+ * progress on, each with a count and the first few titles.
+ */
+export function useLeavingCounts(clubId: string, enabled: boolean) {
+  const rsvps = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "rsvps"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-upcoming-rsvps", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your RSVPs.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  const goals = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "goals"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-goal-progress", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your goals.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  return { rsvps, goals };
+}
+
 export function useLeaveClub(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({

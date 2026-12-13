@@ -13,6 +13,8 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const open: JoinableClub = { id: "c1", name: "Chess Club", status: "ACTIVE", joinPolicy: "OPEN" };
 const visitor = { member: false, owner: false, roles: [], permissions: [] };
 const member = { ...visitor, member: true };
+const none = { count: 0, first: [] };
+let leaving: { rsvps: object; goals: object } = { rsvps: none, goals: none };
 
 /** GET /api/me and my membership; each refetch of the membership returns the next answer in the list. */
 function backend(...memberships: object[]) {
@@ -20,6 +22,8 @@ function backend(...memberships: object[]) {
   vi.mocked(api.GET).mockImplementation(((path: string) => {
     if (path === "/api/me") return Promise.resolve({ data: { id: "u1", login: "student", admin: false } });
     if (path === "/api/clubs/{clubId}/membership/me") return Promise.resolve({ data: answers.length > 1 ? answers.shift() : answers[0] });
+    if (path === "/api/clubs/{clubId}/my-upcoming-rsvps") return Promise.resolve({ data: leaving.rsvps });
+    if (path === "/api/clubs/{clubId}/my-goal-progress") return Promise.resolve({ data: leaving.goals });
     return Promise.reject(new Error(`unexpected GET ${path}`));
   }) as never);
 }
@@ -38,6 +42,7 @@ function renderButton(club: JoinableClub, url = "/c/chess-club") {
 }
 
 afterEach(() => {
+  leaving = { rsvps: none, goals: none };
   cleanup();
   vi.clearAllMocks();
 });
@@ -125,5 +130,39 @@ describe("JoinButton", () => {
 
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/clubs/{clubId}/membership/me", expect.anything()));
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says what leaving removes, with live counts, and what stays (#985)", async () => {
+    const event = (title: string) => ({ eventId: title, title, startsAt: "2026-12-20T18:00:00Z", status: "GOING" });
+    async function openDialog() {
+      renderButton(open);
+      fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+      return screen.findByRole("dialog");
+    }
+
+    backend(member);                                                            // nothing to lose
+    let dialog = await openDialog();
+    expect(await within(dialog).findByText("You keep your messages, posts and direct messages.")).toBeTruthy();
+    await waitFor(() => expect(within(dialog).queryByLabelText("Checking what leaving removes")).toBeNull());
+    expect(within(dialog).queryByText(/RSVP|progress/)).toBeNull();
+    cleanup();
+
+    leaving = { rsvps: { count: 1, first: [event("Blitz night")] }, goals: { count: 1, first: [{ goalId: "g", title: "Run 5k" }] } };
+    backend(member);
+    dialog = await openDialog();
+    expect(await within(dialog).findByText("Your RSVP to Blitz night is removed (the host sees you're not going).")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on Run 5k is removed and can't be brought back.")).toBeTruthy();
+    cleanup();
+
+    leaving = {
+      rsvps: { count: 5, first: [event("A"), event("B"), event("C")] },
+      goals: { count: 2, first: [{ goalId: "g1", title: "Run 5k" }, { goalId: "g2", title: "Read 3 books" }] },
+    };
+    backend({ ...member, owner: true });
+    dialog = await openDialog();
+    expect(await within(dialog).findByText("Your 5 upcoming RSVPs are removed (the hosts see you're not going): A, B, C and 2 more.")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on 2 goals is removed and can't be brought back: Run 5k and Read 3 books.")).toBeTruthy();
+    expect(within(dialog).getByText(/If you're its only owner/)).toBeTruthy();
   });
 });
