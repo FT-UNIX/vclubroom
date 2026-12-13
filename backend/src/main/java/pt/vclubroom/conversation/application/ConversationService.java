@@ -358,7 +358,7 @@ public class ConversationService {
         }
         String text = attached.isEmpty() || (body != null && !body.isBlank()) ? cleaned(body) : "";
         requireMentionsOfParticipants(me, conversationId, text);
-        if (replyToId != null && byId(replyToId).filter(m -> m.conversationId().equals(conversationId) && !m.system()).isEmpty()) {
+        if (replyToId != null && byId(replyToId).filter(m -> m.conversationId().equals(conversationId) && !m.system() && readersOf(m).contains(me)).isEmpty()) {
             throw new InvalidRequestException("REPLY_NOT_FOUND", "The message you're replying to isn't in this conversation.");
         }
         Set<UUID> others = otherParticipants(me, conversationId);
@@ -417,6 +417,9 @@ public class ConversationService {
     public DirectMessageView react(UUID me, long messageId, String emoji, boolean add) {
         Message message = byId(messageId).orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "Message not found"));
         requireParticipant(me, message.conversationId());
+        if (!readersOf(message).contains(me)) {
+            throw new NotFoundException("MESSAGE_NOT_FOUND", "Message not found");           // from before I joined
+        }
         if (message.system() || message.deletedAt() != null) {
             throw new InvalidRequestException("CANNOT_REACT", "You can't react to this message.");
         }
@@ -531,6 +534,13 @@ public class ConversationService {
         }
     }
 
+    /** Who reads this message: the people in its conversation who were in it when it was written (as messages() pages). */
+    private Set<UUID> readersOf(Message message) {
+        return new HashSet<>(jdbc.query("""
+            select user_id from conversation.participants where conversation_id = ? and left_at is null and joined_at <= ?""",
+            (rs, n) -> rs.getObject(1, UUID.class), message.conversationId(), Timestamp.from(message.createdAt())));
+    }
+
     private Set<UUID> otherParticipants(UUID me, UUID conversationId) {
         return new HashSet<>(jdbc.query("""
             select user_id from conversation.participants where conversation_id = ? and user_id <> ? and left_at is null""",
@@ -563,7 +573,9 @@ public class ConversationService {
         Message message = byId(messageId).orElseThrow();
         DirectMessageView mine = views(List.of(message), me).getFirst();
         realtime.toUser(me, QUEUE, type, mine);
-        others.forEach(other -> realtime.toUser(other, QUEUE, type, views(List.of(message), other).getFirst()));
+        Set<UUID> readers = readersOf(message);                         // not those who joined after it was written
+        others.stream().filter(readers::contains)
+            .forEach(other -> realtime.toUser(other, QUEUE, type, views(List.of(message), other).getFirst()));
         return mine;
     }
 
