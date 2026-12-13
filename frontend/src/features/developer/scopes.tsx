@@ -33,7 +33,7 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
   "uc-os:connect": {
     area: "Log in with Clubroom",
     access: "know who you are",
-    description: "Your account id, login and status, whether it's linked to 42, and how you logged in. Nothing in your clubs or messages.",
+    description: "Your account ID, Clubroom name and status, whether it's linked to 42, and how you logged in. Nothing in your clubs or messages.",
   },
 };
 
@@ -59,7 +59,7 @@ export function expiresAt(choice: ExpiryChoice, date: string, now = new Date()):
   return new Date(now.getTime() + Number(choice) * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** "Forum: read, write · Profile: read", in the areas' order, then first-party sign-in ("Sign-in: know who you are"). */
+/** "Forum: read, write · Profile: read", in the areas' order, then first-party sign-in ("Log in with Clubroom: know who you are"). */
 export function describeScopes(scopes: readonly string[]): string {
   return [
     ...AREAS.flatMap((area) => {
