@@ -265,6 +265,42 @@ class TrackerSyncJobTests {
         verify(tracker).isStaff("mallory");
     }
 
+    /** #1428: a login Forgejo refuses isn't staff and the rest go on; a skipped reply isn't asked about again. */
+    @Test
+    void aRefusedLoginIsNotStaffAndIsAskedOnce(AssertablePublishedEvents events) {
+        TicketView t = ticket("Login button does nothing");
+        inTracker(t, 5);
+        given(tracker.isStaff("ghost")).willThrow(new TrackerException("Forgejo answered 422", null, true));
+        given(tracker.isStaff("ada")).willReturn(true);
+        given(tracker.changesSince(any())).willReturn(new TrackerChanges(List.of(),
+            List.of(new TrackerChanges.Comment(501, 5, false, "ghost", "/reply Hello"),
+                new TrackerChanges.Comment(502, 5, false, "ada", "/reply Fixed in 1.5.0")), List.of()));
+
+        job.readTrackerChanges();
+        job.readTrackerChanges();                                         // the overlap reads both again
+
+        assertThat(messages(t.number())).extracting(m -> m.get("body")).containsExactly("Fixed in 1.5.0");
+        verify(tracker, times(1)).isStaff("ghost");
+    }
+
+    /** #1428: when the tracker can't say who's staff, nothing is passed on and the same changes are read next run. */
+    @Test
+    void anUncheckableReplyWaitsForTheNextRun(AssertablePublishedEvents events) {
+        TicketView t = ticket("Login button does nothing");
+        inTracker(t, 5);
+        given(tracker.isStaff("ada")).willThrow(new TrackerException("make it an admin (rerun scripts/tickets-setup.sh)", null));
+        given(tracker.changesSince(any())).willReturn(new TrackerChanges(List.of(),
+            List.of(new TrackerChanges.Comment(601, 5, false, "ada", "/reply Fixed in 1.5.0")), List.of()));
+
+        job.readTrackerChanges();
+        assertThat(messages(t.number())).isEmpty();
+        assertThat(events.ofType(TicketReplied.class)).isEmpty();
+
+        willReturn(true).given(tracker).isStaff("ada");
+        job.readTrackerChanges();
+        assertThat(messages(t.number())).extracting(m -> m.get("body")).containsExactly("Fixed in 1.5.0");
+    }
+
     @Test
     void aWaitingLabelTheReporterHasAnsweredIsOutOfDate(AssertablePublishedEvents events) {
         TicketView t = ticket("Login button does nothing");

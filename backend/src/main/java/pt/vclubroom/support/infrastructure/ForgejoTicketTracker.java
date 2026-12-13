@@ -72,7 +72,6 @@ class ForgejoTicketTracker implements TicketTracker {
     /** How long a login's access is trusted before asking again (#1428). */
     static final Duration STAFF_FOR = Duration.ofMinutes(10);
     private static final java.util.Set<String> WRITERS = java.util.Set.of("write", "admin", "owner");
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ForgejoTicketTracker.class);
 
     private final RestClient http;
     private final String repo;                                        // "/repos/vclubroom/support"
@@ -80,7 +79,6 @@ class ForgejoTicketTracker implements TicketTracker {
     private final Map<String, Long> labelIds = new ConcurrentHashMap<>();
     private volatile String botLogin;
     private final Map<String, Staff> staff = new ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicBoolean warnedCollaborators = new java.util.concurrent.atomic.AtomicBoolean();
     private final java.time.Clock clock;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -163,8 +161,8 @@ class ForgejoTicketTracker implements TicketTracker {
 
     /**
      * #1428: write access to the support repository (write, admin or owner), asked once per login every 10 minutes.
-     * Forgejo tells only repository admins; while the bot isn't one (403), anyone it lists as a collaborator counts,
-     * said once in the log.
+     * Forgejo tells only repository admins: while the bot isn't one (403) nobody counts, and the sync stops until
+     * tickets-setup.sh makes it one. A collaborator list would let readers in and leave out teams' writers.
      */
     @Override
     public boolean isStaff(String login) {
@@ -184,15 +182,11 @@ class ForgejoTicketTracker implements TicketTracker {
                 if (e.getStatusCode().value() == 404) {
                     return false;                                       // no such user
                 }
-                if (e.getStatusCode().value() != 403) {
-                    throw e;
+                if (e.getStatusCode().value() == 403) {
+                    throw new TrackerException("The tracker's account can't read permissions on " + repo
+                        + ": make it an admin of the repository (rerun scripts/tickets-setup.sh)", e);
                 }
-                if (warnedCollaborators.compareAndSet(false, true)) {
-                    log.warn("The tracker's account can't read permissions on {} (make it an admin of it): any collaborator's /reply "
-                        + "reaches reporters until then", repo);
-                }
-                return http.get().uri(repo + "/collaborators/{login}", login).exchange((request, response) ->
-                    response.getStatusCode().value() == 204);
+                throw e;
             }
         });
         staff.put(login, new Staff(writes, now.plus(STAFF_FOR)));

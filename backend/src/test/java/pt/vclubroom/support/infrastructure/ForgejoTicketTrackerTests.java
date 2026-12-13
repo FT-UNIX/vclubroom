@@ -179,7 +179,7 @@ class ForgejoTicketTrackerTests {
 
     /**
      * #1428: write access to the support repository makes someone staff. Forgejo tells a repository admin (what
-     * tickets-setup.sh makes the bot); until the bot is one, a collaborator counts. Answers are kept 10 minutes.
+     * tickets-setup.sh makes the bot); until the bot is one, the check fails rather than guess. Answers are kept 10 minutes.
      */
     @Test
     void theSupportTeamIsWhoMayWriteToTheRepository() throws Exception {
@@ -209,8 +209,8 @@ class ForgejoTicketTrackerTests {
         assertThat(admin.isStaff("rita")).isTrue();
 
         ForgejoTicketTracker writer = tracker(url(), bot);                 // write on owner/support: Forgejo says 403
-        assertThat(writer.isStaff("ada")).as("a collaborator, until the bot is an admin").isTrue();
-        assertThat(writer.isStaff("eve")).isFalse();
+        assertThatThrownBy(() -> writer.isStaff("ada")).isInstanceOf(TrackerException.class)
+            .hasMessageContaining("tickets-setup.sh").matches(e -> !((TrackerException) e).refused());
     }
 
     @Test
