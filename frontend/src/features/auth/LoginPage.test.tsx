@@ -27,7 +27,7 @@ function renderLogin(path = "/login", me: object | null = null, waiting = false)
 }
 
 function submit(username: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Clubroom name or email"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Clubroom name"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
 }
@@ -43,7 +43,7 @@ describe("LoginPage", () => {
   it("validates the form before calling the API", async () => {
     renderLogin();
     fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
-    expect(await screen.findByText("Enter your Clubroom name or email.")).toBeTruthy();
+    expect(await screen.findByText("Enter your Clubroom name.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
   });
 

@@ -21,7 +21,7 @@ import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 
 const loginSchema = z.object({
-  username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name or email.")),
+  username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name.")),
   password: z.string().check(z.minLength(1, "Enter your password.")),
 });
 
@@ -119,7 +119,7 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
     <form onSubmit={onSubmit} noValidate>
       <FieldGroup>
         <Field data-invalid={!!errors.username}>
-          <FieldLabel htmlFor="username">Clubroom name or email</FieldLabel>
+          <FieldLabel htmlFor="username">Clubroom name</FieldLabel>
           <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!errors.username} {...form.register("username")} />
           <FieldError errors={[errors.username]} />
         </Field>
