@@ -10,11 +10,14 @@ import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
+import { readOnlyLine } from "@/shared/lib/readOnlyLine";
 
 /** What the forum needs from the channel the space module found (ChannelView). */
 export interface FeedChannel {
   id?: string;
   canWrite?: boolean;
+  /** Archived, rather than only some roles may post (FM-2). */
+  archived?: boolean;
   currentEra?: number;
 }
 
@@ -85,6 +88,8 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         </div>
       )}
       {channel.canWrite && !viewingHistory && channel.id && <PostComposer channelId={channel.id} />}
+      {/* FM-2 (#1455): where the composer would be, say why it isn't */}
+      {!channel.canWrite && !viewingHistory && <p className="text-sm text-muted-foreground">{readOnlyLine(channel.archived)}</p>}
 
       {shownPinned.length > 0 && (
         <section aria-labelledby="pinned-heading" className="space-y-3">

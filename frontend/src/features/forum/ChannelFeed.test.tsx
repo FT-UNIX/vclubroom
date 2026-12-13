@@ -62,6 +62,18 @@ describe("ChannelFeed", () => {
 
     expect(await screen.findByText("Post 3")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a post" })).toBeNull();
+    // FM-2 (#1455): it says why, where the composer would be
+    expect(screen.getByText("You can read this channel, but only some members can post here.")).toBeTruthy();
+  });
+
+  it("says an archived channel was archived, and nothing to writers (FM-2)", async () => {
+    backend();
+    renderFeed({ id: "ch1", canWrite: false, archived: true, currentEra: 1 });
+    expect(await screen.findByText("This channel was archived.")).toBeTruthy();
+    cleanup();
+    renderFeed({ id: "ch1", canWrite: true, currentEra: 1 });
+    expect(await screen.findByText("Post 3")).toBeTruthy();
+    expect(screen.queryByText(/only some members can post|was archived/)).toBeNull();
   });
 
   it("shows an earlier era read-only, with a way back", async () => {
