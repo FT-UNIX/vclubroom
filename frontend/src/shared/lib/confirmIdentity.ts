@@ -8,8 +8,9 @@ import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
  *
  * `resume` names the form that asked and what was typed in it: a 42-only account confirms by logging in with 42, which
  * leaves the page, and the form reopens with those values on the way back (useConfirmResume in features/auth).
+ * `section` is the id of the part of the page the form is in: the way back lands there, not at the top (SI-1).
  */
-export type ConfirmResume = { form: string; action: string; values?: unknown };
+export type ConfirmResume = { form: string; action: string; values?: unknown; section?: string };
 type Ask = { resolve: (ok: boolean) => void; resume?: ConfirmResume };
 let asking: Ask | null = null;
 const listeners = new Set<() => void>();

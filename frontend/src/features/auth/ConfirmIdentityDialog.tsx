@@ -104,7 +104,8 @@ export function ConfirmIdentityDialog() {
 
   function logInWith42() {
     if (me?.id) keepForResume(me.id, ask?.resume);
-    rememberReturnTo(window.location.pathname + window.location.search + window.location.hash);
+    const section = ask?.resume?.section;                        // SI-1: back at the form's part of the page
+    rememberReturnTo(window.location.pathname + window.location.search + (section ? `#${section}` : window.location.hash));
     window.location.assign("/oauth2/authorization/fortytwo");
   }
 

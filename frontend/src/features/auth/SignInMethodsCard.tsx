@@ -61,7 +61,7 @@ export function SignInMethodsCard() {
 
   const run = useMutation({
     // SD-2: SIGN_IN_AGAIN opens "Confirm it's you", then tries again
-    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => confirmed(() => call(action, proof, next), { form: "login-methods", action: "Make the change" }),
+    mutationFn: ({ action, proof }: { action: Action; proof?: string }) => confirmed(() => call(action, proof, next), { form: "login-methods", action: "Make the change", section: "sign-in-methods" }),
     onSuccess: (result, { action }) => {
       if ("redirect" in result) {
         window.location.assign(result.redirect);                         // to 42, and back here

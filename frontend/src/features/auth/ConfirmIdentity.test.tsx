@@ -90,6 +90,20 @@ describe("confirm it's you (SD-2b, #1188)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log in with 42" }));
     expect(assign).toHaveBeenCalledWith("/oauth2/authorization/fortytwo");
     expect(JSON.parse(sessionStorage.getItem("clubroom:u:u1:confirm-resume")!)).toMatchObject({ form: "create-token", values: { name: "bot" } });
+    expect(JSON.parse(sessionStorage.getItem("returnTo")!).path).toBe("/settings/developer");
+    vi.unstubAllGlobals();
+  });
+
+  it("comes back to the form's part of the page, not the top (SI-1)", async () => {
+    account({ password: false });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, pathname: "/settings/security", search: "", hash: "", assign });
+    act(() => {
+      void confirmed(() => Promise.reject(again()), { form: "login-methods", action: "Make the change", section: "sign-in-methods" })
+        .catch(() => undefined);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Log in with 42" }));
+    expect(JSON.parse(sessionStorage.getItem("returnTo")!).path).toBe("/settings/security#sign-in-methods");
     vi.unstubAllGlobals();
   });
 
