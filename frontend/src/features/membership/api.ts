@@ -19,11 +19,11 @@ export type CreatedInviteLink = components["schemas"]["CreatedInviteLink"];
 export type InviteLinkPreview = components["schemas"]["InviteLinkPreview"];
 
 /** A club's invite links (E07-S05), for members who may approve members. */
-export function useInviteLinks(clubId: string) {
+export function useInviteLinks(clubId: string, enabled = true) {
   return useQuery({
     queryKey: membershipKeys.inviteLinks(clubId),
     queryFn: async () => (await api.GET("/api/clubs/{clubId}/invite-links", { params: { path: { clubId } } })).data ?? [],
-    enabled: !!clubId,
+    enabled: !!clubId && enabled,
   });
 }
 
@@ -74,11 +74,12 @@ export function useJoinThroughInviteLink(token: string) {
 }
 
 /** Member count and owners of a club, for the club page (any logged-in user). */
-export function useMemberSummary(clubId: string) {
+export function useMemberSummary(clubId: string, enabled = true) {
   return useQuery({
     queryKey: membershipKeys.summary(clubId),
     queryFn: async () =>
       (await api.GET("/api/clubs/{clubId}/member-summary", { params: { path: { clubId } } })).data as MemberSummary,
+    enabled,
   });
 }
 
@@ -103,17 +104,18 @@ export function useJoinRequests(clubId: string, enabled = true) {
   });
 }
 
-/** Who is in the club (members only), owners first, 50 per page; query searches names and logins. */
-export function useMembers(clubId: string, query: string) {
+/** Who is in the club (members only), owners first, 50 per page; query searches names and logins; roleId, one role's. */
+export function useMembers(clubId: string, query: string, roleId?: string, enabled = true) {
   const q = query.trim();
   return useInfiniteQuery({
-    queryKey: membershipKeys.members(clubId, q),
+    queryKey: membershipKeys.members(clubId, q, roleId),
     queryFn: async ({ pageParam }) => (await api.GET("/api/clubs/{clubId}/members", {
-      params: { path: { clubId }, query: { query: q || undefined, page: pageParam, size: 50 } },
+      params: { path: { clubId }, query: { query: q || undefined, roleId, page: pageParam, size: 50 } },
     })).data!,
     initialPageParam: 0,
     getNextPageParam: (last) => ((last.page ?? 0) + 1) * (last.size ?? 50) < (last.totalElements ?? 0) ? (last.page ?? 0) + 1 : undefined,
     placeholderData: keepPreviousData,
+    enabled: !!clubId && enabled,
   });
 }
 

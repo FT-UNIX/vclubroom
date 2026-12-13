@@ -85,3 +85,15 @@ export function useGroupMembership(clubId: string, groupId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: groupKeys.ofClub(clubId) }),
   });
 }
+
+/**
+ * R2C-20: the club's spaces I can read, to name the ones a group's deletion closes. Same request and cache entry as the
+ * spaces feature's useClubSpaces (["club", clubId, "spaces"]); not imported from there, since spaces imports groups.
+ */
+export function useSpacesOfClub(clubId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["club", clubId, "spaces"] as const,
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/spaces", { params: { path: { clubId } } })).data ?? [],
+    enabled: !!clubId && enabled,
+  });
+}

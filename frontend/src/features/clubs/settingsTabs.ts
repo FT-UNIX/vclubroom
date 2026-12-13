@@ -13,6 +13,10 @@ const SETTINGS_TABS: { path: string; label: string; visible: (membership: Member
   { path: "ownership", label: "Ownership", visible: (m) => !!m?.owner },
 ];
 
-export function visibleSettingsTabs(membership: MembershipView | undefined) {
-  return SETTINGS_TABS.filter((tab) => tab.visible(membership));
+/**
+ * R2C-9 (#1079): an archived club can't change, but its open reports can still be closed, so its moderators keep
+ * Reports and nothing else.
+ */
+export function visibleSettingsTabs(membership: MembershipView | undefined, archived = false) {
+  return SETTINGS_TABS.filter((tab) => tab.visible(membership) && (!archived || tab.path === "reports"));
 }

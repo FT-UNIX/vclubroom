@@ -6,7 +6,7 @@ import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
+import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMemberSummary, useMyMembership } from "./api";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 
 export interface JoinableClub {
@@ -93,7 +93,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {action}
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
-      <LeaveDialog club={club} open={leaving} onClose={() => setLeaving(false)} />
+      <LeaveDialog club={club} owner={!!membership.owner} open={leaving} onClose={() => setLeaving(false)} />
     </>
   );
 }
@@ -107,14 +107,27 @@ function joinFeedback(clubName: string) {
   };
 }
 
-function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
+function LeaveDialog({ club, owner, open, onClose }: { club: JoinableClub; owner: boolean; open: boolean; onClose: () => void }) {
   const leave = useLeaveClub(club.id);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { data: summary } = useMemberSummary(club.id, owner);
   const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
+  const ownership = club.slug ? `/c/${club.slug}/settings/ownership` : null;
+  // R2C-13: the last owner can't leave; the dialog says why up front and leads to Ownership, with no Leave to press
+  if (owner && summary?.owners?.length === 1) {
+    return (
+      <ConfirmDialog open={open} onClose={onClose} tone="default" title={`You're the only owner of ${club.name}`}
+                     description="A club always has an owner. Invite a co-owner in Settings › Ownership, then you can leave."
+                     confirmLabel="Go to Ownership" cancelLabel="Stay"
+                     onConfirm={() => { if (ownership) navigate(ownership); return Promise.resolve(); }} />
+    );
+  }
+  const comeBack = club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again.";
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
-                   description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
+                   // R2C-12: an owner leaving stops being an owner too; stepping down keeps them a member
+                   description={owner ? `You also stop being an owner. Step down in Settings › Ownership instead to stay a member. ${comeBack}` : comeBack}
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
                    onConfirm={() => leave.mutateAsync(undefined).then(() => {

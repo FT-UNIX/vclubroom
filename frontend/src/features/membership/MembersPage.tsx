@@ -1,6 +1,6 @@
 import { LockIcon } from "lucide-react";
 import { NoResults } from "@/shared/ui/NoResults";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
@@ -19,9 +19,10 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useMyMembership, useRemoveMember, useRoles } from "./api";
-import { can } from "./can";
+import { can, isAbove, permissionsOf } from "./can";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { useMe } from "@/features/auth";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -33,12 +34,17 @@ export function MembersPage() {
   const clubId = club.id ?? "";
   const [text, setText] = useState("");
   const query = useDebounce(text, 300);
+  const [roleId, setRoleId] = useState<string | undefined>(undefined);
   const { data: membership } = useMyMembership(clubId);
-  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useMembers(clubId, query);
+  const { data: roles } = useRoles(clubId, !!membership);
+  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useMembers(clubId, query, roleId);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [assigning, setAssigning] = useState<Member | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const canRemove = can(membership, "MEMBER_REMOVE");
   const canAssign = can(membership, "ROLE_MANAGE");
+  // R2C-11: one role's members ("who are our moderators?"), for the roles someone holds; Member is everyone
+  const filters = (roles ?? []).filter((role) => role.name !== "Member" && (role.memberCount ?? 0) > 0);
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const total = data?.pages[0]?.totalElements ?? 0;
 
@@ -50,14 +56,27 @@ export function MembersPage() {
       <PageHeader level={2} title="Members" description={data ? `${total} ${total === 1 ? "member" : "members"}${query.trim() ? " found" : ""}` : undefined} />
       <Input type="search" aria-label="Search members" placeholder="Name or login…" className="mb-4 max-w-sm"
              value={text} onChange={(event) => setText(event.target.value)} />
+      {filters.length > 0 && (
+        <div role="group" aria-label="Show members with a role" className="mb-4 flex flex-wrap gap-2">
+          {[{ id: undefined, name: "Everyone" }, ...filters].map((role) => (
+            <Button key={role.id ?? "all"} size="sm" variant={roleId === role.id ? "default" : "outline"} aria-pressed={roleId === role.id}
+                    onClick={() => setRoleId(role.id)}>
+              {role.name}
+            </Button>
+          ))}
+        </div>
+      )}
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
       ) : members.length === 0 ? (
         <NoResults query={text} onClear={() => setText("")}
                    wider={text.trim().length >= 2 ? { label: `Search everyone for “${text.trim()}”`, to: `/people/discover?q=${encodeURIComponent(text.trim())}` } : undefined} />
       ) : (
-        <ul aria-label="Members" className="divide-y rounded-xl border">
-          {members.map((member) => (
+        <ul ref={list} tabIndex={-1} aria-label="Members" className="divide-y rounded-xl border outline-none">
+          {members.map((member) => {
+            // R2C-1 (BR-14b): only members whose every permission I hold can be removed or given roles, as the server says
+            const above = !member.owner && (canAssign || canRemove) && isAbove(member, roles, membership);
+            return (
             <li key={member.userId} className="flex flex-wrap items-center gap-3 p-3">
               <ClubAvatar name={member.displayName ?? ""} url={member.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">
@@ -71,18 +90,20 @@ export function MembersPage() {
                   <Badge key={role.id} variant={role.system ? "default" : "secondary"}>{role.name}</Badge>
                 ))}
               </div>
-              {canAssign && !member.owner && (
+              {above && roles && <span className="text-xs text-muted-foreground">Has powers you don't have</span>}
+              {canAssign && !member.owner && !above && (
                 <Button variant="ghost" size="sm" aria-label={`Roles of ${member.displayName}`} onClick={() => setAssigning(member)}>
                   Roles
                 </Button>
               )}
-              {canRemove && !member.owner && (
+              {canRemove && !member.owner && !above && (
                 <Button variant="ghost" size="sm" aria-label={`Remove ${member.displayName}`} onClick={() => setRemoving(member)}>
                   Remove
                 </Button>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {hasNextPage && (
@@ -92,20 +113,23 @@ export function MembersPage() {
           </Button>
         </div>
       )}
-      <RemoveMemberDialog clubId={clubId} clubName={club.name} member={removing} onClose={() => setRemoving(null)} />
+      {/* R2C-39: the removed row is gone, so focus goes to the list rather than the page */}
+      <RemoveMemberDialog clubId={clubId} clubName={club.name} member={removing} onClose={() => setRemoving(null)}
+                          onRemoved={() => setTimeout(() => list.current?.focus())} />
       {assigning && (
-        <AssignRolesDialog clubId={clubId} member={assigning} held={new Set(membership?.permissions ?? [])}
+        <AssignRolesDialog clubId={clubId} member={assigning} held={new Set(membership?.permissions ?? [])} roles={roles}
                            onClose={() => setAssigning(null)} />
       )}
     </>
   );
 }
 
-function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
+function RemoveMemberDialog({ clubId, clubName, member, onClose, onRemoved }: {
   clubId: string;
   clubName?: string;
   member: Member | null;
   onClose: () => void;
+  onRemoved: () => void;
 }) {
   const remove = useRemoveMember(clubId);
   const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
@@ -113,20 +137,26 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
     <ConfirmDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
                    description="What they posted stays. They can join again (with approval, if the club asks for it)."
                    confirmLabel="Remove" busyLabel="Removing…"
-                   onConfirm={() => remove.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${shown?.displayName} was removed.`); })} />
+                   onConfirm={() => {
+                     const name = member?.displayName ?? "They";
+                     return remove.mutateAsync(member?.userId ?? "").then(() => { toast.success(`${name} was removed.`); onRemoved(); });
+                   }} />
   );
 }
 
 /**
- * Which custom roles a member holds. A role that can do more than you can is greyed out, unless they already hold it:
- * taking a role away is always allowed (BR-14).
+ * Which custom roles a member holds. Only members whose every permission I hold get here (R2C-1/R2C-2, BR-14b, R2-D2
+ * A), so every role they hold is one I may take away; a role that can do more than me can't be given.
  */
-function AssignRolesDialog({ clubId, member, held, onClose }: {
+function AssignRolesDialog({ clubId, member, held, roles: clubRoles, onClose }: {
   clubId: string;
   member: Member;
   held: Set<ClubPermission>;
+  roles: ClubRole[] | undefined;
   onClose: () => void;
 }) {
+  const { data: me } = useMe();
+  const [warned, setWarned] = useState(false);
   const { data: roles = [] } = useRoles(clubId);
   const assign = useAssignRoles(clubId);
   const holds = new Set((member.roles ?? []).filter((role) => !role.system).map((role) => role.id));
@@ -141,7 +171,14 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
     setChosen(next);
   }
 
+  // R2C-17: taking Manage roles from myself shuts me out of this at once; say so before it happens
+  const mine = me?.id !== undefined && me.id === member.userId;
+  const after = permissionsOf({ ...member, roles: (clubRoles ?? []).filter((role) => chosen.has(role.id)
+    || (role.system && (member.roles ?? []).some((h) => h.id === role.id))) }, clubRoles);
+  const locksMeOut = mine && !member.owner && !!after && !after.has("ROLE_MANAGE");
+
   function onSave() {
+    if (locksMeOut && !warned) { setWarned(true); return; }
     assign.mutate({ userId: member.userId!, roleIds: [...chosen].filter((id): id is string => !!id) }, {
       onSuccess: () => {
         toast.success(`Roles of ${member.displayName} saved.`);
@@ -156,7 +193,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Roles of {member.displayName}</DialogTitle>
-          <DialogDescription>Everyone is a Member; owners are made in Settings › Ownership.</DialogDescription>
+          <DialogDescription>Everyone is a Member. Owners are made by other owners.</DialogDescription>
         </DialogHeader>
         {custom.length === 0
           ? <p className="text-sm text-muted-foreground">The club has no custom roles yet: create them in Settings › Roles.</p>
@@ -164,7 +201,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
             <fieldset className="space-y-2">
               <legend className="sr-only">Custom roles</legend>
               {custom.map((role) => {
-                const allowed = within(role) || holds.has(role.id);
+                const allowed = within(role);
                 return (
                   <label key={role.id} className={`flex items-center gap-3 rounded-lg border p-2 text-sm ${allowed ? "" : "opacity-60"}`}>
                     <Checkbox checked={chosen.has(role.id)} disabled={!allowed}
@@ -177,9 +214,14 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
               })}
             </fieldset>
           )}
+        {warned && locksMeOut && (
+          <p role="alert" className="text-sm text-destructive-ink">You'll lose Manage roles and leave this page.</p>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={assign.isPending || custom.length === 0} onClick={onSave}>Save roles</Button>
+          <Button disabled={assign.isPending || custom.length === 0} onClick={onSave}>
+            {warned && locksMeOut ? "Save anyway" : "Save roles"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

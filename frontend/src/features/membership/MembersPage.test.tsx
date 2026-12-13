@@ -27,8 +27,8 @@ function backend(permissions: string[], members: unknown = { items: [owner, bob]
 
 const clubRoles = [
   { id: "r1", name: "Owner", system: true, owner: true, permissions: ["EVENT_MANAGE", "ROLE_MANAGE", "MEMBER_REMOVE"] },
-  { id: "r3", name: "Event lead", system: false, permissions: ["EVENT_MANAGE"] },
-  { id: "r4", name: "Treasurer", system: false, permissions: ["MEMBER_REMOVE"] },
+  { id: "r3", name: "Event lead", system: false, permissions: ["EVENT_MANAGE"], memberCount: 1 },
+  { id: "r4", name: "Treasurer", system: false, permissions: ["MEMBER_REMOVE"], memberCount: 2 },
   { id: "r2", name: "Member", system: true, permissions: [] },
 ];
 
@@ -90,5 +90,27 @@ describe("MembersPage", () => {
     backend([], new ApiError(403, { status: 403, code: "MEMBERS_ONLY" }));
     renderPage();
     expect(await screen.findByText("Members only", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("offers Remove and Roles only on members whose every power I have, as the server allows (R2C-1, #1079)", async () => {
+    const carl = { userId: "u3", login: "carl", displayName: "Carl Events", owner: false, joinedAt: "2026-10-20T10:00:00Z",
+      roles: [{ id: "r3", name: "Event lead", system: false }, { id: "r2", name: "Member", system: true }] };
+    backend(["MEMBER_REMOVE", "ROLE_MANAGE"], { items: [owner, bob, carl], page: 0, size: 50, totalElements: 3 });
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Remove Bob Martins" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Roles of Bob Martins" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Carl Events" })).toBeNull();     // Event lead: a power I lack
+    expect(screen.queryByRole("button", { name: "Roles of Carl Events" })).toBeNull();
+    expect(screen.getByText("Has powers you don't have")).toBeTruthy();
+  });
+
+  it("filters by role, for the roles someone holds (R2C-11)", async () => {
+    backend(["MEMBER_REMOVE"]);
+    renderPage();
+    const filter = await screen.findByRole("group", { name: "Show members with a role" });
+    fireEvent.click(within(filter).getByRole("button", { name: "Treasurer" }));
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/clubs/{clubId}/members",
+      expect.objectContaining({ params: expect.objectContaining({ query: expect.objectContaining({ roleId: "r4" }) }) })));
   });
 });

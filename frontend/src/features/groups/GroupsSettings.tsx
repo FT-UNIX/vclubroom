@@ -11,7 +11,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { useUndoable } from "@/shared/ui/useUndoable";
-import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
+import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup, useSpacesOfClub } from "./api";
 
 /**
  * Club settings › Groups (E13-S03, GROUP_MANAGE): named sets of members, like "Board". Groups grant no permissions:
@@ -47,7 +47,8 @@ export function GroupsSettings() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Groups open spaces to some members only (Settings › Spaces). They grant no permissions.
+        {/* R2C-10: only point to a tab the viewer has */}
+        Groups open spaces to some members only{can(membership, "SPACE_MANAGE") ? " (Settings › Spaces)" : ""}. They grant no permissions.
       </p>
       <form onSubmit={onCreate} className="flex flex-wrap gap-2">
         <Input aria-label="New group name" placeholder="Board, Robotics team…" maxLength={80} className="max-w-xs"
@@ -132,13 +133,32 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
   );
 }
 
+const sameOnly = (ids: string[] | undefined, id: string | undefined) => !!id && ids?.length === 1 && ids[0] === id;
+
+/** "Board room", "Board room and Finance", "Board room, Finance and Lounge". */
+function listed(names: string[]) {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: ClubGroup | null; onClose: () => void }) {
   const remove = useDeleteGroup(clubId);
   const shown = useLastNonNull(group);                         // keeps its name while the dialog fades out
+  const { data: spaces = [] } = useSpacesOfClub(clubId, group !== null);
+  // R2C-20: which spaces it closes (those open to this group only, among the ones I can see), and for how many people
+  const closing = spaces.filter((space) => !space.archived
+    && ((space.readLevel === "GROUPS" && sameOnly(space.readGroupIds, shown?.id)) || (space.writeLevel === "GROUPS" && sameOnly(space.writeGroupIds, shown?.id))))
+    .map((space) => space.name ?? "");
+  const people = shown?.memberCount ?? 0;
+  const description = closing.length
+    ? `${listed(closing)} ${closing.length === 1 ? "closes" : "close"} for ${people} ${people === 1 ? "person" : "people"} until a space manager picks another audience.`
+    : "Spaces open only to this group close for its members until a space manager picks another audience.";
   return (
     <ConfirmDialog open={group !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
-                   description="Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces."
+                   description={description}
                    confirmLabel="Delete group" busyLabel="Deleting…"
-                   onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
+                   onConfirm={() => {
+                     const name = group?.name ?? "The group";
+                     return remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${name} deleted.`); });
+                   }} />
   );
 }

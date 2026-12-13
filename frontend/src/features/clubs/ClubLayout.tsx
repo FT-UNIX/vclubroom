@@ -2,7 +2,9 @@ import { ChevronLeftIcon, SearchXIcon, SettingsIcon } from "lucide-react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "@/shared/navigation";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { useMe } from "@/features/auth";
-import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } from "@/features/membership";
+import { can, JoinButton, type MembershipView, useJoinRequests, useMemberSummary, useMyMembership } from "@/features/membership";
+import { useClubReports } from "@/features/reports";
+import { CountBadge } from "@/shared/ui/CountBadge";
 import { SpaceSidebar } from "@/features/spaces";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -71,7 +73,9 @@ export function ClubLayout() {
 
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";
   const viewer = { membership, admin: !!me?.admin };
-  const canManage = club.status === "ACTIVE" && visibleSettingsTabs(membership).length > 0;
+  // R2C-9: an archived club keeps its Reports tab for moderators; nothing else in settings can change
+  const canManage = (club.status === "ACTIVE" || club.status === "ARCHIVED")
+    && visibleSettingsTabs(membership, club.status === "ARCHIVED").length > 0;
   const showRail = open && (current !== "Channels" || inChannel);
   return (
     // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
@@ -125,14 +129,30 @@ export function ClubLayout() {
   );
 }
 
+/**
+ * The way into club settings. R2C-34: it counts what waits for the viewer there (join requests they may approve, open
+ * reports they may handle), so a new approver or moderator learns they have something to do.
+ */
+function SettingsGear({ club }: { club: Club }) {
+  const clubId = club.id ?? "";
+  const { data: membership } = useMyMembership(clubId);
+  const active = club.status === "ACTIVE";
+  const { data: requests } = useJoinRequests(clubId, active && can(membership, "MEMBER_APPROVE"));
+  const { data: reports } = useClubReports(clubId, can(membership, "CONTENT_MODERATE"));
+  const waiting = (requests?.length ?? 0) + (reports?.length ?? 0);
+  const label = waiting ? `Club settings, ${waiting} waiting` : "Club settings";
+  return (
+    <Link to={`/c/${club.slug}/settings`} aria-label={label} title={label} className={cn(buttonVariants({ variant: "outline", size: "icon" }), "relative")}>
+      <SettingsIcon aria-hidden="true" />
+      <CountBadge count={waiting} className="absolute -top-1.5 -right-1.5" />
+    </Link>
+  );
+}
+
 function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boolean; compact: boolean }) {
   const actions = (
     <>
-      {canManage && (
-        <Link to={`/c/${club.slug}/settings`} aria-label="Club settings" title="Club settings" className={buttonVariants({ variant: "outline", size: "icon" })}>
-          <SettingsIcon aria-hidden="true" />
-        </Link>
-      )}
+      {canManage && <SettingsGear club={club} />}
       <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug, hidden: club.hidden }} />
     </>
   );

@@ -17,7 +17,7 @@ export function ClubSettingsLayout() {
   const { data: requests } = useJoinRequests(club.id ?? "", can(membership, "MEMBER_APPROVE"));
 
   if (!membership) return <FullPageSpinner />;
-  const tabs = visibleSettingsTabs(membership);
+  const tabs = visibleSettingsTabs(membership, club.status === "ARCHIVED");
   if (tabs.length === 0) {
     return <EmptyState icon={LockIcon} title="Nothing to manage here" description="Club settings are for owners and members with a management role." />;
   }
@@ -47,6 +47,6 @@ export function ClubSettingsIndex() {
   const club = useCurrentClub();
   const { slug = "" } = useParams();
   const { data: membership } = useMyMembership(club.id ?? "");
-  const first = visibleSettingsTabs(membership)[0];
+  const first = visibleSettingsTabs(membership, club.status === "ARCHIVED")[0];
   return first ? <Navigate to={`/c/${slug}/settings/${first.path}`} replace /> : null;
 }

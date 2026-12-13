@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Input } from "@/shared/ui/input";
 import { type CampusGroup, type ClubGroup, useCampusGroups, useClubGroups } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { can, useMyMembership } from "@/features/membership";
 
 /**
  * Picks groups for an access rule (E05-S03's AccessRuleEditor): the club's own, then campus groups (E15-S03), which
@@ -15,6 +16,7 @@ export function GroupPicker({ clubId, value, onChange, label = "Groups" }: {
   label?: string;
 }) {
   const { data: clubGroups } = useClubGroups(clubId);
+  const { data: membership } = useMyMembership(clubId);
   const { data: campusGroups = [] } = useCampusGroups();
   const [filter, setFilter] = useState("");
   if (!clubGroups) return null;
@@ -31,7 +33,10 @@ export function GroupPicker({ clubId, value, onChange, label = "Groups" }: {
       <div className="space-y-1">
         <p className="text-xs font-medium text-muted-foreground">Club groups</p>
         {clubGroups.length === 0
-          ? <p className="text-sm text-muted-foreground">The club has no groups yet: create them in Settings › Groups.</p>
+          ? <p className="text-sm text-muted-foreground">
+              {/* R2C-10: only point to a tab the viewer has */}
+              {can(membership, "GROUP_MANAGE") ? "The club has no groups yet: create them in Settings › Groups." : "The club has no groups yet. Ask an owner to create groups."}
+            </p>
           : clubGroups.map((group) => <GroupBox key={group.id} group={group} checked={value.includes(group.id ?? "")} onToggle={toggle} />)}
       </div>
       {campusGroups.length > 0 && (

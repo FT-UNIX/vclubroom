@@ -1,4 +1,4 @@
-import { CopyIcon, LinkIcon } from "lucide-react";
+import { CopyIcon, LinkIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -10,7 +10,8 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
+import { type InviteLink, useCreateInviteLink, useInviteLinks, useMyMembership, useRevokeInviteLink } from "./api";
+import { can } from "./can";
 import { ChoiceSelect } from "@/shared/ui/select";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
@@ -34,7 +35,9 @@ const STATE: Record<NonNullable<InviteLink["state"]>, { label: string; variant: 
 export function InviteLinksPage() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
-  const { data: links, isPending } = useInviteLinks(clubId);
+  const { data: membership } = useMyMembership(clubId);
+  const allowed = can(membership, "MEMBER_APPROVE");
+  const { data: links, isPending } = useInviteLinks(clubId, allowed);
   const create = useCreateInviteLink(clubId);
   const revoke = useRevokeInviteLink(clubId);
   const [hours, setHours] = useState(168);
@@ -52,6 +55,10 @@ export function InviteLinksPage() {
     });
   }
 
+  // R2C-5: opened by its address without the permission, the page says so like the other settings tabs
+  if (membership && !allowed) {
+    return <EmptyState icon={LockIcon} title="Only approvers see invite links" description="Ask an owner for a role with the Approve members permission." />;
+  }
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">

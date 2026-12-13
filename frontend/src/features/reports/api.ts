@@ -21,11 +21,11 @@ export function useFileReport() {
   });
 }
 
-export function useClubReports(clubId: string) {
+export function useClubReports(clubId: string, enabled = true) {
   return useQuery({
     queryKey: keys.club(clubId),
     queryFn: async () => (await api.GET("/api/clubs/{clubId}/reports", { params: { path: { clubId } } })).data ?? [],
-    enabled: !!clubId,
+    enabled: !!clubId && enabled,
   });
 }
 

@@ -14,7 +14,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import {
-  type ClubPermission, type ClubRole, type PermissionInfo, useDeleteRole, useMyMembership, usePermissions, useRoles, useSaveRole,
+  type ClubPermission, type ClubRole, type PermissionInfo, useDeleteRole, useMembers, useMyMembership, usePermissions, useRoles, useSaveRole,
 } from "./api";
 import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -43,6 +43,19 @@ export function RolesEditor() {
   if (!roles) return <FullPageSpinner />;
   const labels = new Map(catalogue.map((p) => [p.code, p.label]));
   const held = new Set(membership.permissions ?? []);
+  // R2C-3: a role that can do more than me can't be changed or deleted by me (the server refuses even a rename)
+  const aboveMe = (role: ClubRole) => (role.permissions ?? []).some((p) => !held.has(p));
+  /** R2C-17: what I could still do if this role allowed `next` instead (my other roles unchanged). */
+  const mineWith = (role: ClubRole | null, next: Set<ClubPermission> | null) => {
+    if (membership.owner) return null;                       // owners keep every permission whatever the roles say
+    const after = new Set<ClubPermission>();
+    for (const r of roles) {
+      if (!(membership.roles ?? []).some((h) => h.id === r.id)) continue;
+      const perms = role && r.id === role.id ? (next ?? new Set<ClubPermission>()) : new Set(r.permissions ?? []);
+      perms.forEach((x) => after.add(x));
+    }
+    return after;
+  };
 
   return (
     <div className="space-y-4">
@@ -62,7 +75,10 @@ export function RolesEditor() {
                     {role.memberCount} {role.memberCount === 1 ? "member" : "members"}
                   </span>
                 </CardTitle>
-                {!role.owner && (
+                {!role.owner && aboveMe(role) && (
+                  <p className="text-sm text-muted-foreground">This role can do more than you.</p>
+                )}
+                {!role.owner && !aboveMe(role) && (
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
                       {role.system ? "Edit permissions" : "Edit"}
@@ -84,20 +100,28 @@ export function RolesEditor() {
       </ul>
       {editing !== null && (
         <RoleDialog clubId={clubId} role={editing === "new" ? null : editing} catalogue={catalogue} held={held}
+                    locksMeOut={(next) => { const after = mineWith(editing === "new" ? null : editing, next); return !!after && !after.has("ROLE_MANAGE"); }}
+                    everyone={roles.find((r) => r.system && !r.owner)?.memberCount ?? 0}
                     onClose={() => setEditing(null)} />
       )}
-      <DeleteRoleDialog clubId={clubId} role={deleting} onClose={() => setDeleting(null)} />
+      <DeleteRoleDialog clubId={clubId} role={deleting} onClose={() => setDeleting(null)}
+                        locksMeOut={!!deleting && (() => { const after = mineWith(deleting, null); return !!after && !after.has("ROLE_MANAGE"); })()} />
     </div>
   );
 }
 
-function RoleDialog({ clubId, role, catalogue, held, onClose }: {
+function RoleDialog({ clubId, role, catalogue, held, locksMeOut, everyone, onClose }: {
   clubId: string;
   role: ClubRole | null;
   catalogue: PermissionInfo[];
   held: Set<ClubPermission>;
+  /** R2C-17: whether saving these permissions takes Manage roles away from me. */
+  locksMeOut: (next: Set<ClubPermission>) => boolean;
+  /** How many members the Member role covers (R2C-18). */
+  everyone: number;
   onClose: () => void;
 }) {
+  const [warning, setWarning] = useState<string | null>(null);
   const save = useSaveRole(clubId);
   const [name, setName] = useState(role?.name ?? "");
   const [color, setColor] = useState(role?.color ?? COLORS[0]!);
@@ -112,6 +136,14 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
   }
 
   function onSave() {
+    // R2C-17 and R2C-18: say what saving does before it happens, once; the second Save goes ahead
+    const added = [...permissions].filter((p) => !(role?.permissions ?? []).includes(p));
+    const next = locksMeOut(permissions)
+      ? "You'll lose Manage roles and leave this page."
+      : system && added.length
+        ? `All ${everyone} ${everyone === 1 ? "member" : "members"} will be able to ${added.map((p) => (catalogue.find((c) => c.code === p)?.label ?? p).toLowerCase()).join(", ")}, and so will everyone who joins.`
+        : null;
+    if (next && warning !== next) { setWarning(next); return; }
     const body = system ? { permissions: [...permissions] } : { name: name.trim(), color, permissions: [...permissions] };
     save.mutate({ roleId: role?.id, body }, {
       onSuccess: (saved) => {
@@ -162,22 +194,45 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
             );
           })}
         </fieldset>
+        {warning && <p role="alert" className="text-sm text-destructive-ink">{warning}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={(!system && !name.trim()) || save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
+          <Button disabled={(!system && !name.trim()) || save.isPending} onClick={onSave}>
+            {warning ? "Save anyway" : role ? "Save" : "Create role"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: ClubRole | null; onClose: () => void }) {
+/** "Ana", "Ana and Bea", "Ana, Bea and Carl". */
+function listed(names: string[]) {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+function DeleteRoleDialog({ clubId, role, locksMeOut, onClose }: {
+  clubId: string; role: ClubRole | null; locksMeOut: boolean; onClose: () => void;
+}) {
   const remove = useDeleteRole(clubId);
   const shown = useLastNonNull(role);                          // keeps the name while the dialog fades out
+  // R2C-16: who loses it, by name (the first few)
+  const holders = useMembers(clubId, "", role?.id ?? shown?.id ?? undefined, !!(role ?? shown)?.memberCount);
+  const names = (holders.data?.pages[0]?.items ?? []).map((m) => m.displayName ?? m.login ?? "").filter(Boolean);
+  const count = shown?.memberCount ?? 0;
+  const who = names.length === 0 ? `${count} ${count === 1 ? "member" : "members"}`
+    : count <= 3 ? listed(names.slice(0, count))
+      : `${names.slice(0, 3).join(", ")} and ${count - 3} more`;
+  const description = count
+    ? `${who} ${count === 1 ? "loses" : "lose"} it, and what it allowed.${locksMeOut ? " You'll lose Manage roles and leave this page." : ""}`
+    : "Nobody holds it.";
   return (
     <ConfirmDialog open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
-                   description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
+                   description={description}
                    confirmLabel="Delete role" busyLabel="Deleting…"
-                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
+                   onConfirm={() => {
+                     const name = role?.name ?? "The role";
+                     return remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${name} deleted.`); });
+                   }} />
   );
 }

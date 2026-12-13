@@ -5,7 +5,7 @@ export const membershipKeys = {
   summary: (clubId: string) => ["club", clubId, "member-summary"] as const,
   me: (clubId: string) => ["club", clubId, "membership", "me"] as const,
   joinRequests: (clubId: string) => ["club", clubId, "join-requests"] as const,
-  members: (clubId: string, query: string) => ["club", clubId, "members", { query }] as const,
+  members: (clubId: string, query: string, roleId?: string) => ["club", clubId, "members", { query, roleId }] as const,
   roles: (clubId: string) => ["club", clubId, "roles"] as const,
   permissions: ["permissions"] as const,
   clubInvitations: (clubId: string) => ["club", clubId, "ownership-invitations"] as const,

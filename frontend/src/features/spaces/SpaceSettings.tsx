@@ -93,7 +93,12 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
     <Card size="sm" className={archived ? "opacity-70" : undefined}>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <CardTitle className="flex items-center gap-2">{space.name}{archived && <Badge variant="secondary">Archived</Badge>}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            {space.name}{archived && <Badge variant="secondary">Archived</Badge>}
+            {/* R2C-19: a group-only space whose groups were all deleted is closed to everyone but its managers */}
+            {!archived && ((space.readLevel === "GROUPS" && !space.readGroupIds?.length) || (space.writeLevel === "GROUPS" && !space.writeGroupIds?.length))
+              && <Badge variant="outline">Closed: its group was deleted</Badge>}
+          </CardTitle>
           <CardDescription>{sentence}</CardDescription>
         </div>
         {!archived && (
@@ -103,7 +108,8 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
             <Button variant="ghost" size="sm" onClick={() => onConfirm({
               title: `Archive ${space.name}?`,
-              description: "It becomes read-only and leaves the sidebar. What was posted stays readable for those who could read it.",
+              // R2C-30: archived spaces are read only by owners, space managers and admins (SpaceAccessEvaluator.seesArchived)
+              description: "It becomes read-only. Only owners and space managers can read it after this. Members lose it from the sidebar.",
               label: "Archive space",
               run: () => archive.mutateAsync(space.id ?? ""),
             })}>Archive</Button>
@@ -209,6 +215,8 @@ function SpaceDialog({ clubId, space, onClose }: { clubId: string; space: Space 
           <Input id="space-description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
+        {/* R2C-19: why Save waits */}
+        {emptyGroups && <p className="text-sm text-muted-foreground">Pick at least one group, or choose Club members.</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!name.trim() || emptyGroups || save.isPending} onClick={onSave}>{space ? "Save" : "Create space"}</Button>

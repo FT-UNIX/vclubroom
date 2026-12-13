@@ -1,6 +1,6 @@
 import { CrownIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useOutletContext } from "@/shared/navigation";
+import { Link, useNavigate, useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { formatDate } from "@/shared/lib/dates";
@@ -15,6 +15,7 @@ import {
   type UserSummary, useClubInvitations, useInviteOwner, useMemberSummary, useMyMembership, useRevokeInvitation, useStepDown,
 } from "./api";
 import { UserPicker } from "./UserPicker";
+import { PersonLink } from "@/shared/ui/PersonLink";
 
 /**
  * Club settings › Ownership (owners only, 08-frontend §9.3): the owners, inviting a co-owner or transferring
@@ -55,12 +56,16 @@ function Owners({ owners }: { owners: UserSummary[] }) {
           {owners.map((owner) => (
             <li key={owner.id} className="flex items-center gap-3 text-sm">
               <ClubAvatar name={owner.displayName ?? ""} url={owner.avatarUrl} size="sm" />
-              <span className="font-medium">{owner.displayName}</span>
+              <PersonLink login={owner.login} name={owner.displayName} className="font-medium" />
               <span className="text-muted-foreground">@{owner.login}</span>
               {owner.id === me?.id && <Badge variant="secondary">You</Badge>}
             </li>
           ))}
         </ul>
+        {/* R2-D1 A (U-143): only Clubroom admins remove an owner */}
+        <p className="mt-4 text-sm text-muted-foreground">
+          Owners can't remove each other. <Link to="/support" className="text-link underline underline-offset-4">Ask Clubroom admins</Link>.
+        </p>
       </CardContent>
     </Card>
   );
@@ -69,9 +74,12 @@ function Owners({ owners }: { owners: UserSummary[] }) {
 function InviteOwner({ clubId }: { clubId: string }) {
   const invite = useInviteOwner(clubId);
   const [invitee, setInvitee] = useState<UserSummary | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   function send(transfer: boolean) {
     if (!invitee?.id) return;
+    if (!transfer && !confirming) { setConfirming(true); return; }   // R2C-31: a co-owner gets every permission
+    setConfirming(false);
     invite.mutate({ inviteeId: invitee.id, transfer }, {
       onSuccess: () => {
         toast.success(`Invitation sent to ${invitee.displayName}.`);
@@ -98,6 +106,11 @@ function InviteOwner({ clubId }: { clubId: string }) {
         <p className="text-xs text-muted-foreground">
           Transfer: they become an owner when they accept, and you step down at the same moment.
         </p>
+        <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} tone="default"
+                       title={`Invite ${invitee?.displayName ?? "them"} as co-owner?`}
+                       description="If they accept, they hold every permission in the club, and only Clubroom admins can remove an owner."
+                       confirmLabel="Invite as co-owner" busyLabel="Inviting…"
+                       onConfirm={() => { send(false); return Promise.resolve(); }} />
       </CardContent>
     </Card>
   );
