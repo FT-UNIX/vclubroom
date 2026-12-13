@@ -4,15 +4,29 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { Skeleton } from "@/shared/ui/skeleton";
 
 type Mode = "SHOWN" | "HIDDEN";
 
 /** /admin/settings (U-15): platform-wide choices. Copy: design lead. */
 export function PlatformSettingsPage() {
-  const { data } = useFortyTwoLoginsSetting();
+  const setting = useFortyTwoLoginsSetting();
+  const { data } = setting;
   const switchTo = useSwitchFortyTwoLogins();
   const [asking, setAsking] = useState<Mode | null>(null);
-  if (!data) return null;
+  // FA-5 (#1338): never a blank page while it loads, or when it couldn't
+  if (setting.isPending) {
+    return <><PageHeader title="Settings" level={2} description="Choices that apply to everyone." /><Skeleton className="h-40 max-w-xl" /></>;
+  }
+  if (!data) {
+    return (
+      <>
+        <PageHeader title="Settings" level={2} description="Choices that apply to everyone." />
+        <ErrorState what="the settings" retrying={setting.isRefetching} onRetry={() => setting.refetch()} />
+      </>
+    );
+  }
 
   const options: { mode: Mode; label: string; hint: string }[] = [
     { mode: "SHOWN", label: "Shown to everyone", hint: "People can't hide their 42 login." },
