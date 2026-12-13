@@ -151,7 +151,7 @@ export function PreferencesForm() {
                       if (expanded) next.delete(group); else next.add(group);
                       return next;
                     })}
-                    className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0">
+                    className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring sm:min-h-0">
               <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform", expanded && "rotate-180")} />
               Fine-tune each kind ({rows.length})
             </button>
