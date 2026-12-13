@@ -134,6 +134,28 @@ describe("JoinButton", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."));
   });
 
+  it("leaving an archived club from a channel lands on its home too, which still reads (F392-3, #1206)", async () => {
+    backend(member, visitor);
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/c/chess-club/s/general/lounge" path="/c/*">
+          <main id="main"><h1>Chess Club</h1><JoinButton club={{ ...open, slug: "chess-club", status: "ARCHIVED" }} /><Location /></main>
+        </TestRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("It's archived, so you can't join again unless it's revived.");
+    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
+
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club."));
+    expect(screen.queryByRole("button", { name: "Join club" })).toBeNull();      // archived: no way back in from here
+  });
+
   it("explains why the last owner cannot leave", async () => {
     backend({ ...member, owner: true });
     vi.mocked(api.DELETE).mockRejectedValue(new Error("A club must keep at least one owner. Invite a co-owner first."));
