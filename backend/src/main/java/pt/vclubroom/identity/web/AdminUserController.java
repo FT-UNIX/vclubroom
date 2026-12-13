@@ -85,13 +85,16 @@ class AdminUserController {
         boolean needsReason = request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
             || request.platformRole() == pt.vclubroom.identity.api.PlatformRole.USER;           // U-21: disable, remove admin
         String reason = needsReason ? reason(request.reason()) : null;
-        AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status());
+        AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status(), request.removePosts());
         if (request.platformRole() != null || request.status() != null) {
             java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
             details.put("role", String.valueOf(updated.role()));
             details.put("status", String.valueOf(updated.status()));
             if (reason != null) {
                 details.put("reason", reason);
+            }
+            if (request.removePosts() != null && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED) {
+                details.put("removePosts", request.removePosts());                      // #1215 (MO-4)
             }
             audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
         }

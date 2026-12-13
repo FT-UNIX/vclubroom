@@ -6,7 +6,8 @@ import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { Button } from "@/shared/ui/button";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Skeleton } from "@/shared/ui/skeleton";
-import type { CalendarItem, CalendarRange } from "./api";
+import { type CalendarItem, type CalendarRange, useNextEvents } from "./api";
+import { Link } from "@/shared/navigation";
 import { CalendarList } from "./CalendarList";
 import type { CalendarDeadline } from "./CalendarView";
 import { LazyCalendarView, preloadCalendarGrid } from "./LazyCalendarView";
@@ -20,8 +21,10 @@ const VIEW_KEY = "calendar.view";
  * Month · Week · List) over our own List, or the Month and Week grids, which load when picked. List is the default;
  * the choice is remembered across visits, one preference for both places. Phones get Month and List only.
  */
-export function EventsCalendar({ items, loading, showClub, onRangeChange, deadlines = [], now = new Date() }: {
+export function EventsCalendar({ items, loading, showClub, onRangeChange, deadlines = [], next, now = new Date() }: {
   items: CalendarItem[];
+  /** QS-4 (#1181): where to look for what comes after an empty month or week (a club, or the campus scope). */
+  next?: { clubId: string } | { scope: "all" | "mine" };
   /** The period's events are on their way: a skeleton, never "No events" too early. */
   loading: boolean;
   showClub: boolean;
@@ -37,6 +40,12 @@ export function EventsCalendar({ items, loading, showClub, onRangeChange, deadli
   const view: View | null = !hydrated ? null : narrowed(chosen ?? storedView(), wide);
   const [date, setDate] = useState(today);
   const period = view === "week" ? weekOf(date) : monthOf(date);
+  // QS-4: the period's own events (a grid also shows a few days around it), cancelled ones included
+  const periodEnd = view === "week" ? addDays(period.start, 7) : `${nextMonth(period.start.slice(0, 7))}-01`;
+  const empty = deadlines.length === 0 && !items.some((item) => {
+    const day = item.start ? lisbonDay(item.start) : "";
+    return day >= period.start && day < periodEnd;
+  });
 
   // List shows a month we fetch ourselves; the grids report their own visible range (a month grid starts on a Monday)
   useEffect(() => {
@@ -73,8 +82,12 @@ export function EventsCalendar({ items, loading, showClub, onRangeChange, deadli
           </div>
         </div>
       </div>
+      {view !== null && !loading && next && empty && (
+        <EmptyPeriod where={next} name={view === "week" ? "this week" : `in ${monthName.format(noon(period.start))}`}
+                     after={fromLisbonInput(`${periodEnd}T00:00`)} onGo={(day) => setDate(day)} />
+      )}
       {view === null ? <ListSkeleton />
-        : view === "list" ? (loading ? <ListSkeleton /> : <CalendarList items={items} deadlines={deadlines} month={date.slice(0, 7)} showClub={showClub} now={now} />)
+        : view === "list" ? (loading ? <ListSkeleton /> : !(next && empty) && <CalendarList items={items} deadlines={deadlines} month={date.slice(0, 7)} showClub={showClub} now={now} />)
         : <LazyCalendarView items={items} showClub={showClub} onRangeChange={onRangeChange} deadlines={deadlines} view={view} date={date} />}
     </div>
   );
@@ -107,6 +120,29 @@ const monthTitle = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "l
 const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 const dayMonthYear = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 const noon = (day: string) => new Date(`${day}T12:00:00Z`);
+const monthName = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long" });
+const nextDay = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "short" });
+
+/**
+ * QS-4 (#1181): an empty month or week (a summer break) says what comes next, over the list or the grid: "No events in
+ * July. Next: Robot night, Mon 14 Sep." with Go to September.
+ */
+function EmptyPeriod({ where, name, after, onGo }: {
+  where: { clubId: string } | { scope: "all" | "mine" }; name: string; after: string; onGo: (day: string) => void;
+}) {
+  const { data, isPending } = useNextEvents(where, { after, limit: 1 });
+  const next = data?.[0];
+  if (isPending) return null;
+  const day = next?.start ? lisbonDay(next.start) : null;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed px-4 py-3 text-sm">
+      <p className="text-muted-foreground">
+        No events {name}.{next && day && <> Next: <Link to={`/events/${next.id}`} className="font-semibold text-foreground hover:underline">{next.title}</Link>, {nextDay.format(new Date(next.start!))}.</>}
+      </p>
+      {day && <Button variant="outline" size="sm" onClick={() => onGo(day)}>Go to {monthName.format(noon(day))}</Button>}
+    </div>
+  );
+}
 
 /** The month of a day: "December 2026". */
 function monthOf(day: string) {

@@ -10,9 +10,24 @@ export function isPlainEnter(event: KeyboardEvent) {
   return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
 }
 
-/** The keys of every message field (E58-S04): Enter sends or saves, Shift+Enter is a new line, Esc cancels an edit. */
+/**
+ * Whether the on-screen keyboard is up (MS-5): a touch screen, and the keyboard covering the page (iOS: the visual
+ * viewport shrinks under it) or the window much shorter than the screen (Android resizes the page for it). A hardware
+ * keyboard on an iPad or a Chromebook shows no on-screen keyboard, so this stays false there.
+ */
+export function onScreenKeyboard(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia?.("(pointer: coarse)").matches) return false;
+  const vv = window.visualViewport;
+  const covered = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
+  return covered > 80 || window.innerHeight < window.screen.height * 0.7;
+}
+
+/**
+ * The keys of every message field (E58-S04): Enter sends or saves, Shift+Enter is a new line, Esc cancels an edit.
+ * MS-5 (#1176): on a phone's own keyboard Return is a new line and the Send button sends, as in every phone app.
+ */
 export function messageKeys(event: KeyboardEvent, { onEnter, onEscape }: { onEnter: () => void; onEscape?: () => void }) {
-  if (isPlainEnter(event)) {
+  if (isPlainEnter(event) && !onScreenKeyboard()) {
     event.preventDefault();
     onEnter();
     return true;
@@ -41,7 +56,7 @@ export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | nu
   });
 }
 
-const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
 
@@ -76,6 +91,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
 }) {
   const [picker, setPicker] = useState<"popover" | "sheet" | null>(null);
   const fieldBox = useRef<HTMLDivElement>(null);
+  const sendPressedWhileTyping = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   const field = () => fieldBox.current?.querySelector<HTMLElement>("textarea, input");
 
@@ -93,7 +109,14 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
   }
 
   return (
-    <form className="relative" onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit(); }}
+    <form className="relative" onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            const typing = fieldBox.current?.contains(document.activeElement) || sendPressedWhileTyping.current;
+            sendPressedWhileTyping.current = false;
+            onSubmit();
+            // #1176: Send keeps the keyboard up, so the next message can follow (the field had the cursor)
+            if (typing) fieldBox.current?.querySelector<HTMLElement>("textarea, input")?.focus();
+          }}
           onKeyDown={(event) => {
             if (onEmoji && isEmojiShortcut(event)) {
               event.preventDefault();
@@ -116,6 +139,8 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
             </button>
           )}
           <button type="submit" disabled={!ready} aria-label="Send" aria-describedby={waiting ? "composer-waiting" : undefined}
+                  // pressing Send mustn't take the cursor (and the phone keyboard) away from the field
+                  onPointerDown={(event) => { sendPressedWhileTyping.current = !!fieldBox.current?.contains(document.activeElement); event.preventDefault(); }}
                   className={cn(HIT_AREA_44, iconButton, "disabled:cursor-default",
                                 ready ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "bg-muted")}>
             {waiting ? <Loader2Icon aria-hidden="true" className="size-[18px] animate-spin motion-reduce:animate-none" /> : <SendHorizontalIcon aria-hidden="true" className="size-[18px]" />}
@@ -134,4 +159,4 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
 }
 
 /** The text field inside ComposerFrame: no border of its own, grows with its text up to a few lines. */
-export const COMPOSER_FIELD = "min-h-9 max-h-40 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-none dark:bg-transparent";
+export const COMPOSER_FIELD = "min-h-9 max-h-40 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-hidden dark:bg-transparent";

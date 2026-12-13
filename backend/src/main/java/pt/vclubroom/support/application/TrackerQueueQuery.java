@@ -27,7 +27,7 @@ class TrackerQueueQuery implements TrackerQueue {
         return jdbc.queryForObject("""
             with unsent as (
                 select created_at, tracker_last_error as error, tracker_next_attempt_at as tried, 'ticket' as kind
-                from support.tickets where tracker_issue is null
+                from support.tickets where tracker_issue is null and tracker_refused_at is null     -- #1200: listed apart
                 union all
                 select created_at, tracker_last_error, tracker_next_attempt_at, 'reply'
                 from support.ticket_messages where author = 'REPORTER' and tracker_comment_id is null)

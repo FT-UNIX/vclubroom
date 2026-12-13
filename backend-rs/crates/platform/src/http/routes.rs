@@ -280,6 +280,7 @@ impl Access {
             | (Access::Admin, Caller::Session { admin: true, .. }) => Ok(()),
             (_, Caller::Anonymous) => Err(EdgeError::Unauthenticated),
             (_, Caller::SecondFactorPending { .. }) => Err(EdgeError::SecondFactorPending),
+            (_, Caller::PasswordChangeRequired { .. }) => Err(EdgeError::PasswordChangeRequired),
             (_, Caller::InvalidToken) => Err(EdgeError::TokenInvalid),
             (Access::Scope(scope), Caller::Token { scopes, .. }) => {
                 if scopes.contains(scope) {
@@ -321,7 +322,8 @@ mod tests {
         use EdgeError as E;
         let pending = Caller::SecondFactorPending { user: "8a7f8f62-0d3c-4bb2-9a3c-2f9c3ad1e0aa".parse().unwrap() };
         let scoped = Access::Scope(Scope::ClubsWrite);
-        let cases: [(Access, Caller, Result<(), E>); 15] = [
+        let changing = Caller::PasswordChangeRequired { user: "8a7f8f62-0d3c-4bb2-9a3c-2f9c3ad1e0aa".parse().unwrap() };
+        let cases: [(Access, Caller, Result<(), E>); 18] = [
             (scoped, Caller::Anonymous, Err(E::Unauthenticated)),
             (scoped, pending.clone(), Err(E::SecondFactorPending)),
             (scoped, session(false, false), Ok(())),
@@ -337,6 +339,9 @@ mod tests {
             (Access::Admin, pending, Err(E::SecondFactorPending)),
             (Access::Public, Caller::Anonymous, Ok(())),
             (Access::Public, Caller::InvalidToken, Ok(())),
+            (scoped, changing.clone(), Err(E::PasswordChangeRequired)),
+            (Access::SessionOnly, changing.clone(), Err(E::PasswordChangeRequired)),
+            (Access::Public, changing, Ok(())),
         ];
         for (access, caller, expected) in cases {
             assert_eq!(access.allows(&caller), expected, "{access:?} for {caller:?}");

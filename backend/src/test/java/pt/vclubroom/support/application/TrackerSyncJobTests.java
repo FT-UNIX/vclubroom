@@ -155,6 +155,30 @@ class TrackerSyncJobTests {
         assertThat(row(first.number())).containsEntry("tracker_issue", 7).containsEntry("tracker_last_error", null);
     }
 
+    /** #1200: a ticket the tracker refuses (a missing label) is marked and skipped; the others still go. */
+    @Test
+    void aRefusedTicketDoesntStopTheOthers() {
+        TicketView refused = ticket("Needs a label that isn't there");
+        TicketView fine = ticket("An ordinary bug");
+        given(tracker.createIssue(any())).willAnswer(call -> {
+            NewIssue issue = call.getArgument(0);
+            if (issue.title().contains("label")) {
+                throw new TrackerException("Label type/x is missing in vclubroom/support: run scripts/tickets-setup.sh", null, true);
+            }
+            return 7;
+        });
+
+        job.sendTickets();
+
+        assertThat(row(fine.number())).containsEntry("tracker_issue", 7);
+        assertThat(row(refused.number())).containsEntry("tracker_attempts", 1).containsEntry("tracker_issue", null)
+            .containsEntry("tracker_last_error", "Label type/x is missing in vclubroom/support: run scripts/tickets-setup.sh");
+        assertThat(jdbc.queryForObject("select tracker_refused_at is not null from support.tickets where number = ?",
+            Boolean.class, refused.number())).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from support.tickets where tracker_issue is null and tracker_refused_at is null",
+            Integer.class)).isZero();                                    // so the sync doesn't look late on Health
+    }
+
     @Test
     void aTicketNotDueYetWaits() {
         TicketView t = ticket("Later");

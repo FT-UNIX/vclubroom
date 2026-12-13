@@ -202,3 +202,34 @@ async fn an_old_address_finds_the_club_s_card() {
     let mut conn = pool.acquire().await.unwrap();
     assert_eq!(directory::profile(&mut conn, "nobody").await.unwrap(), None);
 }
+
+/// #1180 (QS-1): a club whose people only chat isn't dead: chat (not system rows) moves its last activity, never back.
+#[tokio::test]
+async fn chat_counts_as_activity() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let (club, slug) = club_with_card(&pool, "Quiet", 0, now - Duration::days(30)).await;
+    let author = Uuid::now_v7();
+    let say = |at: OffsetDateTime, system: Option<&'static str>| {
+        sqlx::query(
+            "INSERT INTO chat.messages (channel_id, space_id, club_id, author_id, era, body, client_nonce, created_at, system_kind)
+             VALUES ($1, $2, $3, $4, 1, 'hi', $5, $6, $7)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(Uuid::now_v7())
+        .bind(club)
+        .bind(author)
+        .bind(Uuid::now_v7())
+        .bind(at)
+        .bind(system)
+    };
+    say(now - Duration::minutes(3), None).execute(&pool).await.unwrap();
+    say(now - Duration::minutes(1), Some("MEMBER_JOINED")).execute(&pool).await.unwrap();
+    assert_eq!(cards::refresh_activity(&pool, now - Duration::minutes(15)).await.unwrap(), 1);
+    assert_eq!(card(&pool, &slug).await.last_activity_at, Some(now_micros(now - Duration::minutes(3))));
+    assert_eq!(
+        cards::refresh_activity(&pool, now - Duration::minutes(15)).await.unwrap(),
+        0,
+        "nothing newer: unchanged"
+    );
+}

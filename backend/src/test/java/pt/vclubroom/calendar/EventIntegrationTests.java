@@ -86,7 +86,7 @@ class EventIntegrationTests {
     @BeforeEach
     void aClubWithTwoSpaces() throws Exception {
         clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Chess " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand("Chess " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() ->
             authorization.isOwner(clubId, founder) && !spaces.findByClubIdOrderByPositionAsc(clubId).isEmpty());
@@ -148,7 +148,7 @@ class EventIntegrationTests {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_EVENT_TIMES"));
 
         UUID otherClub = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), otherClub);
         await().atMost(Duration.ofSeconds(10)).until(() -> !spaces.findByClubIdOrderByPositionAsc(otherClub).isEmpty());
         UUID foreignSpace = spaces.findByClubIdOrderByPositionAsc(otherClub).getFirst().id();

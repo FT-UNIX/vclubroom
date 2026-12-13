@@ -1,6 +1,7 @@
 package pt.vclubroom.space.application;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +87,24 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     }
 
     @Override
+    public Set<UUID> filterReadableChannels(Actor actor, Collection<UUID> channelIds) {
+        if (channelIds.isEmpty()) {
+            return Set.of();
+        }
+        List<Channel> found = channels.findAllById(channelIds);
+        Set<UUID> readableSpaces = filterReadableSpaces(actor, found.stream().map(Channel::spaceId).collect(Collectors.toSet()));
+        Map<UUID, Boolean> seesArchivedIn = new HashMap<>();                    // per space: archived channels are rare
+        Set<UUID> readable = new HashSet<>();
+        for (Channel channel : found) {
+            if (readableSpaces.contains(channel.spaceId()) && (!channel.isArchived() || seesArchivedIn.computeIfAbsent(
+                    channel.spaceId(), id -> spaces.findById(id).map(s -> seesArchived(s.clubId(), actor)).orElse(false)))) {
+                readable.add(channel.id());
+            }
+        }
+        return readable;
+    }
+
+    @Override
     public Set<UUID> readableForumChannels(UUID clubId, Actor actor) {
         return readableChannels(clubId, actor, ChannelType.FORUM);
     }
@@ -100,10 +119,12 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     public Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type) {
         ClubSnapshot club = clubs.require(clubId);
         Set<UUID> result = new HashSet<>();
+        boolean seesArchived = seesArchived(clubId, actor);
         for (Space space : spaces.findByClubIdOrderByPositionAsc(clubId)) {
             if (evaluate(space, actor, club).canRead()) {
                 space.channels().stream()
                     .filter(c -> c.type() == type)
+                    .filter(c -> !c.isArchived() || seesArchived)               // #1078: as forChannel reads it
                     .forEach(c -> result.add(c.id()));
             }
         }
@@ -169,8 +190,10 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
         return switch (rule.level()) {
             case PUBLIC -> true;                                                  // any logged-in user
             case CLUB_MEMBERS -> clubAuthorization.isActiveMember(club.id(), actor.userId());
-            // A GROUPS rule without groups fails closed here too, whatever the group module answers.
-            case GROUPS -> !rule.groupIds().isEmpty() && groupMembership.isMemberOfAny(actor.userId(), rule.groupIds());
+            // A GROUPS rule without groups fails closed here too, whatever the group module answers. A rule only narrows
+            // who reads among the club's members (#1082): a campus group alone doesn't let an outsider in.
+            case GROUPS -> !rule.groupIds().isEmpty() && clubAuthorization.isActiveMember(club.id(), actor.userId())
+                && groupMembership.isMemberOfAny(actor.userId(), rule.groupIds());
         };
     }
 }

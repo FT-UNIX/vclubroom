@@ -29,7 +29,8 @@ import pt.vclubroom.support.persistence.TrackerCursor;
 
 /**
  * Keeps the app and the tracker in step. Sending (tickets, then reporters' replies) is safe with N instances (FOR UPDATE
- * SKIP LOCKED); its first failure ends the run, since the tracker is probably down. Reading asks the tracker what changed
+ * SKIP LOCKED); its first failure ends the run, since the tracker is probably down, unless the tracker refused only that
+ * ticket (#1200: a missing label), which is marked and skipped. Reading asks the tracker what changed
  * since the cursor: one instance at a time (the cursor row is locked), with an overlap, as the tracker counts in whole
  * seconds. Asking instead of being told (webhooks) means nothing is lost while the backend restarts: Forgejo doesn't
  * retry a webhook that failed.
@@ -78,8 +79,10 @@ class TrackerSyncJob {
                 t.sentToTracker(issue, now);
             } catch (TrackerException e) {
                 log.warn("Ticket {} not sent to the tracker (attempt {}): {}", t.ref(), t.trackerAttempts() + 1, e.getMessage());
-                t.trackerFailed(e.getMessage(), now);
-                break;
+                t.trackerFailed(e.getMessage(), now, e.refused());
+                if (!e.refused()) {
+                    break;                                                // the tracker is down: the others would fail too
+                }
             }
         }
     }

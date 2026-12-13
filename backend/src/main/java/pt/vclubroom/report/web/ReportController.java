@@ -51,8 +51,8 @@ class ReportController {
     }
 
     @GetMapping("/api/admin/reports")
-    List<ReportView> adminReports() {
-        return reports.adminQueue();
+    List<ReportView> adminReports(@AuthenticationPrincipal AuthenticatedUser me) {
+        return reports.adminQueue(me.actor());
     }
 
     /** E34-S06: reported club content across all clubs, one row per item, the longest-waiting first. */
@@ -75,6 +75,13 @@ class ReportController {
     void removeReportedPicture(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("reportId") UUID reportId,
                                @Valid @RequestBody RemovePictureRequest request) {
         reports.removeReportedPicture(me.actor(), reportId, request.reason());
+    }
+
+    /** #1215 (MO-1): a club moderator hands a report to the platform admins. */
+    @PostMapping("/api/reports/{reportId}/send-to-admins")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void sendToAdmins(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("reportId") UUID reportId) {
+        reports.sendToAdmins(me.actor(), reportId);
     }
 
     @PostMapping("/api/reports/{reportId}/handled")

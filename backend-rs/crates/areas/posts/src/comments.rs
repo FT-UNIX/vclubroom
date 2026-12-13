@@ -50,10 +50,12 @@ async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Comment>, sqlx
     .await
 }
 
-/// The comment and its post, locked for the change; `COMMENT_NOT_FOUND`.
+/// The comment and its post, locked for the change; `COMMENT_NOT_FOUND`. The post is locked first and the comment
+/// read again under that lock (#1078): two deletes at once can't both see it alive and both say so.
 async fn load(conn: &mut PgConnection, id: Uuid) -> Result<(Comment, Post), Error> {
+    let post_id = find(conn, id).await?.ok_or(Refusal::CommentNotFound)?.post_id;
+    let post = load_for_update(conn, post_id).await?.ok_or(Refusal::PostNotFound)?;
     let comment = find(conn, id).await?.ok_or(Refusal::CommentNotFound)?;
-    let post = load_for_update(conn, comment.post_id).await?.ok_or(Refusal::PostNotFound)?;
     Ok((comment, post))
 }
 

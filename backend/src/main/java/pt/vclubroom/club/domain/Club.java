@@ -101,6 +101,13 @@ public class Club {
 
     public static Club requestCreation(Slug slug, String name, String tagline, String description,
                                        String category, List<String> tags, UUID founderId, Instant now) {
+        return requestCreation(slug, name, tagline, description, category, tags, founderId, now, null);
+    }
+
+    /** joinPolicy (#1350): the founder's choice, kept through approval; null for the D-10 default, APPROVAL. */
+    public static Club requestCreation(Slug slug, String name, String tagline, String description,
+                                       String category, List<String> tags, UUID founderId, Instant now,
+                                       JoinPolicy joinPolicy) {
         Club c = new Club();
         c.id = UUID.randomUUID();
         c.slug = slug.value();
@@ -111,7 +118,7 @@ public class Club {
         c.tags = new ArrayList<>(tags == null ? List.of() : tags);
         c.founderId = Objects.requireNonNull(founderId);
         c.status = ClubStatus.PENDING_APPROVAL;
-        c.joinPolicy = JoinPolicy.APPROVAL;                   // D-10 default
+        c.joinPolicy = joinPolicy == null ? JoinPolicy.APPROVAL : joinPolicy;    // D-10 default
         c.currentEra = 0;                                     // no era until approved
         c.createdAt = now.truncatedTo(ChronoUnit.MICROS);
         c.updatedAt = c.createdAt;

@@ -33,14 +33,14 @@ pub async fn mark_read(conn: &mut PgConnection, actor: Actor, channel: Uuid) -> 
 /// Every forum channel of the club the person can read, with its unread count (0 included).
 ///
 /// # Errors
-/// `CLUB_NOT_FOUND` when the club has readable channels but no row (it can't), or the database's.
+/// `CLUB_NOT_FOUND` (#1078), or the database's.
 pub async fn unread(conn: &mut PgConnection, actor: Actor, club: Uuid) -> Result<Vec<ChannelUnread>, Error> {
+    let era = clubs::current_era(&mut *conn, club).await?.ok_or(Refusal::ClubNotFound)?;
     let readable: Vec<Uuid> =
         clubs::spaces::readable_channels(conn, club, actor, ChannelKind::Forum).await?.into_iter().collect();
     if readable.is_empty() {
         return Ok(Vec::new());
     }
-    let era = clubs::current_era(&mut *conn, club).await?.ok_or(Refusal::ClubNotFound)?;
     let rows = sqlx::query!(
         r#"SELECT c.id AS "channel_id!",
                   (SELECT count(*) FROM (
