@@ -851,6 +851,27 @@
         },
         "type" : "object"
       },
+      "Club" : {
+        "properties" : {
+          "memberCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pictureUrl" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "tagline" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ClubCardResponse" : {
         "properties" : {
           "avatarUrl" : {
@@ -2447,7 +2468,20 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "inviterName" : {
+            "type" : "string"
+          },
+          "memberCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pictureUrl" : {
+            "type" : "string"
+          },
           "state" : {
+            "type" : "string"
+          },
+          "tagline" : {
             "type" : "string"
           }
         },
@@ -2590,6 +2624,9 @@
       },
       "JoinedThroughLink" : {
         "properties" : {
+          "landingPath" : {
+            "type" : "string"
+          },
           "membershipId" : {
             "format" : "uuid",
             "type" : "string"
@@ -3759,6 +3796,17 @@
       "Proof" : {
         "properties" : {
           "password" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PublicInvite" : {
+        "properties" : {
+          "club" : {
+            "$ref" : "#/components/schemas/Club"
+          },
+          "state" : {
             "type" : "string"
           }
         },
@@ -13795,6 +13843,58 @@
           }
         },
         "tags" : [ "community-rules-controller" ]
+      }
+    },
+    "/api/public/invites/{token}" : {
+      "get" : {
+        "operationId" : "publicInvite",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicInvite"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "invite-link-controller" ]
+      }
+    },
+    "/api/public/invites/{token}/preview.html" : {
+      "get" : {
+        "operationId" : "preview_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/html" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "invite-preview-controller" ]
       }
     },
     "/api/public/landing" : {

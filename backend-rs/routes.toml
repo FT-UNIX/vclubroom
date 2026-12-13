@@ -287,6 +287,8 @@ route = [
   { method = "GET", path = "/api/public/clubs/{slug}",                                   served = "rust", crate = "discovery", role = "public", java = "discovery/PublicDirectoryController" },
   { method = "GET", path = "/api/public/community-rules",                                served = "rust", crate = "moderation", role = "public", java = "report/CommunityRulesController" },
   { method = "GET", path = "/api/public/landing",                                        served = "rust", crate = "discovery", role = "public", java = "discovery/PublicDirectoryController" },
+  { method = "GET", path = "/api/public/invites/{token}",                                served = "java", crate = "clubs", role = "api", java = "membership/InviteLinkController" },
+  { method = "GET", path = "/api/public/invites/{token}/preview.html",                   served = "java", crate = "clubs", role = "api", java = "membership/InvitePreviewController" },
   { method = "POST", path = "/api/public/password-reset",                                served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "POST", path = "/api/public/password-reset/confirm",                        served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "GET", path = "/api/public/sign-in-link",                                   served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
