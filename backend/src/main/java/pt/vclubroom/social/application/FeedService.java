@@ -38,12 +38,14 @@ public class FeedService {
     private static final int READ_AHEAD = 4;
 
     private static final String CANDIDATES = """
-        select * from social.activities a
+        select a.* from social.activities a
+        left join social.settings s on s.user_id = a.actor_id
         where a.at < :before and a.actor_id <> :me
           and not (a.actor_id = any(cast(:hidden as uuid[])))
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
                or a.kind = 'NEW_CLUB'
-               or (a.actor_id = any(cast(:friends as uuid[])) and not (a.kind = 'JOINED_CLUB' and a.private_join)))
+               or (a.actor_id = any(cast(:friends as uuid[])) and not (a.kind = 'JOINED_CLUB'
+                   and (a.private_join or (a.closed_join and not coalesce(s.share_closed_club_joins, false))))))
         order by a.at desc, a.id
         limit :limit
         """;

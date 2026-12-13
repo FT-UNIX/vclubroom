@@ -158,13 +158,23 @@ class ConversationIntegrationTests {
         User bob = person("Bob");
         User cy = person("Cy");
         start(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_ALLOWED"));
-        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").value("FRIENDS_ONLY"));                         // #1351 (PV-5)
+        User dan = person("Dan Open");
+        as(dan, put("/api/me/messaging"), "{\"fromClubMembers\":true}").andExpect(status().isOk());
+        as(ada, get("/api/users/{id}/can-message", dan.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").value("NO_SHARED_CLUB"));                       // club members, but none shared
 
         sharedClub(cy, ada, bob);
         start(ada, bob).andExpect(status().isForbidden());                                          // bob hasn't opted in
         as(bob, get("/api/me/messaging")).andExpect(jsonPath("$.fromClubMembers").value(false));
         as(bob, put("/api/me/messaging"), "{\"fromClubMembers\":true}").andExpect(jsonPath("$.fromClubMembers").value(true));
-        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(true));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(true))
+            .andExpect(jsonPath("$.reason").doesNotExist());
+        as(bob, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());   // across a block: no reason shows
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false))
+            .andExpect(jsonPath("$.reason").doesNotExist());
+        as(bob, delete("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
         String id = conversation(ada, bob);
         say(ada, id, "hello from the club");
 
