@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, expect, it, vi } from "vitest";
@@ -34,9 +34,9 @@ it("puts the New divider at the second channel's own read position after switchi
   vi.mocked(api.PUT).mockResolvedValue({} as never);
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TestRouter path="/"><Switcher /></TestRouter></QueryClientProvider>);
 
-  expect((await screen.findByRole("heading", { name: "New messages" })).nextElementSibling?.textContent).toContain("a-three");
+  expect((await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-divider="new"]'); if (!found) throw new Error("no divider yet"); return found; })).nextElementSibling?.textContent).toContain("a-three");
   fireEvent.click(screen.getByRole("button", { name: "to ch2" }));
   await screen.findByText("b-twelve");
-  const divider = within(screen.getByRole("list", { name: "Messages" })).queryByRole("heading", { name: "New messages" });
+  const divider = screen.getByRole("list", { name: "Messages" }).querySelector('[data-divider="new"]');
   expect(divider?.nextElementSibling?.textContent).toContain("b-twelve");
 });
