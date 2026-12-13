@@ -12,6 +12,17 @@ import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPictu
 import { RemoveWithReasonDialog } from "./RemoveWithReasonDialog";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/shared/api/errors";
+
+/**
+ * RQ-1 (#1448): someone else decided the report first, or it's about me. The server's words (approved with the ticket),
+ * and the queue is read again so the row goes.
+ */
+const DECIDED_ELSEWHERE: Record<string, string> = {
+  REPORT_ALREADY_HANDLED: "Someone already handled this report.",
+  REPORT_ABOUT_YOU: "This report is about you, so someone else will decide it.",
+};
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
 const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE: "Chat message", USER: "Person", DIRECT_MESSAGE: "Direct message",
@@ -21,6 +32,8 @@ const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE
 export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] | undefined; isPending: boolean } }) {
   const reports = query.data;
   const decide = useDecideReport();
+  const queryClient = useQueryClient();
+  const deciding = decide.isPending;
   const [removing, setRemoving] = useState<Report | null>(null);
   const [removingContent, setRemovingContent] = useState<Report | null>(null);
   if (query.isPending) return <Skeleton className="h-32" />;
@@ -30,7 +43,10 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
   // AC-9 (#1185): a dismissal tells the reporter no rule was broken, not that it was "dealt with"
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
     onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told we didn't find a rule broken."),
-    onError: (error) => toastError(error, "update the report"),
+    onError: (error) => {
+      toastError(error, "update the report", { known: DECIDED_ELSEWHERE, retry: () => act(reportId, handled) });
+      if (error instanceof ApiError && error.code && error.code in DECIDED_ELSEWHERE) void queryClient.invalidateQueries({ queryKey: ["reports"] });
+    },
   });
   return (
     <ul aria-label="Reports" className="space-y-3">
@@ -52,10 +68,10 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
           {r.details && <p className="text-muted-foreground">“{r.details}”</p>}
           <div className="flex flex-wrap gap-2">
             {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}
-            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => act(r.id ?? "", false)}>Dismiss</Button>
+            <Button size="sm" variant="outline" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", false); }}>Dismiss</Button>
             {r.targetType === "PROFILE_PICTURE"
               ? <Button size="sm" variant="destructive" onClick={() => setRemoving(r)}>Remove picture</Button>
-              : <Button size="sm" disabled={decide.isPending} onClick={() => act(r.id ?? "", true)}>Handled</Button>}
+              : <Button size="sm" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", true); }}>Handled</Button>}
             {/* OM-4 (#1185): one step from the queue, no trip to the post */}
             {(r.targetType === "POST" || r.targetType === "COMMENT") && !r.deleted && r.clubId && (
               <Button size="sm" variant="destructive" onClick={() => setRemovingContent(r)}>Remove…</Button>
