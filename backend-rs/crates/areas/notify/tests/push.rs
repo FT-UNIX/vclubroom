@@ -332,6 +332,43 @@ async fn signing_out_stops_that_browser_s_pushes() {
     assert_eq!(push::signed_out(&pool, &all).await.unwrap(), 1);
 }
 
+/// #1423: a browser not seen for a session's length (its session ended) gets no pushes, and the sender drops it; seen
+/// again (the page re-sends its subscription after signing in), it follows the new session.
+#[tokio::test]
+async fn a_browser_whose_session_ended_gets_no_pushes() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-stale-ana").await;
+    let then = NOW - push::STALE_AFTER - time::Duration::hours(1);
+    let endpoint = format!("https://fcm.googleapis.com/fcm/send/{}", Uuid::now_v7());
+    let mut c = pool.acquire().await.unwrap();
+    let old = push::subscribe(&mut c, ana, Some("old"), &subscription(&endpoint), None, then).await.unwrap().unwrap();
+    let (fresh, _) = device(&pool, ana, Some("new")).await;
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW).await.unwrap();
+    assert!(queued(&pool, old.id).await.is_empty(), "nothing queued for the stale browser");
+    assert_eq!(queued(&pool, fresh).await.len(), 1);
+
+    // Queued before it went stale: the sender deletes the subscription instead of sending.
+    sqlx::query("INSERT INTO notification.push_deliveries (id, subscription_id, payload, next_attempt_at, created_at) VALUES ($1, $2, '{}', $3, $3)")
+        .bind(Uuid::now_v7())
+        .bind(old.id)
+        .bind(then)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (sender, memory) = Sender::memory();
+    assert_eq!(send_for(&pool, &sender, &[old.id], NOW).await, vec![], "never sent to it");
+    assert!(memory.lock().unwrap().sent.is_empty());
+    let left: Vec<Uuid> = push::list(&mut c, ana, None).await.unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(left, vec![fresh]);
+
+    // Signed in again: the re-sent subscription is seen now and belongs to the new session.
+    let back = push::subscribe(&mut c, ana, Some("newer"), &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
+    let mine: Vec<_> = push::list(&mut c, ana, Some("newer")).await.unwrap();
+    assert!(mine.iter().any(|d| d.id == back.id && d.this_device));
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW).await.unwrap();
+    assert_eq!(queued(&pool, back.id).await.len(), 1);
+}
+
 #[tokio::test]
 async fn push_choices_store_only_what_differs() {
     let Some(pool) = db().await else { return };
