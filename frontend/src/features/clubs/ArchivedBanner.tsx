@@ -26,10 +26,11 @@ export function ArchivedBanner({ club }: { club: Club }) {
         <p className="font-medium">This club is archived{archivedAt && ` since ${formatDate(archivedAt)}`}</p>
         {reason && <p>{reason}.</p>}
         <p className="text-muted-foreground">Everything stays readable, but nothing new can be posted, and nobody can join.</p>
-        {/* OA-2: within the 30 days owners restore it, and everyone else is told they can; revival comes after */}
-        {!until ? <RevivalDialog club={club} />
-          : membership?.owner ? <RestoreOwnClub club={club} until={until} />
-          : <p>Its owners can restore it until {formatRestoreUntil(until)}.</p>}
+        {/* OA-2: within the 30 days owners restore it, and admins see until when; members, who get no date (restoreUntil
+            is only for who may restore), are told the owners still can while restorable; revival comes after */}
+        {until ? (membership?.owner ? <RestoreOwnClub club={club} until={until} /> : <p>Its owners can restore it until {formatRestoreUntil(until)}.</p>)
+          : club.restorable ? <p>Its owners can still restore it.</p>
+          : <RevivalDialog club={club} />}
       </div>
     </div>
   );

@@ -16,7 +16,7 @@ vi.mock("@/shared/lib/publicPages", () => ({ refreshPublicPages: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function wrap(node: React.ReactNode) {
-  render(<QueryClientProvider client={new QueryClient()}><TestRouter>{node}</TestRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient()}><TestRouter>{node}</TestRouter></QueryClientProvider>);
 }
 
 const robot = { id: "c1", slug: "robot-lab", name: "Robot Lab", status: "ACTIVE" };
@@ -100,10 +100,28 @@ describe("owners restore within 30 days (CM2-11)", () => {
     expect(await screen.findByText("It's been more than 30 days, so Robot Lab can't be restored. Anyone who was in it can ask to revive it.")).toBeTruthy();
   });
 
-  it("members don't get Restore; they're told the owners can, until when (OA-2)", async () => {
+  it("an admin who isn't an owner gets no Restore here, and sees until when the owners can (OA-2)", async () => {
     as(false);
     wrap(<ArchivedBanner club={archived} />);
     expect(await screen.findByText(/^Its owners can restore it until .* 12 Jan\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Restore Robot Lab…" })).toBeNull();
+  });
+
+  it("members get no date: the owners can still restore it while restorable, else the revival offer (OA-2)", async () => {
+    as(false);
+    const member = { ...archived, restoreUntil: null };
+    const { unmount } = wrap(<ArchivedBanner club={{ ...member, restorable: true }} />);
+    expect(await screen.findByText("Its owners can still restore it.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Request a revival" })).toBeNull();
+    unmount();
+    wrap(<ArchivedBanner club={{ ...member, restorable: false }} />);
+    expect(await screen.findByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(screen.queryByText(/can still restore/)).toBeNull();
+  });
+
+  it("an older server without restorable keeps today's revival offer for members", async () => {
+    as(false);
+    wrap(<ArchivedBanner club={{ ...archived, restoreUntil: null }} />);
+    expect(await screen.findByRole("button", { name: "Request a revival" })).toBeTruthy();
   });
 });

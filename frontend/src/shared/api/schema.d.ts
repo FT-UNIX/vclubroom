@@ -5647,6 +5647,8 @@ export interface components {
              * @description #1393/#1206 (hand-typed until the snapshot): until when the club can be restored; null when it can't
              */
             restoreUntil?: string | null;
+            /** @description OA-2 (hand-typed until #1206's backend merges): whether its owners can still restore it, for everyone; absent on older servers */
+            restorable?: boolean;
             /** @description #1393: who archived it; null unless archived */
             archivedBy?: "OWNERS" | "ADMIN" | null;
             /** @description #1393: the owners' optional reason (300 characters), shown in the archived banner */
