@@ -36,4 +36,12 @@ describe("MediaView", () => {
     expect(container.querySelector("img")!.hasAttribute("width")).toBe(false);
     expect(container.querySelector("img")!.style.aspectRatio).toBe("");
   });
+
+  it("says a picture couldn't load, in its place, and loads it again on Try again (PD-2)", () => {
+    render(<MediaView media={{ kind: "IMAGE", url: "https://media/p.png", name: "p.png", width: 800, height: 600 }} />);
+    fireEvent.error(screen.getByRole("img"));
+    expect(screen.getByText("This picture couldn't load.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("img").getAttribute("src")).toBe("https://media/p.png?retry=1");
+  });
 });
