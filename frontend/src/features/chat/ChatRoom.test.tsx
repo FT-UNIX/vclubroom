@@ -82,6 +82,15 @@ describe("ChatRoom", () => {
     expect(screen.queryByText("Message deleted.")).toBeNull();
   });
 
+  it("keeps messages that come without a nonce, each one (RT-3, #1358)", async () => {
+    backend();
+    renderRoom();
+    await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
+    push("message.created", message(6, "from a bot", null as unknown as string));
+    push("message.created", message(7, "and another", null as unknown as string));   // not "the same nonce" as the last
+    await waitFor(() => expect(bodies()).toEqual(["second", "third", "from a bot", "and another"]));
+  });
+
   it("offers a retry with the same nonce when sending fails", async () => {
     backend();
     vi.mocked(api.POST).mockRejectedValueOnce(new Error("Network down")).mockResolvedValueOnce({ data: message(6, "again?") } as never);

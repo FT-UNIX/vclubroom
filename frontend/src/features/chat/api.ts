@@ -29,7 +29,7 @@ export function useChatMessages(channelId: string, era: number | null) {
 function addMessage(queryClient: QueryClient, channelId: string, message: ChatMessage) {
   queryClient.setQueriesData<InfiniteData<ChatPage>>({ queryKey: chatKeys.allMessages(channelId) }, (data) => {
     if (!data || data.pages.length === 0) return data;
-    const known = data.pages.some((page) => page.items?.some((m) => m.id === message.id || m.clientNonce === message.clientNonce));
+    const known = data.pages.some((page) => page.items?.some((m) => m.id === message.id || (!!message.clientNonce && m.clientNonce === message.clientNonce)));
     if (known) return data;
     const [newest, ...older] = data.pages;
     return { ...data, pages: [{ ...newest, items: [...(newest?.items ?? []), message] }, ...older] };
