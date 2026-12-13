@@ -22,6 +22,21 @@ class AccessRemovedTextTests {
                 + "Apps will ask you to allow them again the next time you use them." + END);
     }
 
+    /** #1399: after a password change, the line says what still works: one thing "works", more "work". */
+    @Test
+    void theKeptLineNamesWhatStillWorks() {
+        String remove = " Remove them in Settings › Developer if you need to.";
+        assertThat(IdentityNotificationListener.keptLine(false, false, true)).isEqualTo(" Your calendar link still works.");
+        assertThat(IdentityNotificationListener.keptLine(true, true, true))
+            .isEqualTo(" Your tokens, apps and calendar link still work." + remove);
+        assertThat(IdentityNotificationListener.keptLine(true, false, true)).isEqualTo(" Your tokens and calendar link still work." + remove);
+        assertThat(IdentityNotificationListener.keptLine(false, true, true)).isEqualTo(" Your apps and calendar link still work." + remove);
+        assertThat(IdentityNotificationListener.keptLine(true, false, false)).as("without a link, as before")
+            .isEqualTo(" Your tokens and apps still work." + remove);
+        assertThat(IdentityNotificationListener.keptLine(false, true, false)).isEqualTo(" Your tokens and apps still work." + remove);
+        assertThat(IdentityNotificationListener.keptLine(false, false, false)).as("nothing kept: no line").isEmpty();
+    }
+
     /** #1399: the calendar link comes last in the list, and says what to do about it. */
     @Test
     void theCalendarLinkComesLast() {

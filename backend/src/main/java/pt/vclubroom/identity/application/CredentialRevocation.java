@@ -37,11 +37,27 @@ public class CredentialRevocation {
         this.clock = clock;
     }
 
+    /** What still lets someone in without the password: working tokens, apps with access, a calendar link. */
+    public record Kept(boolean tokens, boolean apps, boolean calendarLink) {
+
+        public static final Kept NOTHING = new Kept(false, false, false);
+
+        public boolean any() {
+            return tokens || apps || calendarLink;
+        }
+    }
+
+    /** What this person has that works without the password. */
+    @Transactional(readOnly = true)
+    public Kept kept(UUID userId) {
+        return new Kept(tokens.list(userId).stream().anyMatch(t -> !t.expired()), !apps.list(userId).isEmpty(),
+            calendar.stream().anyMatch(c -> c.hasCalendarLink(userId)));
+    }
+
     /** Whether any personal access token still works, any app has access, or a calendar link works. */
     @Transactional(readOnly = true)
     public boolean hasAccess(UUID userId) {
-        return tokens.list(userId).stream().anyMatch(t -> !t.expired()) || !apps.list(userId).isEmpty()
-            || calendar.stream().anyMatch(c -> c.hasCalendarLink(userId));
+        return kept(userId).any();
     }
 
     /** Every token, app access and calendar link of this person ends; what worked until now. */

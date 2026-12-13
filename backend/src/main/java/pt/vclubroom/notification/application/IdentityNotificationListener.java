@@ -69,6 +69,28 @@ class IdentityNotificationListener {
             "ACCESS_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
 
+    /**
+     * #1399: what still works after a password change, in the order tokens, apps, calendar link; nothing kept, no line.
+     * Without a calendar link, the line it always was.
+     */
+    static String keptLine(boolean tokens, boolean apps, boolean calendarLink) {
+        String remove = tokens || apps ? " Remove them in Settings › Developer if you need to." : "";
+        if (!calendarLink) {
+            return remove.isEmpty() ? "" : " Your tokens and apps still work." + remove;
+        }
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (tokens) {
+            parts.add("tokens");
+        }
+        if (apps) {
+            parts.add("apps");
+        }
+        parts.add("calendar link");
+        String list = parts.size() == 1 ? parts.getFirst()
+            : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
+        return " Your " + list + " still " + (parts.size() == 1 ? "works" : "work") + "." + remove;
+    }
+
     static String accessRemovedBody(String cause, int tokens, java.util.List<String> apps, boolean calendarLink) {
         String why = switch (cause) {
             case "RESET" -> "You reset your password";
@@ -154,7 +176,7 @@ class IdentityNotificationListener {
             case "PASSWORD_REMOVED" -> "The password was removed from your account";
             default -> "Your password was changed";
         };
-        String kept = e.accessKept() ? " Your tokens and apps still work. Remove them in Settings › Developer if you need to." : "";
+        String kept = keptLine(e.tokensKept(), e.appsKept(), e.calendarLinkKept());
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
             "This happened on " + day.format(e.at()) + "." + kept + " If this wasn't you, change your password and tell us.",
             AppLinks.securitySettings(), Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),

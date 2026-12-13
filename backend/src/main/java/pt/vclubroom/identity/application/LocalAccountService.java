@@ -233,12 +233,12 @@ public class LocalAccountService {
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
-        boolean kept = !removeAccess && revocation.hasAccess(userId);
+        CredentialRevocation.Kept kept = removeAccess ? CredentialRevocation.Kept.NOTHING : revocation.kept(userId);
         if (removeAccess) {
             revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.CHANGED);
         }
         events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(),
-            clock.instant(), kept));                                                                            // E37-S01
+            clock.instant(), kept.tokens(), kept.apps(), kept.calendarLink()));                                 // E37-S01
     }
 
     private User load(UUID userId) {

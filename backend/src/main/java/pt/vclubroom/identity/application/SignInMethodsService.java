@@ -115,15 +115,16 @@ public class SignInMethodsService {
         prove(user, currentPassword, signedInAt);
         Instant now = clock.instant();
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);   // WEAK_PASSWORD, PASSWORD_TOO_LONG
-        boolean kept = false;
+        CredentialRevocation.Kept kept = CredentialRevocation.Kept.NOTHING;
         if (!first) {
             sessions.revokeAllExcept(userId, keptSessionId);
-            kept = !removeAccess && revocation.hasAccess(userId);
+            kept = removeAccess ? CredentialRevocation.Kept.NOTHING : revocation.kept(userId);
             if (removeAccess) {
                 revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.CHANGED);
             }
         }
-        events.publishEvent(new SignInMethodChanged(userId, first ? "PASSWORD_SET" : "PASSWORD_CHANGED", user.ftLogin(), now, kept));
+        events.publishEvent(new SignInMethodChanged(userId, first ? "PASSWORD_SET" : "PASSWORD_CHANGED", user.ftLogin(), now, kept.tokens(),
+            kept.apps(), kept.calendarLink()));
         return view(user);
     }
 
