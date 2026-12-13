@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Textarea } from "@/shared/ui/textarea";
 import { useChangeBio, useProfile } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 const MAX = 500;
 
@@ -20,7 +21,7 @@ export function BioForm({ login }: { login: string }) {
   return (
     <form className="max-w-lg space-y-3" onSubmit={(event) => {
       event.preventDefault();
-      change.mutate(bio, { onSuccess: () => toast.success("Profile saved."), onError: (error) => toast.error(error.message) });
+      change.mutate(bio, { onSuccess: () => toast.success("Bio saved."), onError: (error) => toastError(error, "save your bio") });
     }}>
       <Field>
         <FieldLabel htmlFor="bio">About you</FieldLabel>

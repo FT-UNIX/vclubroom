@@ -5,6 +5,9 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { ReactionPicker } from "@/shared/ui/ReactionBar";
 
+/** The emoji popover's height with its search and tabs: less room above the button than this, and it's a sheet. */
+const POPOVER_ROOM_PX = 440;
+
 /** Enter, not while an input method is composing (there Enter confirms a character; Safari reports keyCode 229). */
 export function isPlainEnter(event: KeyboardEvent) {
   return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
@@ -96,7 +99,12 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
   const field = () => fieldBox.current?.querySelector<HTMLElement>("textarea, input");
 
   function open() {
-    setPicker(window.matchMedia?.("(pointer: coarse)").matches ? "sheet" : "popover");
+    // TL-10 (#1089): the popover opens above the button, inside the chat's frame; where it wouldn't fit there (a
+    // short screen, 200% zoom, a chat scrolled low) it's the sheet, as on touch
+    const box = button.current?.getBoundingClientRect();
+    const room = box && box.height > 0 ? box.top : Infinity;       // no layout (not drawn yet): assume room
+    const touch = !!window.matchMedia?.("(pointer: coarse)").matches;
+    setPicker(touch || room < POPOVER_ROOM_PX ? "sheet" : "popover");
   }
   function close(how: "escape" | "outside" | "picked") {
     setPicker(null);

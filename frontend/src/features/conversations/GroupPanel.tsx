@@ -12,6 +12,8 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
+import { ApiError } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
 import { useUndoable } from "@/shared/ui/useUndoable";
 
 /**
@@ -33,7 +35,6 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const act = useGroupAction(id);
   const undo = useUndoable();                        // DC-1: removing a person or the picture goes at once, with Undo
   const { data: friends } = useFriends();
-  const navigate = useNavigate();
   const people = (conversation.people ?? []).filter((p) => !undo.isHidden(`person:${p.id}`));
   const invited = conversation.invited ?? [];
   // someone waiting to be removed isn't addable yet; nor is someone already invited
@@ -41,11 +42,15 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const addable = (Array.isArray(friends) ? friends : []).filter((f) => f.person?.id && !inIt.has(f.person.id));
   const creator = !!meId && conversation.createdBy === meId;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
-    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) });
+    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "change the group") });
   // PF-1/PF-2 (#1203): someone who left is invited back, not added; a refusal reads "Marta can't be added to this group."
+  // TO REVIEW: a refusal is told by its status (403, 409 or 422), never the server's own words (MG-1)
   const add = (userId: string, name: string) => act.mutate({ kind: "add", userId }, {
     onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${name} was invited back.` : `${name} joined.`),
-    onError: (e) => toast.error(e.message || `${name} can't be added to this group.`),
+    onError: (e) => {
+      if (e instanceof ApiError && [403, 409, 422].includes(e.status)) toast.error(`${name} can't be added to this group.`);
+      else toastError(e, `add ${name}`);
+    },
   });
 
   return (
@@ -76,7 +81,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
               <div className="flex items-center gap-3">
                 <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-lg object-cover" />
                 <Button type="button" variant="outline" size="sm" disabled={act.isPending}
-                        onClick={() => undo.run("picture", { message: "Picture removed.",
+                        onClick={() => undo.run("picture", { message: "Picture removed.", action: "remove the picture",
                           commit: () => act.mutateAsync({ kind: "picture", mediaId: null }) })}>Remove</Button>
               </div>
             )}
@@ -85,7 +90,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                            if (!ids[0]) return;
                            act.mutate({ kind: "picture", mediaId: ids[0] }, {
                              onSuccess: () => { toast.success("Picture changed."); setPickerKey((k) => k + 1); },
-                             onError: (e) => toast.error(e.message),
+                             onError: (e) => toastError(e, "change the picture"),
                            });
                          }} />
           </fieldset>
@@ -99,7 +104,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 </span>
                 {creator && (
                   <Button variant="ghost" size="sm" disabled={act.isPending}
-                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`,
+                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`, action: `remove ${p.displayName ?? p.login}`,
                             commit: () => act.mutateAsync({ kind: "remove", userId: p.id ?? "" }) })}>Remove</Button>
                 )}
               </li>
@@ -137,7 +142,7 @@ export function LeaveGroupDialog({ open, onClose, conversationId, meId }: { open
   const act = useGroupAction(conversationId);
   const navigate = useNavigate();
   return (
-    <ConfirmDialog open={open} title="Leave this group?" confirmLabel="Leave"
+    <ConfirmDialog action="leave the group" open={open} title="Leave this group?" confirmLabel="Leave"
                    description="You won't see new messages. You can rejoin if someone invites you."
                    onClose={onClose}
                    onConfirm={() => act.mutateAsync({ kind: "remove", userId: meId ?? "" }).then(() => navigate("/messages"))} />

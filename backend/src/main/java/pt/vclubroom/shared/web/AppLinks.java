@@ -74,6 +74,9 @@ public final class AppLinks {
 
     public static String adminPerson(UUID userId) { return "/admin/people/" + userId; }
 
+    /** #1363 (AC-15): Admin › Settings › 42 app, its "Next 42 secret" field focused. */
+    public static String adminFortyTwoApp() { return "/admin/settings#forty-two-app"; }
+
     public static String profileSettings() { return "/settings/profile"; }
 
     /** E59-S04: friend requests live on People now, not in Settings. */

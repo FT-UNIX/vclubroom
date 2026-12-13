@@ -11,6 +11,9 @@ import { MessagingSettingsForm } from "./MessagingSettingsForm";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 setSignedInAs("u1");                       // drafts are kept per person (F408-1)
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
@@ -86,6 +89,11 @@ describe("MessagesPage (E27-S02)", () => {
     expect(within(group).getByText("Cy: row 3 again")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "person 3" } });
     expect(within(screen.getByRole("list", { name: "Chats" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/messages/d3"]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search conversations" }), { target: { value: "nobody" } });
+    expect(screen.getByText("No conversation matches “nobody”.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));                // MS-2: the way out
+    expect((screen.getByRole("searchbox", { name: "Search conversations" }) as HTMLInputElement).value).toBe("");
+    expect(await screen.findByRole("list", { name: "Chats" })).toBeTruthy();
   });
 
   it("asks to pick a conversation in the right pane until one is open (E58-S06)", async () => {
@@ -151,11 +159,11 @@ describe("ConversationPage (E27-S02)", () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(messageRows(list)).toHaveLength(3);
     // E58-S06: a phone shows the conversation on its own, so its name is the h1 (jsdom has no wide screen)
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Bob");
-    // E58-S01: the divider is a separator of its own, right above the first unread message (11)
-    const divider = within(list).getByRole("separator", { name: "New messages" });
+    // E58-S01: the divider is a list item of its own (CK-3), right above the first unread message (11)
+    const divider = list.querySelector<HTMLElement>('[data-divider="new"]')!;
     expect(divider.nextElementSibling?.id).toBe("message-11");
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
       { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
@@ -238,7 +246,7 @@ describe("ConversationPage (E27-S02)", () => {
     backend({ ...answers, "/api/conversations/{conversationId}/messages": quoted });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
-    const third = within(list).getAllByRole("listitem")[2]!;
+    const third = messageRows(list)[2]!;
     expect(within(third).getByRole("button", { name: /You: hi Bob/ })).toBeTruthy();               // the quote; mine reads "You"
     const lost = [{ ...messages[2], replyTo: { id: 1, author: me, body: "long ago", deleted: false } }];
     cleanup();
@@ -250,11 +258,11 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     await screen.findByRole("list", { name: "Messages" });
 
-    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[2]!).getByRole("button", { name: /👍/ }));
+    fireEvent.click(within(messageRows(screen.getByRole("list", { name: "Messages" }))[2]!).getByRole("button", { name: /👍/ }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversation-messages/{messageId}/reactions/{emoji}",
       { params: { path: { messageId: 12, emoji: "👍" } } }));
 
-    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[1]!).getByRole("button", { name: "Reply" }));
+    fireEvent.click(within(messageRows(screen.getByRole("list", { name: "Messages" }))[1]!).getByRole("button", { name: "Reply" }));
     expect(screen.getByText(/Replying to/)).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "sure" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
