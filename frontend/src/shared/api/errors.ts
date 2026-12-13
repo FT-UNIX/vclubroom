@@ -6,6 +6,8 @@ export interface ProblemDetail {
   instance?: string;
   code?: string;
   errors?: { field: string; message: string }[];
+  /** What the server logged the failure under, when it says (FC2-2: "Error ID …"). */
+  errorId?: string;
 }
 
 export class ApiError extends Error {
@@ -21,4 +23,144 @@ export class ApiError extends Error {
   get code(): string | undefined {
     return this.problem?.code;
   }
+}
+
+/**
+ * A failure that was already answered, so nothing more is said: the person cancelled a "confirm it's you" prompt (F369-1).
+ * failureText gives it no text, and toastError shows nothing.
+ */
+export class QuietError extends Error {
+  constructor(reason = "cancelled") {
+    super(reason);
+    this.name = "QuietError";
+  }
+}
+
+/** What a failed write says (failure-copy.md FC2-1), and what the screen does next. */
+export interface Failure {
+  /** The words, or "" when nothing is said: a 401 (the session dialog takes over), or a form's own field errors. */
+  text: string;
+  /** Worth offering Try again: the same call may work. */
+  retry: boolean;
+  /** The screen's data is out of date: refetch it, so the button goes or the latest shows. */
+  refresh: boolean;
+  errorId?: string;
+  /** A 400's field errors, for the form to show under each field (FC2-4). */
+  fields?: { field: string; message: string }[];
+}
+
+export const OFFLINE_TEXT = "You're offline. We'll try again when you're back.";
+
+/**
+ * FC2-3: codes whose server text is written for people. A string replaces the server's text; null keeps it as written.
+ * Codes not here fall through to the status (FC2-1 step 5): a new code gets a copy decision before it's shown.
+ */
+export const APPROVED_CODES: Record<string, string | null> = {
+  ACCOUNT_MERGED: null,
+  CANNOT_CHANGE_SELF: null,
+  CANNOT_EDIT: "You can't edit this message any more.",
+  CANNOT_EDIT_SYSTEM: "Clubroom wrote this one, so it can't be changed.",
+  CLUB_NOT_ACTIVE: null,
+  CLUB_NOT_ARCHIVED: null,
+  CLUB_NOT_EDITABLE: "This club can't be edited now.",
+  COMMENT_DELETED: null,
+  POST_DELETED: null,
+  COMMUNITY_TOPIC_EXISTS: null,
+  EMOJI_NAME_TAKEN: null,
+  EVENT_CANCELLED: null,
+  FORTY_TWO_ALREADY_LINKED: null,
+  GOAL_ENDED: null,
+  GOAL_NOT_JOINED: null,
+  GOAL_JOIN_FIRST: null,
+  GROUP_SYNCED: "This group comes from 42, so it can't be edited here.",
+  HANDLE_COOLDOWN: null,
+  HANDLE_INVALID: null,
+  HANDLE_IS_A_42_LOGIN: "That name belongs to a 42 student. Try another.",
+  NAME_RESERVED: "That name could be mistaken for staff. Try another.",
+  HANDLE_RESERVED: "That name is reserved. Try another.",
+  HANDLE_TAKEN: "That name is taken. Try another.",
+  HISTORY_READ_ONLY: null,
+  INVALID_PARENT: "The comment you're answering was deleted.",
+  INVITATION_EXPIRED: null,
+  INVITATION_NOT_PENDING: null,
+  INVITEE_NOT_MEMBER: "You're no longer a member.",
+  INVITE_LINK_EXPIRED: null,
+  INVITE_LINK_REVOKED: null,
+  INVITE_LINK_USED_UP: null,
+  INVITE_LIMIT_REACHED: "This club has 20 working links. Turn one off to make another.",
+  JOIN_REQUEST_NOT_PENDING: "Someone already answered this request.",
+  LAST_SIGN_IN_METHOD: null,
+  MEDIA_TOO_LARGE: "This file is too big to upload. Try a smaller one: images up to 10 MB.",
+  MEDIA_TYPE_NOT_ALLOWED: "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
+  MEMBERSHIP_NOT_ACTIVE: "You're no longer a member of this club.",
+  NO_EMAIL: null,
+  NO_FORTY_TWO_PICTURE: null,
+  NO_PASSWORD: "This account has no password yet: set one in Settings › Security.",
+  NO_TEMPORARY_PASSWORD: "Change your password in Settings › Security.",
+  NOT_A_MEMBER: "Join the club first.",
+  NOT_AUTHOR: "Only the person who wrote this can edit it.",
+  NOT_LOCAL_ACCOUNT: null,
+  NO_UPLOADED_PICTURE: null,
+  RSVP_CLOSED: "Answers are closed for this event.",
+  TICKET_CLOSED: "This request is closed. Ask a new question if you still need help.",
+  USER_NOT_FOUND: "We couldn't find that person.",
+  ACCOUNT_DELETED: null,
+  ACCOUNT_IS_ADMIN: null,
+  CONFIRMATION_MISMATCH: null,
+  REASON_REQUIRED: "Add a reason. It goes in the audit log.",
+  REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
+  COMMUNITY_EVENT_LIMIT: "You have 2 upcoming Community events. One has to end or be cancelled first.",
+  ACCOUNT_DISABLED: "This account is disabled, so it can't own a club.",
+  STATUS_INVALID: null,
+  WRONG_PASSWORD: "That's not your current password.",
+  GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",
+  GROUP_INVITE_NOT_FOUND: "This invitation has been answered or withdrawn.",
+  GUEST_CANNOT_OWN_CLUB: "Guests can't own a club.",
+  GUEST_CANNOT_START_CLUB: "Starting a club is for 42 Lisboa students and staff.",
+  PUSH_UNAVAILABLE: "Phone notifications aren't available on Clubroom yet.",
+  PUSH_ENDPOINT_NOT_ALLOWED: "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.",
+  RULES_UNCHANGED: null,
+  BUSY_DURATION_INVALID: "Choose how long to be Busy.",
+};
+
+/** A request that never reached the server, or never came back: fetch's TypeError, an abort or a timeout, or offline. */
+export function isOffline(error: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (error instanceof TypeError) return true;
+  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
+}
+
+/**
+ * FC2-1: one failure behaviour. `action` is the call site's verb phrase ("save", "send", "join the club"), for the
+ * fallback "Couldn't {action}. Try again."; `known` is the screen's own words for codes it expects, which win over the
+ * approved server copy. Never the server's raw text unless its code is approved (FC2-3).
+ */
+export function failureText(error: unknown, { action, known = {} }: {
+  action: string;
+  known?: Record<string, string | ((error: ApiError) => string)>;
+}): Failure {
+  if (error instanceof QuietError) return { text: "", retry: false, refresh: false };
+  if (isOffline(error)) return { text: OFFLINE_TEXT, retry: true, refresh: false };
+  if (!(error instanceof ApiError)) return { text: `Couldn't ${action}. Try again.`, retry: true, refresh: false };
+  const { status, code } = error;
+  const errorId = error.problem?.errorId || undefined;
+  if (status === 401) return { text: "", retry: false, refresh: false };
+  const own = code ? known[code] : undefined;
+  if (own !== undefined) return { text: typeof own === "function" ? own(error) : own, retry: false, refresh: status === 404 || status === 409 || status === 410 };
+  if (code && code in APPROVED_CODES) {
+    const text = APPROVED_CODES[code] ?? error.problem?.detail ?? "";
+    if (text) return { text, retry: false, refresh: status === 404 || status === 409 || status === 410 };
+  }
+  const fields = error.problem?.errors;
+  if (status === 400 && fields?.length) return { text: "", retry: false, refresh: false, fields };
+  if (status === 400 || status === 422) return { text: `Couldn't ${action}. Check the form and try again.`, retry: false, refresh: false };
+  if (status === 403) return { text: "You can't do this any more.", retry: false, refresh: true };
+  if (status === 404 || status === 410) return { text: "This was deleted or archived.", retry: false, refresh: true };
+  if (status === 409) return { text: "Someone changed this. Here's the latest.", retry: false, refresh: true };
+  if (status === 413) return { text: APPROVED_CODES.MEDIA_TOO_LARGE!, retry: false, refresh: false };
+  // TO REVIEW: the client already words a 429 from Retry-After ("Try again in 30 seconds.", E25-S03), kept over FC2-1's
+  // fixed "in a minute" since it says the real wait
+  if (status === 429) return { text: error.problem?.detail || "That's a lot at once. Try again in a minute.", retry: true, refresh: false };
+  if (status >= 500) return { text: "Something went wrong on our side. Try again.", retry: true, refresh: false, errorId };
+  return { text: `Couldn't ${action}. Try again.`, retry: true, refresh: false };
 }

@@ -9,12 +9,12 @@ function Outbox({ send, known = [], text = "hello" }: { send: (body: string, non
   return (
     <>
       <button onClick={() => outbox.send(text)}>Send</button>
-      <button onClick={outbox.retryAll}>Retry all ({outbox.failed})</button>
+      <button onClick={outbox.retryAll}>Try all again ({outbox.failed})</button>
       <ul>
         {outbox.waiting.map((p) => (
           <li key={p.nonce} data-nonce={p.nonce}>
             {p.payload} {p.error === undefined ? "sending" : `failed: ${p.error}`}
-            <button onClick={() => outbox.retry(p.nonce)}>Retry</button>
+            <button onClick={() => outbox.retry(p.nonce)}>Try again</button>
             <button onClick={() => outbox.discard(p.nonce)}>Delete</button>
           </li>
         ))}
@@ -50,7 +50,7 @@ describe("usePendingSends (E58-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText(/failed: You can't message Carol\./)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText(/hello sending/)).toBeTruthy();
     expect(send.mock.calls[1]![1]).toBe(send.mock.calls[0]![1]);
 
@@ -67,7 +67,7 @@ describe("usePendingSends (E58-S02)", () => {
     expect(await screen.findByText(/failed: offline/)).toBeTruthy();
     rerender(<Outbox send={toB} />);                                   // the same outbox, now for another place
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(toA).toHaveBeenCalledTimes(2);
     expect(toB).not.toHaveBeenCalled();
   });
@@ -96,9 +96,9 @@ describe("usePendingSends (E58-S02)", () => {
       expect(screen.getByText("one failed:")).toBeTruthy();
       expect(screen.getByText("two failed:")).toBeTruthy();                // held, not sent behind it
       expect(send).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("button", { name: "Retry all (2)" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Try all again (2)" })).toBeTruthy();
 
-      fireEvent.click(screen.getByRole("button", { name: "Retry all (2)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Try all again (2)" }));
       expect(send.mock.calls.map(([body]) => body)).toEqual(["one", "one"]);   // the first again, the second after it
     } finally {
       vi.useRealTimers();
