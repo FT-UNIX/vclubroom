@@ -1,4 +1,5 @@
 import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { confirmed } from "@/shared/lib/confirmIdentity";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { calendarKeys } from "./keys";
@@ -132,7 +133,8 @@ export function useCalendarFeed() {
 export function useNewCalendarFeed() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => (await api.POST("/api/me/calendar-feed")).data as CalendarFeed,
+    // SD-2 (#1188): showing the link asks to confirm it's you when the last sign-in is over 10 minutes old
+    mutationFn: () => confirmed(async () => (await api.POST("/api/me/calendar-feed")).data as CalendarFeed),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: feedKeys.mine }),
   });
 }

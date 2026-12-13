@@ -15,3 +15,5 @@ export { logout } from "./logout";
 export { rememberReturnTo } from "./returnTo";
 export { LogoutFailedBanner } from "./LogoutFailedBanner";
 export { SessionWatch } from "./SessionWatch";
+export { SessionsCard } from "./SessionsCard";
+export { ConfirmIdentityDialog } from "./ConfirmIdentityDialog";

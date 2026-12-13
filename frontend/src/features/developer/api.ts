@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { confirmed } from "@/shared/lib/confirmIdentity";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 
@@ -18,8 +19,9 @@ export function useTokens() {
 export function useCreateToken() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { name: string; scopes: string[]; expiresAt: string | null }) =>
-      (await api.POST("/api/me/tokens", { body: { ...body, expiresAt: body.expiresAt ?? undefined } })).data as CreatedToken,
+    // SD-2 (#1188): a new token asks to confirm it's you when the last sign-in is over 10 minutes old
+    mutationFn: (body: { name: string; scopes: string[]; expiresAt: string | null }) => confirmed(async () =>
+      (await api.POST("/api/me/tokens", { body: { ...body, expiresAt: body.expiresAt ?? undefined } })).data as CreatedToken),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tokenKeys.mine }),
   });
 }

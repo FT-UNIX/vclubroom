@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "@/shared/navigation";
-import { PostLoginRedirect, UserMenu, useMe, LogoutFailedBanner, SessionWatch } from "@/features/auth";
+import { PostLoginRedirect, UserMenu, useMe, LogoutFailedBanner, SessionWatch, ConfirmIdentityDialog } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell } from "@/features/notifications";
@@ -42,7 +42,7 @@ export function AppLayout() {
           Skip to content
         </a>
         <PostLoginRedirect />
-        {me && <><PresenceHeartbeat /><MyStatusLive /><SessionWatch /></>}
+        {me && <><PresenceHeartbeat /><MyStatusLive /><SessionWatch /><ConfirmIdentityDialog /></>}
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))] sm:gap-2">
