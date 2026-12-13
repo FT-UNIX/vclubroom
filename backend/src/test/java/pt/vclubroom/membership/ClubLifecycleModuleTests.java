@@ -36,7 +36,10 @@ class ClubLifecycleModuleTests {
     ClubCatalog clubCatalog;                   // from module "club": mocked, because the club module is not started
 
     @MockitoBean
-    UserDirectory userDirectory;               // from module "identity", same reason
+    UserDirectory userDirectory;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    pt.vclubroom.identity.api.Blocks blocks;              // #1212, from module "identity"               // from module "identity", same reason
 
     @Autowired
     ClubAuthorization authorization;

@@ -41,6 +41,9 @@ class JoinRequestModuleTests {
     @MockitoBean
     UserDirectory userDirectory;
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    pt.vclubroom.identity.api.Blocks blocks;              // #1212, from module "identity"
+
     @MockitoBean
     pt.vclubroom.audit.api.AuditTrail audit;
 
