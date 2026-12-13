@@ -121,7 +121,7 @@ export function leaveWithUndo(name: string, send: () => Promise<unknown>) {
       // LD-3: with Try again, except where trying again can't help. TO REVIEW: LAST_OWNER's words, and the swap to
       // failureText now that #440 is on main.
       const known: Record<string, string> = {
-        LAST_OWNER: `Couldn't leave ${name}. You're its only owner: hand it to someone or step down in Ownership first.`,
+        LAST_OWNER: `Couldn't leave ${name}. You're its only owner: invite a co-owner in Settings › Ownership first.`,
       };
       const own = error instanceof ApiError && error.code ? known[error.code] : undefined;
       if (own) toast.error(own);

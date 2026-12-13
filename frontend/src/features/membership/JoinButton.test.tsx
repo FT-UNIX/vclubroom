@@ -201,7 +201,7 @@ describe("JoinButton", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      "Couldn't leave Chess Club. You're its only owner: hand it to someone or step down in Ownership first."));
+      "Couldn't leave Chess Club. You're its only owner: invite a co-owner in Settings › Ownership first."));
   });
 
   it("offers Try again when a held leave fails otherwise (LD-3)", async () => {
