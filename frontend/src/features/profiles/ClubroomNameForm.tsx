@@ -22,7 +22,9 @@ function nameFailure(error: Error): string {
     case "HANDLE_RESERVED": return "That name is reserved. Try another.";
     case "HANDLE_IS_A_42_LOGIN": return "That name belongs to a 42 student. Try another.";          // U-166 A
     case "HANDLE_COOLDOWN": {
-      const when = error.message.match(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/)?.[0];
+      // the backend's copy branch (#1215) sends `until`; today's server has the instant only inside the detail
+      const until = (error.problem as { until?: unknown } | null)?.until;
+      const when = typeof until === "string" ? until : error.message.match(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/)?.[0];
       return when ? `You can change it again on ${formatDate(when)}.` : "You can't change it again yet.";
     }
     default: return "Couldn't save. Try again.";

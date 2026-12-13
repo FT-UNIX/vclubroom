@@ -85,6 +85,18 @@ describe("ClubroomNameForm (U-15)", () => {
     expect(vi.mocked(toast.error).mock.calls[0]![0]).not.toContain("T10:00");
   });
 
+  it("dates the cooldown from `until` when the server sends it (#1215)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { handle: "alopes", fortyTwoLogin: "alopes", showFortyTwoLogin: true,
+      platformMode: "SHOWN", lockedBy: "PLATFORM" } } as never);
+    vi.mocked(api.PUT).mockRejectedValue(new ApiError(422, { status: 422, code: "HANDLE_COOLDOWN",
+      detail: "You can change it again on 3 Jan 2027.", until: "2027-01-03T10:00:00Z" } as never));
+    renderForm();
+    fireEvent.change(await screen.findByLabelText("Clubroom name"), { target: { value: "new.name" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^You can change it again on .*Jan.*\.$/)));
+    expect(vi.mocked(toast.error).mock.calls[0]![0]).not.toBe("You can't change it again yet.");
+  });
+
   it("says couldn't save for anything not approved", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { handle: "alopes", fortyTwoLogin: "alopes", showFortyTwoLogin: true,
       platformMode: "SHOWN", lockedBy: "PLATFORM" } } as never);
