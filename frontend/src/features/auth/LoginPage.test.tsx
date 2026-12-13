@@ -64,7 +64,7 @@ describe("LoginPage", () => {
 
   it("shows only the Piscine notice, even with another reason in the address", () => {
     renderLogin("/login?failure=piscine&error=unavailable");
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);   // F408-3's stays empty
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
