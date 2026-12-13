@@ -406,6 +406,16 @@ fn finishing_announces_in_chat_and_earns_badges() {
         assert_eq!(while_hidden, Vec::<String>::new());
         put_json(&member.browser, "/api/me/badges/settings", json!({"shown": true})).await.status(200);
 
+        // #1092: a club's badges don't name it, or its goal, to someone outside it (open or not, as the profile's list).
+        let stranger = person("gbx").await;
+        let outside = stranger.browser.get(&format!("/api/users/{}/badges", member.id)).await;
+        outside.status(200).matches_schema("/api/users/{userId}/badges");
+        let badges = outside.body["badges"].as_array().cloned().unwrap_or_default();
+        assert!(badges.iter().all(|b| b["clubId"] != club.as_str()), "{}", outside.body);
+        assert!(badges.iter().filter(|b| b["clubId"].is_null() && b["clubName"].is_null() && b["goalTitle"].is_null()).count() >= 2);
+        let inside = owner.browser.get(&format!("/api/users/{}/badges", member.id)).await;
+        assert_eq!(kinds(&inside.body).len(), 2, "a member still sees it named");
+
         let clubs_only = Client::token(&member.token(&["clubs:read"]).await);
         clubs_only
             .get(&format!("/api/users/{}/badges", owner.id))

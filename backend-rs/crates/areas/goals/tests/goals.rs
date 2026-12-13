@@ -293,6 +293,19 @@ async fn finishing_marks_the_thread_announces_and_earns_badges() {
     assert_eq!(mine.shown, Some(true));
     assert!(mine.badges.iter().all(|b| b.goal_title.as_deref() == Some("Read Dune")));
     assert_eq!(badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap().shown, None);
+    // #1092: a member of the club sees it named; anyone else sees "A club badge", even for an open club (the profile's
+    // club list rule); an archived club is named to nobody but the person.
+    let member = badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap();
+    assert!(member.badges.iter().all(|b| b.club_name.is_some() && b.goal_title.as_deref() == Some("Read Dune")));
+    let stranger = identity::test_person(&w.pool, "bdg", None).await;
+    let outside = badges::of(&mut c, stranger, w.ana.user).await.unwrap();
+    assert_eq!(outside.badges.len(), 2, "still counted");
+    assert!(outside.badges.iter().all(|b| b.club_id.is_none() && b.club_name.is_none() && b.goal_title.is_none()));
+    sqlx::query("UPDATE club.clubs SET status = 'ARCHIVED' WHERE id = $1").bind(w.club).execute(&w.pool).await.unwrap();
+    let archived = badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap();
+    assert!(archived.badges.iter().all(|b| b.club_name.is_none()), "not on the profile's club list either");
+    assert!(badges::of(&mut c, w.ana.user, w.ana.user).await.unwrap().badges.iter().all(|b| b.club_name.is_some()));
+    sqlx::query("UPDATE club.clubs SET status = 'ACTIVE' WHERE id = $1").bind(w.club).execute(&w.pool).await.unwrap();
     badges::show(&mut c, w.ana.user, false).await.unwrap();
     assert_eq!(badges::of(&mut c, w.ana.user, w.ana.user).await.unwrap().badges.len(), 2);
     assert!(badges::of(&mut c, w.rui.user, w.ana.user).await.unwrap().badges.is_empty());
