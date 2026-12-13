@@ -177,7 +177,8 @@ export function useMemberSearch(clubId: string, query: string, includeOwners = f
   return useQuery({
     queryKey: [...membershipKeys.members(clubId, q), "picker", { includeOwners }] as const,
     queryFn: async () => ((await api.GET("/api/clubs/{clubId}/members", {
-      params: { path: { clubId }, query: { query: q, size: 8 } },
+      // #1212: a picker never offers someone across a block (the member list still shows everyone)
+      params: { path: { clubId }, query: { query: q, size: 8, excludeBlocked: true } },
     })).data?.items ?? [])
       .filter((member) => includeOwners || !member.owner)
       .map((member): UserSummary => ({ id: member.userId, login: member.login, displayName: member.displayName, avatarUrl: member.avatarUrl })),
