@@ -352,6 +352,10 @@ describe("groups (E27-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: /open the group.s people/ }));
     const people = await screen.findByRole("list", { name: "People" });
     fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
+    const removed = lastUndoToast(toast);                                                            // DC-1: Undo first
+    expect(removed.message).toBe("Cy was removed.");
+    expect(api.DELETE).not.toHaveBeenCalled();
+    removed.expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",
       { params: { path: { conversationId: "c1", userId: "u-cy" } } }));
     const addable = screen.getByRole("list", { name: "Friends to add" });
@@ -379,6 +383,8 @@ describe("groups (E27-S03)", () => {
       { params: { path: { conversationId: "c1" } }, body: { description: "Sunday hikes" } }));
     expect(screen.getByRole("img", { name: "The group's current picture" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("group", { name: "Picture" })).getByRole("button", { name: "Remove" }));
+    expect(screen.queryByRole("img", { name: "The group's current picture" })).toBeNull();      // DC-1: gone at once, with Undo
+    lastUndoToast(toast).expire();
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/picture",
       { params: { path: { conversationId: "c1" } }, body: { mediaId: null } }));
   });

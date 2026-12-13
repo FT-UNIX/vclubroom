@@ -67,7 +67,7 @@ export function AppsPanel() {
               <div className="flex flex-wrap gap-1">
                 <Button variant="ghost" size="sm" onClick={() => setEditing(app)}>Edit</Button>
                 {app.confidential && <Button variant="ghost" size="sm" onClick={() => setRenewing(app)}>New secret</Button>}
-                <Button variant="ghost" size="sm" onClick={() => setDeleting(app)}>Delete</Button>
+                <Button variant="outline" size="sm" onClick={() => setDeleting(app)}>Delete…</Button>
               </div>
             </div>
             {app.description && <p className="text-muted-foreground">{app.description}</p>}

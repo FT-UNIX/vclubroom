@@ -61,7 +61,7 @@ export function TokensPanel() {
                 {token.lastUsedAt ? ` · Last used ${formatDateTime(token.lastUsedAt)}` : " · Never used"}
               </p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setRevoking(token)}>Revoke</Button>
+            <Button variant="outline" size="sm" onClick={() => setRevoking(token)}>Revoke…</Button>
           </li>
         ))}
       </ul>
