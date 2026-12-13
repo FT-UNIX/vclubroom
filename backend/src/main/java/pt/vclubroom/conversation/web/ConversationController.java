@@ -39,7 +39,13 @@ class ConversationController {
 
     record ReadUpTo(Long lastSeenMessageId) { }
 
-    record MayMessage(boolean allowed) { }
+    /**
+     * reason (#1351, PV-5), when not allowed: FRIENDS_ONLY when they only take messages from friends, NO_SHARED_CLUB when
+     * they also take them from people in their clubs but we share none (never which clubs); null across a block.
+     */
+    record MayMessage(boolean allowed,
+                      @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, allowableValues = {"FRIENDS_ONLY", "NO_SHARED_CLUB"})
+                      String reason) { }
 
     private final ConversationService conversations;
 
@@ -181,6 +187,7 @@ class ConversationController {
     /** For a profile's Message button: whether I may message them. */
     @GetMapping("/api/users/{userId}/can-message")
     MayMessage canMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
-        return new MayMessage(conversations.mayMessage(me.userId(), userId));
+        boolean allowed = conversations.mayMessage(me.userId(), userId);
+        return new MayMessage(allowed, allowed ? null : conversations.whyNot(me.userId(), userId));
     }
 }
