@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useAdminTopics, useModeratorAction, useModerators, useSaveTopic } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** Admin › Community (E32-S01): the Community tab's topics; add, rename and archive them. */
@@ -15,7 +15,7 @@ export function CommunityTopicsPage() {
   const save = useSaveTopic();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const onError = (e: Error) => toast.error(e.message);
+  const onError = (e: Error) => toastError(e, "save the topic");
   const moderatorsQuery = useModerators();
   const moderators = moderatorsQuery.data;
   const moderatorAction = useModeratorAction();

@@ -126,7 +126,7 @@ function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const restore = useRestoreClub();
   const shown = useLastNonNull(club);
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
+    <ConfirmDialog action="restore the club" open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
                    description="It opens again as it was, with the same owners and the same era. Events cancelled by the archive stay cancelled."
                    confirmLabel="Restore club" busyLabel="Restoring…" withReason
                    onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${shown?.name} is open again.`); })} />
@@ -138,7 +138,7 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const { data: preview } = useArchivePreview(club?.id);
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
+    <ConfirmDialog action="archive the club" open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
                    // CM2-7 (#1206): who hears about it, with the server's counts once they're in
                    description={`Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. ${archiveConsequences(preview)}`}
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}

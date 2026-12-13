@@ -209,7 +209,7 @@ describe("JoinButton", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      "Couldn't leave Chess Club. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first."));
+      "Couldn't leave Chess Club. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.", expect.anything()));
   });
 
   it("offers Try again when a held leave fails otherwise (LD-3)", async () => {
@@ -219,7 +219,7 @@ describe("JoinButton", () => {
     await confirmLeave();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't leave Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't leave Chess Club. Try again.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
     const options = vi.mocked(toast.error).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } };
     options.action.onClick();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledTimes(2));

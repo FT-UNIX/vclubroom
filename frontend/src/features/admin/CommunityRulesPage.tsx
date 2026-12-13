@@ -190,12 +190,12 @@ export function CommunityRulesPage() {
         </ol>}
       </section>
 
-      <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
+      <ConfirmDialog action="publish the rules" open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
                      description={`Everyone sees them at once.${tell ? " Everyone also gets a notice with what changed." : ""}`}
                      confirmLabel="Publish" busyLabel="Publishing…" cancelLabel="Keep editing" onConfirm={confirmPublish} />
 
       <Dialog open={!!viewing} onOpenChange={(open) => { if (!open) setViewing(null); }}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="sm:max-w-2xl">
           {viewing && (
             <>
               <DialogHeader>
@@ -212,11 +212,11 @@ export function CommunityRulesPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog open={replacing !== null} onClose={() => setReplacing(null)} tone="default" title="Replace your changes?"
+      <ConfirmDialog action="copy that version" open={replacing !== null} onClose={() => setReplacing(null)} tone="default" title="Replace your changes?"
                      description={`Version ${replacing} takes the place of what's in the editor. Your changes are lost.`}
                      confirmLabel="Replace" cancelLabel="Keep my changes" onConfirm={async () => { await copyNow(replacing!); }} />
 
-      <ConfirmDialog open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
+      <ConfirmDialog action="leave" open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
                      confirmLabel="Leave" cancelLabel="Stay"
                      onConfirm={async () => { leaving.current = true; blocker.proceed(); }}
                      onClose={() => { if (!leaving.current) blocker.stay(); leaving.current = false; }} />

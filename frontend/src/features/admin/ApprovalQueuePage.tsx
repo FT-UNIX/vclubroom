@@ -82,7 +82,7 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
   const reject = useRejectClub();
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={club !== null} onClose={onClose} title={`Turn down ${shown?.name}?`}
+    <ConfirmDialog action="turn down the club" open={club !== null} onClose={onClose} title={`Turn down ${shown?.name}?`}
                    description="This is final."
                    reason={{ label: "Reason", hint: "The founder sees it in “My requests”.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"

@@ -24,6 +24,7 @@ import { can } from "./can";
 import { RemoveWithReasonDialog } from "@/features/reports";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { JoinButton } from "./JoinButton";
 import { useMe } from "@/features/auth";
@@ -150,7 +151,7 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   const shown = useLastNonNull(member);
   const club = clubName ?? "the club";
   return (
-    <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
+    <RemoveWithReasonDialog action={`remove and block ${shown?.displayName ?? "them"}`} open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
                    description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
@@ -168,7 +169,7 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   const queryClient = useQueryClient();
   const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
   return (
-    <RemoveWithReasonDialog open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
+    <RemoveWithReasonDialog action={`remove ${shown?.displayName ?? "them"}`} open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
                    description="What they posted stays. They can join again (with approval, if the club asks for it)."
                    confirmLabel="Remove"
                    onConfirm={(removal) => remove.mutateAsync({ userId: member?.userId ?? "", removal })
@@ -207,7 +208,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
         toast.success(`Roles of ${member.displayName} saved.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "save the roles"),
     });
   }
 

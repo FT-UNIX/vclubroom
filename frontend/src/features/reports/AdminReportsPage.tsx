@@ -9,6 +9,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useAdminClubContentReports, useAdminReports, useCommunityReports, useDecideReport } from "./api";
 import { ReportQueue } from "./ReportQueue";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
@@ -62,8 +63,8 @@ function ClubContentQueue() {
     try {
       for (const reportId of reportIds) await decide.mutateAsync({ reportId, handled });
       toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken.");   // F426: see ReportQueue
-    } catch {
-      toast.error(handled ? "Couldn't mark the report handled. Try again." : "Couldn't dismiss the report. Try again.");
+    } catch (error) {
+      toastError(error, "save your decision");   // #1348
     }
   }
 

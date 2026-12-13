@@ -87,15 +87,17 @@ describe("NewTicketPage", () => {
     expect(screen.queryByLabelText(/Include the page I was on/)).toBeNull();
   });
 
-  it("says when sending failed", async () => {
-    vi.mocked(api.POST).mockRejectedValue(new Error("You have sent 10 tickets in the last 24 hours. Please try again tomorrow."));
+  it("says when sending failed, in its own words", async () => {
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(500, { status: 500, detail: "Raw server words" }));
     renderPage("/support/new");
 
     fireEvent.click(screen.getByRole("radio", { name: /A question/ }));
     fill("Title", "How do I leave a club?");
     fill("Details", "I can't find it.");
     fireEvent.click(send());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You have sent 10 tickets in the last 24 hours. Please try again tomorrow."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const said = String(vi.mocked(toast.error).mock.calls[0]![0]);
+    expect(said).toBe("Something went wrong on our side. Try again.");          // failureText's words for a 5xx
   });
 
   it("says the daily limit by the button, with the server's number and a way to my requests (HQ-1)", async () => {

@@ -79,7 +79,7 @@ function RejectRevivalDialog({ request, onClose }: { request: RevivalRequest | n
   const reject = useRejectRevival();
   const shown = useLastNonNull(request);                       // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={request !== null} onClose={onClose} title={`Turn down the revival of ${shown?.clubName}?`}
+    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} title={`Turn down the revival of ${shown?.clubName}?`}
                    description={`${shown?.requesterName ?? "The student"} may ask again later.`}
                    reason={{ label: "Reason", hint: "It stays with the request.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"

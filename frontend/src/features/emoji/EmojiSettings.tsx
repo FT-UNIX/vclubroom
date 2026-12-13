@@ -12,6 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Emoji, useAddEmoji, useEmojiSet, useRemoveEmoji } from "./api";
 import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
@@ -72,7 +73,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
         </ul>
       ))}
       <p className="text-xs text-muted-foreground">{emoji.length} of {max} used.</p>
-      <ConfirmDialog open={!!removing} title={`Remove :${removing?.name ?? ""}:?`} confirmLabel="Remove"
+      <ConfirmDialog action="remove the emoji" open={!!removing} title={`Remove :${removing?.name ?? ""}:?`} confirmLabel="Remove"
                      description="Where it was used, its name shows instead."
                      onClose={() => setRemoving(null)}
                      onConfirm={() => remove.mutateAsync(removing?.id ?? "").then(() => toast.success("Emoji removed."))} />
@@ -114,7 +115,7 @@ function AddEmojiForm({ clubId }: { clubId: string | null }) {
       setName("");
       setFileKey((k) => k + 1);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't add the emoji.");
+      toastError(e, "add the emoji");
     } finally {
       setBusy(false);
     }
