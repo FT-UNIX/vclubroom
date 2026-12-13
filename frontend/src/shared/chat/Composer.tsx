@@ -62,7 +62,7 @@ export function insertAtCaret(field: HTMLTextAreaElement | HTMLInputElement | nu
   });
 }
 
-const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
 
 export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
 
@@ -169,4 +169,4 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
 }
 
 /** The text field inside ComposerFrame: no border of its own, grows with its text up to a few lines. */
-export const COMPOSER_FIELD = "min-h-9 max-h-40 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-none dark:bg-transparent";
+export const COMPOSER_FIELD = "min-h-9 max-h-40 resize-none border-0 bg-transparent px-1.5 py-2 shadow-none focus-visible:border-0 focus-visible:outline-hidden dark:bg-transparent";

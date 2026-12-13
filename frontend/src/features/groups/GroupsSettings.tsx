@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGroupMembership, useSaveGroup } from "./api";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * Club settings › Groups (E13-S03, GROUP_MANAGE): named sets of members, like "Board". Groups grant no permissions:
@@ -20,13 +21,18 @@ import { type ClubGroup, useClubGroups, useDeleteGroup, useGroupMembers, useGrou
 export function GroupsSettings() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
   const allowed = can(membership, "GROUP_MANAGE");
-  const { data: groups } = useClubGroups(allowed ? clubId : "");
+  const groupsQuery = useClubGroups(allowed ? clubId : "");
+  const groups = groupsQuery.data;
   const save = useSaveGroup(clubId);
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState<ClubGroup | null>(null);
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([membershipQuery, groupsQuery], "groups");
+  if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
     return <EmptyState icon={LockIcon} title="Only group managers see this" description="Ask an owner for a role with the Manage groups permission." />;
@@ -82,7 +88,7 @@ function GroupCard({ clubId, group, onDelete }: { clubId: string; group: ClubGro
           <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? "Hide members" : "Members"}
           </Button>
-          <Button variant="ghost" size="sm" onClick={onDelete}>Delete</Button>
+          <Button variant="outline" size="sm" onClick={onDelete}>Delete…</Button>
         </div>
       </CardHeader>
       {open && <CardContent><GroupMembers clubId={clubId} group={group} /></CardContent>}

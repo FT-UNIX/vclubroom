@@ -15,7 +15,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
       to={`/clubs/${club.slug}/about`}
       aria-labelledby={`${id}-name`}
       aria-describedby={[`${id}-category`, club.tagline && `${id}-tagline`, `${id}-members`].filter(Boolean).join(" ")}
-      className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground transition-colors outline-none hover:border-primary/50 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground transition-colors outline-hidden hover:border-primary/50 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
     >
       <div className="flex items-center gap-3">
         {/* Decorative: the name follows, so screen readers announce "Chess Club…", not "CC Chess Club…". */}

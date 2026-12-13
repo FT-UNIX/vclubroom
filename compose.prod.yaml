@@ -216,6 +216,8 @@ services:
       # E43: 1 sends pages and /_next to the Next.js app (the frontend service, "next" profile) instead of the SPA
       # built into this image (frontend/nginx/entrypoint/16-pages.envsh). Empty in production until E43-S08.
       NEXT_PAGES: ${NEXT_PAGES:-}
+      # The release in X-Clubroom-Version on API answers (frontend/nginx/templates/version.conf.template).
+      APP_VERSION: ${APP_VERSION:-local}
     ports:
       # Private interface only (R-26): 127.0.0.1 if cloudflared runs on this host, the LAN IP if it runs on another machine.
       - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"

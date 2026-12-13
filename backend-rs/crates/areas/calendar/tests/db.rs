@@ -77,7 +77,7 @@ async fn reminders_go_out_once_with_two_backends_claiming() {
     assert_eq!(planned, 2);
 
     // Two backends' rounds at once, when the first is due: one sends it, the other finds nothing to claim.
-    let due = now + Duration::hours(7);
+    let due = now + Duration::hours(6) + Duration::minutes(5);
     let (a, b) = tokio::join!(reminders::send_due(&w.pool, due), reminders::send_due(&w.pool, due));
     assert_eq!(a.unwrap() + b.unwrap(), 1, "exactly one reminder");
     assert_eq!(reminders::send_due(&w.pool, due).await.unwrap(), 0, "sent once, never again");
@@ -97,6 +97,25 @@ async fn reminders_go_out_once_with_two_backends_claiming() {
     events::cancel(&mut tx, &files(), w.owner, event, None, due).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(reminders::send_due(&w.pool, now + Duration::hours(30)).await.unwrap(), 0);
+}
+
+/// #1257 (R9E): a reminder whose moment passed while nothing ran is skipped (marked sent, no word), not sent late.
+#[tokio::test]
+async fn a_reminder_missed_during_downtime_is_skipped_not_sent_late() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let event = schedule(&w, "Late night", now + Duration::hours(30), now).await;
+    // Back up 20 minutes after the day-before reminder's moment: too late to say "tomorrow" usefully.
+    assert_eq!(reminders::send_due(&w.pool, now + Duration::hours(6) + Duration::minutes(20)).await.unwrap(), 0);
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM calendar.event_reminders WHERE event_id = $1 AND sent_at IS NULL")
+            .bind(event)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(left, 1, "the late one is done with; the hour-before one still waits");
+    // The hour-before one, on time, goes out.
+    assert_eq!(reminders::send_due(&w.pool, now + Duration::hours(29) + Duration::minutes(1)).await.unwrap(), 1);
 }
 
 #[tokio::test]
@@ -351,4 +370,100 @@ async fn the_next_events_show_however_far_ahead() {
         calendars::next(&mut conn, stranger, Some(w.club), false, now, 3).await.unwrap().is_empty(),
         "members only"
     );
+}
+
+#[tokio::test]
+async fn the_meeting_link_and_who_can_t_go_are_for_those_going_and_the_hosts() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let mut with_link = form("Online jam", now + Duration::days(1), 2);
+    with_link.online_url = Some("https://meet.invalid/jam".into());
+    let mut tx = w.pool.begin().await.unwrap();
+    let event = events::schedule(&mut tx, &files(), w.owner, w.club, w.space, with_link, None, now).await.unwrap().id;
+    tx.commit().await.unwrap();
+    let feed = feeds::rotate(&w.pool, w.member.user, now).await.unwrap();
+    assert_ne!(feed, "");
+    let link = Some("https://meet.invalid/jam".to_owned());
+
+    // #1119 (CE-1): a reader who isn't going sees that there is a link, not the link; nor does a Maybe's feed.
+    let mut conn = w.pool.acquire().await.unwrap();
+    let seen = events::get(&mut conn, &files(), w.member, event, now).await.unwrap();
+    assert_eq!((seen.online_url.clone(), seen.has_online_url), (None, true));
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::Interested), now).await.unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, None);
+    let ics = feeds::ics(&mut conn, w.member.user, "https://club.invalid", now).await.unwrap();
+    assert!(!ics.contains("meet.invalid"), "{ics}");
+
+    // Going, the link shows everywhere; the host (here also a manager) always sees it.
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::Going), now).await.unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, link);
+    let ics = feeds::ics(&mut conn, w.member.user, "https://club.invalid", now).await.unwrap();
+    assert!(ics.contains("LOCATION:https://meet.invalid/jam"), "{ics}");
+    assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().online_url, link);
+
+    // CE-3: who can't go is for the host and managers only.
+    rsvps::answer(&mut conn, w.member, event, Some(Answer::NotGoing), now).await.unwrap();
+    let all = [Answer::Going, Answer::Interested, Answer::NotGoing];
+    assert!(rsvps::attendees(&mut conn, w.member, event, &all).await.unwrap().is_empty());
+    let hosts_see = rsvps::attendees(&mut conn, w.owner, event, &all).await.unwrap();
+    assert_eq!(
+        hosts_see.iter().map(|a| (a.user.id, a.status)).collect::<Vec<_>>(),
+        [(w.member.user, Answer::NotGoing)]
+    );
+
+    // A host who isn't a manager has the same view while in the club, and loses it on leaving.
+    sqlx::query("UPDATE calendar.events SET created_by = $1 WHERE id = $2")
+        .bind(w.member.user)
+        .bind(event)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(events::get(&mut conn, &files(), w.member, event, now).await.unwrap().online_url, link, "the host");
+    assert_eq!(rsvps::attendees(&mut conn, w.member, event, &all).await.unwrap().len(), 1, "the host sees can't-go");
+    clubs::testing::leave(&w.pool, w.club, w.member.user).await;
+    let after = events::get(&mut conn, &files(), w.member, event, now).await.ok().and_then(|e| e.online_url);
+    assert_eq!(after, None, "a host who left has no link");
+    let after = rsvps::attendees(&mut conn, w.member, event, &all).await.map_or(0, |a| a.len());
+    assert_eq!(after, 0, "nor the can't-go list");
+}
+
+/// #1334 (VS-1): the attendee list leaves out anyone across a block from the reader, either way; the counts don't move.
+#[tokio::test]
+async fn attendees_across_a_block_are_left_out_but_still_counted() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let event = schedule(&w, "Go", now + Duration::hours(3), now).await;
+    let mut tx = w.pool.begin().await.unwrap();
+    rsvps::answer(&mut tx, w.member, event, Some(Answer::Going), now).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut conn = w.pool.acquire().await.unwrap();
+    let going = [Answer::Going];
+    assert_eq!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().len(), 1);
+
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(w.member.user)
+        .bind(w.owner.user)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    assert!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().is_empty(), "they blocked me");
+    assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().going, 1, "the count stays");
+}
+
+/// #985 (LC-1): leaving says which upcoming events I host, answered or not, and marks my answers to them.
+#[tokio::test]
+async fn leaving_lists_the_events_i_host() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let hosted = schedule(&w, "Mine", now + Duration::hours(30), now).await;
+    let _unanswered = schedule(&w, "Also mine", now + Duration::hours(50), now).await;
+    let mut tx = w.pool.begin().await.unwrap();
+    rsvps::answer(&mut tx, w.owner, hosted, Some(Answer::Going), now).await.unwrap();
+    rsvps::answer(&mut tx, w.member, hosted, Some(Answer::Going), now).await.unwrap();
+    let mine = rsvps::upcoming_in_club(&mut tx, w.owner.user, w.club, now).await.unwrap();
+    assert_eq!((mine.count, mine.first.len(), mine.first[0].hosting), (1, 1, true));
+    assert_eq!(mine.hosted_count, 2, "answered or not");
+    assert_eq!(mine.hosted.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Mine", "Also mine"]);
+    let theirs = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
+    assert_eq!((theirs.first[0].hosting, theirs.hosted_count), (false, 0));
 }

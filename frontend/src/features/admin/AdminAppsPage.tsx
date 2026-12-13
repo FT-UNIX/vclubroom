@@ -9,20 +9,22 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
 import { Loading } from "@/shared/ui/Loading";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * Admin › Apps (E31-S03): every app people registered for "Sign in with Clubroom". U-23: every app asks for
  * what it needs the same way, with people's consent; "Verified" (the trusted flag) only says admins checked the app.
  */
 export function AdminAppsPage() {
-  const { data: apps, isPending } = useAdminApps();
+  const appsQuery = useAdminApps();
+  const { data: apps, isPending } = appsQuery;
   const trust = useTrustApp();
   const [verifying, setVerifying] = useState<{ id: string; name: string } | null>(null);
   return (
     <>
       <PageHeader title="Apps" level={2}
                   description="Apps people registered to sign in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
-      {isPending ? <Loading label="Loading apps…"><Skeleton className="h-32" /></Loading> : !apps?.length ? (
+      {isPending ? <Loading label="Loading apps…"><Skeleton className="h-32" /></Loading> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
         <ul aria-label="Apps" className="divide-y rounded-xl border">
@@ -44,7 +46,7 @@ export function AdminAppsPage() {
             </li>
           ))}
         </ul>
-      )}
+      ))}
       <ConfirmDialog open={verifying !== null} tone="default" title={`Mark ${verifying?.name} as Verified?`}
                      description="Verified only shows people that admins checked this app. It doesn't share anything more."
                      confirmLabel="Mark as Verified" onClose={() => setVerifying(null)}

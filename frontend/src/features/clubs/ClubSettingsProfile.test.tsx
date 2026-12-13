@@ -8,7 +8,8 @@ import { api } from "@/shared/api/client";
 import { ClubSettingsProfile } from "./ClubSettingsProfile";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() } }));
-vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
+// the real limits (#1370: IMAGE_ACCEPT, PICTURE_HINT and the checks), only the upload mocked
+vi.mock("@/features/media", async () => ({ ...(await vi.importActual<typeof import("@/features/media/limits")>("@/features/media/limits")), uploadMedia: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("./currentClub", () => ({
   useCurrentClub: () => ({

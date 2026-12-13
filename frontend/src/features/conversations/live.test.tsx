@@ -34,4 +34,16 @@ describe("useConversationsLive (E27-S02)", () => {
     const data = client.getQueryData<{ pages: DirectMessage[][] }>(conversationKeys.messages("c1"));
     expect(data?.pages[0].map((x) => [x.id, x.deleted])).toEqual([[1, false], [2, true], [3, false]]);
   });
+
+  it("asks again for the open thread once listening, for messages sent before the subscription (#1084)", () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    render(<QueryClientProvider client={client}><Live /></QueryClientProvider>);
+
+    const options = vi.mocked(useTopic).mock.calls[0][2] as { resync: () => void };
+    options.resync();
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["conversations", "messages"] });
+    expect(conversationKeys.messages("c1").slice(0, 2)).toEqual(["conversations", "messages"]);   // a prefix of each thread's key
+  });
 });

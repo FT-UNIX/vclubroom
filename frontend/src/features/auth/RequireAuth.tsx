@@ -24,7 +24,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (me?.twoFactorSetupRequired && !setupOpen && !setupDone) setSetupOpen(true);
   if (isPending) return <FullPageSpinner />;
   if (!me) {
-    const returnTo = encodeURIComponent(location.pathname + location.search + location.hash);   // LO-1: #tokens survives
+    const returnTo = encodeURIComponent(location.pathname + location.search + location.hash);   // LO-1, F351-3: the #hash too (#tokens)
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
   }
   if (me.passwordChangeRequired) return <Suspense fallback={<FullPageSpinner />}><ChooseNewPasswordGate me={me} /></Suspense>;   // E37-S06

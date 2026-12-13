@@ -29,9 +29,11 @@ class DirectMessageNotificationListener {
     private final ConversationContent conversations;
     private final UserDirectory users;
     private final Clock clock;
+    private final pt.vclubroom.identity.api.Blocks blocks;
 
     DirectMessageNotificationListener(NotificationDispatcher dispatcher, ConversationContent conversations, UserDirectory users,
-                                      Clock clock) {
+                                      Clock clock, pt.vclubroom.identity.api.Blocks blocks) {
+        this.blocks = blocks;
         this.dispatcher = dispatcher;
         this.conversations = conversations;
         this.users = users;
@@ -54,7 +56,7 @@ class DirectMessageNotificationListener {
             if (read.lastReadAt() != null && read.lastReadAt().isAfter(now.minus(READING))) {
                 continue;                                               // reading it right now
             }
-            if (e.mentionedIds().contains(recipient)) {             // E38-S03: its own type, so it can be muted on its own
+            if (e.mentionedIds().contains(recipient) && !blocks.eitherBlocked(e.authorId(), recipient)) {   // #1212: either way             // E38-S03: its own type, so it can be muted on its own
                 dispatcher.dispatch(new NotificationDraft(NotificationType.DIRECT_MESSAGE_MENTION,
                     sender + " mentioned you in " + (e.groupTitle() != null ? e.groupTitle() : "a group conversation"),
                     "Open the conversation to read it.", AppLinks.conversation(e.conversationId()),

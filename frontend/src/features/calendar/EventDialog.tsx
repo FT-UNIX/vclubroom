@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/shared/ui/textarea";
 import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
+import { failureText } from "@/shared/api/errors";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -45,6 +46,7 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
 
 function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEvent; onDone: () => void }) {
   const navigate = useNavigate();
+  // load-state: picker options in a form
   const { data: spaces = [] } = useClubSpaces(clubId);
   const openSpaces = spaces.filter((space) => !space.archived);
   const schedule = useScheduleEvent(clubId);
@@ -66,17 +68,21 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
   const submit = form.handleSubmit(async (values) => {
     try {
       if (event) {
+        // errors: caught below and shown on the form
         await edit.mutateAsync(toEditRequest(values));
-        toast.success("Event updated.");
+        toast.success("Saved.");
         onDone();
       } else {
+        // errors: caught below and shown on the form
         const created = await schedule.mutateAsync(toEventRequest(values, cover.ids[0]));
         toast.success("Event scheduled.");
         onDone();
         void navigate(`/events/${created.id}`);
       }
     } catch (error) {
-      form.setError("root", { message: error instanceof Error ? error.message : "Saving failed. Please try again." });
+      // FC2-7: the failure in our words, never an exception's own message
+      const action = event ? "save the event" : "schedule the event";
+      form.setError("root", { message: failureText(error, { action }).text || `Couldn't ${action}. Check the form and try again.` });
     }
   });
 
@@ -132,6 +138,12 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
           <FieldLabel htmlFor="event-location">Where</FieldLabel>
           <Input id="event-location" placeholder="Cluster 2, the cafeteria…" {...form.register("location")} />
           <FieldError errors={[errors.location]} />
+          {/* ED-1, F370-5: said beside the change, before saving, not in a long toast after it */}
+          {event && (form.watch("location") ?? "").trim() !== (event.location ?? "").trim() && (
+            <FieldDescription>
+              People who added this event to Google or Outlook see the new place within a few hours. Those who subscribed by link may see the old place until their calendar refreshes.
+            </FieldDescription>
+          )}
         </Field>
         <Field data-invalid={!!errors.onlineUrl}>
           <FieldLabel htmlFor="event-url">Online link</FieldLabel>
