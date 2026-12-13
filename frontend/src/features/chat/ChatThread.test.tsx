@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { writeDraft } from "@/shared/chat/placeDrafts";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
 vi.mock("@/features/profiles", () => ({ BlockedContent: ({ children }: { children: ReactNode }) => children }));
@@ -24,6 +25,7 @@ function Thread({ messages, ...rest }: { messages: ThreadMessage[] } & Partial<P
   );
 }
 
+setSignedInAs("u1");                       // drafts are kept per person (F408-1)
 afterEach(cleanup);
 
 describe("one chat thread (E58-S05)", () => {

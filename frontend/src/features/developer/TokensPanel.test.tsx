@@ -74,7 +74,7 @@ describe("TokensPanel", () => {
 
   it("revokes a token after confirming", async () => {
     renderPanel([backup]);
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke…" }, { timeout: 3000 }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke" }));
 
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/tokens/{tokenId}", { params: { path: { tokenId: "t-1" } } }));

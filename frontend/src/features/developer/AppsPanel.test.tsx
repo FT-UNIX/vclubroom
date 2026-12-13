@@ -73,7 +73,7 @@ describe("AppsPanel", () => {
     expect(((await screen.findByLabelText("Client secret")) as HTMLInputElement).value).toBe("vcr_secret_renewed");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(within(first).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(first).getByRole("button", { name: "Delete…" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/apps/{appId}", { params: { path: { appId: "a-1" } } }));
   });
