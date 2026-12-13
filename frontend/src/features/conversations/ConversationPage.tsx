@@ -6,12 +6,12 @@ import { ChatThread } from "@/features/chat";
 import { ApiError } from "@/shared/api/errors";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { buttonVariants } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
-import { GroupPanel } from "./GroupPanel";
+import { GroupPanel, LeaveGroupDialog } from "./GroupPanel";
 import { conversationName, othersIn } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { cn } from "@/shared/lib/utils";
@@ -35,6 +35,7 @@ export function ConversationPage() {
   const change = useChangeDirectMessage(id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
+  const [leaving, setLeaving] = useState(false);
   usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
 
   const list = flatten(messages.data);
@@ -94,13 +95,24 @@ export function ConversationPage() {
       )}
     </header>
   );
+  // PF-1 (#1203): only I see this; their messages are collapsed and don't count as unread
+  const withBanner = group && conversation.hasBlockedParticipant ? (
+    <>
+      {header}
+      <div role="note" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
+        <p className="min-w-0 flex-1">Someone you blocked is in this group. They can still see what you write here.</p>
+        <Button variant="outline" size="sm" onClick={() => setLeaving(true)}>Leave group</Button>
+      </div>
+      <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={me?.id} />
+    </>
+  ) : header;
 
   const mine = (m: { author?: { id?: string } }) => !!me?.id && m.author?.id === me.id;
   const people = conversation.people ?? [];
 
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
-    <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={header}
+    <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={withBanner}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
                 older={{ has: !!messages.hasNextPage, loading: messages.isFetchingNextPage, load: messages.fetchNextPage }}
                 // E27-S03: who joined, left, was removed, or renamed it

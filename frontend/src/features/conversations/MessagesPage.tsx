@@ -13,6 +13,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Conversation, type DirectMessage, useConversations } from "./api";
+import { GroupInvites } from "./GroupInvites";
 import { ConversationAvatar } from "./ConversationAvatar";
 import { conversationName, othersIn } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
@@ -94,6 +95,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
           <NewMessageButton />
         </div>
       </div>
+      <GroupInvites />
       {conversations.length >= SEARCH_FROM && (
         <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring">
           <SearchIcon aria-hidden="true" className="size-4" />

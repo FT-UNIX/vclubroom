@@ -31,13 +31,18 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const [pickerKey, setPickerKey] = useState(0);
   const act = useGroupAction(id);
   const { data: friends } = useFriends();
-  const navigate = useNavigate();
   const people = conversation.people ?? [];
-  const inIt = new Set(people.map((p) => p.id));
+  const invited = conversation.invited ?? [];
+  const inIt = new Set([...people, ...invited].map((p) => p.id));
   const addable = (Array.isArray(friends) ? friends : []).filter((f) => f.person?.id && !inIt.has(f.person.id));
   const creator = !!meId && conversation.createdBy === meId;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
     act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) });
+  // PF-1/PF-2 (#1203): someone who left is invited back, not added; a refusal reads "Marta can't be added to this group."
+  const add = (userId: string, name: string) => act.mutate({ kind: "add", userId }, {
+    onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${name} was invited back.` : `${name} joined.`),
+    onError: (e) => toast.error(e.message || `${name} can't be added to this group.`),
+  });
 
   return (
     <>
@@ -93,6 +98,11 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 )}
               </li>
             ))}
+            {invited.map((p) => (
+              <li key={p.id} className="p-3 text-sm text-muted-foreground">
+                {p.displayName ?? p.login} · invited back
+              </li>
+            ))}
           </ul>
           {addable.length > 0 && people.length + 1 < 20 && (
             <div className="space-y-2">
@@ -102,7 +112,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                   <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
                     <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>
                     <Button variant="ghost" size="sm" disabled={act.isPending}
-                            onClick={() => run({ kind: "add", userId: f.person?.id ?? "" }, `${f.person?.displayName ?? "They"} joined.`)}>Add</Button>
+                            onClick={() => add(f.person?.id ?? "", f.person?.displayName ?? "They")}>Add</Button>
                   </li>
                 ))}
               </ul>
@@ -111,10 +121,19 @@ export function GroupPanel({ conversation, meId, trigger }: {
           <Button variant="outline" className="text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog open={leaving} title="Leave this group?" confirmLabel="Leave"
-                     description="You won't see new messages. Someone in it can add you again."
-                     onClose={() => setLeaving(false)}
-                     onConfirm={() => act.mutateAsync({ kind: "remove", userId: meId ?? "" }).then(() => navigate("/messages"))} />
+      <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={meId} />
     </>
+  );
+}
+
+/** Leave a group (PF-2): from the group panel, or the banner about someone I blocked (PF-1). */
+export function LeaveGroupDialog({ open, onClose, conversationId, meId }: { open: boolean; onClose: () => void; conversationId: string; meId?: string }) {
+  const act = useGroupAction(conversationId);
+  const navigate = useNavigate();
+  return (
+    <ConfirmDialog open={open} title="Leave this group?" confirmLabel="Leave"
+                   description="You won't see new messages. You can rejoin if someone invites you."
+                   onClose={onClose}
+                   onConfirm={() => act.mutateAsync({ kind: "remove", userId: meId ?? "" }).then(() => navigate("/messages"))} />
   );
 }

@@ -37,6 +37,8 @@ export type ThreadMessage = {
   myReactions?: string[];
   /** The people a DM's mention tokens name. */
   mentions?: Mentionable[];
+  /** #1203: the server says its author is someone I blocked (collapsed even before my block list loads). */
+  fromBlocked?: boolean;
 };
 
 /** What I send: the reply travels with it, so the pending row shows its quote. */
@@ -265,7 +267,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
   const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(error.message)); });
 
   return (
-    <BlockedContent authorId={message.author?.id} kind="message" listItem>
+    <BlockedContent authorId={message.author?.id} blocked={message.fromBlocked} kind="message" listItem>
       <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine} above={above}
                   actions={draft === null ? {
                     label: `Message from ${mine ? "you" : author}`, author,

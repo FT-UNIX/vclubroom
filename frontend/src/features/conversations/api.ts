@@ -74,6 +74,10 @@ export function useConversationsLive() {
   useTopic<DirectMessage>("/user/queue/conversations", ({ type, payload }) => {
     const id = payload?.conversationId;
     if (type === "conversation.typing") return;               // E40-S01: the open conversation shows it (useConversationTyping)
+    if (type === "conversation.invited") {                    // PF-2 (#1203): a group wants me back; the list's invites ask again
+      void queryClient.invalidateQueries({ queryKey: [...conversationKeys.list, "invites"] });
+      return;
+    }
     if (id && type === "conversation.updated") {             // people or name changed (E27-S03): fetch it again
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     } else if (id) {
@@ -125,7 +129,8 @@ export function useGroupAction(id: string) {
       } else if (action.kind === "rename") {
         await api.PATCH("/api/conversations/{conversationId}", { params: { path: { conversationId: id } }, body: { title: action.title } });
       } else if (action.kind === "add") {
-        await api.POST("/api/conversations/{conversationId}/participants", { params: { path: { conversationId: id } }, body: { userId: action.userId } });
+        // PF-2 (#1203): someone who left is invited back, not added; the answer lists them under `invited`
+        return (await api.POST("/api/conversations/{conversationId}/participants", { params: { path: { conversationId: id } }, body: { userId: action.userId } })).data;
       } else {
         await api.DELETE("/api/conversations/{conversationId}/participants/{userId}", { params: { path: { conversationId: id, userId: action.userId } } });
       }
@@ -225,3 +230,25 @@ export function useSaveMessagingSettings() {
 }
 
 export { conversationKeys } from "./keys";
+
+export type ConversationInvite = components["schemas"]["ConversationInvite"];
+
+/** PF-2 (#1203): groups that want me back ("Ana wants to add you back to Study 02."). */
+export function useConversationInvites(enabled = true) {
+  return useQuery({
+    queryKey: [...conversationKeys.list, "invites"],
+    queryFn: async () => (await api.GET("/api/conversations/invites")).data ?? [],
+    enabled,
+  });
+}
+
+/** Join or No thanks. Declining twice pauses that group's invites for 30 days; whoever invited isn't told. */
+export function useAnswerInvite() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ inviteId, join }: { inviteId: string; join: boolean }) => join
+      ? (await api.POST("/api/conversations/invites/{inviteId}/join", { params: { path: { inviteId } } })).data as Conversation
+      : (await api.POST("/api/conversations/invites/{inviteId}/decline", { params: { path: { inviteId } } }), undefined),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: conversationKeys.list }),
+  });
+}
