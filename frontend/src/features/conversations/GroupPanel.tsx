@@ -70,7 +70,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
               <div className="flex items-center gap-3">
                 <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-lg object-cover" />
                 <Button type="button" variant="outline" size="sm" disabled={act.isPending}
-                        onClick={() => undo.run("picture", { message: "Picture removed.",
+                        onClick={() => undo.run("picture", { message: "Picture removed.", action: "remove the picture",
                           commit: () => act.mutateAsync({ kind: "picture", mediaId: null }) })}>Remove</Button>
               </div>
             )}
@@ -93,7 +93,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 </span>
                 {creator && (
                   <Button variant="ghost" size="sm" disabled={act.isPending}
-                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`,
+                          onClick={() => undo.run(`person:${p.id}`, { message: `${p.displayName ?? p.login} was removed.`, action: "remove them",
                             commit: () => act.mutateAsync({ kind: "remove", userId: p.id ?? "" }) })}>Remove</Button>
                 )}
               </li>
