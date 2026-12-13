@@ -183,6 +183,12 @@ fn an_event_is_scheduled_answered_changed_and_cancelled() {
         assert_eq!(who.body[0]["user"]["id"], member.id.as_str());
         let only_going = owner.browser.get(&format!("/api/events/{event}/attendees?status=GOING")).await;
         assert_eq!(only_going.body.as_array().map(Vec::len), Some(1));
+        // #1334 (VS-1): across a block, the list leaves the person out; the counts stay the same for everyone.
+        member.browser.send(Method::PUT, &format!("/api/me/blocks/{}", owner.id), None).await.status(204);
+        let blocked = owner.browser.get(&format!("/api/events/{event}/attendees?status=GOING")).await;
+        assert_eq!(blocked.body.as_array().map(Vec::len), Some(0), "{}", blocked.body);
+        assert_eq!(owner.browser.get(&format!("/api/events/{event}")).await.body["going"], 1);
+        member.browser.send(Method::DELETE, &format!("/api/me/blocks/{}", owner.id), None).await.status(204);
 
         calendars(member, &club, &event).await;
 
