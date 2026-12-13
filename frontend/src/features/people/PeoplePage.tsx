@@ -130,10 +130,10 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   return (
     <div className="min-w-0 space-y-4">
       {list.length >= SEARCH_FROM && (
-        <label className="flex h-10 max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground focus-within:border-ring">
+        <label className="flex h-10 max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
           <input type="search" aria-label="Find a friend" placeholder="Find a friend" value={query} onChange={(e) => setQuery(e.target.value)}
-                 className="min-w-0 flex-1 bg-transparent text-foreground outline-none" />
+                 className="min-w-0 flex-1 bg-transparent text-foreground outline-hidden placeholder:text-muted-foreground" />
         </label>
       )}
       {shown.length === 0 && <p className="text-sm text-muted-foreground">No friend matches “{query.trim()}”.</p>}

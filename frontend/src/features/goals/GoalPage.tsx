@@ -12,6 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
+import { readOnlyLine } from "./FeaturedGoalStrip";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
@@ -21,7 +22,9 @@ import { toastError } from "@/shared/ui/toastError";
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
   const { goalId = "" } = useParams();
-  const club = useOutletContext<{ slug?: string }>();
+  const club = useOutletContext<{ slug?: string; name?: string; status?: string }>();
+  // GA-1 (R6D-6): an archived club's goals can be read, not ticked, checked in to or changed
+  const clubOpen = !club.status || club.status === "ACTIVE";
   const { data: goal, isPending, isError, error } = useGoal(goalId);
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
@@ -37,7 +40,7 @@ export function GoalPage() {
   const personal = goal.progress === "PERSONAL";
   const total = goal.itemCount ?? 0;
   const done = goal.myDone ?? 0;
-  const writable = !goal.ended;
+  const writable = !goal.ended && clubOpen;
   const canTick = writable && (personal || goal.joined || goal.canManage);
   const onError = (e: Error) => toastError(e, "change the goal");
 
@@ -53,6 +56,7 @@ export function GoalPage() {
           {goal.ended && " · Ended"}
         </p>
         {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
+        {!clubOpen && <p className="text-sm text-muted-foreground">{readOnlyLine(club.name, club.status)}</p>}
         {goal.challenge ? (
           <div className="space-y-2">
             <StreakRow challenge={goal.challenge} />
@@ -110,7 +114,7 @@ export function GoalPage() {
         ))}
       </ol>}
       {goal.challenge && <LeaderboardPanel goal={goal} />}
-      {goal.canManage && (
+      {goal.canManage && clubOpen && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
           {writable && goal.challenge && (
             <Button variant="outline" size="sm" aria-pressed={!!goal.leaderboard}

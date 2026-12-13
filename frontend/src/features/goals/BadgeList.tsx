@@ -18,16 +18,19 @@ const ART: Record<string, BundledImage> = {
   FIRST_FINISH: firstFinish, FINISHER: finisher, EARLY_BIRD: earlyBird, STREAK_7: streak7, STREAK_30: streak30, STREAK_100: streak100,
 };
 
-/** Name and words for a badge, in sentence case; streaks count days or weeks, as their challenge does. */
+/**
+ * Name and words for a badge, in sentence case; streaks count days or weeks, as their challenge does. A club the viewer
+ * may not see comes with no slug, name or goal title (#1092): the words then name no club at all.
+ */
 export function describeBadge(b: Badge): { name: string; says: string } {
-  const club = b.clubName ?? "the club";
+  const club = b.clubName ?? "a club";
   const tier = b.kind?.startsWith("STREAK_") ? Number(b.kind.slice(7)) : 0;
   const unit = b.cadence === "WEEKLY" ? "week" : "day";
   switch (b.kind) {
     case "FIRST_FINISH": return { name: "First finish", says: `Finished a first goal in ${club}` };
     case "FINISHER": return { name: "Finisher", says: `Finished 5 goals in ${club}` };
     case "EARLY_BIRD": return { name: "Early bird", says: b.goalTitle ? `Finished ${b.goalTitle} 3 days early` : "Finished 3 days early" };
-    default: return { name: `${tier}-${unit} streak`, says: `${tier} ${unit}s in a row: ${b.goalTitle ? `${b.goalTitle}, ` : ""}${club}` };
+    default: return { name: `${tier}-${unit} streak`, says: `${tier} ${unit}s in a row${b.clubName ? `: ${b.goalTitle ? `${b.goalTitle}, ` : ""}${b.clubName}` : ""}` };
   }
 }
 
@@ -42,7 +45,10 @@ function Pin({ badge }: { badge: Badge }) {
       </span>
       <span>
         <span className="font-bold">{info.name}</span>
-        <span className="text-muted-foreground"> · <Link to={`/c/${badge.clubSlug}`} className="hover:underline">{badge.clubName}</Link></span>
+        {badge.clubSlug && badge.clubName
+          ? <span className="text-muted-foreground"> · <Link to={`/c/${badge.clubSlug}`} className="hover:underline">{badge.clubName}</Link></span>
+          : !info.says.endsWith(" in a club") && <span className="text-muted-foreground"> · A club badge</span>}
+        {/* F409-3: "Finished 5 goals in a club" already says it */}
         <span className="block text-xs text-muted-foreground">{info.says}</span>
       </span>
     </li>
@@ -57,7 +63,7 @@ export function BadgeList({ userId }: { userId?: string }) {
     <section aria-labelledby="profile-badges" className="space-y-3">
       <h2 id="profile-badges" className="text-lg font-bold">Badges</h2>
       {data.shown === false && <p className="text-xs text-muted-foreground">Only you see these: they're hidden from your profile.</p>}
-      <ul className="grid gap-2 sm:grid-cols-2">{data.badges.map((b) => <Pin key={`${b.clubId}-${b.kind}`} badge={b} />)}</ul>
+      <ul className="grid gap-2 sm:grid-cols-2">{data.badges.map((b, i) => <Pin key={b.clubId ? `${b.clubId}-${b.kind}` : `hidden-${i}`} badge={b} />)}</ul>
     </section>
   );
 }

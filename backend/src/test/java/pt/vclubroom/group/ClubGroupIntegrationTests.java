@@ -133,7 +133,9 @@ class ClubGroupIntegrationTests {
         mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(bob, false)))
             .andExpect(jsonPath("$[0].name").value("Board"))
             .andExpect(jsonPath("$[0].slug").value("board"))
-            .andExpect(jsonPath("$[0].memberCount").value(1));
+            .andExpect(jsonPath("$[0].memberCount").value(1))
+            .andExpect(jsonPath("$[0].mine").value(false));                                  // #1367 (R2C-21)
+        mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(ada, false))).andExpect(jsonPath("$[0].mine").value(true));
         mvc.perform(get("/api/clubs/{id}/groups/{g}/members", clubId, board).with(user(bob, false)))
             .andExpect(jsonPath("$[*].user.displayName", contains("Ada Lopes")));
         mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(UUID.randomUUID(), false)))

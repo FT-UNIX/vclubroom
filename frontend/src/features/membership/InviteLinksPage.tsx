@@ -13,6 +13,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
+import { copyText } from "@/shared/lib/copyText";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
 const EXPIRIES = [
@@ -78,8 +79,8 @@ export function InviteLinksPage() {
         <div role="status" className="space-y-2 rounded-lg border p-3">
           <p className="text-sm font-medium">Your new link (copy it now: it won't be shown again)</p>
           <div className="flex gap-2">
-            <Input readOnly aria-label="New invite link" value={made} onFocus={(event) => event.target.select()} />
-            <Button variant="outline" onClick={() => navigator.clipboard?.writeText(made).then(() => toast.success("Copied."))}>
+            <Input id="new-invite-link" readOnly aria-label="New invite link" value={made} onFocus={(event) => event.target.select()} />
+            <Button variant="outline" onClick={() => void copyText(made, "Link", { select: "new-invite-link" })}>
               <CopyIcon aria-hidden="true" /> Copy
             </Button>
           </div>
