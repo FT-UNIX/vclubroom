@@ -111,7 +111,7 @@ export function ClubLayout() {
       <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
         {showRail && (
           <aside aria-label="Channels" className={cn("hidden min-w-0 md:block", chat && "overflow-y-auto")}>
-            <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} empty={<NoChannels club={club} />} />
+            <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} empty={<NoChannels club={club} compact />} />
           </aside>
         )}
         <section className={cn("min-w-0", chat && FILL)}>

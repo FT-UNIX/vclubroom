@@ -27,4 +27,12 @@ describe("no readable channels (VC-1)", () => {
     expect(screen.getByText("This club's channels are for some groups only. Ask an owner if you should be in one.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("is two quiet lines in the laptop rail, with no button: the header's Join is beside it (FVC-1)", () => {
+    membership.data = { member: false };
+    render(<NoChannels club={club} compact />);
+    expect(screen.getByText("Robot Lab's chat is for members.")).toBeTruthy();
+    expect(screen.getByText("Join to read and write.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
 });
