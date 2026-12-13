@@ -17,6 +17,7 @@ import {
   useTurnOffTwoFactor,
   useTwoFactorStatus,
 } from "./twoFactor";
+import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { logout } from "./logout";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
@@ -183,26 +184,35 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
-/** A recovery code without its dash: ten letters and digits (RecoveryCode.newCode on the server). */
-const RECOVERY_CODE_LENGTH = 10;
-
 function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; left: number; onNewCodes: (codes: string[]) => void }) {
   const [action, setAction] = useState<"codes" | "off" | null>(null);
   const [code, setCode] = useState("");
+  // #1147 (PW-C): the number keypad by default; a recovery code when the phone is lost (#957), the server tells them apart
+  const [recovery, setRecovery] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
   const regenerate = useRegenerateRecoveryCodes();
   const turnOff = useTurnOffTwoFactor();
   const busy = regenerate.isPending || turnOff.isPending;
-  // A code from the app, or a recovery code when the phone is lost (#957): the server tells them apart
-  const compact = code.replace(/[\s-]/g, "");
-  const ready = /^\d{6}$/.test(compact) || compact.length === RECOVERY_CODE_LENGTH;
+  const close = () => { setAction(null); setCode(""); setRecovery(false); setProblem(null); };
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const onError = (error: Error) => toast.error(error.message);
+    if (busy) return;
+    if (!codeReady(code, recovery)) {
+      setProblem(notReadyWords(recovery));
+      field.current?.focus();
+      return;
+    }
+    // a wrong code stays, selected, with the reason under the field (PW-C), never only a toast
+    const onError = (error: Error) => {
+      setProblem(error.message);
+      requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
+    };
     if (action === "codes") {
-      regenerate.mutate(code, { onSuccess: (fresh) => { setAction(null); setCode(""); onNewCodes(fresh); }, onError });
+      regenerate.mutate(code, { onSuccess: (fresh) => { close(); onNewCodes(fresh); }, onError });
     } else {
-      turnOff.mutate(code, { onSuccess: () => { setAction(null); setCode(""); toast.success("Two-factor sign-in is off."); }, onError });
+      turnOff.mutate(code, { onSuccess: () => { close(); toast.success("Two-factor sign-in is off."); }, onError });
     }
   }
 
@@ -221,19 +231,19 @@ function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; lef
         </div>
       ) : (
         <form className="space-y-3" onSubmit={submit}>
-          <Field className="max-w-sm">
-            <FieldLabel htmlFor="two-factor-current">
-              {action === "codes" ? "A code from your app, to make new recovery codes" : "A code from your app, to turn it off"}
-            </FieldLabel>
-            <Input id="two-factor-current" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={16}
-                   autoFocus value={code} aria-describedby="two-factor-current-hint" onChange={(event) => setCode(event.target.value)} />
-            <p id="two-factor-current-hint" className="text-sm text-muted-foreground">Lost your phone? Use one of your recovery codes.</p>
-          </Field>
+          <div className="max-w-sm">
+            <CodeField id="two-factor-current" autoFocus inputRef={field} value={code} error={problem}
+                       onChange={(next) => { setCode(next); setProblem(null); }}
+                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setCode(""); setProblem(null); }}
+                       label={action === "codes" ? "A code from your app, to make new recovery codes" : "A code from your app, to turn it off"}
+                       recoveryLabel={action === "codes" ? "A recovery code, to make new ones" : "A recovery code, to turn it off"} />
+          </div>
           <div className="flex gap-2">
-            <Button type="submit" variant={action === "off" ? "destructive" : "default"} disabled={!ready || busy}>
+            <Button type="submit" variant={action === "off" ? "destructive" : "default"} disabled={busy} focusableWhenDisabled
+                    aria-busy={busy || undefined}>
               {action === "codes" ? "Make new codes" : "Turn off"}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => { setAction(null); setCode(""); }}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={close}>Cancel</Button>
           </div>
         </form>
       )}
