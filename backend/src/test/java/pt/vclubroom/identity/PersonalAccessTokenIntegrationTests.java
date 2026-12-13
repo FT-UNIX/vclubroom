@@ -198,8 +198,9 @@ class PersonalAccessTokenIntegrationTests {
             .andExpect(status().isCreated());
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
             "select count(*) from notification.notifications where recipient_id = ? and title = 'New token “bot” created' "
-                + "and body like 'This happened on % at __:__. If this was you, nothing to do. If it wasn''t you, go to "
-                + "Settings › Security, log out other devices, then change your password.'",
+                + "and link = '/settings/developer#tokens' and body like 'This happened on % at __:__ (Lisbon time). If this was you, "
+                + "nothing to do. If it wasn''t you, delete the token “bot” in Settings › Developer › Tokens, then log out other "
+                + "devices and change your password.'",
             Integer.class, me.id()) == 1);
     }
 
@@ -222,7 +223,7 @@ class PersonalAccessTokenIntegrationTests {
             someone, "OTHER_DEVICES_LOGGED_OUT", null, Instant.parse("2026-12-13T14:05:00Z"), false)));
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
             "select count(*) from notification.notifications where recipient_id = ? and body = ?", Integer.class, someone,
-            "This happened on 13 Dec at 14:05. If this was you, nothing to do. If it wasn't you, go to Settings › Security, "
+            "This happened on 13 Dec at 14:05 (Lisbon time). If this was you, nothing to do. If it wasn't you, go to Settings › Security, "
                 + "log out other devices, then change your 42 password on the intra.") == 1);
     }
 

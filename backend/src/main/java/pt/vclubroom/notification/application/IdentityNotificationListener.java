@@ -38,7 +38,11 @@ class IdentityNotificationListener {
         this.users = users;
         this.day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(zone);
         this.when = DateTimeFormatter.ofPattern("d MMM 'at' HH:mm", Locale.ENGLISH).withZone(zone);
+        this.zoneNote = "Europe/Lisbon".equals(zone.getId()) ? " (Lisbon time)" : " (" + zone.getId() + " time)";
     }
+
+    /** Q396-5: "13 Dec at 14:05 (Lisbon time)". */
+    private final String zoneNote;
 
     @ApplicationModuleListener
     void on(AccessTokenExpiring e) {
@@ -127,12 +131,22 @@ class IdentityNotificationListener {
             case "CALENDAR_FEED_RESET" -> "A new calendar feed link was made";
             default -> "Your account's security settings changed";
         };
+        // Q396-4: undo the thing itself first, then the usual steps; the link goes where that undo is.
+        String undo = switch (e.action()) {
+            case "TOKEN_CREATED" -> "delete the token “" + e.name() + "” in Settings › Developer › Tokens, then log out other devices and change ";
+            case "CALENDAR_FEED_RESET" -> "reset your calendar link in Settings › Calendar, then log out other devices and change ";
+            default -> "go to Settings › Security, log out other devices, then change ";
+        };
+        String link = switch (e.action()) {
+            case "TOKEN_CREATED" -> AppLinks.tokenSettings();                  // Your tokens
+            case "CALENDAR_FEED_RESET" -> AppLinks.calendarSettings();
+            default -> AppLinks.securitySettings();                            // Your sessions
+        };
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
             // Q396-1: the last sentence becomes "If it wasn't, use Wasn't me to secure your account." with #1322 (v1.6.0)
-            "This happened on " + when.format(e.at()) + ". If this was you, nothing to do. If it wasn't you, go to "
-                + "Settings › Security, log out other devices, then change "
+            "This happened on " + when.format(e.at()) + zoneNote + ". If this was you, nothing to do. If it wasn't you, " + undo
                 + (e.hasPassword() ? "your password." : "your 42 password on the intra."),
-            AppLinks.securitySettings(),                                       // Your sessions
+            link,
             Map.of("change", e.action()), "SECURITY_ACTION:" + e.userId() + ":" + e.action() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
