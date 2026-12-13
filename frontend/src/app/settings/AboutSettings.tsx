@@ -39,7 +39,7 @@ export function AboutSettings() {
           </ul>
         </Part>
         <Part id="reload" title="Reload Clubroom">
-          <p className="text-sm text-muted-foreground">Loads Clubroom again, for when something looks stuck. Nothing you've saved is lost.</p>
+          <p className="text-sm text-muted-foreground">Loads Clubroom again, for when something looks stuck. Messages you haven't sent are kept.</p>
           <Button variant="outline" onClick={() => window.location.reload()}><RotateCwIcon aria-hidden="true" /> Reload Clubroom</Button>
         </Part>
       </div>
