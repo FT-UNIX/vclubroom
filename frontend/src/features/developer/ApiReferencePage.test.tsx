@@ -41,10 +41,10 @@ describe("the API reference (#1368, AD-17)", () => {
     expect(screen.getByRole("link", { name: "Settings › Developer" }).getAttribute("href")).toBe("/login?returnTo=%2Fsettings%2Fdeveloper");
 
     const posts = await screen.findByRole("region", { name: "Post" });
-    const links = screen.getByRole("navigation", { name: "On this page" });
-    expect(within(links).getAllByRole("link").map((a) => a.textContent)).toEqual(["Post", "Your account"]);   // A to Z
-    expect(within(links).getByRole("link", { name: "Your account" }).getAttribute("href")).toBe("#area-me-controller");
-    expect(screen.getByText("On this page (2 areas)")).toBeTruthy();                           // phones: folded
+    const [phone, links] = screen.getAllByRole("navigation", { name: "On this page" });   // jsdom applies no CSS: both
+    expect(within(phone!).getByText("On this page (2 areas)")).toBeTruthy();
+    expect(within(links!).getAllByRole("link").map((a) => a.textContent)).toEqual(["Post", "Your account"]);   // A to Z
+    expect(within(links!).getByRole("link", { name: "Your account" }).getAttribute("href")).toBe("#area-me-controller");
     const create = within(posts).getByText("/api/clubs/{clubId}/posts", { selector: "code" }).closest("details")!;
     expect(create.id).toBe("createPost");
     expect(within(create).getByText("POST")).toBeTruthy();

@@ -137,10 +137,12 @@ export function ApiReferencePage() {
       ) : (
         <>
           {/* F1368-2: phones get it folded, with the count; wider screens a list in 2 columns, 3 from 1024 px */}
-          <details className="text-sm sm:hidden">
-            <summary className="cursor-pointer font-semibold">On this page ({areas.length} {areas.length === 1 ? "area" : "areas"})</summary>
-            <AreaLinks areas={areas} className="mt-2 grid gap-1" />
-          </details>
+          <nav aria-label="On this page" className="sm:hidden">   {/* F1368-3: a landmark on phones too */}
+            <details className="text-sm">
+              <summary className="cursor-pointer font-semibold">On this page ({areas.length} {areas.length === 1 ? "area" : "areas"})</summary>
+              <AreaLinks areas={areas} className="mt-2 grid gap-1" />
+            </details>
+          </nav>
           <nav aria-labelledby="on-this-page" className="hidden space-y-2 text-sm sm:block">
             <h2 id="on-this-page" className="font-semibold">On this page</h2>
             <AreaLinks areas={areas} className="grid grid-cols-2 gap-x-4 gap-y-1 lg:grid-cols-3" />
