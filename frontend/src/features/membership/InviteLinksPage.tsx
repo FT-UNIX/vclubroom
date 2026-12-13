@@ -14,6 +14,7 @@ import { type InviteLink, useCreateInviteLink, useInviteLinks, useMyMembership, 
 import { can } from "./can";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
@@ -39,7 +40,9 @@ export function InviteLinksPage() {
   const clubId = club.id ?? "";
   const { data: membership } = useMyMembership(clubId);
   const allowed = can(membership, "MEMBER_APPROVE");
-  const { data: links, isPending } = useInviteLinks(clubId, allowed);
+  const linksQuery = useInviteLinks(clubId, allowed);
+  const links = linksQuery.data;
+  const isPending = linksQuery.isPending;
   const create = useCreateInviteLink(clubId);
   const revoke = useRevokeInviteLink(clubId);
   const [hours, setHours] = useState(168);
@@ -94,7 +97,7 @@ export function InviteLinksPage() {
           </div>
         </div>
       )}
-      {isPending ? <Skeleton className="h-24" /> : !links?.length ? (
+      {isPending ? <Skeleton className="h-24" /> : failedLoad(linksQuery, "invite links", { compact: true }) ?? (!links?.length ? (
         <EmptyState icon={LinkIcon} title="No invite links" description="Links you make appear here, with how often they were used." />
       ) : (
         <ul aria-label="Invite links" className="divide-y rounded-xl border">
@@ -118,7 +121,7 @@ export function InviteLinksPage() {
             );
           })}
         </ul>
-      )}
+      ))}
       <ConfirmDialog open={revoking !== null} title="Revoke this invite link?"
                      description="It stops working at once. People who joined through it stay members."
                      confirmLabel="Revoke" onConfirm={() => revoke.mutateAsync(revoking?.id ?? "")} onClose={() => setRevoking(null)} />

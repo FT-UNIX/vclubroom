@@ -19,6 +19,7 @@ export function GroupPicker({ clubId, value, onChange, label = "Groups", readers
 }) {
   const { data: clubGroups } = useClubGroups(clubId);
   const { data: membership } = useMyMembership(clubId);
+  // load-state: picker options
   const { data: campusGroups = [] } = useCampusGroups();
   const [filter, setFilter] = useState("");
   if (!clubGroups) return null;

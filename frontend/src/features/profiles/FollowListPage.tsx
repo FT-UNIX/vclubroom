@@ -21,6 +21,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 const PAGE = 30;
 
@@ -30,9 +31,13 @@ const PAGE = 30;
 export function FollowListPage({ kind }: { kind: "followers" | "following" }) {
   const { login = "" } = useParams();
   const { data: me } = useMe();
-  const { data: profile, isPending: loadingProfile, error: profileError } = useProfile(login);
+  const profileQuery = useProfile(login);
+  const { data: profile, isPending: loadingProfile, error: profileError } = profileQuery;
   const person = profile?.person;
   if (loadingProfile) return <Skeleton className="h-48" />;
+  // EO-28: a failure that isn't a 404 never reads as "Nobody by that name"
+  const failed = profileError instanceof ApiError && profileError.status === 404 ? null : failedLoad(profileQuery, "this profile");
+  if (failed) return failed;
   if (profileError instanceof ApiError && profileError.status === 404 || !person?.id) {
     return <NotFoundState pageTitle="Nobody by that name" icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
   }

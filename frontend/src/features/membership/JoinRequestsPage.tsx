@@ -11,6 +11,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembership } from "./api";
 import { can } from "./can";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
@@ -20,13 +21,18 @@ import { NotFoundState } from "@/shared/ui/NotFoundState";
 export function JoinRequestsPage() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
   const allowed = can(membership, "MEMBER_APPROVE");
-  const { data: requests } = useJoinRequests(clubId, allowed);
+  const requestsQuery = useJoinRequests(clubId, allowed);
+  const requests = requestsQuery.data;
   // One mutation for the whole page: it stays mounted while the decided card disappears, so the toasts still run.
   const decide = useDecideJoinRequest(clubId);
   const undo = useUndoable();                                   // E57-S03: declining offers Undo
 
+  // EO-38, IV2-1: a failed load says so with Try again; never a spinner forever, never "No pending requests"
+  const failed = failedLoad([membershipQuery, requestsQuery], "join requests");
+  if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
     // F1079-4 (as F368-4, NX-3): club settings pages someone can't use read as not available

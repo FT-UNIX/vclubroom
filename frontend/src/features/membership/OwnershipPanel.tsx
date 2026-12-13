@@ -16,6 +16,7 @@ import {
 } from "./api";
 import { UserPicker } from "./UserPicker";
 import { PersonLink } from "@/shared/ui/PersonLink";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * Club settings › Ownership (owners only, 08-frontend §9.3): the owners, inviting a co-owner or transferring
@@ -25,9 +26,14 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 export function OwnershipPanel() {
   const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
-  const { data: summary } = useMemberSummary(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
+  const summaryQuery = useMemberSummary(clubId);
+  const summary = summaryQuery.data;
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([membershipQuery, summaryQuery], "ownership");
+  if (failed) return failed;
   if (!membership || !summary) return <FullPageSpinner />;
   if (!membership.owner) {
     return <EmptyState icon={LockIcon} title="Only owners manage ownership" />;
@@ -120,6 +126,7 @@ function InviteOwner({ clubId }: { clubId: string }) {
 }
 
 function PendingInvitations({ clubId }: { clubId: string }) {
+  // load-state: a strip shown only when something waits
   const { data: invitations = [] } = useClubInvitations(clubId);
   // One mutation for the list: it stays mounted while the revoked row disappears, so the toast still runs.
   const revoke = useRevokeInvitation(clubId);

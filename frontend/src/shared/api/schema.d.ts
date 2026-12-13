@@ -1979,6 +1979,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/clubs/{clubId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description #1206 (CM2-7): reopen an archived club within 30 days, same owners and era. 422 CLUB_NOT_ARCHIVED, CLUB_RESTORE_TOO_LATE. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody: { content: { "application/json": { /** @description #1206: required, for the audit log */ reason: string } } };
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ClubResponse"] };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/clubs/{clubId}/archive-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description #1206: what archiving ends or closes, as of now (admins only). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: { clubId: string };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": components["schemas"]["ArchivePreview"] };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/clubs/{clubId}/archive": {
         parameters: {
             query?: never;
@@ -4046,6 +4108,14 @@ export interface components {
             /** Format: date-time */
             blockedAt?: string;
         };
+        ArchivePreview: {
+            members?: number;
+            futureEvents?: number;
+            runningGoals?: number;
+            pendingRequests?: number;
+            pendingInvitations?: number;
+            activeInviteLinks?: number;
+        };
         PublishRequest: {
             /** Format: int32 */
             baseVersion: number;
@@ -5371,6 +5441,8 @@ export interface components {
             owner?: boolean;
             shared?: boolean;
             avatarUrl?: string;
+            /** #1206: an archived club, listed on my own profile only. */
+            archived?: boolean;
         };
         UserProfile: {
             fortyTwoLogin?: string;
