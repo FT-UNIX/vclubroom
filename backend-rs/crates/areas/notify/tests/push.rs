@@ -212,7 +212,8 @@ async fn message_text_can_stay_off_the_lock_screen() {
     push::save_settings(&mut c, ana, change(false, push::ZoneChange::Keep)).await.unwrap();
     // #1325 (TZ-1): a zone is kept until changed; leaving it out keeps it, null brings back Lisbon's.
     assert_eq!(push::settings(&mut c, ana).await.unwrap().time_zone, None, "Lisbon by default");
-    let tokyo = push::save_settings(&mut c, ana, change(false, push::ZoneChange::Set("Asia/Tokyo".into()))).await.unwrap();
+    let tokyo =
+        push::save_settings(&mut c, ana, change(false, push::ZoneChange::Set("Asia/Tokyo".into()))).await.unwrap();
     assert_eq!(tokyo.time_zone.as_deref(), Some("Asia/Tokyo"));
     let kept = push::save_settings(&mut c, ana, change(false, push::ZoneChange::Keep)).await.unwrap();
     assert_eq!(kept.time_zone.as_deref(), Some("Asia/Tokyo"), "left out: kept");

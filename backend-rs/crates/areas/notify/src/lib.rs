@@ -181,16 +181,17 @@ async fn my_settings(State(state): State<AppState>, Me(me): Me) -> Result<Json<p
 async fn save_settings(
     State(state): State<AppState>,
     Me(me): Me,
-    Body(new): Body<push::SettingsChange>,
+    Body(mut new): Body<push::SettingsChange>,
 ) -> Result<Json<push::Settings>, ApiProblem> {
-    if let push::ZoneChange::Set(zone) = &new.time_zone
-        && !push::known_zone(zone)
-    {
-        return Err(Problem::validation_failed(vec![domain::problem::FieldError {
-            field: "timeZone".into(),
-            message: "must be a time zone, like Europe/Lisbon".into(),
-        }])
-        .into());
+    if let push::ZoneChange::Set(zone) = &new.time_zone {
+        let Some(canonical) = push::canonical_zone(zone) else {
+            return Err(Problem::validation_failed(vec![domain::problem::FieldError {
+                field: "timeZone".into(),
+                message: "must be a time zone, like Europe/Lisbon".into(),
+            }])
+            .into());
+        };
+        new.time_zone = push::ZoneChange::Set(canonical);
     }
     let mut conn = state.pool.acquire().await?;
     Ok(Json(push::save_settings(&mut conn, me.0, new).await?))

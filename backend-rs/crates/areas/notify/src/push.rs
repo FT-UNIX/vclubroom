@@ -269,7 +269,17 @@ impl<'de> Deserialize<'de> for ZoneChange {
 /// Whether `zone` is a time zone the tz database knows (`Europe/Lisbon`).
 #[must_use]
 pub fn known_zone(zone: &str) -> bool {
-    !zone.is_empty() && zone.len() <= 64 && jiff::tz::TimeZone::get(zone).is_ok()
+    canonical_zone(zone).is_some()
+}
+
+/// TZ-3: the tz database's own spelling of a zone it knows (`america/NEW_YORK` → `America/New_York`), so every device
+/// reads one name; `None` for anything else, or past 64 characters.
+#[must_use]
+pub fn canonical_zone(zone: &str) -> Option<String> {
+    if zone.is_empty() || zone.len() > 64 {
+        return None;
+    }
+    jiff::tz::TimeZone::get(zone).ok()?.iana_name().map(str::to_owned)
 }
 
 /// # Errors
@@ -284,7 +294,7 @@ pub async fn settings(conn: &mut PgConnection, me: Uuid) -> Result<Settings, sql
     }))
 }
 
-/// Saves a change (the zone already checked with [`known_zone`]).
+/// Saves a change (the zone already checked and spelled by [`canonical_zone`]).
 ///
 /// # Errors
 /// A database error.
@@ -759,6 +769,15 @@ async fn listen(pool: &PgPool) -> Option<PgListener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zones_are_stored_in_the_databases_spelling() {
+        assert_eq!(canonical_zone("america/NEW_YORK").as_deref(), Some("America/New_York"));
+        assert_eq!(canonical_zone("Europe/Lisbon").as_deref(), Some("Europe/Lisbon"));
+        assert_eq!(canonical_zone("Mars/Olympus"), None);
+        assert_eq!(canonical_zone(""), None);
+        assert_eq!(canonical_zone(&"A".repeat(65)), None);
+    }
 
     #[test]
     fn a_left_out_zone_is_kept_and_null_resets_it() {
