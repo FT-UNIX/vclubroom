@@ -10,7 +10,11 @@ import pt.vclubroom.space.domain.AccessRule;
 import pt.vclubroom.space.domain.Space;
 import pt.vclubroom.space.persistence.SpaceRepository;
 
-/** R-07: every approved club starts with a usable space. Idempotent (events are delivered at least once). */
+/**
+ * R-07: every approved club starts with a usable space. Idempotent (events are delivered at least once). #1350 (U-288):
+ * General follows the join setting at approval: an open club's is for everyone, any other's for members. Later changes
+ * to the join setting leave it alone.
+ */
 @Component
 class DefaultSpaceProvisioner {
 
@@ -28,8 +32,9 @@ class DefaultSpaceProvisioner {
             return;                                                        // already processed
         }
         Instant now = clock.instant();
+        boolean open = event.joinPolicy() == null || event.joinPolicy() == pt.vclubroom.club.api.JoinPolicy.OPEN;
         Space general = Space.create(event.clubId(), "General", "Everything about " + event.name(), 0,
-            AccessRule.publicRule(), AccessRule.clubMembers(), now);
+            open ? AccessRule.publicRule() : AccessRule.clubMembers(), AccessRule.clubMembers(), now);
         general.addChannel(ChannelType.FORUM, "Posts", now);
         general.addChannel(ChannelType.CHAT, "Lounge", now);
         spaces.save(general);

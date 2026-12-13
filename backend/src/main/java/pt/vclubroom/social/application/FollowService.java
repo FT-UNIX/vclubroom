@@ -61,12 +61,18 @@ public class FollowService implements Follows {
 
     @Transactional(readOnly = true)
     public FollowStats stats(UUID me, UUID them) {
-        var p = new MapSqlParameterSource("me", me).addValue("them", them);
+        Set<UUID> hidden = new HashSet<>(blocks.blockedBy(me));
+        hidden.addAll(blocks.blockersOf(me));
+        var p = new MapSqlParameterSource("me", me).addValue("them", them).addValue("viewer", me).addValue("hidden", array(hidden));
         boolean visible = canSeeLists(me, them);
+        // #1351 (PV-1): the counts are the lists' totals: no one blocked either way, no one whose lists hide them from me.
         return jdbc.queryForObject("""
-            select (select count(*) from social.follows where followee_id = :them) as followers,
-                   (select count(*) from social.follows where follower_id = :them) as following,
-                   exists (select 1 from social.follows where follower_id = :me and followee_id = :them) as mine""", p,
+            select (select count(*) from social.follows f where f.followee_id = :them
+                      and not f.follower_id = any(cast(:hidden as uuid[])) and %s) as followers,
+                   (select count(*) from social.follows f where f.follower_id = :them
+                      and not f.followee_id = any(cast(:hidden as uuid[])) and %s) as following,
+                   exists (select 1 from social.follows where follower_id = :me and followee_id = :them) as mine"""
+                .formatted(listsShown("f.follower_id"), listsShown("f.followee_id")), p,
             (rs, n) -> new FollowStats(visible ? rs.getLong("followers") : null, visible ? rs.getLong("following") : null,
                 rs.getBoolean("mine"), visible));
     }
@@ -76,12 +82,14 @@ public class FollowService implements Follows {
 
     /**
      * E42-S07: someone's followers (followers = true) or who they follow, newest first, 30 at a time from before (the
-     * last page's nextBefore), filtered by name or handle. People blocked either way with the viewer never show. Paged,
-     * filtered and searched in SQL (#513).
+     * last page's nextBefore), filtered by name or handle. People blocked either way with the viewer never show, and
+     * neither does anyone whose own lists are hidden from the viewer (#1351, PV-1), in the rows and the total. A block
+     * between viewer and owner just leaves the pair out, never USER_NOT_FOUND (PV-2). Paged, filtered and searched in
+     * SQL (#513).
      */
     @Transactional(readOnly = true)
     public FollowList list(UUID viewer, UUID owner, boolean followers, String before, String query) {
-        if (users.findById(owner).isEmpty() || (!viewer.equals(owner) && blocks.eitherBlocked(viewer, owner))) {
+        if (users.findById(owner).isEmpty()) {
             throw new NotFoundException("USER_NOT_FOUND", "User not found");
         }
         if (!canSeeLists(viewer, owner)) {
@@ -92,18 +100,19 @@ public class FollowService implements Follows {
         Set<UUID> hidden = new HashSet<>(blocks.blockedBy(viewer));
         hidden.addAll(blocks.blockersOf(viewer));
         String q = query == null ? "" : query.strip();
-        var p = new MapSqlParameterSource("owner", owner).addValue("hidden", array(hidden))
+        var p = new MapSqlParameterSource("owner", owner).addValue("hidden", array(hidden)).addValue("viewer", viewer)
             .addValue("searching", !q.isEmpty())
             .addValue("matching", array(q.isEmpty() ? Set.of() : users.idsMatching(q)));
-        String where = "where " + side + " = :owner"
-            + " and not " + person + " = any(cast(:hidden as uuid[]))"
-            + " and (not :searching or " + person + " = any(cast(:matching as uuid[])))";
-        int total = jdbc.queryForObject("select count(*) from social.follows " + where, p, Integer.class);
+        String where = "where f." + side + " = :owner"
+            + " and not f." + person + " = any(cast(:hidden as uuid[]))"
+            + " and (not :searching or f." + person + " = any(cast(:matching as uuid[])))"
+            + " and " + listsShown("f." + person);
+        int total = jdbc.queryForObject("select count(*) from social.follows f " + where, p, Integer.class);
         Row after = parse(before);
         p.addValue("at", after == null ? null : Timestamp.from(after.since())).addValue("person", after == null ? null : after.person());
-        List<Row> rows = jdbc.query("select " + person + " as person, created_at from social.follows " + where
-                + " and (cast(:at as timestamptz) is null or (created_at, " + person + ") < (cast(:at as timestamptz), cast(:person as uuid)))"
-                + " order by created_at desc, " + person + " desc limit " + (PAGE + 1),
+        List<Row> rows = jdbc.query("select f." + person + " as person, f.created_at from social.follows f " + where
+                + " and (cast(:at as timestamptz) is null or (f.created_at, f." + person + ") < (cast(:at as timestamptz), cast(:person as uuid)))"
+                + " order by f.created_at desc, f." + person + " desc limit " + (PAGE + 1),
             p, (rs, n) -> new Row(rs.getObject("person", UUID.class), rs.getTimestamp("created_at").toInstant()));
         List<Row> page = rows.subList(0, Math.min(PAGE, rows.size()));
         Map<UUID, UserSummary> people = users.findByIds(page.stream().map(Row::person).toList());
@@ -173,6 +182,17 @@ public class FollowService implements Follows {
     }
 
     /** Me always; others as the owner chose: everyone, the people the owner follows, or nobody. Admins are no exception. */
+    /**
+     * #1351 (PV-1): whether the person in column (someone in a list) lets :viewer see their follows: the viewer
+     * themselves, EVERYONE (or no choice), or FOLLOWED when they follow the viewer. ONLY_ME hides them from others.
+     */
+    static String listsShown(String column) {
+        return "(" + column + " = :viewer or coalesce((select fp.list_visibility from social.follow_privacy fp where fp.user_id = "
+            + column + "), 'EVERYONE') = 'EVERYONE' or (coalesce((select fp.list_visibility from social.follow_privacy fp where"
+            + " fp.user_id = " + column + "), 'EVERYONE') = 'FOLLOWED' and exists (select 1 from social.follows fv where"
+            + " fv.follower_id = " + column + " and fv.followee_id = :viewer)))";
+    }
+
     boolean canSeeLists(UUID viewer, UUID owner) {
         if (viewer.equals(owner)) {
             return true;

@@ -27,7 +27,7 @@ describe("RsvpButtons", () => {
     fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
     const going = await screen.findByRole("button", { name: "Going, 3" });
     expect(going.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Interested, 1" }));   // ignored while saving
+    fireEvent.click(screen.getByRole("button", { name: "Maybe, 1" }));         // ignored while saving
     expect(api.PUT).toHaveBeenCalledOnce();
     fail({ error: { detail: "Answers are closed." } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-pressed")).toBe("false"));
@@ -40,7 +40,7 @@ describe("RsvpButtons", () => {
 
     const going = screen.getByRole("button", { name: "Going, 2" });
     expect(going.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("button", { name: "Interested, 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Maybe, 1" })).toBeTruthy();
     fireEvent.click(going);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/events/{eventId}/rsvp",
       { params: { path: { eventId: "e1" } }, body: { status: "GOING" } }));
@@ -51,6 +51,30 @@ describe("RsvpButtons", () => {
     expect(mine.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(mine);
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/events/{eventId}/rsvp", { params: { path: { eventId: "e1" } } }));
+  });
+
+  it("uses Going, Maybe and Can't go, and says what Maybe and Can't go mean once chosen (#1260)", () => {
+    renderButtons({ ...blitz, myRsvp: "INTERESTED" });
+    expect(screen.getByRole("button", { name: "Can't go" })).toBeTruthy();
+    expect(screen.getByText("You might go.")).toBeTruthy();
+    const maybe = screen.getByRole("button", { pressed: true });                       // F381-1: the answer reads its meaning
+    expect(document.getElementById(maybe.getAttribute("aria-describedby") ?? "")?.textContent).toBe("You might go.");
+    cleanup();
+    renderButtons({ ...blitz, myRsvp: "NOT_GOING" });
+    expect(screen.getByText("You can't go.")).toBeTruthy();
+    expect(screen.queryByText(/Interested|Not going/)).toBeNull();
+  });
+
+  it("says the meaning in one polite region that is replaced, never stacked (KA-1)", () => {
+    const client = new QueryClient();
+    const { rerender } = render(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "INTERESTED" }} /></QueryClientProvider>);
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("You might go.");
+    rerender(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "NOT_GOING" }} /></QueryClientProvider>);
+    expect(screen.getAllByRole("status")).toEqual([region]);                                      // the same element
+    expect(region.textContent).toBe("You can't go.");
+    rerender(<QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp: "GOING" }} /></QueryClientProvider>);
+    expect(region.textContent).toBe("");
   });
 
   it("is closed once the event is over", () => {

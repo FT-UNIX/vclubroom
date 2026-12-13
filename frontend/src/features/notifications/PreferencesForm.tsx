@@ -38,7 +38,7 @@ function areaOf(p: Preference): PreferenceGroup {
   const t = p.type ?? "";
   if (t.startsWith("EVENT_")) return "EVENTS";
   if (t.startsWith("GOAL_")) return "GOALS";
-  if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION") return "MESSAGES";
+  if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
   if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
   return "CLUBS";

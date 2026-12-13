@@ -127,6 +127,19 @@ public class MemberQueryService {
     }
 
     /** My clubs, by name, with my roles in each. */
+    /** #1369: my join requests still waiting, newest first, for clubs that still exist. */
+    @Transactional(readOnly = true)
+    public List<MyJoinRequest> myPendingJoinRequests(Actor actor) {
+        List<pt.vclubroom.membership.domain.JoinRequest> mine = joinRequests.findByUserIdAndStatusOrderByCreatedAtDesc(
+            actor.userId(), pt.vclubroom.membership.domain.JoinRequestStatus.PENDING);
+        Map<UUID, ClubSnapshot> clubById = clubs.findByIds(mine.stream().map(pt.vclubroom.membership.domain.JoinRequest::clubId).toList());
+        Map<UUID, String> pictures = clubs.avatarUrls(clubById.keySet());
+        return mine.stream().filter(r -> clubById.containsKey(r.clubId())).map(r -> {
+            ClubSnapshot club = clubById.get(r.clubId());
+            return new MyJoinRequest(r.id(), club.id(), club.slug(), club.name(), pictures.get(club.id()), r.createdAt());
+        }).toList();
+    }
+
     public List<MyClubMembership> myMemberships(Actor actor) {
         List<Membership> mine = memberships.findActiveOfUser(actor.userId());
         Map<UUID, ClubSnapshot> clubById = clubs.findByIds(mine.stream().map(Membership::clubId).toList());
