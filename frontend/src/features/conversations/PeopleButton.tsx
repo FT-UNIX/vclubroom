@@ -18,8 +18,8 @@ export function PeopleButton() {
     <Link to={waiting > 0 ? "/people/requests" : "/people"} onClick={forgetPeopleMovedHint}
           aria-label={waiting > 0 ? `People, ${friendRequests(waiting)}` : "People"}
           className={cn(
-            "relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-muted-foreground px-3 text-sm font-semibold outline-none sm:hidden",
-            "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 @max-[20.5rem]:w-11 @max-[20.5rem]:justify-center @max-[20.5rem]:px-0",
+            "relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-muted-foreground px-3 text-sm font-semibold outline-hidden sm:hidden",
+            "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring @max-[20.5rem]:w-11 @max-[20.5rem]:justify-center @max-[20.5rem]:px-0",
           )}>
       <UsersIcon aria-hidden="true" className="size-[1.125rem] shrink-0" />
       <span className="@max-[20.5rem]:hidden">People</span>
