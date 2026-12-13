@@ -110,7 +110,7 @@ describe("PreferencesForm", () => {
     await expandAll();
 
     expect(await screen.findByText("Someone asks for a new club", {}, { timeout: 3000 })).toBeTruthy();
-    expect((await toggle("A club I asked for is not approved: email")).getAttribute("aria-checked")).toBe("false");
+    expect((await toggle("A club I asked for isn't approved: email")).getAttribute("aria-checked")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Restore the defaults" }));
 
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-preferences",

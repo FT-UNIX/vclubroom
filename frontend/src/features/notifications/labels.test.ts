@@ -26,9 +26,9 @@ describe("notification labels (#1149, NT-6)", () => {
     expect(types.filter((type) => !LABELS[type]?.label)).toEqual([]);
   });
 
-  it("uses NT-6's words for the 42 login and the Clubroom name", () => {
-    expect(LABELS.FT_LOGIN_HIDDEN_BY_ADMIN?.label).toBe("An admin hid your 42 login");
-    expect(LABELS.FT_LOGIN_SHOWN_AGAIN?.label).toBe("Your 42 login shows again");
-    expect(LABELS.CLUBROOM_NAME_ASSIGNED?.label).toBe("You got a Clubroom name");
+  it("uses the I-and-my voice for the 42 login and the Clubroom name (WQ-12)", () => {
+    expect(LABELS.FT_LOGIN_HIDDEN_BY_ADMIN?.label).toBe("An admin hides my 42 login");
+    expect(LABELS.FT_LOGIN_SHOWN_AGAIN?.label).toBe("My 42 login shows again");
+    expect(LABELS.CLUBROOM_NAME_ASSIGNED?.label).toBe("I get a Clubroom name");
   });
 });
