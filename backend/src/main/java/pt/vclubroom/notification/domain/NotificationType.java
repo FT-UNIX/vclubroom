@@ -49,7 +49,8 @@ public enum NotificationType {
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
     GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
     CLUB_MEMBERSHIP_REMOVED(true, true),                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
-    FORTY_TWO_APP_REJECTED(true, true);         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    FORTY_TWO_APP_REJECTED(true, true),         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
+    CALENDAR_LINK_CHANGED(true, false);         // R9V-6: a calendar link an app might have made was replaced (#1246)
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;

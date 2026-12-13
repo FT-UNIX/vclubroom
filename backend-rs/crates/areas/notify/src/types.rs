@@ -77,6 +77,7 @@ types! {
     GroupRemoved = (true, false),
     ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
+    CalendarLinkChanged = (true, false), // R9V-6 (#1246): a calendar link an app might have made was replaced
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -164,7 +165,8 @@ impl Type {
             | Self::FtLoginShownAgain
             | Self::FtLoginHiddenByAdmin
             | Self::FtLoginShownByAdmin
-            | Self::ProfilePictureRemoved => Group::Account,
+            | Self::ProfilePictureRemoved
+            | Self::CalendarLinkChanged => Group::Account,
             // #1363: the 42 app notice is about Clubroom itself, for its admins (and locked, so never in the form).
             Self::ClubCreationSubmitted
             | Self::ClubRevivalRequested
@@ -331,7 +333,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 48);
+        assert_eq!(Type::ALL.len(), 49);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -353,6 +355,7 @@ mod tests {
         assert_eq!(Type::AccountMerged.group(), Group::Account);
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
+        assert_eq!(Type::CalendarLinkChanged.group(), Group::Account);
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
         assert!(!Type::TwoFactorLockouts.shown_to(false, true) && Type::TwoFactorLockouts.shown_to(true, false));
         assert!(Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));

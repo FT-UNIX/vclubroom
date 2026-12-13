@@ -231,6 +231,7 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::GroupInvited
         | Type::GroupRemoved
         | Type::FortyTwoAppRejected // #1363: an admin notice, never pushed
+        | Type::CalendarLinkChanged // R9V-6: Clubroom's own words
         | Type::ClubMembershipRemoved => Said::Keep, // #1142: told in the bell and by email, never pushed
     })
 }

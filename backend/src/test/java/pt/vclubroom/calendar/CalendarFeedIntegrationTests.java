@@ -159,4 +159,25 @@ class CalendarFeedIntegrationTests {
         tx.executeWithoutResult(s -> users.findById(member.id()).orElseThrow().disable(Instant.now()));
         mvc.perform(get(path(url))).andExpect(status().isNotFound());
     }
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** R9V-6: the one-off migration drops the feed of anyone who has had a token or app with events:write, and says so. */
+    @Test
+    void aFeedAnAppMightHaveMadeIsReplacedOnce() throws Exception {
+        String url = createFeed();
+        jdbc.update("""
+            insert into identity.personal_access_tokens (id, user_id, name, token_hash, last_four, scopes, created_at, revoked_at)
+            values (?, ?, 'Robot Planner', ?, 'abcd', 'events:read events:write', now(), now())""",
+            UUID.randomUUID(), member.id(), "hash-" + UUID.randomUUID());
+        String migration = new String(getClass().getResourceAsStream(
+            "/db/migration/calendar/V202612142600__calendar_rotate_app_made_feeds.sql").readAllBytes(),
+            java.nio.charset.StandardCharsets.UTF_8);
+        jdbc.execute(migration);
+        mvc.perform(get(path(url))).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("""
+            select title from notification.notifications where recipient_id = ? and type = 'CALENDAR_LINK_CHANGED'""",
+            String.class, member.id())).isEqualTo("Your calendar link changed. Subscribe again from Settings › Calendar.");
+    }
 }
