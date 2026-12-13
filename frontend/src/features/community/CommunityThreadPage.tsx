@@ -8,10 +8,12 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useCommunityThread } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 
 /** /community/posts/:postId (E32-S01): a post, its replies oldest first, and a reply box. */
 export function CommunityThreadPage() {
   const { postId = "" } = useParams();
+  useClearPushTag(postId ? `post:${postId}` : undefined);      // PE-3: the post's own page clears its pushes too
   const { data, isPending, isError, error } = useCommunityThread(postId);
   usePageTitle(!isPending && (isError || !data?.post) ? "Post not found" : "Community post");
   return (

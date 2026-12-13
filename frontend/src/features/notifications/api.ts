@@ -4,6 +4,7 @@ import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { useAsServerRendered } from "@/shared/api/serverSeeds";
 import { notificationKeys } from "./keys";
+import { clearAllPushes } from "@/shared/lib/clearAllPushes";
 
 export type Notification = components["schemas"]["NotificationView"];
 
@@ -51,7 +52,10 @@ export function useMarkAllRead() {
     mutationFn: async () => {
       await api.POST("/api/notifications/read-all");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+    onSuccess: () => {
+      clearAllPushes();                                         // PE-2: and off the lock screen too
+      return queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+    },
   });
 }
 
