@@ -58,7 +58,9 @@ impl Refusal {
             Self::KindInvalid => {
                 (400, "GOAL_KIND_INVALID", "Pick what kind of goal this is: milestones, a checklist or a challenge.")
             }
-            Self::CadenceInvalid => (400, "GOAL_CADENCE_INVALID", "Pick how often people check in: daily or weekly."),
+            Self::CadenceInvalid => {
+                (400, "GOAL_CADENCE_INVALID", "Pick how often people check in: every day or every week.")
+            }
             Self::ProgressInvalid => (400, "GOAL_PROGRESS_INVALID", "Progress is personal or shared."),
             Self::Items => (400, "GOAL_ITEMS", "A goal has 1 to 50 items."),
             Self::ItemTitle => (400, "GOAL_ITEM_TITLE", "Each item needs a title of up to 160 characters."),

@@ -98,7 +98,7 @@ public class GoalService {
         boolean challenge = "CHALLENGE".equals(kind);
         String cadence = challenge ? (request.cadence() == null ? "DAILY" : request.cadence()) : null;
         if (challenge && !Set.of("DAILY", "WEEKLY").contains(cadence)) {
-            throw new InvalidRequestException("GOAL_CADENCE_INVALID", "Pick how often people check in: daily or weekly.");
+            throw new InvalidRequestException("GOAL_CADENCE_INVALID", "Pick how often people check in: every day or every week.");
         }
         if (challenge) {
             progress = "PERSONAL";                                  // everyone keeps their own streak
