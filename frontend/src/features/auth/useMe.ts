@@ -60,8 +60,11 @@ export function useMe() {
  */
 export function useWhoAmI() {
   const query = useMe();
-  const trouble = query.failureCount > 0 && isTransient(query.failureReason ?? query.error);
+  const reason = query.failureReason ?? query.error;
+  const trouble = query.failureCount > 0 && isTransient(reason);
+  // F432-2: a 503 is the server saying it's being updated
+  const updating = trouble && reason instanceof ApiError && reason.status === 503;
   const me = query.data;
   const state = me ? "person" as const : me === null ? "loggedOut" as const : trouble || query.isError ? "unknown" as const : "loading" as const;
-  return { me: me ?? null, state, trouble, retry: () => void query.refetch() };
+  return { me: me ?? null, state, trouble, updating, retry: () => void query.refetch() };
 }
