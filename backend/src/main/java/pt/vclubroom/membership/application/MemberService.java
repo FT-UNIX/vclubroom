@@ -73,6 +73,13 @@ public class MemberService {
      * so the member cannot become an owner in between. Nor are members who hold a permission you lack (BR-14b).
      */
     @Transactional
+    /** #1079: removing yourself would end as a removal (its notice, no invite links); leaving is the way out. */
+    private static void refuseSelf(Actor actor, UUID userId) {
+        if (actor.userId().equals(userId)) {
+            throw new ForbiddenException("CANNOT_REMOVE_SELF", "You can't remove yourself. To leave, use Leave club in the club's menu.");
+        }
+    }
+
     public void remove(Actor actor, UUID clubId, UUID userId) {
         remove(actor, clubId, userId, null, null);
     }
@@ -81,6 +88,7 @@ public class MemberService {
     @Transactional
     public void remove(Actor actor, UUID clubId, UUID userId, String reason, String note) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);   // CLUB_NOT_ACTIVE / PERMISSION_DENIED
+        refuseSelf(actor, userId);
         Membership member = memberships.findActive(clubId, userId)
             .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND", "This person is not a member of the club."));
         ensureRemovable(actor, clubId, userId);
@@ -94,9 +102,7 @@ public class MemberService {
     @Transactional
     public void removeAndBlock(Actor actor, UUID clubId, UUID userId, String reason, String note) {
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);
-        if (actor.userId().equals(userId)) {
-            throw new ForbiddenException("CANNOT_BLOCK_SELF", "You can't remove yourself this way. Leave the club instead.");
-        }
+        refuseSelf(actor, userId);
         ensureRemovable(actor, clubId, userId);
         // As lifting it (CB-3): blocking again would make the block yours, so it takes the rank of whoever blocked them.
         Optional<ClubBlocks.Block> existing = blocks.find(clubId, userId);

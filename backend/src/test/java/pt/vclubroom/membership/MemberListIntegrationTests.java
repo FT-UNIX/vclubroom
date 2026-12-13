@@ -146,7 +146,7 @@ class MemberListIntegrationTests {
             String.class, clubId, carol)).isEqualTo("REMOVED");
         remove(founder, carol).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
 
-        remove(founder, founder).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_OWNER"));
+        remove(founder, founder).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_SELF"));
         remove(admin, founder).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_OWNER"));
         members(founder, "").andExpect(jsonPath("$.items[*].displayName", contains("Ada Founder", "Bob Martins")));
     }
@@ -214,6 +214,18 @@ class MemberListIntegrationTests {
     private void give(UUID who, String roleId) throws Exception {
         send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/clubs/{id}/members/{userId}/roles", clubId, who),
             founder, "{\"roleIds\":[\"" + roleId + "\"]}").andExpect(status().is2xxSuccessful());
+    }
+
+    /** #1079: a moderator can't remove or block themself (it would end as a removal); leaving is the way out. */
+    @Test
+    void nobodyRemovesThemself() throws Exception {
+        give(bob, role("Helpers", "\"MEMBER_REMOVE\""));
+        remove(bob, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_SELF"))
+            .andExpect(jsonPath("$.detail").value("You can't remove yourself. To leave, use Leave club in the club's menu."));
+        block(bob, bob, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_SELF"));
+        assertThat(authorization.activeMemberIds(clubId)).contains(bob);
+        assertThat(jdbc.queryForObject("select count(*) from membership.club_blocks where club_id = ? and user_id = ?",
+            Integer.class, clubId, bob)).isZero();
     }
 
     /** CB-1: a request waiting when someone is blocked ends with the block; approving it can't let them in. */
