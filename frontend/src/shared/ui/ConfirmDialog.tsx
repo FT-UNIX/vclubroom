@@ -30,7 +30,7 @@ export const AUDIT_REASON: ConfirmReason = {
  */
 export function ConfirmDialog({
   open, title, description, confirmLabel, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
-  onConfirm, onClose, reason, withReason = false, children,
+  onConfirm, onClose, reason, withReason = false, children, confirmDisabled = false, validate,
 }: {
   open: boolean;
   title: ReactNode;
@@ -48,6 +48,10 @@ export function ConfirmDialog({
   withReason?: boolean;
   /** More content between the description and the buttons. */
   children?: ReactNode;
+  /** F368-1: the confirm button waits for a choice the content asks for (a rule to cite). */
+  confirmDisabled?: boolean;
+  /** Checks the content first; false stops quietly, the content showing its own error at its field. */
+  validate?: () => boolean;
 }) {
   const asked = reason ?? (withReason ? AUDIT_REASON : undefined);
   const [busy, setBusy] = useState(false);
@@ -65,6 +69,7 @@ export function ConfirmDialog({
   }
 
   async function confirm() {
+    if (confirmDisabled || (validate && !validate())) return;
     if (asked?.required && !text.trim()) {
       setMissing(true);
       document.getElementById(`${id}-reason`)?.focus();
@@ -106,7 +111,7 @@ export function ConfirmDialog({
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={close}>{cancelLabel}</Button>
           <Button variant={tone === "danger" ? "destructive" : "default"} aria-busy={busy || undefined}
-                  disabled={busy} onClick={() => void confirm()}>
+                  disabled={busy || confirmDisabled} onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}
           </Button>
         </DialogFooter>

@@ -81,8 +81,11 @@ describe("PostActions", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("It disappears for members. They're told the reason and your note, never who removed it.")).toBeTruthy();   // not mine: a moderator's removal (#1185)
+    expect((within(dialog).getByRole("button", { name: "Remove post" }) as HTMLButtonElement).disabled).toBe(true);   // F368-1: a rule first
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Something else" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove post" }));
-    expect(await within(dialog).findByText("Choose the rule it broke.")).toBeTruthy();   // a reason first
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Say what the reason is.");              // at its field
+    expect(api.DELETE).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("radio", { name: "9. No spam, scams or piracy" }));
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Note for them/ }), { target: { value: "Ads again" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove post" }));

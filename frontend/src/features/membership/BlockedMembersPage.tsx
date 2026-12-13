@@ -9,6 +9,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type BlockedMember, useBlockedMembers, useMyMembership, useUnblockMember } from "./api";
 import { can } from "./can";
+import { NotFoundState } from "@/shared/ui/NotFoundState";
 
 /**
  * Club settings › Blocked (MEMBER_REMOVE, #1185, U-160 A): who was removed and blocked, newest first, with Unblock.
@@ -33,7 +34,8 @@ export function BlockedMembersPage() {
   }
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
-    return <EmptyState icon={LockIcon} title="Only people who can remove members see this list." description="Ask an owner for a role with the Remove members permission." />;
+    // F368-4 (NX-3): club settings pages someone can't use read as not available, like every other
+    return <NotFoundState pageTitle="Page isn't available" icon={LockIcon} title="This page isn't available." />;
   }
   if (!blocked) return <FullPageSpinner />;
 

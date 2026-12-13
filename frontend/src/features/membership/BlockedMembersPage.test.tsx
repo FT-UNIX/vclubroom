@@ -60,7 +60,7 @@ describe("Blocked from {club} (#1185)", () => {
   it("stays closed without the permission", async () => {
     backend([], []);
     renderPage();
-    expect(await screen.findByText("Only people who can remove members see this list.")).toBeTruthy();
+    expect(await screen.findByText("This page isn't available.")).toBeTruthy();
     expect(api.GET).not.toHaveBeenCalledWith("/api/clubs/{clubId}/blocked-members", expect.anything());
   });
 });
