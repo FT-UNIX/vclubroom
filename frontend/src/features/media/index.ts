@@ -4,4 +4,4 @@ export { useChatAttachments } from "./ChatAttachments";
 export { type MediaItem, MediaView } from "./MediaView";
 export { MediaGallery, usePostViewer } from "./MediaGallery";
 export { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
-export { IMAGE_ACCEPT, PICTURE_HINT, problemWith as fileProblem, tooBig } from "./limits";
+export { fileProblem, IMAGE_ACCEPT, PICTURE_HINT, tooBig } from "./limits";

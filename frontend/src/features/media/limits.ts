@@ -38,3 +38,9 @@ export function problemWith(file: File, picturesOnly: boolean): string | null {
   if (file.size > MAX_BYTES[kind]) return tooBig(file.name, kind);
   return null;
 }
+
+/**
+ * problemWith under the name other features use. A name of its own here (not only a rename in index.ts), so a test
+ * that mocks the feature with this module's exports gets it too.
+ */
+export const fileProblem = problemWith;
