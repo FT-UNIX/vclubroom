@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { useMyPresence } from "@/features/presence";
@@ -41,12 +41,15 @@ export function PushOffer({ moment, text, when = true, spoken, returnFocus }: {
     setShown(true);
   }, [shown, when, userId, offerable, presence, moment]);
 
-  // KJ-1: the region below is there from the start, so filling it a moment after the card appears is read out once
+  // KJ-1: the region below is there from the start, so filling it a moment after the card appears is read out once;
+  // PC-2: only while the card is on screen, so not while the phone keyboard hides it (it's said when it comes back)
+  const heard = useRef(false);
   useEffect(() => {
     if (!shown || closed) { setSaid(""); return; }
-    const timer = window.setTimeout(() => setSaid(spoken ?? text), 150);
+    if (keyboard || heard.current) return;
+    const timer = window.setTimeout(() => { heard.current = true; setSaid(spoken ?? text); }, 150);
     return () => window.clearTimeout(timer);
-  }, [shown, closed, spoken, text]);
+  }, [shown, closed, keyboard, spoken, text]);
   const live = <p className="sr-only" aria-live="polite" aria-atomic="true">{said}</p>;
 
   if (!shown || closed || !userId) return <>{live}{guide && <InstallGuide open onClose={() => setGuide(false)} />}</>;

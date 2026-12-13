@@ -68,6 +68,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     </div>
     {/* KJ-2: after Turn on or Not now, back to Going */}
     {wentGoing && event.myRsvp === "GOING" && <PushOffer moment="events" text="Want a reminder on this device the day before?"
+      spoken="Want a reminder on this device the day before? Turn on is just below the Going button."
       returnFocus={() => document.querySelector<HTMLElement>('[data-rsvp="GOING"]')?.focus()} />}
     </div>
   );

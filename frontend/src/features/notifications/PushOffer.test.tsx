@@ -89,4 +89,18 @@ describe("PushOffer (PU-1)", () => {
     expect(returnFocus).toHaveBeenCalled();
     expect(live?.textContent).toBe("");
   });
+
+  it("isn't said while the phone keyboard hides it, and is said once it shows (PC-2)", async () => {
+    state.keyboard = true;
+    const el = <QueryClientProvider client={new QueryClient()}>
+      <PushOffer moment="messages" text="Get a notification when Carol replies?" spoken="Spoken." />
+    </QueryClientProvider>;
+    const view = render(el);
+    const live = () => document.querySelector('[aria-live="polite"]');
+    await new Promise((r) => setTimeout(r, 250));
+    expect(live()?.textContent).toBe("");
+    state.keyboard = false;
+    view.rerender(el);
+    await vi.waitFor(() => expect(live()?.textContent).toBe("Spoken."));
+  });
 });
