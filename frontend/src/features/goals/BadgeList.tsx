@@ -10,6 +10,7 @@ import streak7 from "./badges/badge-streak-7.svg";
 import { useBadges, useShowBadges } from "./api";
 import { toast } from "sonner";
 import { assetUrl, type BundledImage } from "@/shared/lib/assetUrl";
+import { toastError } from "@/shared/ui/toastError";
 
 type Badge = components["schemas"]["GoalBadge"];
 
@@ -72,7 +73,8 @@ export function BadgeSettings({ userId }: { userId: string }) {
         <span className="font-medium">Show my badges on my profile</span>
         <span className="block text-xs text-muted-foreground">Badges come from club goals. When hidden, only you see them.</span>
       </span>
-      <Switch checked={data?.shown ?? true} disabled={show.isPending} onCheckedChange={(on) => show.mutate(on, { onError: (e) => toast.error(e.message) })} />
+      <Switch checked={data?.shown ?? true} busy={show.isPending}
+              onCheckedChange={(on) => show.mutate(on, { onError: (e) => toastError(e, "change who sees your badges", { retry: () => show.mutate(on) }) })} />
     </label>
   );
 }

@@ -3,12 +3,15 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
 import { cn } from "cn"
 
+/** `busy` (AX-2, #1146): saving. It keeps focus and ignores presses (read-only, aria-disabled), never disabled. */
 function Switch({
   className,
   size = "default",
+  busy,
   ...props
 }: SwitchPrimitive.Root.Props & {
   size?: "sm" | "default"
+  busy?: boolean
 }) {
   return (
     <SwitchPrimitive.Root
@@ -19,6 +22,7 @@ function Switch({
         className
       )}
       {...props}
+      {...(busy ? { readOnly: true, "aria-disabled": true, "aria-busy": true } : {})}
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"

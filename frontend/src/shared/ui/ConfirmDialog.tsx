@@ -104,9 +104,9 @@ export function ConfirmDialog({
         )}
         {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive-ink">{error}</p>}
         <DialogFooter>
-          <Button variant="ghost" disabled={busy} onClick={close}>{cancelLabel}</Button>
-          <Button variant={tone === "danger" ? "destructive" : "default"} aria-busy={busy || undefined}
-                  disabled={busy} onClick={() => void confirm()}>
+          {/* AX-2 (#1146, R3B-34): busy, not disabled, so focus stays on the pressed button and its label is heard */}
+          <Button variant="ghost" busy={busy} onClick={close}>{cancelLabel}</Button>
+          <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}
           </Button>
         </DialogFooter>

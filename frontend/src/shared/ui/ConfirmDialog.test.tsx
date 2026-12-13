@@ -5,17 +5,28 @@ import { ConfirmDialog } from "./ConfirmDialog";
 afterEach(cleanup);
 
 describe("ConfirmDialog (E57-S03)", () => {
-  it("shows the busy label while it runs, and closes when it worked", async () => {
+  it("shows the busy label while it runs, keeping focus on it, and closes when it worked (AX-2, #1146)", async () => {
     let finish!: () => void;
     const onConfirm = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
     const onClose = vi.fn();
     render(<ConfirmDialog open title="Delete it?" description="Gone for good." confirmLabel="Delete" busyLabel="Deleting…"
                           onConfirm={onConfirm} onClose={onClose} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const button = screen.getByRole("button", { name: "Delete" });
+    button.focus();
+    fireEvent.click(button);
     const busy = await screen.findByRole("button", { name: "Deleting…" });
-    expect((busy as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+    // aria-disabled, not disabled: still focused, still heard, and presses are ignored
+    expect((busy as HTMLButtonElement).disabled).toBe(false);
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(cancel);
+    expect(onClose).not.toHaveBeenCalled();
 
     finish();
     await waitFor(() => expect(onClose).toHaveBeenCalled());

@@ -4,7 +4,7 @@ import { cn } from "cn"
 import { HIT_AREA_44 } from "./hitArea"
 
 const buttonStyles = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-busy:opacity-70 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -51,17 +51,23 @@ function buttonVariants(props?: Parameters<typeof buttonStyles>[0]) {
   return cn(buttonStyles(props))
 }
 
+/**
+ * `busy` (AX-2, #1146): working on it. The button ignores presses but keeps focus (aria-disabled, not disabled), so
+ * focus doesn't drop to the page mid-action and screen readers still hear its busy label.
+ */
 function Button({
   className,
   variant = "default",
   size = "default",
+  busy,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonStyles>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonStyles> & { busy?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      {...(busy ? { disabled: true, focusableWhenDisabled: true, "aria-busy": true } : {})}
     />
   )
 }
