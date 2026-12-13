@@ -5,6 +5,8 @@
 
 #[path = "scenarios/calendar.rs"]
 mod calendar;
+#[path = "scenarios/conversations.rs"]
+mod conversations;
 #[path = "scenarios/discovery.rs"]
 mod discovery;
 #[path = "scenarios/edge.rs"]

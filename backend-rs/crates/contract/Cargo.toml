@@ -24,6 +24,7 @@ tokio-tungstenite = { workspace = true, features = ["connect", "handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 
 [dev-dependencies]
+uuid = { workspace = true, features = ["v4"] }
 base64.workspace = true
 # nginx's regex locations, for the inventory's check (PCRE's subset these use: classes, groups, anchors).
 regex = { version = "1.13", default-features = false, features = ["std", "unicode-perl"] }
