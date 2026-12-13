@@ -55,7 +55,9 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
     // One thread per room (#951): its draft, reply and unsent messages stay its own
     <ChatThread key={slug} label={`${topic.name} room`} me={me ?? undefined} messages={messages} loading={isPending} resetKey={slug}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
-                scrollProps={{ role: "log", "aria-live": "polite", "aria-label": `${topic.name} room` }}
+                // R7F-3: no whole-list live region; the thread's one announcer reads new messages (AO-3)
+                scrollProps={{ "aria-label": `${topic.name} room` }}
+                announceWhere={`in the ${topic.name} room`}
                 write={{
                   replies: true, attachments: true, placeholder: `Message ${topic.name}…`, maxLength: MAX_MESSAGE_LENGTH,
                   send: async ({ body, mediaIds, replyTo }, clientNonce) =>
