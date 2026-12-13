@@ -17,6 +17,7 @@ import pt.vclubroom.membership.domain.SystemRole;
 import pt.vclubroom.membership.events.JoinRequestDecided;
 import pt.vclubroom.membership.events.OwnerAdded;
 import pt.vclubroom.membership.events.OwnerRemoved;
+import pt.vclubroom.membership.events.PendingClosedByArchive;
 import pt.vclubroom.membership.persistence.ClubRoleRepository;
 import pt.vclubroom.membership.persistence.JoinRequestRepository;
 import pt.vclubroom.membership.persistence.MembershipRepository;
@@ -33,13 +34,16 @@ class ClubLifecycleListener {
     private final MembershipRepository memberships;
     private final JoinRequestRepository joinRequests;
     private final OwnershipInvitationRepository invitations;
+    private final pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks;
     private final MembershipAdmission admission;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     ClubLifecycleListener(ClubRoleRepository roles, MembershipRepository memberships, JoinRequestRepository joinRequests,
                           OwnershipInvitationRepository invitations, MembershipAdmission admission,
-                          ApplicationEventPublisher events, Clock clock) {
+                          ApplicationEventPublisher events, Clock clock,
+                          pt.vclubroom.membership.persistence.InviteLinkRepository inviteLinks) {
+        this.inviteLinks = inviteLinks;
         this.roles = roles;
         this.memberships = memberships;
         this.joinRequests = joinRequests;
@@ -65,12 +69,21 @@ class ClubLifecycleListener {
         events.publishEvent(new OwnerAdded(event.clubId(), event.founderId(), "FOUNDER", event.approvedBy(), now));
     }
 
-    /** R-10: nobody can join or take over an archived club, so what was waiting is closed (bulk, idempotent). */
+    /**
+     * R-10: nobody can join or take over an archived club, so what was waiting is closed, and its invite links stop
+     * working (#1206, R6D-2); the people waiting are told (R6D-7). Bulk and idempotent.
+     */
     @ApplicationModuleListener
     void on(ClubArchived event) {
         Instant now = clock.instant();
+        var requesters = joinRequests.pendingRequesters(event.clubId());
+        var invitees = invitations.pendingInvitees(event.clubId());
         joinRequests.cancelAllPending(event.clubId(), now);
         invitations.expireAllPending(event.clubId(), now);
+        inviteLinks.revokeAll(event.clubId(), now);
+        if (!requesters.isEmpty() || !invitees.isEmpty()) {
+            events.publishEvent(new PendingClosedByArchive(event.clubId(), event.name(), requesters, invitees, now));
+        }
     }
 
     /**

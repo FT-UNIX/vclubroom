@@ -26,10 +26,49 @@ class ClubController {
 
     private final ClubService clubs;
     private final ClubQueryService queries;
+    private final pt.vclubroom.club.application.ArchivePreviewService previews;
+    private final pt.vclubroom.audit.api.AuditTrail audit;
 
-    ClubController(ClubService clubs, ClubQueryService queries) {
+    ClubController(ClubService clubs, ClubQueryService queries, pt.vclubroom.club.application.ArchivePreviewService previews,
+                   pt.vclubroom.audit.api.AuditTrail audit) {
         this.clubs = clubs;
         this.queries = queries;
+        this.previews = previews;
+        this.audit = audit;
+    }
+
+    /** #1393: an owner's optional reason, shown to members. */
+    record OwnerArchiveRequest(@jakarta.validation.constraints.Size(max = 1000) String reason) { }
+
+    /** #1393 (U-291 A): owners archive their own club; same effects as an admin's archival, restorable for 30 days. */
+    @PostMapping("/api/clubs/{clubId}/archive")
+    @org.springframework.transaction.annotation.Transactional
+    ClubResponse archiveAsOwner(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
+                                @Valid @org.springframework.web.bind.annotation.RequestBody(required = false) OwnerArchiveRequest request) {
+        ClubResponse club = ClubResponse.from(clubs.archiveAsOwner(me.actor(), clubId, request == null ? null : request.reason()));
+        var details = new java.util.LinkedHashMap<String, Object>();
+        details.put("by", "OWNERS");
+        if (club.archiveReason() != null) {
+            details.put("reason", club.archiveReason());
+        }
+        audit.record(me.userId(), "CLUB_ARCHIVED", "CLUB", clubId.toString(), club.name(), details);
+        return club;
+    }
+
+    /** #1206, #1393: owners restore the club they archived, within 30 days. */
+    @PostMapping("/api/clubs/{clubId}/restore")
+    @org.springframework.transaction.annotation.Transactional
+    ClubResponse restoreAsOwner(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
+        ClubResponse club = ClubResponse.from(clubs.restore(me.actor(), clubId));
+        audit.record(me.userId(), "CLUB_RESTORED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("by", "OWNERS"));
+        return club;
+    }
+
+    /** #1393: what archiving would do, for the confirm. */
+    @GetMapping("/api/clubs/{clubId}/archive-preview")
+    pt.vclubroom.club.application.ArchivePreview archivePreview(@AuthenticationPrincipal AuthenticatedUser me,
+                                                                @PathVariable("clubId") UUID clubId) {
+        return previews.preview(me.actor(), clubId);
     }
 
     @PostMapping("/api/clubs")

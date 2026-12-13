@@ -73,6 +73,9 @@ class ArchiveClubIntegrationTests {
     @Autowired
     ApplicationEvents events;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private final UUID admin = UUID.randomUUID();
     private final UUID founder = UUID.randomUUID();
     private final UUID member = UUID.randomUUID();
@@ -150,7 +153,7 @@ class ArchiveClubIntegrationTests {
         send(post("/api/clubs/{id}/ownership-invitations", clubId), founder, "{\"inviteeId\":\"" + member + "\",\"transfer\":true}")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CLUB_NOT_ACTIVE"));
         send(post("/api/admin/clubs/{id}/archive", clubId), admin, "{\"reason\":\"Again\"}")
-            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CLUB_NOT_ACTIVE"));
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLUB_ALREADY_ARCHIVED"));
     }
 
     @Test
@@ -187,5 +190,106 @@ class ArchiveClubIntegrationTests {
             .andExpect(status().isForbidden());
         send(post("/api/admin/clubs/{id}/archive", clubId), admin, "{\"reason\":\"  \"}")
             .andExpect(status().isBadRequest());
+    }
+
+    private String inviteLink() throws Exception {
+        String body = send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":720,\"maxUses\":null}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JsonPath.<String>read(body, "$.path").substring("/invite/".length());
+    }
+
+    /** #1393: what the owner's confirm shows, before anything changes; only owners and admins may ask. */
+    @Test
+    void theArchiveConfirmCountsWhatItReaches() throws Exception {
+        inviteLink();
+        mvc.perform(get("/api/clubs/{id}/archive-preview", clubId).with(user(founder, false)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.members").value(1))                        // the member; not the founder asking
+            .andExpect(jsonPath("$.inviteLinks").value(1))
+            .andExpect(jsonPath("$.waitingRequests").value(1))
+            .andExpect(jsonPath("$.upcomingEvents").value(0))
+            .andExpect(jsonPath("$.coOwners", empty()));
+        mvc.perform(get("/api/admin/clubs/{id}/archive-preview", clubId).with(user(admin, true)))
+            .andExpect(jsonPath("$.members").value(2))
+            .andExpect(jsonPath("$.coOwners[*].id", contains(founder.toString())));
+        mvc.perform(get("/api/clubs/{id}/archive-preview", clubId).with(user(member, false)))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_CLUB_OWNER"));
+    }
+
+    /**
+     * #1393 (U-291 A): the owners archive their own club with an optional reason the members see, and (#1206) restore
+     * it within 30 days, in the same era; links the archive turned off stay off.
+     */
+    @Test
+    void ownersArchiveTheirClubAndRestoreItWithinThirtyDays() throws Exception {
+        String token = inviteLink();
+        send(post("/api/clubs/{id}/archive", clubId), member, "{}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_CLUB_OWNER"));
+        send(post("/api/clubs/{id}/archive", clubId), founder, "{\"reason\":\"" + "x".repeat(301) + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ARCHIVE_REASON_TOO_LONG"));
+        send(post("/api/clubs/{id}/archive", clubId), founder, "{\"reason\":\"  We graduated.  \"}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ARCHIVED"))
+            .andExpect(jsonPath("$.archivedBy").value("OWNERS"))
+            .andExpect(jsonPath("$.archiveReason").value("We graduated."))
+            .andExpect(jsonPath("$.restoreUntil").value(notNullValue()))
+            .andExpect(jsonPath("$.reviewNote").doesNotExist());
+        assertThat(events.stream(ClubArchived.class).filter(e -> e.clubId().equals(clubId)))
+            .singleElement().satisfies(e -> assertThat(e.byOwners()).isTrue());
+        send(post("/api/clubs/{id}/archive", clubId), founder, "{}")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLUB_ALREADY_ARCHIVED"));
+
+        // What was waiting is closed, its people are told, and the link says the club is archived (IL-1).
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(events.stream(pt.vclubroom.membership.events.PendingClosedByArchive.class)
+                .filter(e -> e.clubId().equals(clubId))).singleElement().satisfies(e -> {
+                    assertThat(e.requesters()).containsExactly(applicant);
+                    assertThat(e.invitees()).containsExactly(member);
+                });
+            assertThat(jdbc.queryForObject("select count(*) from membership.invite_links where club_id = ? and revoked_at is null",
+                Long.class, clubId)).isZero();
+            assertThat(jdbc.queryForList("select title from notification.notifications where recipient_id = ? and type = 'CLUB_ARCHIVED_CLOSED'",
+                String.class, applicant)).containsExactly(name + " was archived, so your request to join was closed.");
+            assertThat(jdbc.queryForList("select title from notification.notifications where recipient_id = ? and type = 'CLUB_ARCHIVED'",
+                String.class, member)).containsExactly(name + " was archived by its owners.");
+        });
+        mvc.perform(get("/api/public/invites/{token}", token)).andExpect(jsonPath("$.state").value("ARCHIVED"));
+
+        send(post("/api/clubs/{id}/restore", clubId), member, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_CLUB_OWNER"));
+        send(post("/api/clubs/{id}/restore", clubId), founder, "")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.currentEra").value(1))
+            .andExpect(jsonPath("$.eras", hasSize(1)))
+            .andExpect(jsonPath("$.eras[0].endedAt").doesNotExist())
+            .andExpect(jsonPath("$.restoreUntil").doesNotExist())
+            .andExpect(jsonPath("$.archivedBy").doesNotExist());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+            assertThat(jdbc.queryForList("select body from notification.notifications where recipient_id = ? and type = 'CLUB_RESTORED'",
+                String.class, member)).containsExactly("Everything is back as it was. Events cancelled by the archive stay cancelled."));
+        assertThat(authorization.isOwner(clubId, founder)).isTrue();
+        mvc.perform(get("/api/public/invites/{token}", token)).andExpect(jsonPath("$.state").value("UNAVAILABLE"));
+        send(post("/api/clubs/{id}/restore", clubId), founder, "")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CLUB_NOT_ARCHIVED"));
+    }
+
+    /** #1206: after 30 days only a revival brings it back; an admin's archival is the admins' to restore. */
+    @Test
+    void restoringEndsAfterThirtyDaysAndAdminsArchivalsAreTheirs() throws Exception {
+        archive();
+        send(post("/api/clubs/{id}/restore", clubId), founder, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_ARCHIVED_BY_ADMIN"));
+        mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.archivedBy").value("ADMIN")).andExpect(jsonPath("$.archiveReason").value("Inactive for a year"));
+
+        jdbc.update("update club.club_eras set ended_at = now() - interval '31 days' where club_id = ?", clubId);
+        mvc.perform(get("/api/clubs/{id}", clubId).with(user(founder, false))).andExpect(jsonPath("$.restoreUntil").doesNotExist());
+        send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"Asked by the owner\"}")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CLUB_RESTORE_EXPIRED"));
+
+        jdbc.update("update club.club_eras set ended_at = now() - interval '29 days' where club_id = ?", clubId);
+        send(post("/api/admin/clubs/{id}/restore", clubId), admin, "{\"reason\":\"Asked by the owner\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 }

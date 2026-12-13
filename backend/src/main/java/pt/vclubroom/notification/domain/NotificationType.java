@@ -8,6 +8,8 @@ public enum NotificationType {
     CLUB_ARCHIVED(true, true),
     CLUB_REVIVAL_REQUESTED(true, false),
     CLUB_REVIVED(true, true),
+    CLUB_RESTORED(true, true),                  // #1206 (CM2-7): an archived club you're in is open again
+    CLUB_ARCHIVED_CLOSED(true, true),           // #1206 (R6D-7): an archival closed your join request or co-owner invitation
     JOIN_REQUEST_RECEIVED(true, false),
     JOIN_REQUEST_DECIDED(true, true),
     OWNERSHIP_INVITATION_RECEIVED(true, true),
@@ -67,7 +69,8 @@ public enum NotificationType {
     public Group group() {
         return switch (this) {
             case NEW_POST, NEW_COMMENT, NEW_REPLY, JOIN_REQUEST_RECEIVED, JOIN_REQUEST_DECIDED, OWNERSHIP_INVITATION_RECEIVED,
-                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED -> Group.CLUBS;
+                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED, CLUB_RESTORED,
+                 CLUB_ARCHIVED_CLOSED -> Group.CLUBS;
             case EVENT_SCHEDULED, EVENT_UPDATED, EVENT_CANCELLED, EVENT_REMINDER, EVENT_HOST_CHANGED -> Group.EVENTS;
             case NEW_DIRECT_MESSAGE, DIRECT_MESSAGE_MENTION, GROUP_INVITED, GROUP_REMOVED -> Group.MESSAGES;
             case GOAL_DUE_SOON -> Group.GOALS;

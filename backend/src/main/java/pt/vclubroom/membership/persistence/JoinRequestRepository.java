@@ -46,4 +46,8 @@ public interface JoinRequestRepository extends JpaRepository<JoinRequest, UUID> 
            where r.clubId = :clubId and r.status = pt.vclubroom.membership.domain.JoinRequestStatus.PENDING
            """)
     int cancelAllPending(@Param("clubId") UUID clubId, @Param("now") Instant now);
+
+    /** #1206 (R6D-7): who is waiting, so an archival can tell them their request closed. */
+    @Query("select r.userId from JoinRequest r where r.clubId = :clubId and r.status = pt.vclubroom.membership.domain.JoinRequestStatus.PENDING")
+    java.util.List<UUID> pendingRequesters(@Param("clubId") UUID clubId);
 }

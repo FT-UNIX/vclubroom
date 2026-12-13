@@ -65,4 +65,8 @@ public interface OwnershipInvitationRepository extends JpaRepository<OwnershipIn
            where i.clubId = :clubId and i.status = pt.vclubroom.membership.domain.InvitationStatus.PENDING
            """)
     int expireAllPending(@Param("clubId") UUID clubId, @Param("now") Instant now);
+
+    /** #1206 (R6D-7): who was invited to co-own, so an archival can tell them the invitation closed. */
+    @Query("select i.inviteeId from OwnershipInvitation i where i.clubId = :clubId and i.status = pt.vclubroom.membership.domain.InvitationStatus.PENDING")
+    java.util.List<UUID> pendingInvitees(@Param("clubId") UUID clubId);
 }

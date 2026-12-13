@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.club.api.ArchivedBy;
 import pt.vclubroom.club.api.ClubStatus;
 import pt.vclubroom.club.domain.Club;
 import pt.vclubroom.club.domain.Slug;
@@ -15,6 +16,7 @@ import pt.vclubroom.club.events.ClubArchived;
 import pt.vclubroom.club.events.ClubCreationRequested;
 import pt.vclubroom.club.events.ClubProfileUpdated;
 import pt.vclubroom.club.events.ClubRejected;
+import pt.vclubroom.club.events.ClubRestored;
 import pt.vclubroom.club.persistence.ClubRepository;
 import pt.vclubroom.club.spi.ClubManagementGuard;
 import pt.vclubroom.media.api.MediaCatalog;
@@ -127,13 +129,62 @@ public class ClubService {
     @Transactional
     public ClubDetails archive(Actor actor, UUID clubId, String reason) {
         requireAdmin(actor);
+        return archive(actor, load(clubId), reason, ArchivedBy.ADMIN);
+    }
+
+    /** A club's reason, from its owners, is optional and shown to members (#1393). */
+    public static final int OWNER_REASON_MAX = 300;
+
+    /**
+     * #1393 (U-291 A): the club's owners archive it, with the same effects as an admin's archival, and may restore it
+     * for 30 days. An admin who is also an owner archives as an owner here.
+     */
+    @Transactional
+    public ClubDetails archiveAsOwner(Actor actor, UUID clubId, String reason) {
         Club club = load(clubId);
+        requireOwner(actor, club);
+        String why = reason == null || reason.isBlank() ? null : reason.strip();
+        if (why != null && why.codePointCount(0, why.length()) > OWNER_REASON_MAX) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("ARCHIVE_REASON_TOO_LONG",
+                "The reason can be up to " + OWNER_REASON_MAX + " characters.");
+        }
+        return archive(actor, club, why, ArchivedBy.OWNERS);
+    }
+
+    private ClubDetails archive(Actor actor, Club club, String reason, ArchivedBy by) {
         Instant now = clock.instant();
         int endedEra = club.currentEra();
-        club.archive(actor.userId(), reason, now);                         // CLUB_NOT_ACTIVE unless ACTIVE
-        events.publishEvent(new ClubArchived(club.id(), club.name(), endedEra, actor.userId(), reason, now));
+        club.archive(actor.userId(), reason, by, now);                    // CLUB_ALREADY_ARCHIVED; CLUB_NOT_ACTIVE
+        events.publishEvent(new ClubArchived(club.id(), club.name(), endedEra, actor.userId(), reason, now, by.name()));
         events.publishEvent(profileUpdated(club, now));                    // discovery: the "Archived" badge
         return assembler.toDetails(club);
+    }
+
+    /**
+     * #1206 (CM2-7): admins restore an archived club within 30 days; its owners too (#1393), when they archived it
+     * themselves. The same era goes on, with the same owners.
+     */
+    @Transactional
+    public ClubDetails restore(Actor actor, UUID clubId) {
+        Club club = load(clubId);
+        if (!actor.admin()) {
+            requireOwner(actor, club);
+            if (club.archivedBy() == ArchivedBy.ADMIN) {
+                throw new ForbiddenException("CLUB_ARCHIVED_BY_ADMIN",
+                    "Clubroom's admins archived " + club.name() + ", so only they can restore it.");
+            }
+        }
+        Instant now = clock.instant();
+        club.restore(now);                                                 // CLUB_NOT_ARCHIVED; CLUB_RESTORE_EXPIRED
+        events.publishEvent(new ClubRestored(club.id(), club.name(), club.currentEra(), actor.userId(), now));
+        events.publishEvent(profileUpdated(club, now));                    // discovery: the badge goes
+        return assembler.toDetails(club);
+    }
+
+    private void requireOwner(Actor actor, Club club) {
+        if (!managementGuard.isOwner(club.id(), actor.userId())) {
+            throw new ForbiddenException("NOT_CLUB_OWNER", "Only the club's owners can do this.");
+        }
     }
 
     /**

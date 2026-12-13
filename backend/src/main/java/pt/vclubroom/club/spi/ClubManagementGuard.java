@@ -12,4 +12,7 @@ import pt.vclubroom.shared.security.Actor;
 public interface ClubManagementGuard {
 
     boolean canManageSettings(UUID clubId, Actor actor);
+
+    /** #1393: owners archive and restore their own club. */
+    boolean isOwner(UUID clubId, UUID userId);
 }
