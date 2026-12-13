@@ -431,6 +431,8 @@ async fn admin_rows_for_admins_and_reports_to_review_for_moderators() {
     let mut c = pool.acquire().await.unwrap();
     let admin = preferences::all_for(&mut c, eva).await.unwrap();
     assert!(admin.iter().any(|v| v.kind == Type::TwoFactorLockouts && v.group == Group::Admin));
+    // F407-2: admins get every report, so the row is theirs too, even with nothing to moderate.
+    assert!(admin.iter().any(|v| v.kind == Type::ReportReceived && v.group == Group::Moderation));
     let moderator = preferences::all_for(&mut c, mo).await.unwrap();
     assert!(moderator.iter().any(|v| v.kind == Type::ReportReceived && v.group == Group::Moderation));
     assert!(moderator.iter().all(|v| v.group != Group::Admin));

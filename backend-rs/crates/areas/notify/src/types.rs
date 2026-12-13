@@ -167,7 +167,8 @@ impl Type {
     #[must_use]
     pub const fn shown_to(self, admin: bool, moderator: bool) -> bool {
         match self {
-            Self::ReportReceived => moderator,
+            // F407-2: admins get every report too (ReportNotificationListener), so they must be able to turn them off.
+            Self::ReportReceived => moderator || admin,
             _ => !matches!(self.group(), Group::Admin) || admin,
         }
     }
@@ -187,6 +188,8 @@ impl Type {
                 | Self::OwnershipInvitationReceived
                 | Self::ProfilePictureRemoved
                 | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ClubroomNameAssigned
         )
     }
 
@@ -232,6 +235,8 @@ impl Type {
                 | Self::CommunityContentRemoved
                 | Self::ProfilePictureRemoved
                 | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ClubroomNameAssigned
                 | Self::SignInMethodChanged
                 | Self::TwoFactorReset
                 | Self::AccessRestored
@@ -276,7 +281,8 @@ mod tests {
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
         assert!(!Type::TwoFactorLockouts.shown_to(false, true) && Type::TwoFactorLockouts.shown_to(true, false));
-        assert!(!Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));
+        assert!(Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));
+        assert!(!Type::ReportReceived.shown_to(false, false));
         assert!(Type::ReportHandled.shown_to(false, false) && Type::NewPost.shown_to(false, false));
         assert_eq!(Type::NewPost.group(), Group::Clubs);
         assert!(Type::PasswordResetLink.locked() && !Type::TwoFactorLockouts.locked());
@@ -289,7 +295,13 @@ mod tests {
     /// `CLUB_MEMBERSHIP_REMOVED` and `CLUB_ROLES_CHANGED` join this list (and `locked()`) in the PRs that add them.
     #[test]
     fn what_must_reach_you_is_locked() {
-        for name in ["OWNERSHIP_INVITATION_RECEIVED", "PROFILE_PICTURE_REMOVED", "FT_LOGIN_HIDDEN_BY_ADMIN"] {
+        for name in [
+            "OWNERSHIP_INVITATION_RECEIVED",
+            "PROFILE_PICTURE_REMOVED",
+            "FT_LOGIN_HIDDEN_BY_ADMIN",
+            "FT_LOGIN_SHOWN_BY_ADMIN",
+            "CLUBROOM_NAME_ASSIGNED",
+        ] {
             assert!(Type::parse(name).is_some_and(Type::locked), "{name} must be locked");
         }
     }
@@ -298,7 +310,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (22, 3));
+        assert_eq!((on, never.len()), (24, 3));
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         assert!(Type::ALL.iter().filter(|t| t.locked() && t.pushable()).all(|t| t.push_default()), "locked ones push");
         assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());
