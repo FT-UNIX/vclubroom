@@ -77,7 +77,8 @@ async fn posts_and_replies_thread_under_their_root() {
     let reply = publish(&pool, &public, rui, reply).await.unwrap();
     assert_eq!(reply.root_id, Some(post.id));
     assert_eq!(reply.topic.as_ref().map(|t| t.slug.as_str()), Some("general"));
-    let deeper = publish(&pool, &public, ana, NewPost { reply_to: Some(reply.id), ..text(help, "Thanks") }).await.unwrap();
+    let deeper =
+        publish(&pool, &public, ana, NewPost { reply_to: Some(reply.id), ..text(help, "Thanks") }).await.unwrap();
     assert_eq!((deeper.root_id, deeper.reply_to_id), (Some(post.id), Some(reply.id)));
 
     let mut conn = pool.acquire().await.unwrap();
@@ -176,9 +177,14 @@ async fn reactions_reposts_quotes_and_pins() {
     assert_eq!(c::repost(files(&public), &mut conn, rui, post.id, now).await.unwrap().repost_count, 2, "again");
 
     // A quote embeds its post, in its topic unless another is chosen.
-    let quote = publish(&pool, &public, eva, NewPost { quote_of: Some(post.id), body: Some("Nice".into()), ..NewPost::default() })
-        .await
-        .unwrap();
+    let quote = publish(
+        &pool,
+        &public,
+        eva,
+        NewPost { quote_of: Some(post.id), body: Some("Nice".into()), ..NewPost::default() },
+    )
+    .await
+    .unwrap();
     assert_eq!(quote.topic.as_ref().map(|t| t.slug.as_str()), Some("projects"));
     let embedded = quote.quote_of.as_ref().expect("the quoted post");
     assert_eq!((embedded.id, embedded.body.as_deref()), (post.id, Some("My robot")));

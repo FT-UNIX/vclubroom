@@ -141,9 +141,7 @@ impl Type {
                 Group::Messages
             }
             Self::GoalDueSoon => Group::Goals,
-            Self::FriendRequestReceived
-            | Self::FriendRequestAccepted
-            | Self::CommunityRulesUpdated => Group::People,
+            Self::FriendRequestReceived | Self::FriendRequestAccepted | Self::CommunityRulesUpdated => Group::People,
             // NS-1: what moderators did to my content is Moderation's.
             Self::ReportReceived | Self::ReportHandled | Self::CommunityContentRemoved => Group::Moderation,
             Self::SupportTicketReceived

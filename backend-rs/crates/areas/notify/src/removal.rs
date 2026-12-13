@@ -131,7 +131,10 @@ mod tests {
             body(&why(Some("Rule 3: Be kind."), Some("please stop")), posted),
             format!("Reason: Rule 3: Be kind.\nTheir note: “please stop”\nWhat you posted: buy now\n{RECOURSE}")
         );
-        assert_eq!(body(&why(Some("Spam"), None), posted), format!("Reason: Spam.\nWhat you posted: buy now\n{RECOURSE}"));
+        assert_eq!(
+            body(&why(Some("Spam"), None), posted),
+            format!("Reason: Spam.\nWhat you posted: buy now\n{RECOURSE}")
+        );
         assert_eq!(
             body(&Why::default(), posted),
             format!("What you posted: buy now\nIt broke a rule, or didn't fit where it was posted.\n{RECOURSE}")

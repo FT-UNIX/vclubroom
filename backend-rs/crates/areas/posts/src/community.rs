@@ -654,9 +654,7 @@ async fn build(
     authors.dedup();
     let people = identity::summaries(&mut *conn, &authors).await?;
     let media_ids: Vec<Uuid> = shown.iter().flat_map(|r| r.media_ids.iter().copied()).collect();
-    let files =
-        media::views(&mut *conn, files.public, files.objects, &media_ids, OffsetDateTime::now_utc())
-            .await?;
+    let files = media::views(&mut *conn, files.public, files.objects, &media_ids, OffsetDateTime::now_utc()).await?;
     let mut counts: HashMap<Uuid, BTreeMap<String, i64>> = HashMap::new();
     let mut mine: HashMap<Uuid, Vec<String>> = HashMap::new();
     for r in sqlx::query!(
@@ -791,7 +789,8 @@ async fn http_page(State(state): State<AppState>, actor: Actor, Params(p): Param
         None => OffsetDateTime::now_utc(),
     };
     let mut conn = state.pool.acquire().await?;
-    let page = page(Files::of(&state), &mut conn, actor.user, p.topic.as_deref(), before, p.following.unwrap_or(false)).await?;
+    let page = page(Files::of(&state), &mut conn, actor.user, p.topic.as_deref(), before, p.following.unwrap_or(false))
+        .await?;
     Ok(Json(page))
 }
 

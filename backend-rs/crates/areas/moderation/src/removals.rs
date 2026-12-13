@@ -29,7 +29,13 @@ pub fn label(body: &str) -> String {
 ///
 /// # Errors
 /// [`Refusal::NotAModerator`], [`Refusal::PostNotFound`], [`Refusal::AdminsContent`]; the database's.
-pub async fn post(conn: &mut PgConnection, actor: Actor, id: Uuid, why: &Why, now: OffsetDateTime) -> Result<(), Error> {
+pub async fn post(
+    conn: &mut PgConnection,
+    actor: Actor,
+    id: Uuid,
+    why: &Why,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
     if !moderators::is_moderator(&mut *conn, actor).await? {
         return Err(Refusal::NotAModerator.into());
     }

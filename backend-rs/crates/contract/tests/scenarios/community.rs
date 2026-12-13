@@ -16,9 +16,17 @@ fn people_post_reply_react_repost_and_pin_in_the_community() {
         let general = topics.body.as_array().into_iter().flatten().find(|t| t["slug"] == "general").expect("General");
         let general = general["id"].as_str().expect("an id").to_owned();
 
-        let posts = |p: &'static str| async move { ana.browser.post("/api/community/posts", json!({"topicId": general, "body": p})).await };
-        ana.browser.post("/api/community/posts", json!({"body": "no topic"})).await.problem(400, "COMMUNITY_TOPIC_INVALID");
-        ana.browser.post("/api/community/posts", json!({"topicId": general, "body": " "})).await.problem(400, "COMMUNITY_POST_EMPTY");
+        let posts = |p: &'static str| async move {
+            ana.browser.post("/api/community/posts", json!({"topicId": general, "body": p})).await
+        };
+        ana.browser
+            .post("/api/community/posts", json!({"body": "no topic"}))
+            .await
+            .problem(400, "COMMUNITY_TOPIC_INVALID");
+        ana.browser
+            .post("/api/community/posts", json!({"topicId": general, "body": " "}))
+            .await
+            .problem(400, "COMMUNITY_POST_EMPTY");
         let post = posts("Hello, Community").await;
         post.status(201).matches_schema("/api/community/posts");
         let id = post.body["id"].as_str().expect("an id").to_owned();
@@ -29,7 +37,10 @@ fn people_post_reply_react_repost_and_pin_in_the_community() {
         assert_eq!(reply.body["rootId"], id.as_str());
         let thread = rui.browser.get(&format!("/api/community/posts/{id}")).await;
         thread.status(200).matches_schema("/api/community/posts/{postId}");
-        assert_eq!((thread.body["post"]["replyCount"].as_i64(), thread.body["replies"].as_array().map(Vec::len)), (Some(1), Some(1)));
+        assert_eq!(
+            (thread.body["post"]["replyCount"].as_i64(), thread.body["replies"].as_array().map(Vec::len)),
+            (Some(1), Some(1))
+        );
 
         let page = rui.browser.get("/api/community/posts?topic=general").await;
         page.status(200).matches_schema("/api/community/posts");
@@ -39,17 +50,26 @@ fn people_post_reply_react_repost_and_pin_in_the_community() {
         let reacted = rui.browser.put(&format!("/api/community/posts/{id}/reactions/🎉"), json!({})).await;
         reacted.status(200).matches_schema("/api/community/posts/{postId}/reactions/{emoji}");
         assert_eq!(reacted.body["reactionCounts"]["🎉"].as_i64(), Some(1));
-        rui.browser.put(&format!("/api/community/posts/{id}/reactions/hi"), json!({})).await.problem(400, "UNKNOWN_REACTION");
+        rui.browser
+            .put(&format!("/api/community/posts/{id}/reactions/hi"), json!({}))
+            .await
+            .problem(400, "UNKNOWN_REACTION");
         let unreacted = rui.browser.delete(&format!("/api/community/posts/{id}/reactions/🎉")).await;
         assert_eq!(unreacted.body["myReactions"], json!([]));
 
         let reposted = rui.browser.put(&format!("/api/community/posts/{id}/repost"), json!({})).await;
         reposted.status(200).matches_schema("/api/community/posts/{postId}/repost");
-        assert_eq!((reposted.body["repostCount"].as_i64(), reposted.body["repostedByMe"].as_bool()), (Some(1), Some(true)));
+        assert_eq!(
+            (reposted.body["repostCount"].as_i64(), reposted.body["repostedByMe"].as_bool()),
+            (Some(1), Some(true))
+        );
         let back = rui.browser.delete(&format!("/api/community/posts/{id}/repost")).await;
         assert_eq!(back.body["repostCount"].as_i64(), Some(0));
 
-        rui.browser.put("/api/me/pinned-community-post", json!({"postId": id})).await.problem(400, "COMMUNITY_CANNOT_PIN");
+        rui.browser
+            .put("/api/me/pinned-community-post", json!({"postId": id}))
+            .await
+            .problem(400, "COMMUNITY_CANNOT_PIN");
         ana.browser.put("/api/me/pinned-community-post", json!({"postId": id})).await.status(204);
         let pinned = rui.browser.get(&format!("/api/users/{}/pinned-community-post", ana.id)).await;
         pinned.status(200).matches_schema("/api/users/{userId}/pinned-community-post");
@@ -76,8 +96,14 @@ fn moderators_remove_posts_which_keep_their_place_as_removed() {
         let reply = c.rui.browser.post("/api/community/posts", json!({"replyTo": id, "body": "spam"})).await;
         let reply = reply.body["id"].as_str().expect("an id").to_owned();
 
-        ana.browser.post(&format!("/api/community/posts/{reply}/remove"), json!({})).await.problem(403, "NOT_A_COMMUNITY_MODERATOR");
-        let removed = c.admin.post(&format!("/api/community/posts/{reply}/remove"), json!({"reason": "Spam", "note": "links"})).await;
+        ana.browser
+            .post(&format!("/api/community/posts/{reply}/remove"), json!({}))
+            .await
+            .problem(403, "NOT_A_COMMUNITY_MODERATOR");
+        let removed = c
+            .admin
+            .post(&format!("/api/community/posts/{reply}/remove"), json!({"reason": "Spam", "note": "links"}))
+            .await;
         removed.status(204);
         c.admin.post(&format!("/api/community/posts/{reply}/remove"), json!({})).await.status(204);
         let thread = ana.browser.get(&format!("/api/community/posts/{id}")).await;

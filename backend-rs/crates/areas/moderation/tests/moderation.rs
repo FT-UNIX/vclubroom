@@ -5,9 +5,9 @@
 use clubs::Actor;
 use moderation::rules::{self, PublishRequest};
 use moderation::{Error, Refusal, moderators, removals};
-use uuid::Uuid;
 use platform::db::PgPool;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 fn refused<T: std::fmt::Debug>(r: Result<T, Error>) -> Refusal {
     match r {
@@ -138,7 +138,11 @@ async fn moderators_remove_posts_and_the_author_hears_why() {
     let ana = identity::test_person(&pool, "rmana", None).await;
     let mia = Actor { user: identity::test_person(&pool, "rmmia", None).await, admin: false };
     let boss = identity::test_person(&pool, "rmboss", None).await;
-    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1").bind(boss).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(boss)
+        .execute(&pool)
+        .await
+        .unwrap();
     let post = |author: Uuid, body: &'static str| {
         let pool = pool.clone();
         async move {
@@ -198,16 +202,19 @@ async fn moderators_remove_posts_and_the_author_hears_why() {
         )
     );
     assert_eq!(told[0]["recipients"], serde_json::json!([ana]));
-    let details: serde_json::Value =
-        sqlx::query_scalar("SELECT details FROM audit.entries WHERE action = 'COMMUNITY_POST_REMOVED' AND target_id = $1")
-            .bind(spam.to_string())
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let details: serde_json::Value = sqlx::query_scalar(
+        "SELECT details FROM audit.entries WHERE action = 'COMMUNITY_POST_REMOVED' AND target_id = $1",
+    )
+    .bind(spam.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(details, serde_json::json!({"reason": "Spam", "note": "keeps posting links", "authorId": ana}));
 
     // An admin removes an admin's post.
     let mut tx = pool.begin().await.unwrap();
-    removals::post(&mut tx, Actor { user: boss, admin: true }, admins, &notify::removal::Why::default(), now).await.unwrap();
+    removals::post(&mut tx, Actor { user: boss, admin: true }, admins, &notify::removal::Why::default(), now)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 }
