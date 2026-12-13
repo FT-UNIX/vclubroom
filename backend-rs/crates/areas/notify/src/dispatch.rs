@@ -41,6 +41,11 @@ pub struct Draft {
     #[serde(default = "empty")]
     pub data: Value,
     pub dedup_key: String,
+    /// #1422: the push title for someone who keeps message text off the lock screen, when `title` quotes someone's
+    /// words (a post's or an event's title): who did what, and where, by name ("Ana Silva posted in Robot Lab ›
+    /// Lounge"). Support notices push it always (HR-8). None when the title has nothing to hide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_title: Option<String>,
 }
 
 fn empty() -> Value {

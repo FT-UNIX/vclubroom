@@ -116,6 +116,11 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     }
 
     @Override
+    public java.util.Optional<String> channelName(UUID channelId) {
+        return channelId == null ? java.util.Optional.empty() : channels.findById(channelId).map(c -> c.name());
+    }
+
+    @Override
     public Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type) {
         ClubSnapshot club = clubs.require(clubId);
         Set<UUID> result = new HashSet<>();

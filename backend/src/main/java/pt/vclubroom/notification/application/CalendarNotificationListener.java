@@ -41,6 +41,9 @@ class CalendarNotificationListener {
 
     /** When, as an email or a notification says it: "Saturday 14 Dec, 18:00", in the campus's time. */
     private final DateTimeFormatter when;
+
+    /** #1422: just the time ("18:00"), for the reminder's lock-screen title. */
+    private final DateTimeFormatter at;
     private final String zoneName;
 
     private final ClubCatalog clubs;
@@ -49,6 +52,7 @@ class CalendarNotificationListener {
                                  ClubCatalog clubs, @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone) {
         this.clubs = clubs;
         this.when = DateTimeFormatter.ofPattern("EEEE d MMM, HH:mm", Locale.ENGLISH).withZone(zone);
+        this.at = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH).withZone(zone);
         this.zoneName = "Europe/Lisbon".equals(zone.getId()) ? "Lisbon time" : zone.getId();
         this.audience = audience;
         this.spaceAccess = spaceAccess;
@@ -62,7 +66,7 @@ class CalendarNotificationListener {
         recipients.remove(e.createdBy());
         dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_SCHEDULED, "New event: " + e.title(), null,
             AppLinks.event(e.eventId()), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
-            "EVENT_SCHEDULED:" + e.eventId()), recipients);
+            "EVENT_SCHEDULED:" + e.eventId()).quietly("New event " + in(e.clubId())), recipients);
     }
 
     /** One notice per change (the dedup key carries its time). */
@@ -70,7 +74,8 @@ class CalendarNotificationListener {
     void on(EventUpdated e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_UPDATED, e.title() + " changed",
             "Check the new time and place.", AppLinks.event(e.eventId()), Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
-            "EVENT_UPDATED:" + e.eventId() + ":" + e.occurredAt()), answeredReaders(e.eventId(), e.spaceId()));
+            "EVENT_UPDATED:" + e.eventId() + ":" + e.occurredAt()).quietly("An event " + in(e.clubId()) + " changed"),
+            answeredReaders(e.eventId(), e.spaceId()));
     }
 
     /** One per reminder and start time: an event moved after a reminder can remind again for its new time. */
@@ -80,7 +85,7 @@ class CalendarNotificationListener {
         String title = "Reminder: " + e.title();
         NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_REMINDER, title, whenAndWhere(e), AppLinks.event(e.eventId()),
             Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
-            "EVENT_REMINDER:" + e.eventId() + ":" + e.kind() + ":" + e.startsAt());
+            "EVENT_REMINDER:" + e.eventId() + ":" + e.kind() + ":" + e.startsAt()).quietly(quiet(e));
         Set<UUID> answered = answeredReaders(e.eventId(), e.spaceId());
         Set<UUID> going = rsvps.attendees(e.eventId(), Set.of(RsvpStatus.GOING)).stream().filter(answered::contains).collect(Collectors.toSet());
         dispatcher.dispatch(draft, going, true);                       // U-19: going people hear it even while Busy
@@ -90,11 +95,22 @@ class CalendarNotificationListener {
     @ApplicationModuleListener
     void on(EventCancelled e) {
         NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_CANCELLED, e.title() + " is cancelled",
-            cancellation(e), AppLinks.event(e.eventId()), Map.of("eventId", e.eventId()), "EVENT_CANCELLED:" + e.eventId());
+            cancellation(e), AppLinks.event(e.eventId()), Map.of("eventId", e.eventId()), "EVENT_CANCELLED:" + e.eventId())
+            .quietly("An event " + in(e.clubId()) + " is cancelled");
         Set<UUID> answered = e.spaceId() == null ? rsvps.attendees(e.eventId(), ANSWERED) : answeredReaders(e.eventId(), e.spaceId());
         Set<UUID> going = rsvps.attendees(e.eventId(), Set.of(RsvpStatus.GOING)).stream().filter(answered::contains).collect(Collectors.toSet());
         dispatcher.dispatch(draft, going, true);                       // design audit 2026-12-08: as reminders, through Busy
         dispatcher.dispatch(draft, answered.stream().filter(id -> !going.contains(id)).collect(Collectors.toSet()));
+    }
+
+    /** #1422: "An event in Robot Lab starts at 18:00 (Lisbon time)". */
+    String quiet(EventReminderDue e) {
+        return "An event " + in(e.clubId()) + " starts at " + at.format(e.startsAt()) + " (" + zoneName + ")";
+    }
+
+    /** #1422: where an event is, by name only: "in Robot Lab", or the campus calendar for campus events. */
+    String in(UUID clubId) {
+        return clubId == null ? "on the campus calendar" : clubs.findById(clubId).map(c -> "in " + c.name()).orElse("in a club");
     }
 
     /**

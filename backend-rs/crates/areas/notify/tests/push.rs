@@ -60,6 +60,7 @@ fn tell(kind: Type, key: &str, recipients: &[Uuid]) -> Request {
             link: Some("/c/chess/posts/1".into()),
             data: json!({"postId": "p1"}),
             dedup_key: key.into(),
+            quiet_title: None,
         },
         recipients: recipients.to_vec(),
         actor_id: None,
@@ -224,6 +225,47 @@ async fn message_text_can_stay_off_the_lock_screen() {
 }
 
 /// #1422: a post's text follows the switch; a support reply's and a removal notice's never reach the lock screen.
+/// #1422: with the switch off, a title quoting someone's words gives way to who did what, and where; support notices
+/// always push HR-8's words; with the switch on, the title is the title.
+#[tokio::test]
+async fn quiet_titles_keep_member_words_off_the_lock_screen() {
+    let Some(pool) = db().await else { return };
+    let mut c = pool.acquire().await.unwrap();
+    let cases = [
+        (Type::NewPost, "Ana Silva posted in Robot Lab › Lounge"),
+        (Type::EventScheduled, "New event in Robot Lab"),
+        (Type::EventReminder, "An event in Robot Lab starts at 18:00 (Lisbon time)"),
+        (Type::GoalDueSoon, "A goal item in Robot Lab is due tomorrow"),
+        (Type::SupportTicketReceived, "We got your request T-17"),
+        (Type::SupportTicketReplied, "The Clubroom team answered your request T-17"),
+    ];
+    for show in [true, false] {
+        let ana = someone(&pool, "push-quiet-title").await;
+        let (phone, _) = device(&pool, ana, None).await;
+        push::save_settings(&mut c, ana, push::Settings { show_message_text: show }).await.unwrap();
+        let on: Vec<Choice> = cases
+            .iter()
+            .map(|(kind, _)| Choice { kind: *kind, in_app: true, email: false, push: Some(true) })
+            .collect();
+        preferences::save(&mut c, ana, &on).await.unwrap();
+        for (kind, quiet) in cases {
+            let mut request = tell(kind, &format!("push-quiet-title-{}", Uuid::now_v7()), &[ana]);
+            request.draft.quiet_title = Some(quiet.into());
+            dispatch::handle(&pool, &request, NOW).await.unwrap();
+        }
+        let payloads = queued(&pool, phone).await;
+        assert_eq!(payloads.len(), cases.len(), "switch {show}");
+        for ((kind, quiet), payload) in cases.iter().zip(&payloads) {
+            let support = matches!(kind, Type::SupportTicketReceived | Type::SupportTicketReplied);
+            let expected = if show && !support { "Carol commented on your post" } else { quiet };
+            assert_eq!(payload["title"], *expected, "{kind:?}, switch {show}");
+            if !show && !support {
+                assert_eq!(payload["body"], "Open Clubroom to read it.", "{kind:?}");
+            }
+        }
+    }
+}
+
 #[tokio::test]
 async fn support_replies_and_removals_never_push_their_text() {
     let Some(pool) = db().await else { return };
@@ -234,7 +276,9 @@ async fn support_replies_and_removals_never_push_their_text() {
         push::save_settings(&mut c, ana, push::Settings { show_message_text: show }).await.unwrap();
         let post = Choice { kind: Type::NewPost, in_app: true, email: false, push: Some(true) };
         preferences::save(&mut c, ana, &[post]).await.unwrap();
-        for kind in [Type::SupportTicketReplied, Type::CommunityContentRemoved, Type::NewPost, Type::JoinRequestReceived] {
+        for kind in
+            [Type::SupportTicketReplied, Type::CommunityContentRemoved, Type::NewPost, Type::JoinRequestReceived]
+        {
             let key = format!("push-quiet-{}", Uuid::now_v7());
             dispatch::handle(&pool, &tell(kind, &key, &[ana]), NOW).await.unwrap();
         }

@@ -135,6 +135,9 @@ public class NotificationDispatcher {
         d.put("link", draft.link());
         d.put("data", draft.data() == null ? Map.of() : draft.data());
         d.put("dedupKey", draft.dedupKey());
+        if (draft.quietTitle() != null) {
+            d.put("quietTitle", draft.quietTitle());                    // #1422
+        }
         for (int from = 0; from < all.size(); from += CHUNK) {
             Map<String, Object> request = new LinkedHashMap<>();
             request.put("draft", d);

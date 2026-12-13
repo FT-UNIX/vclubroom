@@ -211,6 +211,7 @@ pub async fn remind(pool: &PgPool, due: Date) -> Result<usize, sqlx::Error> {
             link: Some(format!("/c/{}/goals/{}", club.slug, item.goal_id)),
             data: serde_json::json!({ "goalId": item.goal_id, "itemId": item.id }),
             dedup_key: format!("GOAL_DUE_SOON:{}", item.id),
+            quiet_title: Some(format!("A goal item in {} is due tomorrow", club.name)),
         };
         let request = notify::Request { draft, recipients, actor_id: None, through_busy: false };
         notify::request(&mut tx, &request).await?;

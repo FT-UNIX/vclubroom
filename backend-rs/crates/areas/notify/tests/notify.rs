@@ -30,6 +30,7 @@ fn draft(kind: Type, key: &str) -> Draft {
         link: Some("/c/chess".into()),
         data: json!({"k": "v"}),
         dedup_key: key.into(),
+        quiet_title: None,
     }
 }
 

@@ -21,8 +21,13 @@ class ForumNotificationListener {
     private final SpaceAudience audience;
     private final SpaceAccessPolicy spaceAccess;
     private final NotificationDispatcher dispatcher;
+    private final pt.vclubroom.identity.api.UserDirectory users;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
 
-    ForumNotificationListener(SpaceAudience audience, SpaceAccessPolicy spaceAccess, NotificationDispatcher dispatcher) {
+    ForumNotificationListener(SpaceAudience audience, SpaceAccessPolicy spaceAccess, NotificationDispatcher dispatcher,
+                              pt.vclubroom.identity.api.UserDirectory users, pt.vclubroom.club.api.ClubCatalog clubs) {
+        this.users = users;
+        this.clubs = clubs;
         this.audience = audience;
         this.spaceAccess = spaceAccess;
         this.dispatcher = dispatcher;
@@ -34,7 +39,7 @@ class ForumNotificationListener {
         recipients.remove(e.authorId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_POST, e.title() != null ? e.title() : "New post",
             e.excerpt(), AppLinks.post(e.postId()), Map.of("clubId", e.clubId(), "postId", e.postId()),
-            "NEW_POST:" + e.postId()), recipients, e.authorId());
+            "NEW_POST:" + e.postId()).quietly(posted(e)), recipients, e.authorId());
     }
 
     @ApplicationModuleListener
@@ -47,6 +52,14 @@ class ForumNotificationListener {
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_REPLY, "New reply to your comment", e.excerpt(),
                 AppLinks.post(e.postId()), Map.of("postId", e.postId()), "NEW_REPLY:" + e.commentId()), Set.of(e.parentAuthorId()), e.authorId());
         }
+    }
+
+    /** #1422: "Ana Silva posted in Robot Lab › Lounge": names only, for a lock screen without message text. */
+    String posted(PostPublished e) {
+        String who = users.findById(e.authorId()).map(u -> u.displayName()).orElse("Someone");
+        String where = clubs.findById(e.clubId()).map(c -> c.name()).orElse("a club")
+            + spaceAccess.channelName(e.channelId()).map(name -> " › " + name).orElse("");
+        return who + " posted in " + where;
     }
 
     /**

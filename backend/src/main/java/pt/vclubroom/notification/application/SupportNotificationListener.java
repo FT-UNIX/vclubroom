@@ -41,7 +41,8 @@ class SupportNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.SUPPORT_TICKET_RECEIVED,
             e.ref() + " received: " + e.title(),
             "Thanks for writing to us. The team answers on the ticket's page, and you'll hear about it here.",
-            link(e.number()), Map.of("ticket", e.ref()), "SUPPORT_TICKET_RECEIVED:" + e.ticketId()), Set.of(e.reporterId()));
+            link(e.number()), Map.of("ticket", e.ref()), "SUPPORT_TICKET_RECEIVED:" + e.ticketId())
+            .quietly("We got your request " + e.ref()), Set.of(e.reporterId()));          // HR-8: every push says this
     }
 
     @ApplicationModuleListener
@@ -55,7 +56,8 @@ class SupportNotificationListener {
             : e.body().length() <= EXCERPT ? e.body() : e.body().substring(0, EXCERPT) + "…";
         dispatcher.dispatch(new NotificationDraft(NotificationType.SUPPORT_TICKET_REPLIED,
             e.ref() + ": the team answered “" + e.title() + "”", body,
-            link(e.number()), Map.of("ticket", e.ref()), "SUPPORT_TICKET_REPLIED:" + e.messageId()), Set.of(e.reporterId()));
+            link(e.number()), Map.of("ticket", e.ref()), "SUPPORT_TICKET_REPLIED:" + e.messageId())
+            .quietly("The Clubroom team answered your request " + e.ref()), Set.of(e.reporterId()));   // HR-8
     }
 
     @ApplicationModuleListener

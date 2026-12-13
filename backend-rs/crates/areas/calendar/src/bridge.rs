@@ -212,6 +212,7 @@ pub async fn account_disabled(pool: &PgPool, e: AccountDisabled, now: OffsetDate
                 link: Some(format!("/events/{}", m.id)),
                 data: serde_json::json!({ "eventId": m.id, "clubId": m.club_id }),
                 dedup_key: format!("EVENT_HOST_CHANGED:{}:{}", m.id, m.host),
+                quiet_title: Some(format!("You're now hosting an event in {club}")),
             };
             let request = notify::Request { draft, recipients: vec![m.host], actor_id: None, through_busy: false };
             notify::request(&mut tx, &request).await?;

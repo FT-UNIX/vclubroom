@@ -319,7 +319,10 @@ pub async fn queue(
     if devices.is_empty() {
         return Ok(0);
     }
-    let quotes = matches!(draft.kind, Type::NewPost | Type::NewComment | Type::NewReply | Type::JoinRequestReceived);
+    let quotes = draft.quiet_title.is_some()
+        || matches!(draft.kind, Type::NewPost | Type::NewComment | Type::NewReply | Type::JoinRequestReceived);
+    // HR-8: support notices push their own words whatever the switch says (the request's title stays off it).
+    let support = matches!(draft.kind, Type::SupportTicketReceived | Type::SupportTicketReplied);
     let never_body = matches!(draft.kind, Type::SupportTicketReplied | Type::CommunityContentRemoved);
     let hidden: Vec<Uuid> = if quotes {
         sqlx::query_scalar!(
@@ -342,15 +345,18 @@ pub async fn queue(
     let (mut ids, mut subscriptions, mut notifications, mut payloads) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (notification, recipient) in rows {
+        let quiet = draft.quiet_title.as_ref().filter(|_| support || hidden.contains(recipient));
         let body = if never_body {
             None
+        } else if quiet.is_some() && !support {
+            Some("Open Clubroom to read it.".to_owned()) // #1422: the title said nothing
         } else if hidden.contains(recipient) {
-            draft.body.as_ref().map(|_| "Open Clubroom to read it.".to_owned())   // nothing to hide: no line
+            draft.body.as_ref().map(|_| "Open Clubroom to read it.".to_owned()) // nothing to hide: no line
         } else {
             draft.body.as_deref().map(first_chars)
         };
         let payload = json!({
-            "title": draft.title,
+            "title": quiet.unwrap_or(&draft.title),
             "body": body,
             "link": draft.link,
             "tag": tag(draft.kind, &draft.data, *notification),

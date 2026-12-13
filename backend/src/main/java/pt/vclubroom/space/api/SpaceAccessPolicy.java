@@ -17,6 +17,9 @@ public interface SpaceAccessPolicy {
      */
     boolean channelExists(UUID channelId);
 
+    /** #1422: a channel's name, for a notification that says where ("Robot Lab › Lounge"); empty when it's gone. */
+    java.util.Optional<String> channelName(UUID channelId);
+
     /** @throws pt.vclubroom.shared.error.NotFoundException SPACE_NOT_FOUND */
     SpaceAccess forSpace(UUID spaceId, Actor actor);
 
