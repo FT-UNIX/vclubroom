@@ -20,4 +20,10 @@ describe("Home's cards (LY-8, #1208)", () => {
   it("shows nothing when nothing applies", () => {
     expect(pickHomeCards({})).toEqual([]);
   });
+
+  it("gives AN-3's update card the second place, counting toward two but hiding nothing after it (R10R-2)", () => {
+    expect(pickHomeCards({ updated: true, busy: true, quiet: true })).toEqual(["updated", "busy"]);
+    expect(pickHomeCards({ waiting: true, updated: true, busy: true })).toEqual(["waiting", "updated"]);
+    expect(pickHomeCards({ updated: true, gettingStarted: true })).toEqual(["updated", "gettingStarted"]);
+  });
 });

@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
+import { formatDayLabel } from "@/shared/lib/dates";
 import { busyUntilText, useMyStatus, useSaveStatus } from "./api";
 
 /**
@@ -25,9 +26,31 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
   );
 }
 
-/** FC-2: Busy that lasts more than a day from now, the only Busy Home shows (LY-8's card 3). */
-export function busyForDays(status: { mode?: string; busyUntil?: string }, now = Date.now()): boolean {
-  return status.mode === "BUSY" && !!status.busyUntil && Date.parse(status.busyUntil) - now > 86_400_000;
+const DAY = 86_400_000;
+type StatusLike = { mode?: string; busyUntil?: string; modeSince?: string };
+
+/**
+ * FC-2: which of Home's status cards applies (LY-8's card 4), if any: Busy that lasts more than a day from now;
+ * Busy "Until I turn it off" on for a day or more; Invisible on for 7 days or more (R10R-1). The server stores no end
+ * for the last two, so they count from when the mode was turned on (modeSince).
+ */
+export function homeStatusCard(status: StatusLike, now = Date.now()): "busyUntil" | "busySince" | "invisibleSince" | null {
+  const since = status.modeSince ? now - Date.parse(status.modeSince) : NaN;
+  if (status.mode === "BUSY" && status.busyUntil) return Date.parse(status.busyUntil) - now > DAY ? "busyUntil" : null;
+  if (status.mode === "BUSY") return since >= DAY ? "busySince" : null;
+  if (status.mode === "INVISIBLE") return since >= 7 * DAY ? "invisibleSince" : null;
+  return null;
+}
+
+/** Whether Home's status card shows (kept for LY-8's picker). */
+export function busyForDays(status: StatusLike, now = Date.now()): boolean {
+  return homeStatusCard(status, now) !== null;
+}
+
+/** "Mon 14 Sep" ("yesterday" when it was). */
+function sinceDay(iso: string, now: number): string {
+  const day = formatDayLabel(iso, new Date(now));
+  return day === "Yesterday" || day === "Today" ? day.toLowerCase() : day;
 }
 
 /** Whether Home's Busy card shows now (LY-8 picks the cards in one place). */
@@ -43,13 +66,18 @@ export function useBusyForDays(now = Date.now()): boolean {
 export function BusyHomeCard({ now = Date.now() }: { now?: number }) {
   const { data: status } = useMyStatus();
   const save = useSaveStatus();
-  if (!status || !busyForDays(status, now)) return null;
+  const kind = status ? homeStatusCard(status, now) : null;
+  if (!status || !kind) return null;
   return (
-    <section aria-label="Busy" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
-      <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications wait until then.</p>
+    <section aria-label={kind === "invisibleSince" ? "Invisible" : "Busy"} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
+      {kind === "busyUntil" && <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications wait until then.</p>}
+      {kind === "busySince" && (
+        <p><span className="font-semibold">You've been Busy since {sinceDay(status.modeSince!, now)}.</span> Notifications wait until you turn it off.</p>
+      )}
+      {kind === "invisibleSince" && <p><span className="font-semibold">You've looked offline since {sinceDay(status.modeSince!, now)}.</span></p>}
       <Button variant="outline" size="sm" aria-disabled={save.isPending || undefined}
               onClick={() => { if (!save.isPending) save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toast.error(e.message) }); }}>
-        End now
+        {kind === "invisibleSince" ? "Be online" : "End now"}
       </Button>
     </section>
   );
