@@ -950,6 +950,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "mine" : {
+            "type" : "boolean"
+          },
           "name" : {
             "type" : "string"
           },
@@ -2967,6 +2970,12 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "ownerSince" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OwnerSince"
+            },
+            "type" : "array"
+          },
           "owners" : {
             "items" : {
               "$ref" : "#/components/schemas/UserSummary"
@@ -3368,6 +3377,19 @@
           },
           "tickets" : {
             "$ref" : "#/components/schemas/TrackerBacklog"
+          }
+        },
+        "type" : "object"
+      },
+      "OwnerSince" : {
+        "properties" : {
+          "since" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
