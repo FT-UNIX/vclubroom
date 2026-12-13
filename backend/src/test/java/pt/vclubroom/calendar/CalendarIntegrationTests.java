@@ -77,7 +77,7 @@ class CalendarIntegrationTests {
 
     private UUID approvedClub(String name, UUID founder) {
         UUID clubId = clubs.requestCreation(new Actor(founder, false),
-            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of(), pt.vclubroom.club.api.JoinPolicy.OPEN)).id();
         clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
         await().atMost(Duration.ofSeconds(10)).until(() ->
             authorization.isOwner(clubId, founder) && !spaces.findByClubIdOrderByPositionAsc(clubId).isEmpty());

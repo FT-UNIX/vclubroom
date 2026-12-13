@@ -39,7 +39,8 @@ describe("PostCard", () => {
 
   it("keeps a deleted post's place without its content", () => {
     renderCard({ id: "p1", deleted: true, deletedByModerator: true, author: { displayName: "Ada" } });
-    expect(screen.getByText("This post was removed by a moderator.")).toBeTruthy();
+    expect(screen.getByText("This post isn't available.")).toBeTruthy();                // PT-20: neutral, whoever took it down
+    expect(screen.queryByText(/moderator/)).toBeNull();
   });
 
   it("opens its thread only when asked", async () => {

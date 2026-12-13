@@ -62,6 +62,24 @@ class ClubCreationIntegrationTests {
             .andExpect(jsonPath("$.slug").value(firstSlug + "-2"));
     }
 
+    /** #1350: the founder picks how people join; it's kept through approval, and the approval carries it to General. */
+    @Test
+    void theFoundersJoinSettingIsKeptThroughApproval() throws Exception {
+        UUID founder = UUID.randomUUID();
+        String id = JsonPath.read(mvc.perform(post("/api/clubs").with(user(founder, false)).with(xsrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Open Doors " + suffix() + "\",\"category\":\"Games\",\"joinPolicy\":\"OPEN\"}"))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.joinPolicy").value("OPEN"))
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        clubService.approve(new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true), UUID.fromString(id));
+        assertThat(events.stream(pt.vclubroom.club.events.ClubApproved.class))
+            .filteredOn(e -> e.clubId().toString().equals(id)).singleElement()
+            .satisfies(e -> assertThat(e.joinPolicy()).isEqualTo(pt.vclubroom.club.api.JoinPolicy.OPEN));
+    }
+
+    @Autowired
+    pt.vclubroom.club.application.ClubService clubService;
+
     @Test
     void theRequestIsAnnouncedToTheOtherModules() throws Exception {
         UUID founder = UUID.randomUUID();

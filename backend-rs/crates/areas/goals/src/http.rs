@@ -194,9 +194,11 @@ pub struct TodayEntry {
 #[serde(rename_all = "camelCase")]
 pub struct Badge {
     pub kind: String,
-    pub club_id: Uuid,
-    pub club_slug: String,
-    pub club_name: String,
+    /// The club, and the goal's title, only when the viewer may know the club (#1092): otherwise all null, "A club
+    /// badge".
+    pub club_id: Option<Uuid>,
+    pub club_slug: Option<String>,
+    pub club_name: Option<String>,
     #[serde(with = "platform::instant")]
     pub earned_at: OffsetDateTime,
     pub goal_title: Option<String>,
