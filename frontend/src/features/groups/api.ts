@@ -29,6 +29,7 @@ export function useCampusGroups(enabled = true) {
 export function useGroupNames(clubId: string): Map<string, string> {
   // load-state: names for ids shown elsewhere; a missing name falls back
   const { data: club = [] } = useClubGroups(clubId);
+  // load-state: as above
   const { data: campus = [] } = useCampusGroups(!!clubId);
   return new Map([...club, ...campus].map((g) => [g.id ?? "", g.name ?? ""]));
 }
