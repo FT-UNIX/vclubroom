@@ -219,22 +219,45 @@ async fn message_text_can_stay_off_the_lock_screen() {
     let key = format!("push-text-{}", Uuid::now_v7());
     dispatch::handle(&pool, &tell(Type::NewComment, &key, &[ana]), NOW).await.unwrap();
     let payload = &queued(&pool, phone).await[0];
-    assert_eq!(payload["title"], "Carol commented on your post");
+    assert_eq!(payload["title"], "Someone commented on your post", "content goes, names stay");
     assert_eq!(payload["body"], "Open Clubroom to read it.");
 
     // #541: not only comments: any body someone wrote stays off; Clubroom's own words (a reminder's when and where) stay
     let on = |kind| Choice { kind, in_app: true, email: false, push: Some(true) };
-    preferences::save(&mut c, ana, &[on(Type::NewPost), on(Type::SupportTicketReplied), on(Type::EventReminder)])
-        .await
-        .unwrap();
-    for (i, kind) in [Type::NewPost, Type::SupportTicketReplied, Type::EventReminder].into_iter().enumerate() {
-        dispatch::handle(&pool, &tell(kind, &format!("{key}-{i}"), &[ana]), NOW).await.unwrap();
+    let kinds =
+        [Type::NewPost, Type::SupportTicketReplied, Type::GoalDueSoon, Type::EventReminder, Type::AccessTokenExpiring];
+    preferences::save(&mut c, ana, &kinds.map(on)).await.unwrap();
+    for (i, kind) in kinds.into_iter().enumerate() {
+        let mut request = tell(kind, &format!("{key}-{i}"), &[ana]);
+        if kind == Type::SupportTicketReplied {
+            request.draft.data = json!({"ticket": "T-12"});
+        }
+        dispatch::handle(&pool, &request, NOW).await.unwrap();
     }
-    let bodies: Vec<Value> = queued(&pool, phone).await.iter().skip(1).map(|p| p["body"].clone()).collect();
-    assert_eq!(bodies, [json!("Open Clubroom to read it."), json!("Open Clubroom to read it."), json!("Nice photo!")]);
+    let said: Vec<(Value, Value)> =
+        queued(&pool, phone).await.iter().skip(1).map(|p| (p["title"].clone(), p["body"].clone())).collect();
+    let hidden = json!("Open Clubroom to read it.");
+    assert_eq!(
+        said,
+        [
+            (json!("Someone posted"), hidden.clone()),
+            (json!("The Clubroom team answered your request T-12"), Value::Null),
+            (json!("Something is due tomorrow"), hidden),
+            (json!("An event starts soon"), Value::Null),
+            (json!("Carol commented on your post"), json!("Nice photo!")),
+        ]
+    );
     assert!(
         !Type::NewPost.body_is_ours() && !Type::ClubArchived.body_is_ours() && !Type::ReportReceived.body_is_ours()
     );
+    // content goes, names stay (push.md): notices that only name people keep their body; a goal's title and the
+    // email-only links don't
+    for kind in [Type::TwoFactorLockouts, Type::AccountMerged, Type::ClubroomNameAssigned, Type::FtLoginShownAgain] {
+        assert!(kind.body_is_ours(), "{kind:?}");
+    }
+    for kind in [Type::GoalDueSoon, Type::PasswordResetLink, Type::SignInLink, Type::EventReminder] {
+        assert!(!kind.body_is_ours(), "{kind:?}");
+    }
 }
 
 #[tokio::test]

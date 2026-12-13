@@ -224,20 +224,17 @@ impl Type {
         !matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived)
     }
 
-    /// #541: whether its push body is only Clubroom's own words (when and where, what to do next), so it stays on
-    /// the lock screen with "Show message text in push" off. Every other body can carry what someone wrote (a post's
-    /// excerpt, a reply, a reason) and is replaced then.
+    /// #541: whether its push body is Clubroom's own words and names only, nothing anyone wrote (push.md: content
+    /// goes, names stay). It stays on the lock screen with "Show message text in push" off; every other body is
+    /// replaced then, or dropped (`hidden::drops_body`).
     #[must_use]
     pub const fn body_is_ours(self) -> bool {
         matches!(
             self,
-            Self::EventReminder
-                | Self::GoalDueSoon
-                | Self::AccessTokenExpiring
+            Self::AccessTokenExpiring
                 | Self::TwoFactorReset
+                | Self::TwoFactorLockouts
                 | Self::SignInMethodChanged
-                | Self::PasswordResetLink
-                | Self::SignInLink
                 | Self::AccessRestored
                 | Self::AccountMerged
                 | Self::ClubroomNameAssigned
@@ -245,7 +242,6 @@ impl Type {
                 | Self::FtLoginHiddenByAdmin
                 | Self::FtLoginShownByAdmin
                 | Self::ProfilePictureRemoved
-                | Self::TwoFactorLockouts
         )
     }
 

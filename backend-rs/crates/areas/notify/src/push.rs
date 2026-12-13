@@ -292,6 +292,19 @@ fn first_chars(text: &str) -> String {
     out
 }
 
+/// #541: the push body with "Show message text in push" off: Clubroom's own words stay, an event's and a help
+/// reply's go (the title says enough), any other says to open Clubroom.
+fn hidden_body(draft: &Draft) -> Option<String> {
+    let body = draft.body.as_deref()?;
+    if crate::hidden::drops_body(draft.kind) {
+        None
+    } else if draft.kind.body_is_ours() {
+        Some(first_chars(body))
+    } else {
+        Some("Open Clubroom to read it.".to_owned())
+    }
+}
+
 /// Queues a push to every device of these recipients, for their freshly inserted rows (`(notification id,
 /// recipient)`), in the dispatcher's transaction. With "Show message text in push" off, a comment or reply pushes its
 /// title only (U-39). Returns how many were queued.
@@ -318,17 +331,14 @@ pub async fn queue(
     if devices.is_empty() {
         return Ok(0);
     }
-    // #541: with "Show message text in push" off, only a body in Clubroom's own words reaches the lock screen
-    let hidden: Vec<Uuid> = if draft.body.is_some() && !draft.kind.body_is_ours() {
-        sqlx::query_scalar!(
-            "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
-            &recipients
-        )
-        .fetch_all(&mut *conn)
-        .await?
-    } else {
-        Vec::new()
-    };
+    // #541: with "Show message text in push" off, only Clubroom's own words reach the lock screen
+    let hidden: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
+        &recipients
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let neutral_title = if hidden.is_empty() { None } else { crate::hidden::title(conn, draft, actor).await? };
     let icon = match actor {
         Some(actor) => sqlx::query_scalar!("SELECT avatar_url FROM identity.users WHERE id = $1", actor)
             .fetch_optional(&mut *conn)
@@ -340,13 +350,14 @@ pub async fn queue(
     let (mut ids, mut subscriptions, mut notifications, mut payloads) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (notification, recipient) in rows {
-        let body = if hidden.contains(recipient) {
-            Some("Open Clubroom to read it.".to_owned())
-        } else {
-            draft.body.as_deref().map(first_chars)
+        let hide = hidden.contains(recipient);
+        let body = if hide { hidden_body(draft) } else { draft.body.as_deref().map(first_chars) };
+        let title = match &neutral_title {
+            Some(neutral) if hide => neutral.as_str(),
+            _ => draft.title.as_str(),
         };
         let payload = json!({
-            "title": draft.title,
+            "title": title,
             "body": body,
             "link": draft.link,
             "tag": tag(draft.kind, &draft.data, *notification),
