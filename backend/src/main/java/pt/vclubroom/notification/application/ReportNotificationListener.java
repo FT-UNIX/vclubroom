@@ -74,9 +74,7 @@ class ReportNotificationListener {
         }
         Set<UUID> moderators = handlers(moderatorsWhoCanRead(e), e.targetAuthorId());
         if (moderators.isEmpty()) {                                     // nobody in the club can: the admins
-            dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report to review",
-                "Someone reported something in " + clubs.require(e.clubId()).name() + ", and no moderator there can look at it. "
-                    + "Open Admin › Reports to look at it.", AppLinks.adminReports(), data, key),
+            dispatcher.dispatch(needsAnAdmin(e.clubId(), "No moderator there can look at it.", data, key),
                 handlers(users.adminIds(), e.targetAuthorId()));
             return;
         }
@@ -88,10 +86,17 @@ class ReportNotificationListener {
     /** #1215 (MO-1): a club's moderator sent a report on; the admins hear of it. */
     @ApplicationModuleListener
     void on(pt.vclubroom.report.events.ReportSentToAdmins e) {
-        dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "A club sent you a report",
-            "A moderator of " + clubs.require(e.clubId()).name() + " asked the admins to look at a report. Open Admin › Reports to look at it.",
-            AppLinks.adminReports(), Map.of("reportId", e.reportId().toString()), "REPORT_SENT_TO_ADMINS:" + e.reportId()),
-            handlers(users.adminIds(), e.targetAuthorId()));
+        dispatcher.dispatch(needsAnAdmin(e.clubId(), "A moderator sent it to admins.", Map.of("reportId", e.reportId().toString()),
+            "REPORT_SENT_TO_ADMINS:" + e.reportId()), handlers(users.adminIds(), e.targetAuthorId()));
+    }
+
+    /**
+     * One notice, three reasons: a moderator sent it, nobody there can look at it, or (with #1141) the club is
+     * suspended: "{club} is suspended, so admins decide its reports."
+     */
+    private NotificationDraft needsAnAdmin(UUID clubId, String why, Map<String, Object> data, String key) {
+        return new NotificationDraft(NotificationType.REPORT_RECEIVED, "Report from " + clubs.require(clubId).name() + " needs an admin",
+            why, AppLinks.adminReports(), data, key);
     }
 
     private Set<UUID> handlers(java.util.Collection<UUID> candidates, UUID reported) {

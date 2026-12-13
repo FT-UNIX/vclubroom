@@ -204,7 +204,7 @@ public class ReportService {
             throw new ForbiddenException("PERMISSION_DENIED", "You can't handle this report.");
         }
         if (actor.userId().equals(row.get("target_author_id"))) {                  // #1215 (MO-9): never your own
-            throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else decides it.");
+            throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else will decide it.");
         }
         if (!"OPEN".equals(row.get("status"))) {
             throw new ConflictException("REPORT_ALREADY_HANDLED", "Someone already handled this report.");
@@ -264,7 +264,7 @@ public class ReportService {
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
             .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
         if (actor.userId().equals(row.get("target_author_id"))) {                  // #1215 (MO-9)
-            throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else decides it.");
+            throw new ForbiddenException("REPORT_ABOUT_YOU", "This report is about you, so someone else will decide it.");
         }
         if (!"PROFILE_PICTURE".equals(row.get("target_type"))) {
             throw new InvalidRequestException("REPORT_NOT_A_PICTURE", "This report isn't about a profile picture.");

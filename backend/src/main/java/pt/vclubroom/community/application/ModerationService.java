@@ -91,7 +91,7 @@ public class ModerationService implements CommunityContent {
     /** #1215 (MO-9): a Community moderator sends an admin's post to the admins (by reporting it) instead of removing it. */
     private void requireNotAnAdmins(Actor actor, UUID authorId) {
         if (!actor.admin() && users.adminIds().contains(authorId)) {
-            throw new ForbiddenException("CANNOT_REMOVE_ADMIN_CONTENT", "Only admins remove an admin's posts. Report it and they'll look at it.");
+            throw new ForbiddenException("CANNOT_REMOVE_ADMIN_CONTENT", "Only admins can remove an admin's posts. Report it and an admin will look at it.");
         }
     }
 

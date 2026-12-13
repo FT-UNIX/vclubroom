@@ -72,6 +72,7 @@ types! {
     CommunityContentRemoved = (true, false),
     CommunityRulesUpdated = (true, false),
     GoalDueSoon = (true, false),
+    EventHostChanged = (true, true),
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -217,7 +218,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 43);
+        assert_eq!(Type::ALL.len(), 44);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }

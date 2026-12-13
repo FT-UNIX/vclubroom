@@ -166,7 +166,7 @@ class ReportIntegrationTests {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT_ALREADY_SENT"));
         send(get("/api/clubs/{id}/reports", clubId), founder, "")
             .andExpect(jsonPath("$[?(@.id == '" + aboutMember + "')].sentToAdmins").value(hasItem(true)));
-        await().atMost(Duration.ofSeconds(10)).until(() -> noticesOf(admin, "A club sent you a report") == 1);
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbcTemplate.queryForObject("select count(*) from notification.notifications where recipient_id = ? and body = ?", Integer.class, admin.id(), "A moderator sent it to admins.") == 1);
     }
 
     /**
