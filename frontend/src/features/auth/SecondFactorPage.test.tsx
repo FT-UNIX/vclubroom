@@ -97,6 +97,7 @@ describe("SecondFactorPage", () => {
       </QueryClientProvider>,
     );
     expect((await screen.findByRole("alert")).textContent).toContain("Couldn't check your login.");
+    expect(screen.getByRole("heading", { level: 1, name: "Two-factor login" })).toBeTruthy();   // F348-5
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.queryByText("That took too long. Log in again.")).toBeNull();
     expect(screen.queryByText("login form")).toBeNull();

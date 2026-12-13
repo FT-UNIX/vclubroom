@@ -54,7 +54,9 @@ export function SecondFactorPage() {
   if (timedOut) return <TookTooLong returnTo={returnTo} />;
   if (isError && waiting === undefined) {                 // a failed re-check keeps the form and what's typed
     return (
-      <div className="mx-auto max-w-sm py-10">
+      <div className="mx-auto max-w-sm space-y-3 py-10">
+        {/* F348-5: the page keeps its heading while the check failed */}
+        <h1 className="text-xl font-semibold">Two-factor login</h1>
         <p role="alert" className="text-sm">
           Couldn't check your login.{" "}
           <Button variant="link" className="h-auto p-0" aria-disabled={isRefetching || undefined}
