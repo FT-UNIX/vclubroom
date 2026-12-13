@@ -68,7 +68,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
       items: challenge ? [] : items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })),
       ...(ends === "DATE" ? { endsOn } : ends !== "NONE" ? { lengthDays: Number(ends) } : {}),
     }, {
-      onSuccess: () => { toast.success("Goal started"); onDone(); },
+      onSuccess: () => { toast.success("Goal started."); onDone(); },
       onError: (err) => {
         const code = err instanceof ApiError ? err.problem?.code : undefined;
         if (code === "GOAL_END_DATE" || code === "GOAL_LENGTH_INVALID") {            // under the field (GO-2)

@@ -99,4 +99,14 @@ describe("Changing a running goal's end (GO-2, #1375)", () => {
       { params: { path: { goalId: "g1" } }, body: { endsOn: null } }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("asks too when a goal with no end gets one (GF-1)", async () => {
+    vi.mocked(api.PATCH).mockResolvedValue({ data: robot } as never);
+    wrap(<EndDateEditor goal={{ ...robot, endsOn: null }} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("radio", { name: "On a date" }));
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2099-01-08" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("dialog")).textContent).toContain("End Robot 30 on Thu 8 Jan 2099?");
+    expect(api.PATCH).not.toHaveBeenCalled();
+  });
 });
