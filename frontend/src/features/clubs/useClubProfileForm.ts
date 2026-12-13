@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import type { ErrorOption, FieldPath } from "react-hook-form";
 import type { ClubFormValues } from "./clubForm";
 
@@ -18,6 +18,7 @@ export function useClubProfileForm(initial: ClubFormValues) {
   const [errors, setErrors] = useState<Errors>({});
   const [touched, setTouched] = useState<ReadonlySet<Name>>(new Set());
   const [isSubmitting, setSubmitting] = useState(false);
+  const busy = useRef(false);                                      // a second Save while the first still checks
   if (JSON.stringify(from) !== JSON.stringify(initial)) {         // the club changed: its values, as react-hook-form's `values`
     setFrom(initial);
     setValues(initial);
@@ -63,14 +64,23 @@ export function useClubProfileForm(initial: ClubFormValues) {
   function handleSubmit(onValid: (values: ClubFormValues) => Promise<void> | void) {
     return async (event?: FormEvent) => {
       event?.preventDefault();
-      const all = new Set(Object.keys(values) as Name[]);
-      setTouched(all);
-      setErrors((was) => ({ ...was, root: undefined }));
-      const found = await check(values, all);
-      const first = (Object.keys(values) as Name[]).find((field) => found[field]);
-      if (first) { document.getElementById(first)?.focus(); return; }
+      // at once, not after the checks: the first Save's checks wait for zod to load, and a second press then would
+      // save twice. "Saving…" shows while it checks, as with react-hook-form.
+      if (busy.current) return;
+      busy.current = true;
       setSubmitting(true);
-      try { await onValid(values); } finally { setSubmitting(false); }
+      try {
+        const all = new Set(Object.keys(values) as Name[]);
+        setTouched(all);
+        setErrors((was) => ({ ...was, root: undefined }));
+        const found = await check(values, all);
+        const first = (Object.keys(values) as Name[]).find((field) => found[field]);
+        if (first) { document.getElementById(first)?.focus(); return; }
+        await onValid(values);
+      } finally {
+        busy.current = false;
+        setSubmitting(false);
+      }
     };
   }
 
