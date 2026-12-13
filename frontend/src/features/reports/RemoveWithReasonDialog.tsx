@@ -37,14 +37,21 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
   const [rule, setRule] = useState<string | null>(null);
   const [other, setOther] = useState("");
   const [otherMissing, setOtherMissing] = useState(false);
+  const [ruleMissing, setRuleMissing] = useState(false);
   const otherId = useId();
-  const close = () => { setRule(null); setOther(""); setOtherMissing(false); onClose(); };
+  const rulesId = useId();
+  const close = () => { setRule(null); setOther(""); setOtherMissing(false); setRuleMissing(false); onClose(); };
   return (
     <ConfirmDialog open={open} onClose={close} tone="danger" title={title} description={description}
                    confirmLabel={confirmLabel} busyLabel="Removing…"
-                   // F368-1: Remove waits for a rule; "Something else" left empty says so at its field
-                   confirmDisabled={rule === null}
+                   // F368-1: Remove stays enabled (PT-30); with no rule chosen it says so under the rules and goes to the
+                   // first one, and "Something else" left empty says so at its field
                    validate={() => {
+                     if (rule === null) {
+                       setRuleMissing(true);
+                       document.getElementById(rulesId)?.querySelector<HTMLElement>("[role=radio]")?.focus();
+                       return false;
+                     }
                      if (rule !== OTHER || other.trim()) return true;
                      setOtherMissing(true);
                      document.getElementById(otherId)?.focus();
@@ -57,11 +64,14 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
                      if (!reason) return Promise.reject(new Error("Choose the rule it broke."));      // validate stops this first
                      return onConfirm({ reason, note: note || undefined }).then(() => { setRule(null); setOther(""); });
                    }}>
-      <RadioFieldset legend="Reason" value={rule} onValueChange={(next) => setRule(next as string)} groupClassName="[@media(min-height:500px)]:max-h-56 [@media(min-height:500px)]:overflow-y-auto">
+      <RadioFieldset legend="Reason" value={rule} onValueChange={(next) => { setRule(next as string); setRuleMissing(false); }}
+                     id={rulesId} aria-invalid={ruleMissing || undefined} aria-describedby={ruleMissing ? `${rulesId}-missing` : undefined}
+                     groupClassName="[@media(min-height:500px)]:max-h-56 [@media(min-height:500px)]:overflow-y-auto">
         {/* F368-3: on a short screen (a phone sideways) only the dialog scrolls, never a list inside it */}
         {rules.map((r) => <RadioOption key={r.number} value={String(r.number)} label={`${r.number}. ${r.name}`} />)}
         <RadioOption value={OTHER} label="Something else" />
       </RadioFieldset>
+      {ruleMissing && <p id={`${rulesId}-missing`} role="alert" className="text-sm text-destructive-ink">Choose the rule it broke.</p>}
       {rule === OTHER && <>
         <Input id={otherId} aria-label="The reason" maxLength={120} value={other} placeholder="The reason they'll see"
                aria-invalid={otherMissing || undefined} aria-describedby={otherMissing ? `${otherId}-missing` : undefined}
