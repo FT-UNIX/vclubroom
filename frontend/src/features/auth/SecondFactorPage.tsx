@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -7,9 +7,8 @@ import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
-import { Field, FieldLabel } from "@/shared/ui/field";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
-import { Input } from "@/shared/ui/input";
+import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { logout } from "./logout";
 import { resumesOnServer } from "./returnTo";
 
@@ -38,6 +37,7 @@ export function SecondFactorPage() {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => setError(null), [recovery]);
 
@@ -46,6 +46,12 @@ export function SecondFactorPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy) return;
+    if (!codeReady(value, recovery)) {                     // PW-C: say why, rather than a greyed-out button
+      setError(notReadyWords(recovery));
+      field.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -62,7 +68,8 @@ export function SecondFactorPage() {
         return;
       }
       setError(caught instanceof Error ? caught.message : "That didn't work. Please try again.");
-      setValue("");
+      // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
+      requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     } finally {
       setBusy(false);
     }
@@ -74,7 +81,6 @@ export function SecondFactorPage() {
     queryClient.setQueryData(["auth", "two-factor"], false);
   }
 
-  const ready = recovery ? value.trim().length >= 10 : value.replace(/\s/g, "").length === 6;
   return (
     <div className="mx-auto max-w-sm py-10">
       <Card>
@@ -86,28 +92,14 @@ export function SecondFactorPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4" noValidate>
-            <Field>
-              <FieldLabel htmlFor="second-factor">{recovery ? "Recovery code" : "Code"}</FieldLabel>
-              <Input
-                id="second-factor"
-                key={recovery ? "recovery" : "code"}
-                autoFocus
-                autoComplete={recovery ? "off" : "one-time-code"}
-                inputMode={recovery ? "text" : "numeric"}
-                maxLength={recovery ? 32 : 7}
-                aria-invalid={!!error}
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-              />
-            </Field>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={!ready || busy}>{busy ? "Checking…" : "Continue"}</Button>
-          </form>
-          <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
-            <Button variant="link" className="h-auto px-0" onClick={() => { setRecovery(!recovery); setValue(""); }}>
-              {recovery ? "Use a code from the app" : "Use a recovery code instead"}
+            <CodeField id="second-factor" label="Code" value={value} onChange={(next) => { setValue(next); setError(null); }}
+                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setValue(""); }} error={error} autoFocus inputRef={field} />
+            <Button type="submit" className="w-full" disabled={busy} focusableWhenDisabled aria-busy={busy || undefined}>
+              {busy ? "Checking…" : "Continue"}
             </Button>
-            <Button variant="link" className="h-auto px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
+          </form>
+          <div className="mt-2 text-sm">
+            <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
           </div>
         </CardContent>
       </Card>
