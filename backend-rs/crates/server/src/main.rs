@@ -123,9 +123,16 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(social::link_icons::run_periodically(pool.clone(), icons, stopped(stopping.clone())));
         let objects = state.objects.clone().ok_or("the media role has no object store")?;
         tasks.spawn(media::uploads::clean_up_periodically(pool.clone(), objects.clone(), stopped(stopping.clone())));
-        tasks.spawn(media::uploads::report_storage_periodically(objects.clone(), signals, stopped(stopping.clone())));
+        tasks.spawn(media::uploads::report_storage_periodically(
+            objects.clone(),
+            signals.clone(),
+            stopped(stopping.clone()),
+        ));
         tasks.spawn(media::sizes::consume(pool.clone(), objects, outbox.clone(), stopped(stopping.clone())));
-        tracing::info!("media: link icons, orphaned uploads, the buckets, storage's health and measuring uploads");
+        tasks.spawn(media::retention::purge_periodically(pool.clone(), signals, stopped(stopping.clone()))); // #1227
+        tracing::info!(
+            "media: link icons, orphaned uploads, the buckets, storage's health, measuring uploads and the daily purge"
+        );
     }
     spawn_senders(&mut tasks, &roles, &pool, var, &stopping);
     // The worker role's tasks. Each is safe on several instances at once.

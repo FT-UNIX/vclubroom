@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (\n                   SELECT id, media_ids FROM community.room_messages\n                   WHERE deleted_at < $1 AND (body <> '' OR cardinality(media_ids) > 0)\n                   ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),\n               blanked AS (\n                   UPDATE community.room_messages m SET body = '', media_ids = '{}' FROM gone WHERE m.id = gone.id\n                   RETURNING m.id)\n               SELECT (SELECT count(*) FROM blanked) AS \"rows!\",\n                      coalesce((SELECT array_agg(f) FROM gone, unnest(gone.media_ids) f), '{}') AS \"files!: Vec<Uuid>\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "files!: Vec<Uuid>",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "9de1099cf51ebdd30fbb48e7008db58a770f3a0e75a6ddd7fe3464e14fa1b338"
+}
