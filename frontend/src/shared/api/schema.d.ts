@@ -4908,6 +4908,8 @@ export interface components {
             slug?: string;
         };
         ClubResponse: {
+            /** Hand-written until #888: a hidden club, whose pages are for its members only */
+            hidden?: boolean;
             /** @description Admin lists only (E34-S06): the club has no active owner */
             ownerless?: boolean;
             /** Format: uuid */
