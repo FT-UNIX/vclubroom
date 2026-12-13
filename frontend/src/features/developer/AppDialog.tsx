@@ -1,5 +1,4 @@
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -9,6 +8,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { type App, type RegisteredApp, useRegisterApp, useUpdateApp } from "./api";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Registering an OAuth app, or editing one (E20-S04). What people see when asked to let it in: its name, what it is
@@ -40,7 +40,7 @@ export function AppDialog({ app, onClose, onRegistered }: {
         onRegistered(await register.mutateAsync(input));
       }
     } catch (error) {
-      toast.error((error as Error).message);
+      toastError(error, "save the app");
     }
   }
 

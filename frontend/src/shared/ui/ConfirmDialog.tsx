@@ -4,6 +4,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
 import { Textarea } from "@/shared/ui/textarea";
+import { failureLine } from "@/shared/api/errors";
 
 /**
  * A reason the dialog asks for. A required one gets "(required)" after its label; confirming without it marks the
@@ -78,7 +79,7 @@ export function ConfirmDialog({
       setBusy(false);
       onClose();
     } catch (e) {
-      setError((e as Error).message || "That didn't work. Try again.");
+      setError(failureLine(e, "do that") || "That didn't work. Try again.");   // #1348: never the error's own text
       setBusy(false);
     }
   }

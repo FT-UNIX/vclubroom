@@ -22,6 +22,7 @@ import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMem
 import { can } from "./can";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -147,7 +148,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
         toast.success(`Roles of ${member.displayName} saved.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "save the roles"),
     });
   }
 

@@ -2,7 +2,6 @@ import { ArrowLeftIcon } from "lucide-react";
 import { BackLink } from "@/shared/ui/BackLink";
 import { useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
-import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -16,6 +15,7 @@ import { LinkedWork } from "./LinkedWork";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { toastError } from "@/shared/ui/toastError";
 
 /** One message: the team's answers render their Markdown; mine show as typed. */
 function MessageItem({ message }: { message: Message }) {
@@ -50,7 +50,7 @@ export function TicketPage() {
     event.preventDefault();
     reply.mutate(body, {
       onSuccess: () => setBody(""),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "send your answer"),
     });
   }
 

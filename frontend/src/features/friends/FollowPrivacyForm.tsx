@@ -1,7 +1,7 @@
 import { Link } from "@/shared/navigation";
-import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { type FollowVisibility, useChooseFollowPrivacy, useFollowPrivacy } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 const OPTIONS: { value: FollowVisibility; label: string }[] = [
   { value: "EVERYONE", label: "Everyone" }, { value: "FOLLOWED", label: "People I follow" }, { value: "ONLY_ME", label: "Only me" },
@@ -18,7 +18,7 @@ export function FollowPrivacyForm({ login }: { login: string }) {
         <div className="inline-flex flex-wrap rounded-lg border p-0.5">
           {OPTIONS.map((o) => (
             <button key={o.value} type="button" aria-pressed={visibility === o.value} disabled={!visibility || choose.isPending}
-                    onClick={() => visibility !== o.value && choose.mutate(o.value, { onError: (e) => toast.error(e.message) })}
+                    onClick={() => visibility !== o.value && choose.mutate(o.value, { onError: (e) => toastError(e, "save the setting") })}
                     className={cn("rounded-md px-3 py-1 text-sm pointer-coarse:min-h-11", visibility === o.value ? "bg-muted font-medium" : "text-muted-foreground")}>
               {o.label}
             </button>

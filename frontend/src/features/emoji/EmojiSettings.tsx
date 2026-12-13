@@ -12,6 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Emoji, useAddEmoji, useEmojiSet, useRemoveEmoji } from "./api";
 import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
+import { toastError } from "@/shared/ui/toastError";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -111,7 +112,7 @@ function AddEmojiForm({ clubId }: { clubId: string | null }) {
       setName("");
       setFileKey((k) => k + 1);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't add the emoji.");
+      toastError(e, "add the emoji");
     } finally {
       setBusy(false);
     }

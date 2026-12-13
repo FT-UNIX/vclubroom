@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
@@ -15,6 +14,7 @@ import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -43,7 +43,7 @@ export function Comments({ post }: { post: Post }) {
         clear();
         setReplyTo(null);
       },
-      onError: (error) => toast.error(error.message),          // e.g. HISTORY_READ_ONLY
+      onError: (error) => toastError(error, "post the comment"),          // e.g. HISTORY_READ_ONLY
     });
   }
 
@@ -123,7 +123,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
                       onCancel={() => setEditing(false)}
                       onSend={(body) => edit.mutate({ commentId: comment.id ?? "", body }, {
                         onSuccess: () => setEditing(false),
-                        onError: (error) => toast.error(error.message),
+                        onError: (error) => toastError(error, "save the comment"),
                       })} />
         ) : (
           <>

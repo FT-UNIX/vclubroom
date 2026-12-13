@@ -18,6 +18,7 @@ import {
 } from "./api";
 import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { toastError } from "@/shared/ui/toastError";
 
 const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
 
@@ -118,7 +119,7 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
         toast.success(role ? `${saved.name} saved.` : `${saved.name} created.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "save the role"),
     });
   }
 

@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { ACCENTS, type AccentName, DEFAULT_ACCENT } from "./accents";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /** Settings › Profile (E32-S09): banner and accent of my profile. Links have their own editor (E42-S03). */
 export function ProfileLookForm({ userId }: { userId: string }) {
@@ -31,7 +32,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
   function submit(next: Partial<ProfileLook> = {}) {
     save.mutate({ accent, links: look?.links ?? [], bannerMediaId: removing ? undefined : banner, ...next }, {   // links as saved
       onSuccess: () => { toast.success("Profile updated"); setPickerKey((k) => k + 1); },
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toastError(e, "save the look"),
     });
   }
 

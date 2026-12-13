@@ -6,6 +6,7 @@ import { Input } from "@/shared/ui/input";
 import { formatDate } from "@/shared/lib/dates";
 import { Switch } from "@/shared/ui/switch";
 import { useChangeName, useMyName, useShowFortyTwoLogin } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /** Settings › Profile (U-15): my Clubroom name, and whether my 42 login shows while admins hide them. Copy: design lead. */
 export function ClubroomNameForm() {
@@ -24,7 +25,7 @@ export function ClubroomNameForm() {
         event.preventDefault();
         change.mutate(next, {
           onSuccess: (saved) => toast.success(`Your Clubroom name is now @${saved.handle}. Old links to your profile stop working.`),
-          onError: (error) => toast.error(error.message),
+          onError: (error) => toastError(error, "change your Clubroom name"),
         });
       }}>
         <Field>
@@ -46,7 +47,7 @@ export function ClubroomNameForm() {
           <label className="flex items-center justify-between gap-4 text-sm font-medium">
             <Switch checked={mine.lockedBy === "PLATFORM" ? true : mine.lockedBy === "ADMIN" ? false : !!mine.showFortyTwoLogin} disabled={!!mine.lockedBy || show.isPending}
                     aria-describedby="show-ft-login-hint"
-                    onCheckedChange={(on) => show.mutate(on, { onError: (error) => toast.error(error.message) })} className="order-last" />
+                    onCheckedChange={(on) => show.mutate(on, { onError: (error) => toastError(error, "save the setting") })} className="order-last" />
             Show my 42 login on my profile
           </label>
           <p id="show-ft-login-hint" className="text-xs text-muted-foreground">

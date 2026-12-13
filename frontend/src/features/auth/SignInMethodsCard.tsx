@@ -8,6 +8,7 @@ import { ApiError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { logout } from "./logout";
+import { toastError } from "@/shared/ui/toastError";
 
 const MIN = 10;
 const KEY = ["sign-in-methods"] as const;
@@ -73,7 +74,7 @@ export function SignInMethodsCard() {
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      else toastError(error, "change how you log in");
     },
   });
 

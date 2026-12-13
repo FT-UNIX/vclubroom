@@ -1,13 +1,13 @@
 import { PenSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "@/shared/navigation";
-import { toast } from "sonner";
 import { useFriends } from "@/features/friends";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useStartConversation } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { toastError } from "@/shared/ui/toastError";
 
 /** The most people in a group, me included (E27-S03). */
 const MAX_PEOPLE = 20;
@@ -65,7 +65,7 @@ export function NewMessageButton() {
             <Button disabled={chosen.length === 0 || start.isPending}
                     onClick={() => start.mutate({ userIds: chosen, title: chosen.length > 1 && title.trim() ? title.trim() : undefined }, {
                       onSuccess: (c) => { close(false); navigate(`/messages/${c.id}`); },
-                      onError: (e) => toast.error(e.message),
+                      onError: (e) => toastError(e, "start the conversation"),
                     })}>
               {chosen.length > 1 ? "Start group" : "Message"}
             </Button>

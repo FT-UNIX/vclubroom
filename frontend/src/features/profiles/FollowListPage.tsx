@@ -21,6 +21,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
 
 const PAGE = 30;
 
@@ -97,7 +98,7 @@ export function FollowList({ person, kind, isMine, me }: {
     const id = entry.person?.id ?? "";
     pending.current.add(id);
     setRemoved((r) => new Set(r).add(id));
-    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
+    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toastError(e, "remove them"); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
     toast("Removed. They can follow you again; block them to stop that.", {
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },

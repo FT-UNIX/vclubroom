@@ -15,6 +15,7 @@ import {
   type UserSummary, useClubInvitations, useInviteOwner, useMemberSummary, useMyMembership, useRevokeInvitation, useStepDown,
 } from "./api";
 import { UserPicker } from "./UserPicker";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Club settings › Ownership (owners only, 08-frontend §9.3): the owners, inviting a co-owner or transferring
@@ -77,7 +78,7 @@ function InviteOwner({ clubId }: { clubId: string }) {
         toast.success(`Invitation sent to ${invitee.displayName}.`);
         setInvitee(null);
       },
-      onError: (error) => toast.error(error.message),          // e.g. INVITEE_NOT_MEMBER, INVITATION_PENDING
+      onError: (error) => toastError(error, "send the invitation"),          // e.g. INVITEE_NOT_MEMBER, INVITATION_PENDING
     });
   }
 
@@ -127,7 +128,7 @@ function PendingInvitations({ clubId }: { clubId: string }) {
                 disabled={revoke.isPending}
                 onClick={() => revoke.mutate(invitation.id ?? "", {
                   onSuccess: () => toast.success("Invitation revoked."),
-                  onError: (error) => toast.error(error.message),
+                  onError: (error) => toastError(error, "revoke the invitation"),
                 })}
               >
                 Revoke

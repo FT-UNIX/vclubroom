@@ -1,6 +1,6 @@
-import { toast } from "sonner";
 import { Switch } from "@/shared/ui/switch";
 import { useActivitySharing, useSaveActivitySharing } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * Settings › Privacy (E30-S01): whether my friends see what I do in their feed. Joins to clubs that need approval or
@@ -10,7 +10,7 @@ export function ActivitySharingForm() {
   const { data } = useActivitySharing();
   const save = useSaveActivitySharing();
   const sharing = data?.shareWithFriends ?? true;
-  const onError = (e: Error) => toast.error(e.message);
+  const onError = (e: Error) => toastError(e, "save the setting");
   return (
     <div className="max-w-lg space-y-3">
       <div className="space-y-1">

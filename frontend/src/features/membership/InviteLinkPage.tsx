@@ -12,6 +12,7 @@ import { Duck } from "@/shared/ui/Duck";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink, usePublicInvite } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 type ShownClub = { name: string; slug?: string; pictureUrl?: string | null; tagline?: string | null; memberCount?: number | null };
 
@@ -90,7 +91,7 @@ function MemberInvite({ token }: { token: string }) {
         : (
           <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => join.mutate(undefined, {
             onSuccess: (joined) => { toast.success(`Welcome to ${club.name}!`); navigate(joined?.landingPath || clubPage, { replace: true }); },
-            onError: (e) => toast.error(e.message),
+            onError: (e) => toastError(e, "join"),
           })}>Join {club.name}</Button>
         )}
     </InviteCard>

@@ -5,6 +5,7 @@ import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type OwnershipInvitation, useAnswerInvitation, useMyInvitations } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * My pending ownership invitations, above every page until answered (the inbox of E13-S01).
@@ -27,7 +28,7 @@ export function OwnershipInvitationsList() {
     }
     answer.mutate({ invitation, accept }, {
       onSuccess: () => toast.success(`You are now an owner of ${invitation.clubName}.`),
-      onError: (error) => toast.error(error.message),          // e.g. INVITATION_EXPIRED
+      onError: (error) => toastError(error, "answer the invitation"),          // e.g. INVITATION_EXPIRED
     });
   }
 

@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { QUICK_REACTIONS } from "@/shared/ui/ReactionBar";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { type MyStatus, useMyStatus, useSaveStatus } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 const CLEAR_AFTER = [
   { id: "30m", label: "30 minutes", ms: 30 * 60_000 },
@@ -30,7 +30,7 @@ function expiry(choice: (typeof CLEAR_AFTER)[number]["id"]): string | undefined 
 export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data: status } = useMyStatus(open);
   const save = useSaveStatus();
-  const onSave = (next: MyStatus) => save.mutate(next, { onError: (e) => toast.error(e.message) });
+  const onSave = (next: MyStatus) => save.mutate(next, { onError: (e) => toastError(e, "save your status") });
   const [text, setText] = useState(status?.text ?? "");
   const [emoji, setEmoji] = useState(status?.emoji ?? "");
   const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");

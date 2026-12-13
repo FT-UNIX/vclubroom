@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useFriendAction, useFriendship } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /** On someone's profile (E26-S01): Add friend, Requested (Cancel), Accept and Decline, or Friends (Unfriend). */
 /**
@@ -16,7 +17,7 @@ export function FriendButton({ userId, name, inList = false }: { userId: string;
   const act = useFriendAction();
   const [confirming, setConfirming] = useState(false);
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
-    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) });
+    act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "update the friend request") });
 
   switch (data?.status) {
     case "NONE":

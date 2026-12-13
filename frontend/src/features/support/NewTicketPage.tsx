@@ -11,6 +11,7 @@ import { type TicketType, useSubmitTicket } from "./api";
 import { TICKET_TYPES } from "./ticketTypes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
+import { toastError } from "@/shared/ui/toastError";
 
 /** A page of this app, from ?from= (the user menu sets it): anything else is ignored. */
 function appPath(value: string | null): string | null {
@@ -42,7 +43,7 @@ export function NewTicketPage() {
         toast.success(`Ticket ${ticket.ref} sent. The team answers on its page.`);
         navigate(`/support/${ticket.number}`);
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "send your request"),
     });
   }
 

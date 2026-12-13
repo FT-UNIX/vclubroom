@@ -24,6 +24,7 @@ import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } fr
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ProfileLinks } from "./ProfileLinks";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -90,7 +91,7 @@ export function ProfilePage() {
           {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
           {!isMe && person.id && (isBlocked
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
-                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
+                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
               })}>Unblock</Button>
             : null)}
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
