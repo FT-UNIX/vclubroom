@@ -129,4 +129,19 @@ class SignInMethodsIntegrationTests {
         return new jakarta.servlet.http.Cookie("SESSION",
             java.util.Base64.getEncoder().encodeToString(session.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
+
+    /** #1331 (F369-7, AW-3): ten wrong passwords pause password checks for that username; the right one then waits too. */
+    @Test
+    void tenWrongPasswordsPauseThePasswordChecks() throws Exception {
+        String login = "pause-" + TestRequests.suffix();
+        UUID me = users.save(User.createLocal(login, "Pat", null, passwords.encode("right-password-1"), PlatformRole.USER, Instant.now())).id();
+        for (int i = 0; i < 10; i++) {
+            send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"nope\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        }
+        send(post("/api/me/sign-in-methods/forty-two"), me, "{\"password\":\"right-password-1\"}")
+            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"))
+            .andExpect(jsonPath("$.detail").value("Too many tries. Wait 15 minutes and try again, or reset your password."))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
+    }
 }

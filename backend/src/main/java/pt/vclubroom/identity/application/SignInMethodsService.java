@@ -38,8 +38,12 @@ public class SignInMethodsService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
+    private final PasswordCheck passwordCheck;
+
     SignInMethodsService(UserRepository users, PasswordEncoder passwords, LocalAccountService accounts,
-                         SessionRevocationService sessions, ApplicationEventPublisher events, Clock clock) {
+                         SessionRevocationService sessions, ApplicationEventPublisher events, Clock clock,
+                         PasswordCheck passwordCheck) {
+        this.passwordCheck = passwordCheck;
         this.users = users;
         this.passwords = passwords;
         this.accounts = accounts;
@@ -126,9 +130,7 @@ public class SignInMethodsService {
 
     private void prove(User user, String password, Instant signedInAt) {
         if (user.passwordHash() != null) {
-            if (password == null || password.isEmpty() || !passwords.matches(password, user.passwordHash())) {
-                throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
-            }
+            passwordCheck.check(user, password);                    // #1331: counts toward the throttle
         } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
             throw new ForbiddenException("SIGN_IN_AGAIN", "Sign in again first: this needs a sign-in from the last 10 minutes.");
         }
