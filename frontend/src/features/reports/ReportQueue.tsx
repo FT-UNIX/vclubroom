@@ -72,7 +72,7 @@ function RemoveContentDialog({ report, onClose }: { report: Report | null; onClo
   return (
     <RemoveWithReasonDialog open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
                             title={`Remove ${name ? `${name}'s` : "this"} ${what}?`}
-                            description="It disappears for members and the report is marked handled. They're told the reason, never who removed it."
+                            description="It disappears for members. They're told the reason and your note, never who removed it."
                             onConfirm={(removal) => remove.mutateAsync({ report: report!, removal })
                               .then(() => { toast.success(`${what === "post" ? "Post" : "Comment"} removed. They've been told.`); })} />
   );

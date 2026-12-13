@@ -66,7 +66,7 @@ export function PostActions({ post, onDeleteOwn }: {
         // OM-4, PT-20 (#1185): it disappears for members, no "removed by a moderator" line; the author is told why
         <RemoveWithReasonDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Remove post"
                                 title={`Remove ${post.author?.displayName ?? "this"}'s post?`}
-                                description="It disappears for members. They're told the reason, never who removed it."
+                                description="It disappears for members. They're told the reason and your note, never who removed it."
                                 onConfirm={(removal) => remove.mutateAsync({ postId, removal }).then(() => { toast.success("Post removed. They've been told."); })} />
       )}
     </>

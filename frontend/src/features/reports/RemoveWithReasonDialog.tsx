@@ -1,14 +1,23 @@
 import { type ReactNode, useState } from "react";
+import { useCommunityRules } from "@/features/platform";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Input } from "@/shared/ui/input";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 
-/** The approved community rules by number and short name (rules-final.md, U-24), the reasons a removal cites (MO-2). */
+/**
+ * The rules a removal cites (MO-2), exactly as /rules numbers and names them: its "## 9. No spam, scams or piracy"
+ * headings. Until the published rules load (or if they have none), the approved ones (rules-final.md, U-24).
+ */
 export const RULES = [
   "Be respectful", "Zero tolerance for harassment and hate", "Keep it safe for everyone", "Respect privacy", "Be honest",
   "Be yourself", "Be open, and be online and offline", "Write in English in shared spaces", "No spam, scams or piracy",
 ] as const;
 const OTHER = "other";
+
+export function publishedRules(body: string | undefined): { number: number; name: string }[] {
+  const found = [...(body ?? "").matchAll(/^##\s+(\d+)\.\s+(.+?)\s*$/gm)].map((m) => ({ number: Number(m[1]), name: m[2]! }));
+  return found.length ? found : RULES.map((name, i) => ({ number: i + 1, name }));
+}
 
 export type Removal = { reason: string; note?: string };
 
@@ -24,20 +33,22 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
   confirmLabel: string;
   onConfirm: (removal: Removal) => Promise<unknown>;
 }) {
+  const rules = publishedRules(useCommunityRules().data?.body);
   const [rule, setRule] = useState<string | null>(null);
   const [other, setOther] = useState("");
   const close = () => { setRule(null); setOther(""); onClose(); };
   return (
     <ConfirmDialog open={open} onClose={close} tone="danger" title={title} description={description}
                    confirmLabel={confirmLabel} busyLabel="Removing…"
-                   reason={{ label: "Note for them (optional)", required: false, placeholder: "Anything they should know", hint: "They see the reason and your note, never who removed it." }}
+                   reason={{ label: "Note for them (optional)", required: false, placeholder: "Anything they should know" }}
                    onConfirm={(note) => {
-                     const reason = rule === OTHER ? other.trim() : rule !== null ? `Rule ${Number(rule) + 1}: ${RULES[Number(rule)]}` : "";
+                     const cited = rules.find((r) => String(r.number) === rule);
+                     const reason = rule === OTHER ? other.trim() : cited ? `Rule ${cited.number}: ${cited.name}` : "";
                      if (!reason) return Promise.reject(new Error(rule === OTHER ? "Say what the reason is." : "Choose the rule it broke."));
                      return onConfirm({ reason, note: note || undefined }).then(() => { setRule(null); setOther(""); });
                    }}>
       <RadioFieldset legend="Reason" value={rule} onValueChange={(next) => setRule(next as string)} groupClassName="max-h-56 overflow-y-auto">
-        {RULES.map((name, i) => <RadioOption key={name} value={String(i)} label={`${i + 1}. ${name}`} />)}
+        {rules.map((r) => <RadioOption key={r.number} value={String(r.number)} label={`${r.number}. ${r.name}`} />)}
         <RadioOption value={OTHER} label="Something else" />
       </RadioFieldset>
       {rule === OTHER && <Input aria-label="The reason" maxLength={120} value={other} onChange={(e) => setOther(e.target.value)} placeholder="The reason they'll see" />}

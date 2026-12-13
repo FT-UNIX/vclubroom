@@ -145,7 +145,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
       ) : (
         // #1185: someone else's, by a moderator: a reason, and the author is told
         <RemoveWithReasonDialog open={deleting} onClose={() => setDeleting(false)} title={`Remove ${author}'s comment?`} confirmLabel="Remove comment"
-                                description="It disappears for members. They're told the reason, never who removed it."
+                                description="It disappears for members. They're told the reason and your note, never who removed it."
                                 onConfirm={(removal) => remove.mutateAsync({ commentId: comment.id ?? "", removal }).then(() => { toast.success("Comment removed. They've been told."); })} />
       )}
     </div>

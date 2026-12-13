@@ -80,7 +80,7 @@ describe("PostActions", () => {
     await openMenu();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("It disappears for members. They're told the reason, never who removed it.")).toBeTruthy();   // not mine: a moderator's removal (#1185)
+    expect(within(dialog).getByText("It disappears for members. They're told the reason and your note, never who removed it.")).toBeTruthy();   // not mine: a moderator's removal (#1185)
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove post" }));
     expect(await within(dialog).findByText("Choose the rule it broke.")).toBeTruthy();   // a reason first
     fireEvent.click(within(dialog).getByRole("radio", { name: "9. No spam, scams or piracy" }));
