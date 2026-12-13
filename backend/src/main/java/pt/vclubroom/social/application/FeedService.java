@@ -22,6 +22,7 @@ import pt.vclubroom.identity.api.UserSummary;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.shared.web.AppLinks;
+import pt.vclubroom.forum.api.ForumContent;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 
 /**
@@ -36,13 +37,23 @@ public class FeedService {
     /** Rows read per page before the access filters (some fall out: spaces I can't read). */
     private static final int READ_AHEAD = 4;
 
+    /**
+     * #1119 (CE-4): an event shows under its current title, and not at all once cancelled or gone (the calendar's own
+     * table, read as the feed reads clubs' spaces).
+     */
     private static final String CANDIDATES = """
-        select * from social.activities a
+        select a.id, a.kind, a.actor_id, a.club_id, a.space_id, a.target_id, a.excerpt, a.at,
+               coalesce((select e.title from calendar.events e where a.kind = 'SCHEDULED_EVENT' and e.id = a.target_id), a.title) as title
+        from social.activities a
+        left join social.settings s on s.user_id = a.actor_id
         where a.at < :before and a.actor_id <> :me
+          and (a.kind <> 'SCHEDULED_EVENT'
+               or exists (select 1 from calendar.events e where e.id = a.target_id and e.status = 'SCHEDULED'))
           and not (a.actor_id = any(cast(:hidden as uuid[])))
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
                or a.kind = 'NEW_CLUB'
-               or (a.actor_id = any(cast(:friends as uuid[])) and not (a.kind = 'JOINED_CLUB' and a.private_join)))
+               or (a.actor_id = any(cast(:friends as uuid[])) and not (a.kind = 'JOINED_CLUB'
+                   and (a.private_join or (a.closed_join and not coalesce(s.share_closed_club_joins, false))))))
         order by a.at desc, a.id
         limit :limit
         """;
@@ -54,10 +65,12 @@ public class FeedService {
     private final ClubCatalog clubs;
     private final SpaceAccessPolicy access;
     private final UserDirectory users;
+    private final ForumContent forum;
     private final Clock clock;
 
     FeedService(NamedParameterJdbcTemplate jdbc, FriendService friends, Blocks blocks, ClubAuthorization memberships,
-                ClubCatalog clubs, SpaceAccessPolicy access, UserDirectory users, Clock clock) {
+                ClubCatalog clubs, SpaceAccessPolicy access, UserDirectory users, ForumContent forum, Clock clock) {
+        this.forum = forum;
         this.jdbc = jdbc;
         this.friends = friends;
         this.blocks = blocks;
@@ -97,6 +110,11 @@ public class FeedService {
             Set<UUID> spaces = rows.stream().map(Row::spaceId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
             Set<UUID> readable = access.filterReadableSpaces(viewer, spaces);
             Set<UUID> open = access.filterReadableSpaces(anyone, spaces);
+            // #1088: a post also needs its channel to be readable (an archived channel of a readable space isn't).
+            Map<UUID, UUID> channelOf = forum.channelsOf(rows.stream().filter(r -> "POSTED".equals(r.kind()))
+                .map(Row::targetId).collect(Collectors.toSet()));
+            Set<UUID> readableChannels = access.filterReadableChannels(viewer, channelOf.values());
+            Set<UUID> openChannels = access.filterReadableChannels(anyone, channelOf.values());
             Map<UUID, ClubSnapshot> clubById = clubs.findByIds(rows.stream().map(Row::clubId).collect(Collectors.toSet()));
             Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(Row::actorId).collect(Collectors.toSet()));
             for (Row row : rows) {
@@ -106,6 +124,11 @@ public class FeedService {
                 boolean shown = switch (row.kind()) {
                     case "NEW_CLUB" -> true;
                     case "JOINED_CLUB" -> friend;
+                    case "POSTED" -> {
+                        UUID channel = channelOf.get(row.targetId());
+                        yield channel != null && ((mine && readable.contains(row.spaceId()) && readableChannels.contains(channel))
+                            || (friend && open.contains(row.spaceId()) && openChannels.contains(channel)));
+                    }
                     default -> (mine && readable.contains(row.spaceId())) || (friend && open.contains(row.spaceId()));
                 };
                 ClubSnapshot club = clubById.get(row.clubId());

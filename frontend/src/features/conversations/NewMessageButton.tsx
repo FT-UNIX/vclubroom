@@ -43,12 +43,12 @@ export function NewMessageButton() {
             </DialogDescription>
           </DialogHeader>
           {list.length === 0 ? <p className="text-sm text-muted-foreground">No friends yet. You can send a friend request from someone's profile.</p> : (
-            <ul aria-label="Friends" className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+            <ul aria-label="Friends" className="divide-y rounded-lg border [@media(min-height:500px)]:max-h-72 [@media(min-height:500px)]:overflow-y-auto">
               {list.map((f) => {
                 const id = f.person?.id ?? "";
                 return (
                   <li key={id}>
-                    <label className="flex cursor-pointer items-center gap-3 p-3 text-sm hover:bg-accent">
+                    <label className="flex items-center gap-3 p-3 text-sm hover:bg-accent">
                       <Checkbox checked={chosen.includes(id)} onCheckedChange={() => toggle(id)} />
                       {f.person?.displayName ?? f.person?.login}
                     </label>

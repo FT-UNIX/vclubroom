@@ -93,5 +93,7 @@ async function movedClub(pathname: string): Promise<string | undefined> {
 
 // Pages only: not Next's own files, the public folder's files, or the health check
 export const config = {
-  matcher: [{ source: "/((?!_next/static|_next/image|healthz|favicon|icons|logo|duck|theme-init|manifest).*)" }],
+  // #1419: each entry anchored to the files it means, so a page that only starts with one ("/logout", "/icons-x") still
+  // gets the CSP and the logged-out redirect. A literal: Next reads it at build time and ignores a variable
+  matcher: [{ source: "/((?!_next/static/|_next/image|healthz$|favicon\\.svg$|icons/|logo\\.svg$|duck/|duck-no-border\\.svg$|theme-init\\.js$|manifest\\.webmanifest$).*)" }],
 };

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { useMyStatus, useSaveStatus } from "./api";
+import { formatDayLabel } from "@/shared/lib/dates";
 
 const ZONE = "Europe/Lisbon";
 const DAY = 86_400_000;
@@ -34,9 +35,11 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
   const max = lisbonDay(new Date(now.getTime() + 14 * DAY));
   const [day, setDay] = useState(() => lisbonDay(new Date(now.getTime() + DAY)));
   const valid = day >= min && day <= max;
+  const [tried, setTried] = useState(false);        // PH-2 (PT-30): the error shows once Be Busy is pressed
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    setTried(true);
     if (!valid || save.isPending) return;
     save.mutate({ mode: "BUSY", text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, busyUntil: endOfBusyDay(day) }, {
       onSuccess: onClose,
@@ -51,15 +54,16 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
           <DialogTitle>Busy until…</DialogTitle>
           <DialogDescription>Up to 14 days. Busy ends at 04:00 the night after the day you pick.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-4" noValidate>
           <Field>
             <FieldLabel htmlFor="busy-until">Last busy day</FieldLabel>
             <Input id="busy-until" type="date" min={min} max={max} value={day} aria-invalid={!valid} onChange={(e) => setDay(e.target.value)} />
           </Field>
-          {!valid && <p role="alert" className="text-sm text-destructive">Pick a day from today to {max.split("-").reverse().join("/")}.</p>}
+          {/* PH-1: PT-28's date, "Sun 27 Dec" */}
+          {tried && !valid && <p role="alert" className="text-sm text-destructive">Pick a day up to {formatDayLabel(`${max}T12:00:00Z`, now)}.</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" aria-disabled={!valid || save.isPending || undefined}>Be Busy</Button>
+            <Button type="submit" aria-disabled={save.isPending || undefined}>Be Busy</Button>
           </DialogFooter>
         </form>
       </DialogContent>

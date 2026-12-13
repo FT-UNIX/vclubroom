@@ -5,7 +5,7 @@ import { type BusyDuration, busyUntilText, type MyStatus, useMyStatus, useSaveSt
 
 const MODES = [
   { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
-  { mode: "BUSY", label: "Busy", hint: "People see you're busy. Notifications aren't emailed, except security, support and events you're going to", className: "text-rose-500" },
+  { mode: "BUSY", label: "Busy", hint: "People see you're Busy. Phone notifications and emails wait, except security notices, Help & feedback replies and events you're going to.", className: "text-rose-500" },
   { mode: "INVISIBLE", label: "Invisible", hint: "You'll look offline. Your status is hidden too.", className: "text-muted-foreground" },
 ] as const;
 

@@ -20,4 +20,9 @@ public interface ClubCatalog {
 
     /** @throws pt.vclubroom.shared.error.NotFoundException when the club does not exist */
     ClubSnapshot require(UUID clubId);
+
+    /** #1128: the club's one-line tagline, if it has one (link previews). */
+    default Optional<String> tagline(UUID clubId) {
+        return Optional.empty();
+    }
 }

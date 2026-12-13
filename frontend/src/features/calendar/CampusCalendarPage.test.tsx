@@ -23,6 +23,18 @@ afterEach(() => {
 const blitz = { id: "e1", title: "Blitz night", clubId: "chess", clubName: "Chess Club", start: "2026-11-03T18:00:00Z", status: "SCHEDULED" };
 
 describe("CampusCalendarPage", () => {
+  it("says what comes after an empty month, and goes there (QS-4, #1181)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/calendar/next" ? [{ ...blitz, id: "e9", title: "Robot night", start: "2027-01-12T18:00:00Z" }] : [],
+    })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
+
+    const line = await screen.findByRole("status");
+    expect(line.textContent).toContain("No events in November. Next: Robot night, Tue 12 Jan.");
+    fireEvent.click(screen.getByRole("button", { name: "Go to January" }));
+    expect(await screen.findByRole("heading", { name: "January 2027" })).toBeTruthy();
+  });
+
   it("shows every readable event with its club, or only my clubs'", async () => {
     vi.mocked(api.GET).mockImplementation(((_path: string, init: { params: { query: { scope: string } } }) => Promise.resolve({
       data: init.params.query.scope === "mine"

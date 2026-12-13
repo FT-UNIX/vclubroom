@@ -35,11 +35,8 @@ export function useCommunityPosts(topic: string, following = false) {
 export function useCommunityThread(postId: string) {
   return useQuery({
     queryKey: keys.thread(postId),
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/community/posts/{postId}", { params: { path: { postId } } });
-      if (error) throw new Error((error as { detail?: string }).detail ?? "This post doesn't exist any more.");
-      return data as CommunityThread;
-    },
+    // the client throws ApiError with the status, so the page can tell "isn't available" from a failed load (NX-3)
+    queryFn: async () => (await api.GET("/api/community/posts/{postId}", { params: { path: { postId } } })).data as CommunityThread,
     retry: false,
   });
 }

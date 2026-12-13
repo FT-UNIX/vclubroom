@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "@/shared/navigation";
 import { useMarkRead, useUnreadCount } from "./api";
 import { noteFirstVisit } from "./pushOffers";
-import { pushSupported, serviceWorker } from "./push";
+import { pushSupported, resendPushDevice, serviceWorker } from "./push";
 
 type FromWorker = { type?: string; to?: string; notificationId?: string };
 
@@ -22,7 +22,8 @@ function ownPath(to: string | undefined): string | undefined {
  * - keeps the service worker registered once notifications are allowed, so a new sw.js takes over;
  * - a tap on a push while Clubroom is open: the worker asks this page to go to the link, and it marks it read;
  * - a tap that opened a new window: the link carries ?pushRead=<id>, marked read here and then removed;
- * - the app icon's badge follows the unread count (PU-5), where the browser has one.
+ * - the app icon's badge follows the unread count (PU-5), where the browser has one;
+ * - once per load, the subscription goes to the server again, so the device stays seen (#1423).
  */
 export function PushBridge() {
   const navigate = useNavigate();
@@ -36,6 +37,7 @@ export function PushBridge() {
   useEffect(() => {
     if (!pushSupported() || Notification.permission !== "granted") return;
     void serviceWorker().catch(() => {});                     // no worker: push just doesn't arrive, nothing to say here
+    void resendPushDevice();                                  // #1423: once per load, keeps this device seen
     const heard = (event: MessageEvent<FromWorker>) => {
       const to = ownPath(event.data?.to);
       if (event.data?.type !== "clubroom:navigate" || !to) return;

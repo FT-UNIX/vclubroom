@@ -41,9 +41,11 @@ class WhoAmIController {
     static final String PATH = "/internal/whoami";
 
     private final List<BearerTokens> tokens;
+    private final TemporaryPasswords temporary;
 
-    WhoAmIController(List<BearerTokens> tokens) {
+    WhoAmIController(List<BearerTokens> tokens, TemporaryPasswords temporary) {
         this.tokens = tokens;
+        this.temporary = temporary;
     }
 
     @GetMapping(PATH)
@@ -57,6 +59,9 @@ class WhoAmIController {
                 return answer("invalid-token").build();
             }
             AuthenticatedToken t = token.get();
+            if (temporary.mustChange(t.userId())) {
+                return passwordChangeRequired(t.userId());
+            }
             return answer("token").header("X-Vc-User-Id", t.userId().toString()).header("X-Vc-Admin", "false")
                 .header("X-Vc-Token-Id", t.tokenId().toString())
                 .header("X-Vc-Scopes", String.join(" ", new TreeSet<>(t.scopes())))
@@ -70,11 +75,19 @@ class WhoAmIController {
             || !(auth.getPrincipal() instanceof AuthenticatedUser user)) {
             return answer("anonymous").build();
         }
+        if (PasswordChangeFilter.gated(user) && temporary.mustChange(user.userId())) {   // never a 42 session
+            return passwordChangeRequired(user.userId());
+        }
         boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;
         return answer("session").header("X-Vc-User-Id", user.userId().toString())
             .header("X-Vc-Admin", Boolean.toString(user.admin()))
             .header("X-Vc-Admin-Held-Back", Boolean.toString(heldBack))
             .build();
+    }
+
+    /** #1081: nothing the Rust service serves is on the change screen's list (PasswordChangeFilter): it refuses all. */
+    private static ResponseEntity<Void> passwordChangeRequired(java.util.UUID user) {
+        return answer("password-change-required").header("X-Vc-User-Id", user.toString()).build();
     }
 
     private static ResponseEntity.BodyBuilder answer(String verdict) {

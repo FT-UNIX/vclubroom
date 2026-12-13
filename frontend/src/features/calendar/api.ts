@@ -22,6 +22,22 @@ export function useCampusCalendar(scope: "all" | "mine", range: CalendarRange | 
   });
 }
 
+/**
+ * The next events from `after` (default now), however far away (#1180, QS-2 to QS-4): what to say when a window is
+ * empty ("Nothing in the next two weeks. Next: Robot night, Mon 14 Sep."). A club's, or the campus's (mine or all).
+ */
+export function useNextEvents(where: { clubId: string } | { scope: "all" | "mine" }, { after, limit = 1, enabled = true }: { after?: string; limit?: number; enabled?: boolean } = {}) {
+  const club = "clubId" in where ? where.clubId : null;
+  return useQuery({
+    queryKey: [...calendarKeys.all, "next", club ?? ("scope" in where ? where.scope : ""), after ?? "now", limit],
+    queryFn: async () => (club
+      ? await api.GET("/api/clubs/{clubId}/events/next", { params: { path: { clubId: club }, query: { after, limit } } })
+      : await api.GET("/api/calendar/next", { params: { query: { after, limit, scope: "scope" in where ? where.scope : "mine" } } })
+    ).data ?? [],
+    enabled: enabled && (club === null || !!club),
+  });
+}
+
 export function useClubCalendar(clubId: string, range: CalendarRange | null) {
   return useQuery({
     queryKey: calendarKeys.club(clubId, range),
