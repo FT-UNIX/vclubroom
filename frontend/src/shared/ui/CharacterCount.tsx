@@ -25,7 +25,8 @@ export function CharacterCount({ id, length, limit }: { id: string; length: numb
   const last = useRef(stage);
   useEffect(() => {
     if (stage !== last.current && stage !== "plenty") {
-      setSpoken(stage === "over" ? `${number.format(-left)} characters over` : `${number.format(left)} characters left`);
+      setSpoken(stage === "over" ? `${number.format(-left)} ${-left === 1 ? "character" : "characters"} over`
+        : `${number.format(left)} ${left === 1 ? "character" : "characters"} left`);
     }
     last.current = stage;
   }, [stage, left]);
@@ -35,7 +36,7 @@ export function CharacterCount({ id, length, limit }: { id: string; length: numb
       {shown && (
         <span id={id} className={cn("inline-flex items-center gap-1 text-xs tabular-nums", left < 0 ? "font-medium text-destructive-ink" : "text-muted-foreground")}>
           {left < 0 && <CircleAlertIcon aria-hidden="true" className="size-3.5" />}
-          {left < 0 ? `${number.format(-left)} characters over` : `${number.format(left)} ${left === 1 ? "character" : "characters"} left`}
+          {left < 0 ? `${number.format(-left)} ${left === -1 ? "character" : "characters"} over` : `${number.format(left)} ${left === 1 ? "character" : "characters"} left`}
         </span>
       )}
       <span role="status" className="sr-only">{spoken}</span>

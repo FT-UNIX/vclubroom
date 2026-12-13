@@ -332,8 +332,8 @@ export function useSaveCampusGroup() {
 export function useDeleteCampusGroup() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ groupId, reason }: { groupId: string; reason: string }) => {
-      await api.DELETE("/api/admin/campus-groups/{groupId}", { params: { path: { groupId }, query: { reason } } });
+    mutationFn: async ({ groupId }: { groupId: string }) => {
+      await api.DELETE("/api/admin/campus-groups/{groupId}", { params: { path: { groupId } } });
     },
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: campusKey }),

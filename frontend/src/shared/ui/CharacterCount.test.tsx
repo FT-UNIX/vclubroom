@@ -14,6 +14,13 @@ describe("PT-31 counter", () => {
     expect(screen.getAllByText("23 characters over")).toHaveLength(2);       // shown, and said once on going over
   });
 
+  it("says one in the singular, left and over (F384-5)", () => {
+    const { rerender } = render(<CharacterCount id="c" length={499} limit={500} />);
+    expect(screen.getByText("1 character left")).toBeTruthy();
+    rerender(<CharacterCount id="c" length={501} limit={500} />);
+    expect(screen.getAllByText("1 character over")).toHaveLength(2);         // shown, and said
+  });
+
   it("speaks only at 20 left, at 0 and on going over", () => {
     const { rerender } = render(<CharacterCount id="c" length={470} limit={500} />);
     const spoken = screen.getByRole("status");

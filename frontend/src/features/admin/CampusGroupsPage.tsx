@@ -80,10 +80,11 @@ export function CampusGroupsPage() {
       </div>
       </CardHeader>
       {open && <CardContent><Members group={group} /></CardContent>}
-      {/* #1251 (R9A-7): it names the group and how many are in it, and asks why for the audit log */}
+      {/* #1251 (R9A-7): it names the group and how many are in it. F384-6: no reason asked until the backend takes one in
+          a body (a reason never goes in a URL, and the server dropped it anyway) */}
       <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${group.name}?`} confirmLabel="Delete group" busyLabel="Deleting…"
       description={`${memberCount(group.memberCount)}. Spaces that let this group in stop doing so; if it was a rule's only group, nobody passes that rule until it is changed.`}
-      withReason onConfirm={(reason) => remove.mutateAsync({ groupId: group.id ?? "", reason: reason ?? "" })} />
+      onConfirm={() => remove.mutateAsync({ groupId: group.id ?? "" })} />
       </Card>
     );
     }
