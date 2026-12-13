@@ -22,7 +22,12 @@ describe("Busy until a date (FC-2, #1190)", () => {
     render(<QueryClientProvider client={new QueryClient()}><BusyDateDialog open onClose={onClose} now={new Date("2026-12-13T12:00:00Z")} /></QueryClientProvider>);
     const field = await screen.findByLabelText("Last busy day");
     fireEvent.change(field, { target: { value: "2026-12-30" } });
-    expect(screen.getByRole("alert").textContent).toBe("Pick a day from today to 27/12/2026.");
+    expect(screen.queryByRole("alert")).toBeNull();                              // PH-2: said once Be Busy is pressed
+    const beBusy = screen.getByRole("button", { name: "Be Busy" });
+    expect(beBusy.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(beBusy);
+    expect(screen.getByRole("alert").textContent).toBe("Pick a day up to Sun 27 Dec.");   // PH-1
+    expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: "2026-12-19" } });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Be Busy" }));
