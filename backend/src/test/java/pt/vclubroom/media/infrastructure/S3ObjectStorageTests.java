@@ -35,7 +35,8 @@ class S3ObjectStorageTests {
 
     @Container
     static final GenericContainer<?> seaweed = new GenericContainer<>("chrislusf/seaweedfs:4.48")
-        .withCommand("server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json")
+        // Small volumes: by default SeaweedFS makes 30 GB ones and won't grow a bucket on a disk with less free space
+        .withCommand("server -dir=/data -master.volumeSizeLimitMB=64 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json")
         .withCopyToContainer(Transferable.of(S3_JSON), "/etc/seaweedfs/s3.json")
         .withExposedPorts(8333)
         .waitingFor(Wait.forHttp("/").forPort(8333).forStatusCodeMatching(code -> code < 500))
