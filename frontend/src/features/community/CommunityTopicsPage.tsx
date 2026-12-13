@@ -67,7 +67,8 @@ export function CommunityTopicsPage() {
           <ul aria-label="Moderators" className="divide-y rounded-xl border">
             {moderators.map((m) => (
               <li key={m.person?.id} className="flex items-center justify-between gap-2 p-3 text-sm">
-                <span>{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
+                {/* PH-3: a long name wraps instead of pushing Dismiss off a phone */}
+                <span className="min-w-0 break-words">{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
                 <Button variant="outline" size="sm" disabled={moderatorAction.isPending}
                         onClick={() => moderatorAction.mutate({ dismiss: m.person?.id ?? "" }, { onError })}>
                   Dismiss

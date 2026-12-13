@@ -7,6 +7,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { useHoldsUnsentFiles } from "@/shared/lib/appUpdate";
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
@@ -25,6 +26,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
+  useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);
   const length = [...body].length;

@@ -31,6 +31,19 @@ function subscribe(changed: () => void) {
   return () => { listeners.delete(changed); };
 }
 
+/**
+ * UP-1 (U-142 A): before a reload for an update, each place's messages still sending or not sent go back into its
+ * draft (the composer's text, kept in sessionStorage), oldest first above what was being written, so no text is lost.
+ * Attachments can't be kept that way; their text is.
+ */
+export function keepUnsentAsDrafts(readDraft: (place: string) => string, writeDraft: (place: string, body: string) => void) {
+  for (const [place, list] of outboxes) {
+    const bodies = list.map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
+    if (!bodies.length) continue;
+    writeDraft(place, [...bodies, readDraft(place)].filter((b) => b.trim()).join("\n\n"));
+  }
+}
+
 /** PK-2: a send with no answer by then shows "Not sent", with Retry (the same nonce: never a second copy). */
 export const SEND_TIMEOUT_MS = 15_000;
 /** Places with a message on its way: one at a time each, in order (PK-2). */
