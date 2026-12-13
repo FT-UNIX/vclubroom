@@ -16,4 +16,15 @@ describe("keyboard focus rings (#1354)", () => {
     }
     expect(invisible).toEqual([]);
   });
+
+  it("never use outline-none or a shadow-only focus ring (#1379, FR-1, CT-1)", () => {
+    // outline-none hides the ring in forced colours too; a box-shadow ring (focus-visible:ring-3) doesn't show there
+    const found: string[] = [];
+    for (const [file, source] of Object.entries(sources)) {
+      source.split("\n").forEach((line, i) => {
+        if (/(?<![\w-])outline-none(?![\w-])/.test(line) || /focus(-visible|-within)?:ring-\d/.test(line)) found.push(`${file}:${i + 1}`);
+      });
+    }
+    expect(found).toEqual([]);
+  });
 });
