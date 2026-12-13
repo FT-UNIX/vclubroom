@@ -93,6 +93,26 @@ describe("JoinButton", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it("leaving from inside a channel lands on the club's home, focused on its heading (#1288)", async () => {
+    backend(member, visitor);
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/c/chess-club/s/general/lounge" path="/c/*">
+          <main id="main"><h1>Chess Club</h1><JoinButton club={{ ...open, slug: "chess-club" }} /><Location /></main>
+        </TestRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
+
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })));
+  });
+
   it("explains why the last owner cannot leave", async () => {
     backend({ ...member, owner: true });
     vi.mocked(api.DELETE).mockRejectedValue(new Error("A club must keep at least one owner. Invite a co-owner first."));

@@ -27,13 +27,18 @@ export function ChannelPage() {
   // E47-S03: not in the sidebar may mean archived. Owners, space managers and admins read it, read-only; others who
   // could read it before get a notice of what it was, so links, notifications and feed items never dead-end.
   const inSidebar = find(spaces);
-  const { data: withArchived } = useManagedSpaces(spaces && !inSidebar ? (club.id ?? "") : "");
+  const managed = useManagedSpaces(spaces && !inSidebar ? (club.id ?? "") : "");
+  const withArchived = managed.data;
   const listed = inSidebar ?? find(withArchived);
   const notice = useArchivedNotice(club.id ?? "", spaceSlug ?? "", channelSlug ?? "", !!withArchived && !listed);
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
   const { data: chatUnread } = useChatUnread(club.id ?? "");
 
   if (isError && !spaces) return <ErrorState what="this channel" onRetry={refetch} retrying={isRefetching} />;
+  // #1288: someone who isn't (or is no longer) a member gets no managed list and no notice; that's "isn't available",
+  // never an endless spinner
+  const unreachable = !inSidebar && (managed.isError || (!listed && notice.isError));
+  if (spaces && unreachable) return <ChannelUnavailable clubSlug={club.slug} />;
   if (!spaces || (!inSidebar && !withArchived) || (!listed && notice.isPending)) return <FullPageSpinner />;
   if (!listed && notice.data) {
     return (
@@ -42,9 +47,7 @@ export function ChannelPage() {
                   action={club.slug && <Link to={`/c/${club.slug}`} className="text-sm text-link underline-offset-4 hover:underline">Open the club</Link>} />
     );
   }
-  if (!listed) {
-    return <EmptyState icon={SearchXIcon} title="Channel not found" description="It does not exist, or you cannot read it." />;
-  }
+  if (!listed) return <ChannelUnavailable clubSlug={club.slug} />;
   const archived = !!(listed.archived || fresh?.archived);
   const base = fresh ?? listed;
   const channel = { ...base, archived, canWrite: base.canWrite && !archived };
@@ -67,5 +70,13 @@ export function ChannelPage() {
         ? <ChatRoom key={channel.id} channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />
         : <ChannelFeed channel={channel} />}
     </div>
+  );
+}
+
+/** S-3: missing, deleted or not yours to read all say the same, with the way back to the club. */
+function ChannelUnavailable({ clubSlug }: { clubSlug?: string }) {
+  return (
+    <EmptyState icon={SearchXIcon} title="This channel isn't available."
+                action={clubSlug && <Link to={`/c/${clubSlug}`} className="text-sm text-link underline-offset-4 hover:underline">Open the club</Link>} />
   );
 }

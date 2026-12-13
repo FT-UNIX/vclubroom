@@ -13,6 +13,22 @@ export interface JoinableClub {
   name: string;
   status: string;
   joinPolicy: string;
+  /** For the landing after leaving (#1288); without it the page stays where it is. */
+  slug?: string;
+}
+
+/**
+ * PT-35: focus the page's h1 once the dialog has gone, so a screen reader starts on where leaving landed. Polls briefly:
+ * the club header swaps between its compact and full forms on the way to the club home.
+ */
+function focusHeadingWhenSettled(tries = 40) {
+  const heading = document.querySelector<HTMLElement>("#main h1");
+  if (heading && !document.querySelector("[role=dialog], [role=alertdialog]")) {
+    heading.tabIndex = -1;
+    heading.focus();
+  } else if (tries > 0) {
+    setTimeout(() => focusHeadingWhenSettled(tries - 1), 50);
+  }
 }
 
 /**
@@ -104,11 +120,19 @@ function joinFeedback(clubName: string) {
 
 function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
   const leave = useLeaveClub(club.id);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const home = club.slug ? `/c/${club.slug}` : null;
   return (
     <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
                    description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
                    confirmLabel="Leave club" busyLabel="Leaving…"
                    // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
-                   onConfirm={() => leave.mutateAsync(undefined).then(() => { toast.success(`You left ${club.name}.`); })} />
+                   onConfirm={() => leave.mutateAsync(undefined).then(() => {
+                     toast.success(`You left ${club.name}.`);
+                     // #1288: a channel, settings or members page is for members; the club's home is for everyone
+                     if (home && pathname !== home) navigate(home, { replace: true });
+                     focusHeadingWhenSettled();
+                   })} />
   );
 }

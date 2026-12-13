@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { ChannelPage } from "./ChannelPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
@@ -90,6 +91,19 @@ describe("ChannelPage", () => {
     backend();
     renderChannel("/c/chess/s/general/secret");
 
-    expect(await screen.findByText("Channel not found")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "This channel isn't available." })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the club" }).getAttribute("href")).toBe("/c/chess");
+  });
+
+  it("says isn't available, never spins, for someone who just left the club (#1288)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string, init: { params: { query?: { includeArchived?: boolean } } }) => {
+      if (path === "/api/clubs/{clubId}/spaces" && !init.params.query?.includeArchived) {
+        return Promise.resolve({ data: [{ id: "s1", name: "General", slug: "general", channels: [posts] }] });   // the public part only
+      }
+      return Promise.reject(new ApiError(403, { status: 403, code: "FORBIDDEN" }));     // managed list, archived notice
+    }) as never);
+    renderChannel("/c/chess/s/general/lounge");
+
+    expect(await screen.findByRole("heading", { name: "This channel isn't available." })).toBeTruthy();
   });
 });
