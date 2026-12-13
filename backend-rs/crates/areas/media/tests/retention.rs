@@ -130,3 +130,25 @@ async fn an_open_report_keeps_the_deleted_message_and_its_picture() {
     assert_eq!(row(&pool, reported).await, (String::new(), vec![]));
     assert_eq!(status(&pool, picture).await, "READY", "handed to the orphan cleanup");
 }
+
+/// F403-2: the purge skips content only while its report is OPEN, the one undecided status today. A new status (a
+/// review, an appeal) fails this test until someone decides whether the purge must skip it too.
+#[tokio::test]
+async fn every_report_status_is_either_skipped_by_the_purge_or_decided() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let check: String = sqlx::query_scalar(
+        "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
+         JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+         WHERE n.nspname = 'report' AND t.relname = 'reports' AND pg_get_constraintdef(c.oid) LIKE '%status%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the status check");
+    let mut statuses: Vec<&str> = check.split('\'').skip(1).step_by(2).collect();
+    statuses.sort_unstable();
+    assert_eq!(
+        statuses,
+        ["ACTIONED", "DISMISSED", "OPEN"],
+        "a new report status: make media::retention skip its content if it is undecided, then update this list"
+    );
+}
