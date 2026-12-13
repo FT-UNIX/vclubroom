@@ -187,7 +187,7 @@ export function ChatThread<M extends ThreadMessage>({
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
         <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
-          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
+          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Try all again</button>
         </p>
       )}
       <TypingLine names={typing?.names ?? []} />
