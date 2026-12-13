@@ -6,6 +6,9 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { type Goal, useChangeGoal } from "./api";
 import { clubToday, formatClubDay } from "./endsOn";
 import { type Ends, EndsFields } from "./NewGoalForm";
+import { failureLine } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
+import { END_DATE_KNOWN } from "./failures";
 
 /**
  * GO-2 (#1375): a manager changes when a running goal ends. Save asks first only when the goal would end sooner:
@@ -21,17 +24,19 @@ export function EndDateEditor({ goal, onClose }: { goal: Goal; onClose: () => vo
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState(false);
   const next = ends === "DATE" ? endsOn : null;
+  const busy = change.isPending;                         // FC2-5: aria-disabled while it saves, so focus stays
 
   const save = () => change.mutateAsync({ endsOn: next }).then(
     () => { toast.success("End date changed."); onClose(); },
-    (err: Error) => {
-      if (err instanceof ApiError && err.problem?.code === "GOAL_END_DATE") setError(err.message);
-      else toast.error(err.message);
+    (err: unknown) => {
+      if (err instanceof ApiError && err.problem?.code === "GOAL_END_DATE") setError(failureLine(err, "change the end date", END_DATE_KNOWN));
+      else toastError(err, "change the end date", { retry: () => void save() });               // GF-3
     });
 
   return (<>
     <form noValidate className="basis-full space-y-3 rounded-lg border p-3" onSubmit={(e) => {
       e.preventDefault();
+      if (busy) return;
       if (ends === "DATE" && (!endsOn || endsOn < today)) {
         setError("Pick an end date from today on.");
         document.getElementById(`${id}-ends-on`)?.focus();
@@ -43,7 +48,7 @@ export function EndDateEditor({ goal, onClose }: { goal: Goal; onClose: () => vo
       <EndsFields id={id} challenge={false} ends={ends} endsOn={endsOn} today={today} error={error}
                   onEnds={(v) => { setEnds(v); setError(undefined); }} onEndsOn={(v) => { setEndsOn(v); setError(undefined); }} />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" aria-disabled={change.isPending || undefined}>Save</Button>
+        <Button type="submit" size="sm" aria-disabled={busy || undefined}>Save</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
       </div>
     </form>

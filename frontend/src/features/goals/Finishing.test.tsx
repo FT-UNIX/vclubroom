@@ -38,7 +38,7 @@ describe("Finishing a goal (#1097, CG-6, F457-1)", () => {
     vi.mocked(api.POST).mockRejectedValue(new ApiError(422, { status: 422, code: "GOAL_ANNOUNCE_OFF", detail: "This goal's finishes aren't shared in the club's chat." }));
     wrap(<FinishedCard goal={dune} clubName="Chess" />);
     fireEvent.click(screen.getByRole("button", { name: "Share in chat" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Chess doesn't share finishes in chat any more."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Chess doesn't share finishes in chat any more.", expect.anything()));
   });
 
   it("offers nothing when my finishes are announced already, or sharing isn't allowed", () => {

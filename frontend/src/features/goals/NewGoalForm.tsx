@@ -10,6 +10,9 @@ import { Textarea } from "@/shared/ui/textarea";
 import { useCreateGoal } from "./api";
 import { clubToday } from "./endsOn";
 import { TemplatePicker } from "./TemplatePicker";
+import { failureLine } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
+import { END_DATE_KNOWN } from "./failures";
 
 type Ends = "NONE" | "7" | "30" | "100" | "DATE";
 type Errors = { title?: string; items?: string; endsOn?: string };
@@ -72,11 +75,11 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
       onError: (err) => {
         const code = err instanceof ApiError ? err.problem?.code : undefined;
         if (code === "GOAL_END_DATE" || code === "GOAL_LENGTH_INVALID") {            // under the field (GO-2)
-          setErrors({ endsOn: err.message });
+          setErrors({ endsOn: failureLine(err, "start the goal", END_DATE_KNOWN) });
           const target = ends === "DATE" ? document.getElementById(`${id}-ends-on`)
             : document.getElementById(`${id}-ends`)?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
           target?.focus();
-        } else toast.error(err.message);
+        } else toastError(err, "start the goal");                                         // GF-3
       },
     });
   };

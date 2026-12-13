@@ -177,16 +177,16 @@ export function useAnnounceMyFinishes(goalId: string) {
  * #1097 (CG-6): share my finish in the club's chat, once; sharing again does nothing. GOAL_ANNOUNCE_OFF: the goal's
  * managers stopped sharing since the page loaded.
  */
-export function useShareFinish(goalId: string, clubName?: string) {
+export function useShareFinish(goalId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       try {
         await api.POST("/api/goals/{goalId}/finish/share", { params: { path: { goalId } } });
       } catch (error) {
-        if (!(error instanceof ApiError) || error.problem?.code !== "GOAL_ANNOUNCE_OFF") throw error;
-        void queryClient.invalidateQueries({ queryKey: goalKeys.all });
-        throw new Error(`${clubName ?? "This club"} doesn't share finishes in chat any more.`);
+        // the card says it (FinishedCard's known GOAL_ANNOUNCE_OFF); the goal is read again, now without the offer
+        if (error instanceof ApiError && error.problem?.code === "GOAL_ANNOUNCE_OFF") void queryClient.invalidateQueries({ queryKey: goalKeys.all });
+        throw error;
       }
     },
   });
