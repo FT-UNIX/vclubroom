@@ -48,8 +48,8 @@ export function CampusGroupsPage() {
   {synced.length > 0 && <ul className="divide-y rounded-xl border">
     {synced.map((group) => (
         <li key={group.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-      <span className="flex items-center gap-2"><RefreshCwIcon className="size-3.5 text-muted-foreground" aria-hidden="true" /> {group.name}</span>
-        <span className="text-muted-foreground">{memberCount(group.memberCount)}</span>
+      <span className="flex min-w-0 items-center gap-2 break-words"><RefreshCwIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> {group.name}</span>
+        <span className="shrink-0 text-muted-foreground">{memberCount(group.memberCount)}</span>
   </li>
   ))}
     </ul>}

@@ -30,6 +30,16 @@ describe("Markdown", () => {
     expect(ownPage("/community?topic=lounge#p1")).toBe("/community?topic=lounge#p1");
   });
 
+  it("lets the keyboard reach wide code and tables, which scroll sideways (PH-2, #1360)", async () => {
+    render(<TestRouter><Markdown>{"```\nconst x = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"}</Markdown></TestRouter>);
+    const code = await screen.findByRole("region", { name: "Code" }, { timeout: 5000 });
+    expect(code.tagName).toBe("PRE");
+    expect(code.getAttribute("tabindex")).toBe("0");
+    const table = screen.getByRole("region", { name: "Table" });
+    expect(table.querySelector("table")).toBeTruthy();
+    expect(table.getAttribute("tabindex")).toBe("0");
+  });
+
   it("nests its headings under the heading it sits beneath, at most h6", async () => {
     render(<TestRouter><Markdown headingsBelow={2}>{"# About us\n\nText\n\n## Meetings\n\n###### Small"}</Markdown></TestRouter>);
 

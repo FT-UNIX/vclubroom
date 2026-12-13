@@ -97,7 +97,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
           {addable.length > 0 && people.length + 1 < 20 && (
             <div className="space-y-2">
               <p className="text-sm font-medium">Add a friend</p>
-              <ul aria-label="Friends to add" className="max-h-40 divide-y overflow-y-auto rounded-lg border">
+              <ul aria-label="Friends to add" className="divide-y rounded-lg border [@media(min-height:500px)]:max-h-40 [@media(min-height:500px)]:overflow-y-auto">
                 {addable.map((f) => (
                   <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
                     <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>

@@ -45,6 +45,15 @@ const components: Components & { "emoji-text"?: (props: { children?: React.React
     );
   },
   img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
+  // PH-2 (#1360): wide code and tables scroll sideways; a keyboard (Safari) can only scroll what takes focus
+  pre: ({ children }) => (
+    <pre tabIndex={0} role="region" aria-label="Code" className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden">{children}</pre>
+  ),
+  table: ({ children }) => (
+    <div tabIndex={0} role="region" aria-label="Table" className="max-w-full overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden">
+      <table>{children}</table>
+    </div>
+  ),
 };
 
 /**
