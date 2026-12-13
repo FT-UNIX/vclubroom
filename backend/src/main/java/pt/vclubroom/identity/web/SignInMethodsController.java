@@ -36,8 +36,11 @@ class SignInMethodsController {
     private final pt.vclubroom.identity.application.AccessRestoreService restore;
     private final pt.vclubroom.identity.application.LocalAccountService accounts;
 
+    private final java.time.Clock clock;
+
     SignInMethodsController(SignInMethodsService methods, pt.vclubroom.identity.application.AccessRestoreService restore,
-                            pt.vclubroom.identity.application.LocalAccountService accounts) {
+                            pt.vclubroom.identity.application.LocalAccountService accounts, java.time.Clock clock) {
+        this.clock = clock;
         this.methods = methods;
         this.restore = restore;
         this.accounts = accounts;
@@ -60,7 +63,7 @@ class SignInMethodsController {
     Map<String, String> startLink(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                                   HttpServletRequest http) {
         methods.checkCanLink(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
-        FortyTwoLinkIntent.start(http.getSession(true), me.userId());
+        FortyTwoLinkIntent.start(http.getSession(true), me.userId(), clock.instant());
         return Map.of("redirect", "/oauth2/authorization/fortytwo");
     }
 

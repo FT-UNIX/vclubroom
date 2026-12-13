@@ -1,6 +1,6 @@
 import { ArrowDownIcon, ArrowUpIcon, LockIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
-import { useOutletContext } from "@/shared/navigation";
+import { useEffect, useState } from "react";
+import { useOutletContext, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useGroupNames } from "@/features/groups";
 import { can, useMyMembership } from "@/features/membership";
@@ -41,6 +41,16 @@ export function SpaceSettings() {
   const names = useGroupNames(allowed ? clubId : "");
   const save = useSaveSpace(clubId);
   const [editing, setEditing] = useState<Space | "new" | null>(null);
+  // F1341-3: "Change who can read" lands here with ?edit={space}&focus=read: that space's dialog, at Who can read
+  const [params] = useSearchParams();
+  const editId = params.get("edit");
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (opened || !editId || !spaces) return;
+    const target = spaces.find((space) => space.id === editId);
+    if (target) setEditing(target);
+    setOpened(true);
+  }, [opened, editId, spaces]);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
   // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
@@ -71,7 +81,8 @@ export function SpaceSettings() {
           </li>
         ))}
       </ul>
-      {editing !== null && <SpaceDialog clubId={clubId} space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing !== null && <SpaceDialog clubId={clubId} space={editing === "new" ? null : editing} onClose={() => setEditing(null)}
+                                        focusRead={!!editId && params.get("focus") === "read" && editing !== "new" && editing.id === editId} />}
       <ConfirmStep confirm={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
@@ -187,7 +198,12 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
 }
 
 /** Create a space (no space) or edit its name, description and rules. */
-function SpaceDialog({ clubId, space, onClose }: { clubId: string; space: Space | null; onClose: () => void }) {
+function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: string; space: Space | null; onClose: () => void; focusRead?: boolean }) {
+  useEffect(() => {
+    if (!focusRead) return;
+    const timer = setTimeout(() => document.querySelector<HTMLElement>('[data-rule="read"] [role="radio"][aria-checked="true"]')?.focus());
+    return () => clearTimeout(timer);
+  }, [focusRead]);
   const save = useSaveSpace(clubId);
   const [name, setName] = useState(space?.name ?? "");
   const [description, setDescription] = useState(space?.description ?? "");

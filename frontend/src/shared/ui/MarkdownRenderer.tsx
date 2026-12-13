@@ -1,5 +1,5 @@
 // The Markdown renderer (react-markdown, GFM, sanitizing): about 30 KB, loaded only for a body that needs it (Markdown.tsx).
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
@@ -33,6 +33,32 @@ const linkClass = "text-link underline underline-offset-4"; // E57-S07: never du
  * Clubroom's own pages open in the same tab, as the app moves (#1176): a new tab per club or event link left phones with
  * piles of tabs. Images from this site are sized to fit the post; others become a link to the image, named by its alt text.
  */
+/**
+ * F1360-1: code or a table that's wider than the post scrolls sideways, and only then takes focus (a group with its
+ * name and the focus ring), so a post with five short snippets doesn't add five stops and landmarks.
+ */
+function Scrollable({ as: Tag, label, className, children }: { as: "pre" | "div"; label: string; className?: string; children?: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const check = () => setOverflows(element.scrollWidth > element.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const focusable = overflows ? { tabIndex: 0, role: "group", "aria-label": label } : {};
+  return (
+    <Tag ref={ref as never} {...focusable}
+         className={cn(className, "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden")}>
+      {children}
+    </Tag>
+  );
+}
+
 const components: Components & { "emoji-text"?: (props: { children?: React.ReactNode }) => React.ReactNode } = {
   "emoji-text": ({ children }) => <EmojiText>{String(children ?? "")}</EmojiText>,
   a: ({ href, children }) => {
@@ -45,6 +71,9 @@ const components: Components & { "emoji-text"?: (props: { children?: React.React
     );
   },
   img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
+  // PH-2 (#1360): wide code and tables scroll sideways; a keyboard (Safari) can only scroll what takes focus
+  pre: ({ children }) => <Scrollable as="pre" label="Code">{children}</Scrollable>,
+  table: ({ children }) => <Scrollable as="div" label="Table" className="max-w-full overflow-x-auto rounded"><table>{children}</table></Scrollable>,
 };
 
 /**

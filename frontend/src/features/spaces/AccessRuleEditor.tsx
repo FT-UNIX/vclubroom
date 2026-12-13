@@ -58,7 +58,7 @@ function RuleField({ legend, name, clubId, rule, onChange }: {
   onChange: (rule: Rule) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-rule={name}>
       <RadioFieldset legend={legend} name={name} groupClassName="flex flex-wrap gap-x-4 gap-y-0" value={rule.level}
                      onValueChange={(next) => { const level = next as typeof LEVELS[number]["level"]; onChange({ level, groupIds: level === "GROUPS" ? rule.groupIds ?? [] : [] }); }}>
         {LEVELS.map(({ level, label }) => <RadioOption key={level} value={level} label={label} />)}
