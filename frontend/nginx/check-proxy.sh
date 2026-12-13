@@ -72,6 +72,8 @@ preview "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)" /inv
 preview "WhatsApp/2.24.1 A"                                               /invite/abc123/ "backend /api/public/invites/abc123/preview.html"
 preview "facebookexternalhit/1.1"                                         /invite/abc123 "backend /api/public/invites/abc123/preview.html"
 preview "TelegramBot (like TwitterBot)"                                   /invite/abc123 "backend /api/public/invites/abc123/preview.html"
+preview "Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5"  /invite/abc123 "backend /api/public/invites/abc123/preview.html"
+preview "Mattermost-Bot/1.1"                                              /invite/abc123 "backend /api/public/invites/abc123/preview.html"
 preview "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Discord/250.0" /invite/abc123 ""
 preview "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"                    /invite/abc123 ""
 preview "Mozilla/5.0 (compatible; Discordbot/2.0)"                        /invite/abc123/extra ""
