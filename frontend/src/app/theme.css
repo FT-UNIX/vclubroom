@@ -403,3 +403,8 @@ html[data-keyboard="open"] [data-bottom-tabs] {
   }
 }
 
+/* TL-03, SA-3 (#1089): on a short screen the tab bar is 56 px, not 64 (the keyboard rule above still hides it) */
+html[data-short]:not([data-keyboard="open"]) {
+  --bottom-tabs-height: 3.5rem;
+}
+

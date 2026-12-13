@@ -45,10 +45,11 @@ export function BottomTabs() {
               <Link to={to} aria-current={isActive ? "page" : undefined}
                     aria-label={count === 0 ? undefined : `${label}, ${parts.join(", ")}`}
                     className={cn(
-                      "relative flex h-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                      // TL-03 (#1089): on a short screen the row is 56 px, icon and label side by side
+                      "relative flex h-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-semibold short:flex-row short:gap-1.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       isActive ? "text-foreground before:absolute before:inset-x-5 before:top-0 before:h-[3px] before:bg-primary" : "text-muted-foreground",
                     )}>
-                <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
+                <Icon aria-hidden="true" className="size-6 short:size-5" strokeWidth={1.75} />
                 {label}
                 {/* E58-S06 (design review): the shared count badge, duck yellow like the list's; stops at 9+ (PM-1) */}
                 <CountBadge count={count} max={9} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
