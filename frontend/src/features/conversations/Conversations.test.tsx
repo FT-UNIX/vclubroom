@@ -9,6 +9,9 @@ import { MessageButton } from "./MessageButton";
 import { MessagesPage } from "./MessagesPage";
 import { MessagingSettingsForm } from "./MessagingSettingsForm";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
+import { setSignedInAs } from "@/shared/lib/signedInAs";
+
+setSignedInAs("u1");                       // drafts are kept per person (F408-1)
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
