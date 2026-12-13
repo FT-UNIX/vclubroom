@@ -4,6 +4,7 @@ import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { useFollow, useFollowStats } from "./api";
+import { UNDO_MS } from "@/shared/ui/useUndoable";
 
 /**
  * Follow or unfollow someone (E32-S07); friends are separate. The two states read apart at a glance (E59-S02 design
@@ -20,7 +21,7 @@ export function FollowButton({ userId, name, following: known }: { userId: strin
   const change = (next: boolean, offerUndo = true) => follow.mutate(next, {
     onSuccess: () => {
       setMine(next);
-      if (!next && offerUndo) toast(`Unfollowed ${name}.`, { duration: 5000, action: { label: "Undo", onClick: () => change(true, false) } });
+      if (!next && offerUndo) toast(`Unfollowed ${name}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => change(true, false) } });
     },
     onError: (e) => toast.error(e.message),
   });

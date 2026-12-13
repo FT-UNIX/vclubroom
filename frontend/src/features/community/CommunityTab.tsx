@@ -76,7 +76,8 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
           <SegmentedControl label="View" value={view} onValueChange={setView} options={VIEWS} />
         </div>
       )}
-      {inRoom ? <CommunityRoom topic={current} /> : (<>
+      {/* One room per topic (#951): its live messages and draft stay its own */}
+      {inRoom ? <CommunityRoom key={current.slug} topic={current} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (

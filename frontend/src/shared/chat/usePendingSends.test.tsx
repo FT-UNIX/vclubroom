@@ -56,4 +56,18 @@ describe("usePendingSends (E58-S02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.queryByText(/hello/)).toBeNull();
   });
+
+  it("Retry sends to where it was written, even if the place has changed since (#951)", async () => {
+    // the retry gets a promise too: a bare vi.fn() returns undefined, and the outbox's .then on it threw unhandled
+    const toA = vi.fn().mockRejectedValueOnce(new Error("offline")).mockReturnValue(new Promise(() => {}));
+    const toB = vi.fn(() => new Promise(() => {}));
+    const { rerender } = render(<Outbox send={toA} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(/failed: offline/)).toBeTruthy();
+    rerender(<Outbox send={toB} />);                                   // the same outbox, now for another place
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(toA).toHaveBeenCalledTimes(2);
+    expect(toB).not.toHaveBeenCalled();
+  });
 });

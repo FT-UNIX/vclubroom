@@ -63,7 +63,10 @@ export function ChatThread<M extends ThreadMessage>({
   messages: M[];
   loading?: boolean;
   older: { has: boolean; loading: boolean; load: () => unknown };
-  /** A new place starts from its own scroll state. */
+  /**
+   * A new place starts from its own scroll state. Give the element a `key` per place as well (#951): the draft, the
+   * reply and the unsent messages live in here, and a reused thread would carry them, and their Retry, to the next one.
+   */
   resetKey: string;
   firstNewId?: number;
   /** A platform row instead of a message, or null for a message. */

@@ -33,7 +33,7 @@ describe("useUndoable (E57-S03)", () => {
     expect(screen.queryByText("Remove a")).toBeNull();
     const shown = lastUndoToast(toast);
     expect(shown.message).toBe("Removed a.");
-    expect(vi.mocked(toast).mock.calls[0]?.[1]).toMatchObject({ duration: 5000 });              // neutral, no success icon
+    expect(vi.mocked(toast).mock.calls[0]?.[1]).toMatchObject({ duration: 10_000 });            // neutral, no success icon
     expect(toast.success).not.toHaveBeenCalled();
     expect(commit).not.toHaveBeenCalled();
 
