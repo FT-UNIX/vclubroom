@@ -3,7 +3,7 @@ import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { MediaGallery, type MediaItem } from "@/features/media";
-import { BlockedContent } from "@/features/profiles";
+import { BlockedContent, useBlockedIds } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
   ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
@@ -150,11 +150,20 @@ export function ChatThread<M extends ThreadMessage>({
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
-  const said = useChatAnnouncer(messages.map((m) => ({
-    id: m.id, authorId: m.author?.id, skip: m.deleted || m.hidden || sentHere.current.has(m.clientNonce ?? "") || !!system?.(m),
-    line: `${m.author?.displayName ?? m.author?.login ?? "Someone"}: ${plainText(m.body, m.mentions).trim()
-      || (m.media?.length === 1 ? "1 attachment" : `${m.media?.length ?? 0} attachments`)}`,
-  })), me?.id, resetKey, announceWhere);
+  // F375-1 (safety): someone I blocked is never read out, nor counted in a burst; their message stays collapsed
+  const blocked = useBlockedIds();
+  const said = useChatAnnouncer(messages.map((m) => {
+    const name = m.author?.displayName ?? m.author?.login ?? "Someone";
+    const text = plainText(m.body, m.mentions).trim();
+    const files = m.media?.length ?? 0;
+    return {
+      id: m.id, authorId: m.author?.id,
+      skip: m.deleted || m.hidden || sentHere.current.has(m.clientNonce ?? "") || !!system?.(m)
+        || !!(m as { fromBlocked?: boolean }).fromBlocked || blocked.has(m.author?.id ?? ""),
+      // F375-2: no text and no files (a sticker, a poll, something this app can't show) reads "Ana Silva sent a message"
+      line: text ? `${name}: ${text}` : files ? `${name}: ${files === 1 ? "1 attachment" : `${files} attachments`}` : `${name} sent a message`,
+    };
+  }), me?.id, resetKey, announceWhere);
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
