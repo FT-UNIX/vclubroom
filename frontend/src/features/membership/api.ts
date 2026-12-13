@@ -235,7 +235,20 @@ export function useMemberSearch(clubId: string, query: string, includeOwners = f
  * the join requests, the member list, later the spaces.
  */
 function refreshClub(queryClient: QueryClient, clubId: string) {
+  // FR-B2: asking, cancelling and joining also change Home's "Asked to join" tiles
+  void queryClient.invalidateQueries({ queryKey: membershipKeys.myJoinRequests });
   return queryClient.invalidateQueries({ queryKey: ["club", clubId] });
+}
+
+export type MyJoinRequest = components["schemas"]["MyJoinRequest"];
+
+/** FR-B2 (#1369): the clubs I asked to join that haven't answered yet, newest first. */
+export function useMyJoinRequests(enabled = true) {
+  return useQuery({
+    queryKey: membershipKeys.myJoinRequests,
+    queryFn: async () => (await api.GET("/api/me/join-requests")).data ?? [],
+    enabled,
+  });
 }
 
 export function useJoinClub(clubId: string) {

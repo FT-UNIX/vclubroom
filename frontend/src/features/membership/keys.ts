@@ -10,6 +10,7 @@ export const membershipKeys = {
   permissions: ["permissions"] as const,
   clubInvitations: (clubId: string) => ["club", clubId, "ownership-invitations"] as const,
   myInvitations: ["me", "ownership-invitations"] as const,
+  myJoinRequests: ["me", "join-requests"] as const,                  // FR-B2 (#1369)
   userSearch: (query: string) => ["users", { query }] as const,
   inviteLinks: (clubId: string) => ["club", clubId, "invite-links"] as const,
   inviteLink: (token: string) => ["invite-link", token] as const,
