@@ -92,22 +92,33 @@ pub struct Seen {
     pub text: Option<String>,
     pub emoji: Option<String>,
     pub expires_at: Option<OffsetDateTime>,
+    /// When Busy ends (#1190, FC-10), for Busy only: None otherwise, or when it lasts until turned off.
+    pub busy_until: Option<OffsetDateTime>,
 }
 
 /// The rules, on what Redis and the database said: hidden (a block) or invisible looks offline with nothing else;
-/// otherwise no heartbeat is offline, Busy is busy, an active heartbeat online and an idle one away. The custom
-/// status shows with any of them.
+/// otherwise Busy is busy, with its end, whether or not the app is open (U-177 A, FC-10: people writing to you
+/// should know their message waits); no heartbeat is offline, an active one online and an idle one away. The custom
+/// status shows with any of them. Whoever may see the state sees the end too (#1110's audience, when it lands, hides
+/// both through `hidden`).
 fn see(user_id: Uuid, beat: Option<&str>, status: &Status, hidden: bool) -> Seen {
     if hidden || status.mode == Mode::Invisible {
-        return Seen { user_id, state: State::Offline, text: None, emoji: None, expires_at: None };
+        return Seen { user_id, state: State::Offline, text: None, emoji: None, expires_at: None, busy_until: None };
     }
     let state = match (beat, status.mode) {
+        (_, Mode::Busy) => State::Busy,
         (None, _) => State::Offline,
-        (Some(_), Mode::Busy) => State::Busy,
         (Some("active"), _) => State::Online,
         (Some(_), _) => State::Away,
     };
-    Seen { user_id, state, text: status.text.clone(), emoji: status.emoji.clone(), expires_at: status.expires_at }
+    Seen {
+        user_id,
+        state,
+        text: status.text.clone(),
+        emoji: status.emoji.clone(),
+        expires_at: status.expires_at,
+        busy_until: status.busy_until.filter(|_| state == State::Busy),
+    }
 }
 
 /// The presence of up to [`MAX_LOOKUP`] people (the first ones, repeats dropped) as I see them, in the order asked.
@@ -193,7 +204,14 @@ mod tests {
         assert_eq!(state(Some("active"), Mode::Auto, false), State::Online);
         assert_eq!(state(Some("idle"), Mode::Auto, false), State::Away);
         assert_eq!(state(Some("idle"), Mode::Busy, false), State::Busy);
-        assert_eq!(state(None, Mode::Busy, false), State::Offline, "Busy needs the app open too");
+        assert_eq!(state(None, Mode::Busy, false), State::Busy, "FC-10: Busy shows with the app closed too");
+        assert_eq!(state(None, Mode::Auto, false), State::Offline);
+        let friday = OffsetDateTime::UNIX_EPOCH + time::Duration::days(20_000);
+        let busy = Status { busy_until: Some(friday), ..status(Mode::Busy) };
+        assert_eq!(see(id, None, &busy, false).busy_until, Some(friday), "its end, to say \"Busy until Fri\"");
+        assert_eq!(see(id, Some("active"), &status(Mode::Busy), false).busy_until, None, "until turned off");
+        assert_eq!(see(id, Some("active"), &busy, true).busy_until, None, "across a block: nothing");
+        assert_eq!(see(id, None, &Status { busy_until: Some(friday), ..status(Mode::Auto) }, false).busy_until, None);
         assert_eq!(state(Some("active"), Mode::Invisible, false), State::Offline);
         assert_eq!(state(Some("active"), Mode::Auto, true), State::Offline);
         assert_eq!(

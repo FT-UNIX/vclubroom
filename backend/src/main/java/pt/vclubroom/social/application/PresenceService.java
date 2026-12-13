@@ -163,11 +163,12 @@ public class PresenceService implements Presence {
             String beat = beats == null ? null : beats.get(i);
             MyStatus status = chosen.getOrDefault(id, new MyStatus("AUTO", null, null, null));
             if (hidden.contains(id) || "INVISIBLE".equals(status.mode())) {
-                views.add(new PresenceView(id, "OFFLINE", null, null, null));
+                views.add(new PresenceView(id, "OFFLINE", null, null, null, null));
                 continue;
             }
             String state = beat == null ? "OFFLINE" : "BUSY".equals(status.mode()) ? "BUSY" : "active".equals(beat) ? "ONLINE" : "AWAY";
-            views.add(new PresenceView(id, state, status.text(), status.emoji(), status.expiresAt()));
+            // busyUntil: Rust serves presence (#1190); Java's copy only keeps the API description whole.
+            views.add(new PresenceView(id, state, status.text(), status.emoji(), status.expiresAt(), null));
         }
         return views;
     }

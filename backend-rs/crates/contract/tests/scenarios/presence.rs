@@ -40,9 +40,13 @@ fn a_custom_status_shows_and_busy_ends_by_itself() {
         c.rui.browser.put("/api/me/presence", json!({"active": true})).await.status(204);
         let seen = c.ana.browser.get(&format!("/api/presence?userIds={}", c.rui.id)).await;
         assert_eq!((seen.body[0]["state"].as_str(), seen.body[0]["text"].as_str()), (Some("BUSY"), Some("Exams")));
+        // #1190 (FC-10): others see when Busy ends, to say "Busy until …".
+        assert_eq!(seen.body[0]["busyUntil"], set.body["busyUntil"], "{}", seen.body);
 
         let hour = c.rui.browser.put("/api/me/status", json!({"mode": "BUSY", "duration": "UNTIL_TURNED_OFF"})).await;
         assert!(hour.status(200).body["busyUntil"].is_null(), "{}", hour.body);
+        let seen = c.ana.browser.get(&format!("/api/presence?userIds={}", c.rui.id)).await;
+        assert!(seen.body[0]["busyUntil"].is_null(), "until turned off: no end: {}", seen.body);
         c.rui.browser.put("/api/me/status", json!({"mode": "AUTO"})).await.status(200);
     });
 }
