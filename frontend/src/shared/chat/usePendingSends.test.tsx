@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SEND_TIMEOUT_MS, usePendingSends } from "./usePendingSends";
+import { keepUnsentAsDrafts, SEND_TIMEOUT_MS, usePendingSends } from "./usePendingSends";
 
 afterEach(cleanup);
 
@@ -113,5 +113,20 @@ describe("usePendingSends (E58-S02)", () => {
     act(() => { window.dispatchEvent(new Event("online")); });
     expect(screen.getByText(/hello sending/)).toBeTruthy();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("keepUnsentAsDrafts (UP-1, U-142 A)", () => {
+  function Place({ place }: { place: string }) {
+    const outbox = usePendingSends<{ body: string }>(() => new Promise(() => {}), () => false, place);
+    return <button onClick={() => outbox.send({ body: "still sending" })}>Send in {place}</button>;
+  }
+
+  it("puts a place's unsent text back above its draft before a reload", () => {
+    render(<Place place="dm-upd" />);
+    fireEvent.click(screen.getByRole("button", { name: "Send in dm-upd" }));
+    const drafts = new Map([["dm-upd", "half a thought"]]);
+    keepUnsentAsDrafts((place) => drafts.get(place) ?? "", (place, body) => { drafts.set(place, body); });
+    expect(drafts.get("dm-upd")).toBe("still sending\n\nhalf a thought");
   });
 });

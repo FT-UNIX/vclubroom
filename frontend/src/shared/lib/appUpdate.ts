@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { readDraft, writeDraft } from "@/shared/chat/placeDrafts";
+import { keepUnsentAsDrafts } from "@/shared/chat/usePendingSends";
 
 declare const __CLUBROOM_VERSION__: string | undefined;
 
@@ -59,7 +61,11 @@ export function isStaleCodeError(error: unknown): boolean {
     || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading (CSS )?chunk [\w-]+ failed|Unable to preload CSS/i.test(error.message);
 }
 
-/** Reload keeps drafts and the chat outbox: they're in local storage (U-142 A). */
+/**
+ * Reload, keeping what people wrote (U-142 A): drafts are already in sessionStorage; messages still in a chat's outbox
+ * go back into their place's draft first.
+ */
 export function reloadForUpdate() {
+  keepUnsentAsDrafts(readDraft, writeDraft);
   window.location.reload();
 }
