@@ -17,15 +17,23 @@ import pt.vclubroom.shared.error.NotFoundException;
 class UserController {
 
     private final UserDirectoryService directory;
+    private final pt.vclubroom.identity.api.Blocks blocks;
 
-    UserController(UserDirectoryService directory) {
+    UserController(UserDirectoryService directory, pt.vclubroom.identity.api.Blocks blocks) {
         this.directory = directory;
+        this.blocks = blocks;
     }
 
     @GetMapping
-    List<UserSummary> search(@RequestParam(name = "query", defaultValue = "") String query,
+    List<UserSummary> search(@org.springframework.security.core.annotation.AuthenticationPrincipal
+                             pt.vclubroom.shared.security.AuthenticatedUser me,
+                             @RequestParam(name = "query", defaultValue = "") String query,
                              @RequestParam(name = "limit", defaultValue = "10") int limit) {
-        return directory.search(query, limit);
+        // #1334: nobody blocked either way shows up, so a block can't be found out (or got around) by searching.
+        java.util.Set<UUID> hidden = new java.util.HashSet<>(blocks.blockedBy(me.userId()));
+        hidden.addAll(blocks.blockersOf(me.userId()));
+        int wanted = Math.clamp(limit, 1, 20);
+        return directory.search(query, 20).stream().filter(u -> !hidden.contains(u.id())).limit(wanted).toList();
     }
 
     @GetMapping("/{userId}")

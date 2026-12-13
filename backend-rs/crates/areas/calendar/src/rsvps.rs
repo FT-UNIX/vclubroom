@@ -113,7 +113,8 @@ pub fn statuses(param: Option<&str>) -> Result<Vec<Answer>, ApiProblem> {
 }
 
 /// Who answered, by name, for readers of the space: going first, then interested, then not going, each by name
-/// without regard to case. People whose account is gone are left out.
+/// without regard to case. People whose account is gone are left out, and so is anyone across a block from the reader
+/// either way (#1334, VS-1); the event's counts stay the same for everyone.
 pub async fn attendees(
     conn: &mut PgConnection,
     actor: Actor,
@@ -135,6 +136,8 @@ pub async fn attendees(
     )
     .fetch_all(&mut *conn)
     .await?;
+    let hidden = identity::blocked_either_way(&mut *conn, actor.user).await?;
+    let rows: Vec<_> = rows.into_iter().filter(|r| !hidden.contains(&r.user_id)).collect();
     let ids: Vec<Uuid> = rows.iter().map(|r| r.user_id).collect();
     let mut people = identity::summaries(&mut *conn, &ids).await?;
     let mut out: Vec<AttendeeView> = rows

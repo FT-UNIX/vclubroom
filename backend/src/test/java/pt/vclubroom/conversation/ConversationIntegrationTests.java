@@ -481,6 +481,33 @@ class ConversationIntegrationTests {
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("nothing to see"))));
     }
 
+    /** #1334: typing in a club's chat goes to each reader's own queue, never across a block, never on the channel's topic. */
+    @Test
+    void clubChatTypingReachesEachReaderButNeverAcrossABlock() throws Exception {
+        User ada = person("Ada Typist");
+        User bob = person("Bob Reader");
+        User cy = person("Cy Blocker");
+        UUID founder = UUID.randomUUID();
+        UUID club = clubs.requestCreation(new Actor(founder, false),
+            new CreateClubCommand("Typing " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), club);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() -> authorization.isOwner(club, founder));
+        tx.executeWithoutResult(t -> clubRepository.findById(club).orElseThrow()
+            .changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        for (User u : List.of(ada, bob, cy)) {
+            as(u, post("/api/clubs/{id}/join", club), "{}").andExpect(status().isCreated());
+        }
+        String spaces = as(bob, get("/api/clubs/{id}/spaces", club)).andReturn().getResponse().getContentAsString();
+        String lounge = com.jayway.jsonpath.JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'CHAT')].id").getFirst();
+        as(cy, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
+
+        as(ada, post("/api/channels/{id}/typing", lounge), "{}").andExpect(status().isNoContent());
+        verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/chat"), eq("chat.typing"), any());
+        verify(realtime, never()).toUser(eq(cy.id()), any(), eq("chat.typing"), any());
+        verify(realtime, never()).toUser(eq(ada.id()), any(), eq("chat.typing"), any());
+        verify(realtime, never()).toTopic(eq("/topic/channels/" + lounge + "/messages"), eq("typing"), any());
+    }
+
     /** E40-S01: typing reaches the others, at most every two seconds, and never from someone Invisible or with it off. */
     @Test
     void typingReachesTheOthersUnlessInvisibleOrTurnedOff() throws Exception {
