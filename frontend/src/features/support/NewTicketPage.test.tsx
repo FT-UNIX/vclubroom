@@ -97,8 +97,7 @@ describe("NewTicketPage", () => {
     fireEvent.click(send());
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     const said = String(vi.mocked(toast.error).mock.calls[0]![0]);
-    expect(said).toMatch(/send your request/);
-    expect(said).not.toContain("Raw server words");
+    expect(said).toBe("Something went wrong on our side. Try again.");          // failureText's words for a 5xx
   });
 
   it("says the daily limit by the button, with the server's number and a way to my requests (HQ-1)", async () => {
