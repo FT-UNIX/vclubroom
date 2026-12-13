@@ -68,6 +68,8 @@ export function NewTicketPage() {
               </label>
             ))}
         </RadioFieldset>
+        {/* U-273 A: the approved 30-day promise for privacy requests */}
+        {type === "PRIVACY" && <p className="text-sm text-muted-foreground">We'll do it within 30 days.</p>}
         <Field>
           <FieldLabel htmlFor="ticket-title">Title</FieldLabel>
           <Input id="ticket-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
