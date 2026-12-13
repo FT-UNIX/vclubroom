@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -83,8 +83,22 @@ describe("SecondFactorPage", () => {
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe("That took too long. Log in again.");
+    const heading = await screen.findByRole("heading", { level: 1, name: "That took too long. Log in again." });   // F348-1
+    await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(screen.getByRole("link", { name: "Log in" }).getAttribute("href")).toContain("/login?returnTo=");
     expect(document.title).toBe("Log in again · Clubroom");
+  });
+
+  it("says it couldn't check the login when the check fails, never that it took too long (F348-2)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new TypeError("Failed to fetch"));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/login/two-factor" path="/login/two-factor" routes={{ "/login": <p>login form</p> }}><SecondFactorPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't check your login.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText("That took too long. Log in again.")).toBeNull();
+    expect(screen.queryByText("login form")).toBeNull();
   });
 });

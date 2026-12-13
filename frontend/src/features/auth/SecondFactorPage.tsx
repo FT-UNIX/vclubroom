@@ -29,7 +29,7 @@ export function useSecondFactorWaiting(enabled = true) {
  * code from its authenticator app, or a recovery code. Then on to where the person was going.
  */
 export function SecondFactorPage() {
-  const { data: waiting, isPending } = useSecondFactorWaiting();
+  const { data: waiting, isPending, isError, refetch, isRefetching } = useSecondFactorWaiting();
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"));
   const navigate = useNavigate();
@@ -43,13 +43,26 @@ export function SecondFactorPage() {
   const [expired, setExpired] = useState(false);
   const [seen, setSeen] = useState(false);
   if (waiting && !seen) setSeen(true);
-  const timedOut = expired || (seen && !waiting && !isPending);
+  // F348-2: only the server's answer (no longer waiting) or the 5-minute timer means it took too long; a check that
+  // failed (the network) says it couldn't check, with Try again
+  const timedOut = expired || (seen && waiting === false && !isPending);
   usePageTitle(timedOut ? "Log in again" : "Two-factor login");
 
   useEffect(() => setError(null), [recovery]);
 
   if (isPending) return <FullPageSpinner />;
   if (timedOut) return <TookTooLong returnTo={returnTo} />;
+  if (isError && waiting === undefined) {                 // a failed re-check keeps the form and what's typed
+    return (
+      <div className="mx-auto max-w-sm py-10">
+        <p role="alert" className="text-sm">
+          Couldn't check your login.{" "}
+          <Button variant="link" className="h-auto p-0" aria-disabled={isRefetching || undefined}
+                  onClick={() => { if (!isRefetching) void refetch(); }}>Try again</Button>
+        </p>
+      </div>
+    );
+  }
   if (!waiting) return <Navigate to={`/login?returnTo=${encodeURIComponent(returnTo)}`} replace />;
 
   async function submit(event: React.FormEvent) {
@@ -119,11 +132,16 @@ export function SecondFactorPage() {
 /** The sign-in waited too long for its code: say so, with the way back (R5A-2). */
 function TookTooLong({ returnTo }: { returnTo: string }) {
   const queryClient = useQueryClient();
+  // F348-1: a real heading, focused on arrival so it's read (PT-35), rather than a title whose role=alert hid it
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <div className="mx-auto max-w-sm py-10">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl" role="alert">That took too long. Log in again.</CardTitle>
+          <CardTitle className="text-xl">
+            <h1 ref={heading} tabIndex={-1} className="outline-none">That took too long. Log in again.</h1>
+          </CardTitle>
           <CardDescription>For your safety, a login waits 5 minutes for its code.</CardDescription>
         </CardHeader>
         <CardContent>
