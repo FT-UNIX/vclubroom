@@ -10,95 +10,151 @@ use uuid::Uuid;
 use crate::dispatch::Draft;
 use crate::types::Type;
 
-/// The title shown instead, or None to keep the draft's (it names people and places only, or says nothing anyone
-/// wrote).
+/// What a hidden recipient's push says in place of the draft's title.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Said {
+    /// The draft's title names people and places only, or says nothing anyone wrote: kept.
+    Keep,
+    /// Said again from the names around it.
+    Title(String),
+    /// The post, event or goal it's about is gone: no push at all, for anyone (the design lead, #541).
+    Gone,
+}
+
+/// The title shown instead of the draft's when message text is hidden, looked up at push time.
 ///
 /// # Errors
 /// The database's.
-pub(crate) async fn title(
-    conn: &mut PgConnection,
-    draft: &Draft,
-    actor: Option<Uuid>,
-) -> Result<Option<String>, sqlx::Error> {
+#[allow(clippy::too_many_lines)] // every type listed on purpose (the code review): a new one must be decided here
+pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<Uuid>) -> Result<Said, sqlx::Error> {
     let id = |key: &str| draft.data.get(key).and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok());
     Ok(match draft.kind {
         Type::NewPost => {
-            let name = name(conn, actor).await?;
             let place = match id("postId") {
-                Some(post) => sqlx::query!(
+                Some(post) => match sqlx::query!(
                     "SELECT c.name AS club, s.name AS space FROM forum.posts p
                      JOIN club.clubs c ON c.id = p.club_id JOIN space.spaces s ON s.id = p.space_id WHERE p.id = $1",
                     post
                 )
                 .fetch_optional(&mut *conn)
                 .await?
-                .map(|r| format!(" in {} › {}", r.club, r.space)),
+                {
+                    Some(r) => Some(format!(" in {} › {}", r.club, r.space)),
+                    None => return Ok(Said::Gone),
+                },
                 None => None,
             };
-            Some(format!("{name} posted{}", place.unwrap_or_default()))
+            let name = name(conn, actor, place.is_some()).await?;
+            Said::Title(format!("{name} posted{}", place.unwrap_or_default()))
         }
         Type::NewComment => {
-            let name = name(conn, actor).await?;
             let club = match id("postId") {
-                Some(post) => sqlx::query_scalar!(
+                Some(post) => match sqlx::query_scalar!(
                     "SELECT c.name FROM forum.posts p JOIN club.clubs c ON c.id = p.club_id WHERE p.id = $1",
                     post
                 )
                 .fetch_optional(&mut *conn)
                 .await?
-                .map(|club| format!(" in {club}")),
+                {
+                    Some(club) => Some(format!(" in {club}")),
+                    None => return Ok(Said::Gone),
+                },
                 None => None,
             };
-            Some(format!("{name} commented on your post{}", club.unwrap_or_default()))
+            let name = name(conn, actor, club.is_some()).await?;
+            Said::Title(format!("{name} commented on your post{}", club.unwrap_or_default()))
         }
-        Type::EventScheduled | Type::EventUpdated | Type::EventCancelled | Type::EventReminder => {
+        Type::EventScheduled
+        | Type::EventUpdated
+        | Type::EventCancelled
+        | Type::EventReminder
+        | Type::EventHostChanged => {
             let event = match id("eventId") {
-                Some(event) => {
-                    sqlx::query!(
+                Some(event) => match sqlx::query!(
                     "SELECT c.name AS club, e.starts_at FROM calendar.events e JOIN club.clubs c ON c.id = e.club_id
                      WHERE e.id = $1",
                     event
                 )
-                    .fetch_optional(&mut *conn)
-                    .await?
-                }
+                .fetch_optional(&mut *conn)
+                .await?
+                {
+                    Some(found) => Some(found),
+                    None => return Ok(Said::Gone),
+                },
+                // A safety net: every event notice names its event
                 None => None,
             };
             let club = event.as_ref().map_or_else(String::new, |e| format!(" in {}", e.club));
             let at = |pattern: &str| event.as_ref().map(|e| lisbon(e.starts_at, pattern));
-            Some(match (draft.kind, at("%a %-d %b, %H:%M"), at("%H:%M")) {
+            Said::Title(match (draft.kind, at("%a %-d %b, %H:%M"), at("%H:%M")) {
                 (Type::EventScheduled, Some(when), _) => format!("New event{club} on {when}"),
                 (Type::EventScheduled, None, _) => format!("New event{club}"),
                 (Type::EventUpdated, Some(when), _) => format!("An event{club} changed ({when})"),
                 (Type::EventUpdated, None, _) => format!("An event{club} changed"),
                 (Type::EventCancelled, Some(when), _) => format!("An event{club} was cancelled ({when})"),
                 (Type::EventCancelled, None, _) => format!("An event{club} was cancelled"),
+                (Type::EventHostChanged, Some(when), _) => format!("You're now hosting an event{club} ({when})"),
+                (Type::EventHostChanged, None, _) => format!("You're now hosting an event{club}"),
                 (_, _, Some(time)) => format!("An event{club} starts at {time}"),
                 _ => format!("An event{club} starts soon"),
             })
         }
-        Type::GoalDueSoon => {
-            let goal = match id("goalId") {
-                Some(goal) => {
-                    sqlx::query_scalar!("SELECT title FROM goals.goals WHERE id = $1", goal)
-                        .fetch_optional(&mut *conn)
-                        .await?
-                }
-                None => None,
-            };
-            Some(goal.map_or_else(
-                || "Something is due tomorrow".to_owned(),
-                |g| format!("Something in {g} is due tomorrow"),
-            ))
-        }
+        Type::GoalDueSoon => match id("goalId") {
+            Some(goal) => match sqlx::query_scalar!("SELECT title FROM goals.goals WHERE id = $1", goal)
+                .fetch_optional(&mut *conn)
+                .await?
+            {
+                Some(g) => Said::Title(format!("Something in {g} is due tomorrow")),
+                None => Said::Gone,
+            },
+            None => Said::Title("Something is due tomorrow".to_owned()),
+        },
         Type::SupportTicketReplied => {
             let ticket = draft.data.get("ticket").and_then(Value::as_str);
-            Some(ticket.map_or_else(
+            Said::Title(ticket.map_or_else(
                 || "The Clubroom team answered your request".to_owned(),
                 |t| format!("The Clubroom team answered your request {t}"),
             ))
         }
-        _ => None,
+        // Names, places and Clubroom's own words only. Listed one by one, so a new type doesn't compile until someone
+        // decides what its lock screen says.
+        Type::ClubCreationSubmitted
+        | Type::ClubApproved
+        | Type::ClubRejected
+        | Type::ClubArchived
+        | Type::ClubRevivalRequested
+        | Type::ClubRevived
+        | Type::JoinRequestReceived
+        | Type::JoinRequestDecided
+        | Type::OwnershipInvitationReceived
+        | Type::OwnershipChanged
+        | Type::NewReply
+        | Type::SupportTicketReceived
+        | Type::SupportTicketUpdated
+        | Type::SupportTicketClosed
+        | Type::AccessTokenExpiring
+        | Type::TwoFactorReset
+        | Type::SignInMethodChanged
+        | Type::PasswordResetLink
+        | Type::SignInLink
+        | Type::AccessRestored
+        | Type::AccountMerged
+        | Type::ClubroomNameAssigned
+        | Type::FtLoginShownAgain
+        | Type::FtLoginHiddenByAdmin
+        | Type::FtLoginShownByAdmin
+        | Type::ProfilePictureRemoved
+        | Type::TwoFactorLockouts
+        | Type::ReportReceived
+        | Type::ReportHandled
+        | Type::FriendRequestReceived
+        | Type::FriendRequestAccepted
+        | Type::NewDirectMessage
+        | Type::DirectMessageMention
+        | Type::CommunityContentRemoved
+        | Type::CommunityRulesUpdated
+        | Type::GroupInvited
+        | Type::GroupRemoved => Said::Keep,
     })
 }
 
@@ -110,11 +166,13 @@ pub(crate) const fn drops_body(kind: Type) -> bool {
             | Type::EventUpdated
             | Type::EventCancelled
             | Type::EventReminder
+            | Type::EventHostChanged
             | Type::SupportTicketReplied
     )
 }
 
-async fn name(conn: &mut PgConnection, actor: Option<Uuid>) -> Result<String, sqlx::Error> {
+/// Who did it: "Deleted account" once their account is gone, or "Someone" when the place is gone too.
+async fn name(conn: &mut PgConnection, actor: Option<Uuid>, place_known: bool) -> Result<String, sqlx::Error> {
     let found = match actor {
         Some(actor) => {
             sqlx::query_scalar!("SELECT display_name FROM identity.users WHERE id = $1", actor)
@@ -123,7 +181,7 @@ async fn name(conn: &mut PgConnection, actor: Option<Uuid>) -> Result<String, sq
         }
         None => None,
     };
-    Ok(found.unwrap_or_else(|| "Someone".to_owned()))
+    Ok(found.unwrap_or_else(|| if place_known { "Deleted account" } else { "Someone" }.to_owned()))
 }
 
 /// In Lisbon's time, as the app shows "your time" (TZ-1): no zone named.

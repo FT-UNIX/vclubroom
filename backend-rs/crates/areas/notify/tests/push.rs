@@ -258,6 +258,26 @@ async fn message_text_can_stay_off_the_lock_screen() {
     for kind in [Type::GoalDueSoon, Type::PasswordResetLink, Type::SignInLink, Type::EventReminder] {
         assert!(!kind.body_is_ours(), "{kind:?}");
     }
+
+    // A new host is told without the event's title, and with no body
+    preferences::save(&mut c, ana, &[on(Type::EventHostChanged)]).await.unwrap();
+    dispatch::handle(&pool, &tell(Type::EventHostChanged, &format!("{key}-host"), &[ana]), NOW).await.unwrap();
+    let host = queued(&pool, phone).await.pop().unwrap();
+    assert_eq!((host["title"].clone(), host["body"].clone()), (json!("You're now hosting an event"), Value::Null));
+
+    // The design lead: a post, event or goal deleted before the push goes sends none, to anyone
+    let gone = Uuid::now_v7().to_string();
+    let deleted = [
+        (Type::NewPost, "postId"),
+        (Type::EventReminder, "eventId"),
+        (Type::GoalDueSoon, "goalId"),
+        (Type::NewComment, "postId"),
+    ];
+    for (i, (kind, field)) in deleted.into_iter().enumerate() {
+        let mut request = tell(kind, &format!("{key}-gone-{i}"), &[ana]);
+        request.draft.data = json!({ field: gone });
+        assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 0, "{kind:?}");
+    }
 }
 
 #[tokio::test]

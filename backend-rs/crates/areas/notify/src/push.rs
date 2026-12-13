@@ -338,7 +338,12 @@ pub async fn queue(
     )
     .fetch_all(&mut *conn)
     .await?;
-    let neutral_title = if hidden.is_empty() { None } else { crate::hidden::title(conn, draft, actor).await? };
+    // Looked up for everyone: a post, event or goal deleted before the push goes sends none (the design lead)
+    let neutral_title = match crate::hidden::title(conn, draft, actor).await? {
+        crate::hidden::Said::Gone => return Ok(0),
+        crate::hidden::Said::Title(title) => Some(title),
+        crate::hidden::Said::Keep => None,
+    };
     let icon = match actor {
         Some(actor) => sqlx::query_scalar!("SELECT avatar_url FROM identity.users WHERE id = $1", actor)
             .fetch_optional(&mut *conn)
