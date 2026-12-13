@@ -52,7 +52,7 @@ describe("reports (E25-S02)", () => {
     expect(within(first).getByText("Buy now")).toBeTruthy();
     expect(within(first).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/posts/p1");
     expect(within(second).getByText("Already deleted.")).toBeTruthy();
-    fireEvent.click(within(first).getByRole("button", { name: "Handled" }));
+    fireEvent.click(within(first).getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
@@ -65,7 +65,7 @@ describe("reports (E25-S02)", () => {
       { id: "r9", targetType: "PROFILE_PICTURE", reason: "INAPPROPRIATE", pictureUrl: "https://media/p.png", link: "/u/mo", targetAuthor: { displayName: "Mo" } },
     ]} /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("img", { name: "Reported picture of Mo" }).getAttribute("src")).toBe("https://media/p.png");
-    expect(screen.queryByRole("button", { name: "Handled" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Remove picture" }) as HTMLButtonElement;
