@@ -1,5 +1,6 @@
 import { CheckIcon, StarIcon, XIcon } from "lucide-react";
-import { toast } from "sonner";
+import { useState } from "react";
+import { ApiError } from "@/shared/api/errors";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { type ClubEvent, type RsvpStatus, useRsvp } from "./api";
@@ -14,12 +15,25 @@ const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] =
  * Going / Interested / Not going (BR-22), with the counts. Pressing your current answer takes it back. Closed once
  * the event has ended or was cancelled (the server says so in canRsvp).
  */
+/** EA-1 (events-attendee-2.md, XP-1): why an answer failed, shown under the buttons, never as a toast. */
+export function answerFailure(error: Error): string {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "You're offline.";
+  if (error instanceof ApiError) {
+    if (error.code === "RSVP_CLOSED") return "Answers are closed for this event.";
+    if (error.status === 403) return "You can't answer this event any more.";
+    if (error.status === 404) return "This event was deleted.";
+  }
+  return "Couldn't save your answer. Try again.";
+}
+
 export function RsvpButtons({ event }: { event: ClubEvent }) {
+  const [failure, setFailure] = useState<string | null>(null);
   const rsvp = useRsvp(event.id ?? "");
   const counts: Partial<Record<RsvpStatus, number>> = { GOING: event.going ?? 0, INTERESTED: event.interested ?? 0 };
 
   function answer(status: RsvpStatus) {
-    rsvp.mutate(event.myRsvp === status ? null : status, { onError: (error) => toast.error(error.message) });
+    setFailure(null);
+    rsvp.mutate(event.myRsvp === status ? null : status, { onError: (error) => setFailure(answerFailure(error)) });
   }
 
   if (!event.canRsvp) {
@@ -30,7 +44,8 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     );
   }
   return (
-    <div role="group" aria-label="Your answer" className="flex flex-wrap gap-2">
+    <div className="space-y-2">
+    <div role="group" aria-label="Your answer" aria-describedby={failure ? `rsvp-failure-${event.id}` : undefined} className="flex flex-wrap gap-2">
       {CHOICES.map(({ status, label, icon: Icon }) => {
         const pressed = event.myRsvp === status;
         return (
@@ -43,6 +58,8 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
           </Button>
         );
       })}
+    </div>
+    <p id={`rsvp-failure-${event.id}`} role="alert" className="text-sm text-destructive-ink empty:hidden">{failure}</p>
     </div>
   );
 }
