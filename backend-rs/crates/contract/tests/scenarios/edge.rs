@@ -8,9 +8,9 @@ use serde_json::json;
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
 fn signed_out_callers_get_401() {
     run(async {
-        // W3: Java's 401 has no body; Rust's says UNAUTHENTICATED.
-        Client::anonymous().get("/api/me/status").await.status_and_code_if_any(401, "UNAUTHENTICATED");
-        Client::anonymous().get("/api/me").await.status_and_code_if_any(401, "UNAUTHENTICATED");
+        // W3, #1221: both backends' 401 says SESSION_ENDED.
+        Client::anonymous().get("/api/me/status").await.status_and_code_if_any(401, "SESSION_ENDED");
+        Client::anonymous().get("/api/me").await.status_and_code_if_any(401, "SESSION_ENDED");
     });
 }
 

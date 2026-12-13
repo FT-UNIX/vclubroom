@@ -1,6 +1,5 @@
 import { CopyIcon, CornerUpLeftIcon, EllipsisIcon, FlagIcon, LinkIcon, type LucideIcon, PencilIcon, SmilePlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { SheetHandle } from "@/shared/ui/SheetHandle";
 import { Button } from "@/shared/ui/button";
@@ -9,6 +8,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { QUICK_REACTIONS, ReactionPicker } from "@/shared/ui/ReactionBar";
+import { copyText } from "@/shared/lib/copyText";
 
 /**
  * What can be done with one message (E58-S03, AUDIT P-3). Each place passes only what it allows for this message and
@@ -36,14 +36,7 @@ export type MessageActionSpec = {
 const LONG_PRESS_MS = 450;
 const MOVE_TOLERANCE_PX = 10;
 
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("Copied.");
-  } catch {
-    toast.error("Couldn't copy it. Select the text instead.");
-  }
-}
+const copy = (text: string, what = "Text") => copyText(text, what);
 
 /**
  * The actions for one message row: a hover toolbar on desktop (React, Reply, Edit, and "…" for the rest), and on touch
@@ -169,7 +162,7 @@ export function useMessageActions(spec: MessageActionSpec | undefined, time?: st
   };
 }
 
-const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4";
+const toolButton = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring [&_svg]:size-4";
 
 /**
  * Desktop: at the message's top right on hover or keyboard focus, and while its picker or menu is open. On touch it
@@ -259,7 +252,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
   );
 }
 
-const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
+const sheetRow = "flex min-h-12 w-full items-center gap-3.5 px-5 text-left text-base outline-hidden hover:bg-muted focus-visible:bg-muted [&_svg]:size-5 [&_svg]:text-muted-foreground";
 
 /** Touch: quick reactions on top (the full picker one tap further), then 48 px rows. Delete is last, in red. */
 function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
@@ -303,12 +296,12 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
             {QUICK_REACTIONS.slice(0, 5).map((emoji) => (
               <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={spec.react!.mine?.includes(emoji)}
                       onClick={then(() => spec.react!.onToggle(emoji, !spec.react!.mine?.includes(emoji)))}
-                      className="flex size-12 items-center justify-center rounded-full text-2xl outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-duck-soft">
+                      className="flex size-12 items-center justify-center rounded-full text-2xl outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-pressed:bg-duck-soft">
                 {emoji}
               </button>
             ))}
             <button type="button" aria-label="More reactions" onClick={() => setFull(true)}
-                    className="flex size-12 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                    className="flex size-12 items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
               <SmilePlusIcon aria-hidden="true" className="size-6" />
             </button>
           </div>
@@ -316,7 +309,7 @@ function MessageSheet({ spec, name, open, onOpenChange, quote, finalFocus }: {
         <div className="py-1">
           {spec.onReply && <button type="button" onClick={then(spec.onReply)} className={sheetRow}><CornerUpLeftIcon aria-hidden="true" /> Reply</button>}
           {spec.copyText && <button type="button" onClick={then(() => void copy(spec.copyText!))} className={sheetRow}><CopyIcon aria-hidden="true" /> Copy text</button>}
-          {link && <button type="button" onClick={then(() => void copy(link))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
+          {link && <button type="button" onClick={then(() => void copy(link, "Link"))} className={sheetRow}><LinkIcon aria-hidden="true" /> Copy link</button>}
           {spec.onEdit && <button type="button" onClick={then(spec.onEdit)} className={sheetRow}><PencilIcon aria-hidden="true" /> Edit</button>}
           {spec.onReport && <button type="button" onClick={then(spec.onReport)} className={sheetRow}><FlagIcon aria-hidden="true" /> Report</button>}
           {spec.more?.map((item) => (

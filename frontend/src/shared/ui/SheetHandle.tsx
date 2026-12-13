@@ -17,7 +17,9 @@ export function SheetHandle({ onClose, button = true, className }: { onClose: ()
   const down = (event: ReactPointerEvent<HTMLElement>) => {
     const sheet = event.currentTarget.closest<HTMLElement>("[data-slot=dialog-content]");
     if (!sheet || event.button !== 0) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    // A pointer that's already gone (lifted, cancelled) throws NotFoundError, in browsers and in jsdom 31.1 (#415):
+    // the drag then goes on without capture rather than failing
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* no capture */ }
     drag.current = { y: event.clientY, at: performance.now(), sheet };
     moved.current = 0;
     sheet.style.transition = "none";
@@ -44,7 +46,7 @@ export function SheetHandle({ onClose, button = true, className }: { onClose: ()
     <button type="button" aria-label="Close" {...handlers}
             // a click that ends a drag isn't a tap on Close
             onClick={() => { if (moved.current < 4) onClose(); }}
-            className={cn("mx-auto flex h-6 w-20 touch-none items-start justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50", className)}>
+            className={cn("mx-auto flex h-6 w-20 touch-none items-start justify-center rounded-full outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", className)}>
       {bar}
     </button>
   ) : (

@@ -152,20 +152,19 @@ class SecurityConfig {
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))
-                .successHandler((request, response, authentication) -> {
-                    if (FortyTwoLinkIntent.finish(request.getSession(false))) {          // E37-S01: back to Settings
-                        response.sendRedirect(AppLinks.securitySettings() + "?linked=forty-two");   // already signed in, second factor included
-                        return;
-                    }
-                    response.sendRedirect(secondFactor.signIn(authentication, request, response) ? AppLinks.secondFactor() : AppLinks.home());   // E23-S02
-                })
+                .successHandler(new FortyTwoLoginSuccess(secondFactor))              // E37-S01, E23-S02, #1414
                 .failureHandler((request, response, exception) -> {
-                    // #1363 (LG-1): say why, as the login page and Settings read it (fortyTwoErrors.ts)
+                    // #1363 (LG-1): say why, as the login page and Settings read it (fortyTwoErrors.ts); LF-1's
+                    // expired link is Settings' own reason
                     java.util.Optional<String> reason = FortyTwoLoginFailure.reason(exception);
                     reason.ifPresent(fortyTwoApp::loginFailed);
-                    response.sendRedirect(FortyTwoLinkIntent.finish(request.getSession(false))
-                        ? AppLinks.securitySettings() + "?link-error=forty-two" + reason.map(r -> "&reason=" + r).orElse("")
-                        : AppLinks.login() + "?error" + reason.map(r -> "=" + r).orElse(""));
+                    if (FortyTwoLinkIntent.finish(request.getSession(false))) {
+                        String expired = FortyTwoLinkIntent.reason(exception);
+                        response.sendRedirect(AppLinks.securitySettings() + "?link-error=forty-two"
+                            + (expired.isEmpty() ? reason.map(r -> "&reason=" + r).orElse("") : expired));
+                    } else {
+                        response.sendRedirect(AppLinks.login() + "?error" + reason.map(r -> "=" + r).orElse(""));
+                    }
                 }))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF

@@ -18,6 +18,9 @@ public final class AppLinks {
 
     public static String secondFactor() { return "/login/two-factor"; }
 
+    /** #1221: the page that asks "Log in as @rui?" before an admin's sign-in link is used. */
+    public static String signInLink(String token) { return "/sign-in-link?token=" + token; }
+
     public static String resetPassword(String token) { return "/reset-password?token=" + token; }
 
     public static String oauthConsent() { return "/oauth/consent"; }
