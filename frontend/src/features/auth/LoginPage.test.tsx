@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -33,6 +33,17 @@ function submit(username: string, password: string) {
 }
 
 describe("LoginPage", () => {
+  it("says once that this tab followed a logout in another (F408-3)", async () => {
+    sessionStorage.setItem("clubroom:logged-out-elsewhere", "1");
+    renderLogin();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("You logged out in another tab."));
+    expect(sessionStorage.getItem("clubroom:logged-out-elsewhere")).toBeNull();
+    cleanup();
+    renderLogin();
+    expect(screen.getByRole("status").textContent).toBe("");                 // there, and empty: ready to announce
+    expect(screen.queryByText("You logged out in another tab.")).toBeNull();
+  });
+
   it("sends someone signing in to an app back to it with a full page load (E20-S05)", () => {
     const authorize = "/oauth2/authorize?response_type=code&client_id=vcr_app_x&scope=forum%3Aread";
     renderLogin(`/login?returnTo=${encodeURIComponent(authorize)}`, { id: "u-1", login: "ada" });
@@ -42,7 +53,9 @@ describe("LoginPage", () => {
 
   it("tells someone only in the Piscine what Clubroom is for, as a notice, not an error (FD-10, #1309)", () => {
     renderLogin("/login?failure=piscine");
-    const notice = screen.getByRole("status");
+    // F408-3's region is always there, empty unless another tab logged out: the Piscine notice is the one with words
+    const notice = screen.getAllByRole("status").find((region) => region.textContent)!;
+    expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);
     expect(notice.textContent).toContain("Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.");
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
     expect(screen.queryByRole("alert")).toBeNull();                                // not a fault
@@ -51,7 +64,7 @@ describe("LoginPage", () => {
 
   it("shows only the Piscine notice, even with another reason in the address", () => {
     renderLogin("/login?failure=piscine&error=unavailable");
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);   // F408-3's stays empty
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

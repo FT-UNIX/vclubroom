@@ -44,9 +44,9 @@ describe("RolesEditor", () => {
     expect(within(owner!).queryByRole("button")).toBeNull();
     expect(within(lead!).getByText("Manage events")).toBeTruthy();
     expect(within(member!).getByRole("button", { name: "Edit permissions" })).toBeTruthy();
-    expect(within(member!).queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(within(member!).queryByRole("button", { name: "Delete…" })).toBeNull();
 
-    fireEvent.click(within(lead!).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(lead!).getByRole("button", { name: "Delete…" }));
     expect(await screen.findByText("2 members lose it, and what it allowed.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete role" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/roles/{roleId}",
