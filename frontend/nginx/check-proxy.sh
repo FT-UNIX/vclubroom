@@ -79,6 +79,15 @@ heard=$(cat /tmp/whoami.log)
 if [ "$heard" = "PUT /api/me/presence?x=1" ]; then echo "ok   whoami hears: $heard"; else fail "whoami heard \"$heard\", expected \"PUT /api/me/presence?x=1\""; fi
 policy "/" "strict-origin-when-cross-origin"
 
+# Every API answer says the release the stack runs, from nginx alone; pages don't
+version() {   # version <path> <expected X-Clubroom-Version, empty for none>
+    got=$(curl -s -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r' | sed -n 's/^[Xx]-[Cc]lubroom-[Vv]ersion: //p')
+    if [ "$got" = "$2" ]; then echo "ok   $1 X-Clubroom-Version: \"$got\""; else fail "$1 X-Clubroom-Version: \"$got\", expected \"$2\""; fi
+}
+version /api/me "${APP_VERSION:-local}"
+version /api/public/status "${APP_VERSION:-local}"
+version / ""
+
 preview() {   # preview <user agent> <path> <expected start of the body>
     got=$(curl -s -A "$1" "http://127.0.0.1$2" | head -c 200)
     case $got in "$3"*) echo "ok   $2 for ${1%% *}: ${3:-the page}" ;; *) fail "$2 for $1: got \"$got\", expected \"$3…\"" ;; esac
