@@ -3,7 +3,7 @@ import { Badge } from "@/shared/ui/badge";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { useAttendees } from "./api";
 
-/** Who is coming: going first, then interested, by name. */
+/** Who is coming: going first, then maybe, by name. */
 export function Attendees({ eventId }: { eventId: string }) {
   const { data: attendees } = useAttendees(eventId);
   if (!attendees) return null;
@@ -18,7 +18,7 @@ export function Attendees({ eventId }: { eventId: string }) {
               <li key={user?.id} className="flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm">
                 <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
                 <PersonLink login={user?.login} name={user?.displayName} />
-                {status === "INTERESTED" && <Badge variant="secondary">Interested</Badge>}
+                {status === "INTERESTED" && <Badge variant="secondary">Maybe</Badge>}
               </li>
             ))}
           </ul>

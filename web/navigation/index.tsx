@@ -37,6 +37,9 @@ export function guarded(next: Location, go: () => void): boolean {
 const Pending = createContext<{ pending: boolean; start: (go: () => void) => void }>({ pending: false, start: (go) => go() });
 
 /** Around the app (web/app/shell.tsx), so links and useNavigate share one transition. */
+/** Next.js announces each page change itself (its route announcer), so the shell doesn't do it twice (#1183, AX-7). */
+export const routerAnnounces = true;
+
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const [pending, startTransition] = useTransition();
   const value = useMemo(() => ({ pending, start: startTransition }), [pending]);

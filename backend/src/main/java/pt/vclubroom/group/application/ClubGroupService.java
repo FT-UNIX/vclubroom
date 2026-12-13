@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -57,7 +58,8 @@ public class ClubGroupService {
         List<Group> found = groups.findByScopeAndClubIdOrderByNameAsc(GroupScope.CLUB, clubId);
         Map<UUID, Long> counts = found.isEmpty() ? Map.of() : members.countByGroups(found.stream().map(Group::id).toList())
             .stream().collect(Collectors.toMap(GroupMemberRepository.MemberCount::groupId, GroupMemberRepository.MemberCount::count));
-        return found.stream().map(g -> view(g, counts.getOrDefault(g.id(), 0L))).toList();
+        Set<UUID> mine = found.isEmpty() ? Set.of() : members.findGroupIdsOfUser(actor.userId(), found.stream().map(Group::id).toList());
+        return found.stream().map(g -> view(g, counts.getOrDefault(g.id(), 0L), mine.contains(g.id()))).toList();
     }
 
     @Transactional
@@ -66,7 +68,7 @@ public class ClubGroupService {
         ensureNameFree(clubId, name.trim(), null);
         Group group = groups.save(Group.clubGroup(clubId, name.trim(), uniqueSlug(clubId, name), blankToNull(description),
             actor.userId(), clock.instant()));
-        return view(group, 0);
+        return view(group, 0, false);
     }
 
     @Transactional
@@ -77,7 +79,8 @@ public class ClubGroupService {
             ensureNameFree(clubId, name.trim(), groupId);
         }
         group.describe(name == null ? null : name.trim(), description == null ? null : blankToNull(description));
-        return view(group, members.countByGroups(List.of(groupId)).stream().mapToLong(GroupMemberRepository.MemberCount::count).sum());
+        return view(group, members.countByGroups(List.of(groupId)).stream().mapToLong(GroupMemberRepository.MemberCount::count).sum(),
+            members.existsByUserInGroups(actor.userId(), List.of(groupId)));
     }
 
     /** Its members go with it (cascade); space removes it from every rule that named it. */
@@ -157,7 +160,7 @@ public class ClubGroupService {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
-    private static ClubGroupView view(Group g, long memberCount) {
-        return new ClubGroupView(g.id(), g.name(), g.slug(), g.description(), memberCount);
+    private static ClubGroupView view(Group g, long memberCount, boolean mine) {
+        return new ClubGroupView(g.id(), g.name(), g.slug(), g.description(), memberCount, mine);
     }
 }

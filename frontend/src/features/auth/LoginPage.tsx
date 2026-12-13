@@ -9,14 +9,15 @@ import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Duck } from "@/shared/ui/Duck";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
-import { rememberReturnTo, resumesOnServer, takeReturnTo } from "./returnTo";
+import { fortyTwoFailure } from "./fortyTwoErrors";
+import { peekReturnTo, rememberReturnTo, resumesOnServer } from "./returnTo";
 import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 
@@ -35,13 +36,13 @@ export function LoginPage() {
   usePageTitle("Log in");                                         // "Log in · Clubroom", like every other page
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
-  const returnTo = safeReturnTo(params.get("returnTo"));
+  // FD-2: back from a failed Log in with 42 (?error, no ?returnTo), the page they came for is still remembered
+  const returnTo = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
+  // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
+  // The design lead: when it's there, it's the only notice on the page.
+  const piscine = params.get("failure") === "piscine";
+  const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
-
-  // A failed Login with 42 comes back here (/login?error): forget the page it was meant to resume.
-  useEffect(() => {
-    takeReturnTo();
-  }, []);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
   // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
@@ -68,15 +69,27 @@ export function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {params.has("error") && (
+          {!piscine && params.get("error") === "link" && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {params.get("error") === "link"
-                ? "This login link has expired or was already used. Ask an admin for a new one."
-                : "Logging in with 42 didn't finish. Try again."}
+              This login link has expired or was already used. Ask an admin for a new one.
             </p>
           )}
+          {piscine && (
+            <div role="status" className="space-y-2 rounded-lg bg-muted px-3 py-2 text-sm">
+              <p>Clubroom is for 42 students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.</p>
+              <Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>
+            </div>
+          )}
+          {failure && (
+            <div role="alert" className="space-y-1 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p>{failure.line}</p>
+              {failure.help && (
+                <Link to={`/cant-log-in?what=${failure.help}`} className="font-semibold text-link underline underline-offset-4">Can't log in?</Link>
+              )}
+            </div>
+          )}
           <Button size="lg" className="w-full" onClick={loginWith42}>
-            Log in with 42
+            {failure?.retry === "again" ? "Try again with 42" : "Log in with 42"}
           </Button>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <Separator className="flex-1" />

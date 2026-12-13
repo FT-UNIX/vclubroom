@@ -63,13 +63,15 @@ export function useUndoable() {
         (error: Error) => { show(key); toast.error(error.message); },
       );
     };
-    pending.current.set(key, doCommit);
-    toast(message, {                                           // neutral: deleting isn't a success
+    const shown = toast(message, {                             // neutral: deleting isn't a success
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { if (settle()) show(key); } },
       onAutoClose: doCommit,
       onDismiss: doCommit,
     });
+    // Committed early (the page left, or the same thing again): the toast goes too, so no Undo is left that can't undo (#1168)
+    // (sonner always has dismiss; the many test mocks of toast() don't, hence the check)
+    pending.current.set(key, () => { doCommit(); if (typeof toast.dismiss === "function") toast.dismiss(shown); });
   }, [show]);
 
   const isHidden = useCallback((key: string) => hidden.has(key), [hidden]);

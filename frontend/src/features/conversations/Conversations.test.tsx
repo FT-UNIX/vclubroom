@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -130,6 +130,24 @@ describe("MessagesPage (E27-S02)", () => {
 
 describe("ConversationPage (E27-S02)", () => {
   const answers = { "/api/conversations/{conversationId}": conversation, "/api/conversations/{conversationId}/messages": messages, "/api/me": me };
+
+  it("marks nothing read while the tab is in the background, and what's there once it's seen (#1084)", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      backend(answers);
+      renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+      await screen.findByRole("list", { name: "Messages" });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(api.PUT).not.toHaveBeenCalledWith("/api/conversations/{conversationId}/read", expect.anything());
+
+      visibility.mockReturnValue("visible");
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
+        { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
+    } finally {
+      visibility.mockRestore();
+    }
+  });
 
   it("shows the messages with a New divider where I had stopped, marks what's shown as read, and sends", async () => {
     backend(answers);

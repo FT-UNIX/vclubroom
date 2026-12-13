@@ -132,7 +132,7 @@ export function MergeAccountsPage() {
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
                   <textarea id="merge-reason" rows={2} maxLength={300} placeholder="A Help request number, say" value={reason}
                             onChange={(e) => setReason(e.target.value)} aria-describedby="merge-reason-hint"
-                            className="rounded-md border bg-background px-2 py-1" />
+                            className="rounded-md border bg-background px-2 py-1 placeholder:text-muted-foreground" />
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">

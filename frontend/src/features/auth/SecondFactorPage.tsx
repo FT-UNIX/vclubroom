@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
+import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { CodeField, codeReady, notReadyWords } from "./CodeField";
@@ -28,7 +29,7 @@ export function useSecondFactorWaiting(enabled = true) {
  * code from its authenticator app, or a recovery code. Then on to where the person was going.
  */
 export function SecondFactorPage() {
-  const { data: waiting, isPending } = useSecondFactorWaiting();
+  const { data: waiting, isPending, isError, refetch, isRefetching } = useSecondFactorWaiting();
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"));
   const navigate = useNavigate();
@@ -38,10 +39,32 @@ export function SecondFactorPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  // #1183 (R5A-2): the sign-in waits 5 minutes. Running out says so, instead of quietly becoming the login form.
+  const [expired, setExpired] = useState(false);
+  const [seen, setSeen] = useState(false);
+  if (waiting && !seen) setSeen(true);
+  // F348-2: only the server's answer (no longer waiting) or the 5-minute timer means it took too long; a check that
+  // failed (the network) says it couldn't check, with Try again
+  const timedOut = expired || (seen && waiting === false && !isPending);
+  usePageTitle(timedOut ? "Log in again" : "Two-factor login");
 
   useEffect(() => setError(null), [recovery]);
 
   if (isPending) return <FullPageSpinner />;
+  if (timedOut) return <TookTooLong returnTo={returnTo} />;
+  if (isError && waiting === undefined) {                 // a failed re-check keeps the form and what's typed
+    return (
+      <div className="mx-auto max-w-sm space-y-3 py-10">
+        {/* F348-5: the page keeps its heading while the check failed */}
+        <h1 className="text-xl font-semibold">Two-factor login</h1>
+        <p role="alert" className="text-sm">
+          Couldn't check your login.{" "}
+          <Button variant="link" className="h-auto p-0" aria-disabled={isRefetching || undefined}
+                  onClick={() => { if (!isRefetching) void refetch(); }}>Try again</Button>
+        </p>
+      </div>
+    );
+  }
   if (!waiting) return <Navigate to={`/login?returnTo=${encodeURIComponent(returnTo)}`} replace />;
 
   async function submit(event: React.FormEvent) {
@@ -64,12 +87,12 @@ export function SecondFactorPage() {
       else navigate(returnTo, { replace: true });
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "NO_SIGN_IN_WAITING") {
-        queryClient.setQueryData(["auth", "two-factor"], false);   // back to the login page
+        setExpired(true);                                          // the 5 minutes ran out
         return;
       }
       // FC2-7: never an exception's own message. A wrong or locked code is the server's own line (it counts the minutes)
       setError(caught instanceof ApiError && (caught.status === 400 || caught.status === 422) && caught.problem?.detail
-        ? caught.problem.detail : "Couldn't check the code. Try again.");
+        ? caught.problem.detail : "That code didn't work. Try again.");
       // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     } finally {
@@ -89,13 +112,15 @@ export function SecondFactorPage() {
         <CardHeader>
           <CardTitle className="text-xl">Two-factor login</CardTitle>
           <CardDescription>
-            {recovery ? "Enter one of your recovery codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}
+            {recovery ? "Enter one of your recovery codes. Each one works once." : "Enter the 6-digit code from your authenticator app."}{" "}
+            Enter the code within 5 minutes.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4" noValidate>
             <CodeField id="second-factor" label="Code" value={value} onChange={(next) => { setValue(next); setError(null); }}
-                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setValue(""); }} error={error} autoFocus inputRef={field} />
+                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setValue(""); }} error={error} autoFocus inputRef={field}
+                       lostTo="/cant-log-in?what=LOST_2FA" />
             <Button type="submit" className="w-full" disabled={busy} focusableWhenDisabled aria-busy={busy || undefined}>
               {busy ? "Checking…" : "Continue"}
             </Button>
@@ -103,6 +128,30 @@ export function SecondFactorPage() {
           <div className="mt-2 text-sm">
             <Button variant="link" className="h-auto min-h-11 px-0 text-muted-foreground" onClick={signOut}>Log out</Button>
           </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** The sign-in waited too long for its code: say so, with the way back (R5A-2). */
+function TookTooLong({ returnTo }: { returnTo: string }) {
+  const queryClient = useQueryClient();
+  // F348-1: a real heading, focused on arrival so it's read (PT-35), rather than a title whose role=alert hid it
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div className="mx-auto max-w-sm py-10">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">
+            <h1 ref={heading} tabIndex={-1} className="outline-hidden">That took too long. Log in again.</h1>
+          </CardTitle>
+          <CardDescription>For your safety, a login waits 5 minutes for its code.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link to={`/login?returnTo=${encodeURIComponent(returnTo)}`} className={buttonVariants({ className: "w-full" })}
+                onClick={() => queryClient.setQueryData(["auth", "two-factor"], false)}>Log in</Link>
         </CardContent>
       </Card>
     </div>

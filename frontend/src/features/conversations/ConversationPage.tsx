@@ -38,7 +38,6 @@ export function ConversationPage() {
   usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
 
   const list = flatten(messages.data);
-  const lastId = list.at(-1)?.id;
   const react = useReactToDirectMessage(id);
 
   // Where I had stopped, captured once per conversation before anything marks it read.
@@ -46,10 +45,6 @@ export function ConversationPage() {
     if (conversation && stoppedAt?.id !== id) setStoppedAt({ id, at: conversation.lastReadMessageId ?? null });
   }, [conversation, id, stoppedAt?.id]);
 
-  // What's on screen is read: the newest message shown, now and whenever a new one arrives.
-  useEffect(() => {
-    if (typeof lastId === "number") markRead(lastId);
-  }, [lastId, markRead]);
 
   if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
   if (error instanceof ApiError && error.status === 404) {
@@ -76,7 +71,7 @@ export function ConversationPage() {
         <GroupPanel conversation={conversation} meId={me?.id} trigger={(open) => (
           // E58-S06: the stacked avatars and the name open the group panel
           <button type="button" onClick={open} aria-haspopup="dialog"
-                  className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+                  className="group/head -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
             <ConversationAvatar conversation={conversation} meId={me?.id} size={36} stack={28} ring="ring-card group-hover/head:ring-muted" />
             <span className="min-w-0 flex-1">
               <span role="heading" aria-level={level} className="block truncate text-base leading-tight font-semibold">{name}</span>
@@ -101,6 +96,8 @@ export function ConversationPage() {
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
     <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={header}
+                // #1084 (LU-9): read only once seen, at the bottom of a visible tab; never behind the pill
+                onSeen={markRead}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
                 older={{ has: !!messages.hasNextPage, loading: messages.isFetchingNextPage, load: messages.fetchNextPage }}
                 // E27-S03: who joined, left, was removed, or renamed it
@@ -142,8 +139,8 @@ function PersonHeader({ person, conversation, meId, level }: { person?: NonNulla
       </span>
     </>
   );
-  const look = "-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 outline-none";
+  const look = "-my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 outline-hidden";
   return person?.login
-    ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>{body}</Link>
+    ? <Link to={`/u/${person.login}`} className={cn(look, "hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}>{body}</Link>
     : <div className={look}>{body}</div>;
 }

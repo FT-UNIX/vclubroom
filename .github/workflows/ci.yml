@@ -1,5 +1,6 @@
-# PR checks (E22-S01): every pull request into main or a release branch, and every push to main, must pass these
-# before it can merge. Pull requests from forks run without secrets.
+# PR checks (E22-S01): every pull request, whatever branch it targets (stacked PRs too), and every push to main, must
+# pass these before it can merge. Pull requests run as pull_request, never pull_request_target, so those from forks run
+# without secrets and with read-only contents, whatever their base.
 #
 # Path-filtered (owner, 2026-12-08): a pull request, or a merge-queue group, runs only the jobs for the parts it
 # changes, so a frontend change doesn't wait on the Java tests and a backend change doesn't wait on the frontend's.
@@ -8,8 +9,7 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [main, "release-prod-v*"]
+  pull_request:                     # any base: a PR stacked on another PR's branch gets its checks too
   merge_group:
   push:
     branches: [main]

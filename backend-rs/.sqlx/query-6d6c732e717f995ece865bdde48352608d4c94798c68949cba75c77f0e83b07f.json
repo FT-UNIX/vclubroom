@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, event_id, kind FROM calendar.event_reminders\n         WHERE sent_at IS NULL AND remind_at <= $1\n         ORDER BY remind_at LIMIT $2\n         FOR UPDATE SKIP LOCKED",
+  "query": "SELECT id, event_id, kind, remind_at FROM calendar.event_reminders\n         WHERE sent_at IS NULL AND remind_at <= $1\n         ORDER BY remind_at LIMIT $2\n         FOR UPDATE SKIP LOCKED",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "kind"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "remind_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "calendar.event_reminders",
+            "name": "remind_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -46,8 +57,9 @@
     "nullable": [
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "f02ee7f48e04ffcc1f3c6573af29fe9f47f8e31311776b86ab13c2f33773b191"
+  "hash": "6d6c732e717f995ece865bdde48352608d4c94798c68949cba75c77f0e83b07f"
 }

@@ -2,10 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactNode } from "react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { ApiError } from "@/shared/api/errors";
+import { writeDraft } from "@/shared/chat/placeDrafts";
 import { ChatThread, type ThreadMessage } from "./ChatThread";
 
 vi.mock("@/features/profiles", () => ({ BlockedContent: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/features/reports", () => ({ ReportDialog: () => null }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 
 const me = { id: "u-me", login: "me", displayName: "Me" };
 const carol = { id: "u-carol", login: "carol", displayName: "Carol Silva" };
@@ -82,5 +86,59 @@ describe("one chat thread (E58-S05)", () => {
     expect(screen.getByText("You can't send messages here anymore.")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText("No messages yet.")).toBeTruthy();
+  });
+});
+
+describe("races (WA-7, #1168)", () => {
+  const problem = (status: number, code: string) => new ApiError(status, { status, code, title: code, detail: code } as never);
+
+  it("a reply whose message was deleted meanwhile says so, and goes as a plain message", async () => {
+    const send = vi.fn(() => new Promise(() => {}));
+    const first = [{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }];
+    const { rerender } = render(<Thread messages={first} write={{ send, replies: true }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    rerender(<Thread messages={[{ ...first[0]!, deleted: true }]} write={{ send, replies: true }} />);
+    expect(screen.getByText("Replying to a deleted message")).toBeTruthy();
+    const box = screen.getByRole("textbox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "me!" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ body: "me!", replyTo: undefined }), expect.any(String)));
+  });
+
+  it("the server says the quoted message is gone: sent again without it, same nonce", async () => {
+    const send = vi.fn().mockRejectedValueOnce(problem(400, "REPLY_NOT_FOUND")).mockReturnValueOnce(new Promise(() => {}));
+    render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send, replies: true }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    const box = screen.getByRole("textbox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "me!" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    const [[, nonce], [again, sameNonce]] = send.mock.calls as unknown as [{ replyTo?: unknown }, string][];
+    expect(again.replyTo).toBeUndefined();
+    expect(sameNonce).toBe(nonce);
+  });
+
+  it("reacting to a message someone deleted says it isn't available", async () => {
+    const react = vi.fn().mockRejectedValue(problem(400, "CANNOT_REACT"));
+    render(<Thread messages={[{ id: 1, author: carol, body: "hi", createdAt: at(1), reactionCounts: { "👍": 1 }, myReactions: [] }]} react={react} />);
+    fireEvent.click(screen.getByRole("button", { name: /👍/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This message isn't available."));
+  });
+
+  it("closed under me with a draft: the reason, the draft kept with Copy, and no Retry", async () => {
+    writeDraft("c", "half a thought");
+    const send = vi.fn().mockRejectedValue(new Error("offline"));
+    const { rerender } = render(<Thread messages={[]} write={{ send }} />);
+    const box = screen.getByRole("textbox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "lost?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "half a thought" } });
+
+    rerender(<Thread messages={[]} closed="This channel was archived." />);
+    expect(screen.getByText("This channel was archived. Your draft is kept.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();               // the failed one can still go
   });
 });

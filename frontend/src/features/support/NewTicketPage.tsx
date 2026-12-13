@@ -54,7 +54,7 @@ export function NewTicketPage() {
         <RadioFieldset legend="What is it about?" legendClassName="mb-3" groupClassName="grid gap-2 sm:grid-cols-2"
                        value={type} onValueChange={(next) => setType(next as typeof type)}>
             {TICKET_TYPES.map(({ type: value, label, description: hint, icon: Icon }) => (
-              <label key={value} className={cn("flex cursor-pointer gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50",
+              <label key={value} className={cn("flex gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50",
                 "has-data-checked:border-primary has-data-checked:bg-muted/50")}>
                 <Radio value={value} className="mt-0.5" />
                 <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -65,6 +65,8 @@ export function NewTicketPage() {
               </label>
             ))}
         </RadioFieldset>
+        {/* U-273 A: the approved 30-day promise for privacy requests */}
+        {type === "PRIVACY" && <p className="text-sm text-muted-foreground">We'll do it within 30 days.</p>}
         <Field>
           <FieldLabel htmlFor="ticket-title">Title</FieldLabel>
           <Input id="ticket-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
