@@ -101,10 +101,10 @@ export function useArchivePreview(clubId: string | undefined) {
 /** "Members are told. 3 upcoming events are cancelled and the people going are told." with the counts the server gave. */
 export function archiveConsequences(preview: components["schemas"]["ArchivePreview"] | undefined): string {
   const n = (count: number | undefined, one: string, many: string) => `${count ?? 0} ${count === 1 ? one : many}`;
-  if (!preview) return "Members are told by email. Upcoming events are cancelled and the people going are told.";
-  const parts = [`${n(preview.members, "member is", "members are")} told by email.`];
+  if (!preview) return "Members are told. Upcoming events are cancelled and the people going are told.";
+  const parts = [`${n(preview.members, "member is", "members are")} told.`];
   if (preview.futureEvents) parts.push(`${n(preview.futureEvents, "upcoming event is", "upcoming events are")} cancelled and the people going are told.`);
-  if (preview.runningGoals) parts.push(`${n(preview.runningGoals, "running goal ends", "running goals end")}.`);
+  if (preview.runningGoals) parts.push(`${n(preview.runningGoals, "running goal ends", "running goals end")}. Members keep their progress and badges.`);
   const closed = (preview.pendingRequests ?? 0) + (preview.pendingInvitations ?? 0);
   if (closed) parts.push(`${n(closed, "pending request or invitation is", "pending requests and invitations are")} closed, and each person is told.`);
   if (preview.activeInviteLinks) parts.push(`${n(preview.activeInviteLinks, "invite link stops", "invite links stop")} working.`);
