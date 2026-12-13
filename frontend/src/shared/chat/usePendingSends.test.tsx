@@ -58,7 +58,8 @@ describe("usePendingSends (E58-S02)", () => {
   });
 
   it("Retry sends to where it was written, even if the place has changed since (#951)", async () => {
-    const toA = vi.fn().mockRejectedValueOnce(new Error("offline"));
+    // the retry gets a promise too: a bare vi.fn() returns undefined, and the outbox's .then on it threw unhandled
+    const toA = vi.fn().mockRejectedValueOnce(new Error("offline")).mockReturnValue(new Promise(() => {}));
     const toB = vi.fn(() => new Promise(() => {}));
     const { rerender } = render(<Outbox send={toA} />);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
