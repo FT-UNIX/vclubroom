@@ -43,10 +43,10 @@ export function CommunityRulesPage() {
   const { pathname } = useLocation();
   const blocker = useLeaveGuard((next) => dirty && (!next || next.pathname !== pathname));
 
+  const [long, setLong] = useState(false);                 // F1355-3: tried to publish over the limit
   if (!current) return null;
   const draft = editing?.draft ?? "";
   const tooLong = isTooLong(draft, MAX_BODY);
-  const [long, setLong] = useState(false);                 // F1355-3: tried to publish over the limit
   const unchanged = draft.trim() === current.body.trim();
   const canPublish = !!editing && !!draft.trim() && !unchanged && (!tell || !!note.trim());
 
