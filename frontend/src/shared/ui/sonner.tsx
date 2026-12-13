@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { useSessionEnded } from "@/shared/lib/sessionEnded"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 /**
@@ -32,6 +33,10 @@ function usePauseWhileFocused() {
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
   usePauseWhileFocused()
+  // EF-1 (#1221): once the session ended under the page, its failures say nothing ("HTTP 401"): the banner speaks.
+  // Log in is a full load, so nothing queued meanwhile comes back.
+  const ended = useSessionEnded()
+  if (ended) return null
 
   return (
     <Sonner

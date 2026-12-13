@@ -41,7 +41,7 @@ function areaOf(p: Preference): PreferenceGroup {
   if (t.startsWith("GOAL_")) return "GOALS";
   if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
-  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
+  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_") || t.startsWith("ADMIN_RIGHTS_")) return "ACCOUNT";
   return "CLUBS";
 }
 
