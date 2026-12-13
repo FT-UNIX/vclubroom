@@ -5323,6 +5323,11 @@ export interface components {
             sessionEndsAt?: string | null;
             /** @description #1236 (AN-3, hand-typed until the backend's snapshot): the version whose Home card this account has seen */
             updateCardSeen?: string | null;
+            /**
+             * Format: date-time
+             * @description #1236 (UC-1, hand-typed until the backend has it): when the account was created
+             */
+            createdAt?: string;
         };
         LoginRequest: {
             username: string;

@@ -10,13 +10,15 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }))
 const PAST = new Date(Date.now() - 86_400_000).toISOString();
 const FUTURE = new Date(Date.now() + 86_400_000).toISOString();
 
-function serve({ cutAt = PAST, seen = null as string | null } = {}) {
+const BEFORE = new Date(Date.now() - 30 * 86_400_000).toISOString();
+
+function serve({ cutAt = PAST, seen = null as string | null, createdAt = BEFORE as string | undefined } = {}) {
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
-    path === "/api/public/announcement" ? { cutAt, sessionsEndAt: null, version: "1.5.0" } : { id: "u1", updateCardSeen: seen } })) as never);
+    path === "/api/public/announcement" ? { cutAt, sessionsEndAt: null, version: "1.5.0" } : { id: "u1", updateCardSeen: seen, createdAt } })) as never);
 }
 
 function renderCard() {
-  render(<QueryClientProvider client={new QueryClient()}><TestRouter><UpdateCard /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter><h1 id="home-title" tabIndex={-1}>Hey</h1><UpdateCard /></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -31,11 +33,12 @@ describe("Home's Clubroom has been updated card (AN-3, #1236)", () => {
     expect(screen.getByRole("link", { name: "See what's new" }).getAttribute("href")).toBe("/changelog");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("heading", { name: "Clubroom has been updated" })).toBeNull();
+    expect(document.activeElement?.id).toBe("home-title");                // UC-2
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/update-card-seen", { body: { version: "1.5.0" } }));
   });
 
-  it("isn't shown before the cut, or once this version was seen", async () => {
-    for (const setup of [{ cutAt: FUTURE }, { seen: "1.5.0" }]) {
+  it("isn't shown before the cut, once this version was seen, or to accounts created after the cut (UC-1)", async () => {
+    for (const setup of [{ cutAt: FUTURE }, { seen: "1.5.0" }, { createdAt: new Date().toISOString() }, { createdAt: undefined }]) {
       serve(setup);
       renderCard();
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });

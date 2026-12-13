@@ -47,7 +47,8 @@ export function HomePage() {
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
       <div className="flex min-w-0 flex-col gap-8">
-        <h1 className="font-display text-5xl leading-[0.95] font-normal sm:text-6xl">
+        {/* UC-2 (#1236): where focus goes when a Home card is dismissed */}
+        <h1 id="home-title" tabIndex={-1} className="font-display text-5xl leading-[0.95] font-normal outline-hidden sm:text-6xl">
           Hey{firstName ? `, ${firstName}` : ""}
           <span aria-hidden="true" className="ml-1 inline-block h-[0.8em] w-[0.4em] translate-y-[0.06em] bg-duck motion-safe:animate-[ns-blink_1.1s_steps(1)_infinite]" />
         </h1>

@@ -6,10 +6,14 @@ import { Link } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { useAnnouncement } from "./announcement";
 
-/** The release AN-3 announces: the announced version once its cut has passed, else null. */
-function useAnnouncedVersion(now: Date = new Date()): string | null {
+/**
+ * The release AN-3 announces to this account: the announced version once its cut has passed, and only to accounts
+ * created before it (UC-1: a newer one never knew the old Clubroom). Without createdAt, nothing.
+ */
+function useAnnouncedVersion(createdAt: string | undefined, now: Date = new Date()): string | null {
   const announcement = useAnnouncement();
   if (!announcement?.version || !announcement.cutAt || new Date(announcement.cutAt) > now) return null;
+  if (!createdAt || new Date(createdAt) >= new Date(announcement.cutAt)) return null;
   return announcement.version;
 }
 
@@ -19,7 +23,7 @@ function useAnnouncedVersion(now: Date = new Date()): string | null {
  */
 export function useUpdateCardApplies(): boolean {
   const { data: me } = useMe();
-  const version = useAnnouncedVersion();
+  const version = useAnnouncedVersion(me?.createdAt);
   return !!me && !!version && me.updateCardSeen !== version;
 }
 
@@ -30,7 +34,7 @@ export function useUpdateCardApplies(): boolean {
 export function UpdateCard() {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
-  const version = useAnnouncedVersion();
+  const version = useAnnouncedVersion(me?.createdAt);
   const seen = useMutation({
     mutationFn: async (v: string) => { await api.POST("/api/me/update-card-seen", { body: { version: v } }); },
     onMutate: (v) => { if (me) queryClient.setQueryData(["me"], { ...me, updateCardSeen: v }); },
@@ -38,6 +42,10 @@ export function UpdateCard() {
   if (!me || !version || me.updateCardSeen === version) return null;
   // errors: seen.mutate() may fail quietly: the card is hidden already (onMutate) and shows again next visit
   const markSeen = () => seen.mutate(version);
+  const dismiss = () => {
+    markSeen();
+    document.getElementById("home-title")?.focus();          // UC-2: not lost to the page's top once the card goes
+  };
   return (
     <section aria-labelledby="update-card-title" className="max-w-2xl rounded-xl border bg-card p-4">
       <div className="flex items-start gap-3">
@@ -49,7 +57,7 @@ export function UpdateCard() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Link to="/changelog" onClick={markSeen} className={buttonVariants({ size: "sm" })}>See what's new</Link>
-            <Button variant="ghost" size="sm" onClick={markSeen}>Dismiss</Button>
+            <Button variant="ghost" size="sm" onClick={dismiss}>Dismiss</Button>
           </div>
         </div>
       </div>
