@@ -2815,6 +2815,10 @@
         "properties" : {
           "allowed" : {
             "type" : "boolean"
+          },
+          "reason" : {
+            "enum" : [ "FRIENDS_ONLY", "NO_SHARED_CLUB" ],
+            "type" : [ "string", "null" ]
           }
         },
         "type" : "object"
