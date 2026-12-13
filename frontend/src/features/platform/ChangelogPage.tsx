@@ -15,7 +15,7 @@ function ReleaseBlock({ release, open }: { release: Release; open: boolean }) {
   const count = release.sections?.reduce((n, s) => n + (s.changes?.length ?? 0), 0) ?? 0;
   return (
     <details open={open} className="group rounded-lg border p-4">
-      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2 font-semibold">
+      <summary className="flex flex-wrap items-baseline gap-x-2 font-semibold">
         <h2 className="text-lg">{title}</h2>
         <span className="text-sm font-normal text-muted-foreground">
           {release.date ? formatDate(release.date) : "merged, not released yet"} · {count} {count === 1 ? "change" : "changes"}

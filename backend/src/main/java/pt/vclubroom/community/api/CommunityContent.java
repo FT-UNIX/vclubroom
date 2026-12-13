@@ -8,7 +8,8 @@ import java.util.UUID;
 public interface CommunityContent {
 
     /** gone: deleted by its author or removed by a moderator. link: where it is in the app (null for room messages). */
-    record ContentRef(UUID authorId, String excerpt, String link, boolean gone) { }
+    record ContentRef(UUID authorId, String excerpt, String link, boolean gone, String text, java.util.List<UUID> mediaIds, java.time.Instant editedAt,
+                      boolean removed) { }
 
     Optional<ContentRef> post(UUID postId);
 

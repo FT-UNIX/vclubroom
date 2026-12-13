@@ -171,7 +171,7 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
   return (
     <div role="tabpanel" aria-label={set.label} className="w-72 space-y-2 p-1">
       <input type="search" aria-label={`Search ${set.label} emoji`} placeholder="Search :name:" value={query} onChange={(e) => setQuery(e.target.value)}
-             className="h-8 w-full rounded-md border bg-transparent px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />
+             className="h-8 w-full rounded-md border bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50" />
       {recentItems.length > 0 && (
         <div>
           <p className="px-1 text-xs text-muted-foreground">Recently used</p>
