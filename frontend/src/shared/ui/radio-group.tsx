@@ -37,7 +37,7 @@ function RadioOption({ value, label, description, disabled, className }: {
 }) {
   return (
     <label data-slot="radio-option"
-           className={cn("flex cursor-pointer items-start gap-3 rounded-md py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:items-center",
+           className={cn("flex items-start gap-3 rounded-md py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:items-center",
                          "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50", className)}>
       <Radio value={value} disabled={disabled} className={cn(description ? "mt-0.5 pointer-coarse:mt-0" : undefined)} />
       <span className="grid gap-0.5">
