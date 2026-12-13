@@ -8,7 +8,7 @@ final class Devices {
 
     static String describe(Object agent) {
         if (!(agent instanceof String ua) || ua.isBlank()) {
-            return "Unknown browser";
+            return "A browser";                                                 // Q396-3: as for one we don't know
         }
         String browser = ua.contains("Edg/") ? "Edge" : ua.contains("OPR/") ? "Opera" : ua.contains("Firefox/") || ua.contains("FxiOS/") ? "Firefox"
             : ua.contains("Chrome/") || ua.contains("CriOS/") ? "Chrome" : ua.contains("Safari/") ? "Safari" : "A browser";

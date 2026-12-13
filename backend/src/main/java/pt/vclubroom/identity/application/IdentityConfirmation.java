@@ -47,7 +47,8 @@ public class IdentityConfirmation {
     /** The security notice for something sensitive done from a session (SecurityActionTaken), after it commits. */
     @org.springframework.transaction.annotation.Transactional
     public void tell(UUID userId, String action, String name) {
-        events.publishEvent(new pt.vclubroom.identity.events.SecurityActionTaken(userId, action, name, clock.instant()));
+        boolean hasPassword = users.findById(userId).map(u -> u.passwordHash() != null).orElse(false);
+        events.publishEvent(new pt.vclubroom.identity.events.SecurityActionTaken(userId, action, name, clock.instant(), hasPassword));
     }
 
     /** The password, or a code from the app (or a recovery code) when two-factor login is on. */

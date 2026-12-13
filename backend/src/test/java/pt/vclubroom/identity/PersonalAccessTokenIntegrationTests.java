@@ -197,13 +197,33 @@ class PersonalAccessTokenIntegrationTests {
                 .contentType(MediaType.APPLICATION_JSON).content(json))
             .andExpect(status().isCreated());
         org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
-            "select count(*) from notification.notifications where recipient_id = ? and title = 'New token ''bot'' created'",
+            "select count(*) from notification.notifications where recipient_id = ? and title = 'New token “bot” created' "
+                + "and body like 'This happened on % at __:__. If this was you, nothing to do. If it wasn''t you, go to "
+                + "Settings › Security, log out other devices, then change your password.'",
             Integer.class, me.id()) == 1);
     }
 
     private ResultActions create(User owner, String json) throws Exception {
         return mvc.perform(post("/api/me/tokens").with(user(owner.id(), false)).cookie(pt.vclubroom.TestRequests.signedInNow(sessionRepository)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher publisher;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    /** Q396-1: an account that signs in with 42 only is told to change its 42 password on the intra. */
+    @Test
+    void aFortyTwoOnlyAccountIsToldToChangeItsIntraPassword() {
+        UUID someone = account(PlatformRole.USER).id();
+        tx.executeWithoutResult(s -> publisher.publishEvent(new pt.vclubroom.identity.events.SecurityActionTaken(
+            someone, "OTHER_DEVICES_LOGGED_OUT", null, Instant.parse("2026-12-13T14:05:00Z"), false)));
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and body = ?", Integer.class, someone,
+            "This happened on 13 Dec at 14:05. If this was you, nothing to do. If it wasn't you, go to Settings › Security, "
+                + "log out other devices, then change your 42 password on the intra.") == 1);
     }
 
     private User account(PlatformRole role) {
