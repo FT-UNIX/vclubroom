@@ -77,11 +77,14 @@ describe("queryClient", () => {
     const client = createQueryClient();
     client.setQueryData(["me"], student);
     let answer: (value: string) => void = () => {};
+    let started: () => void = () => {};
+    const sent = new Promise<void>((resolve) => { started = resolve; });
     const sending = client.getMutationCache().build(client, {
-      mutationFn: () => new Promise<string>((resolve) => { answer = resolve; }),
+      mutationFn: () => new Promise<string>((resolve) => { answer = resolve; started(); }),
       onSuccess: (message: string) => { client.setQueryData(["conversations", "c1", "messages"], [message]); },
     });
     const done = sending.execute(undefined);
+    await sent;                                                         // the request is out (mutationFn runs a tick later)
     markSessionEnded();
     expect(client.getMutationCache().getAll()).toEqual([]);            // what they were sending goes with the rest
     answer("A private message");
