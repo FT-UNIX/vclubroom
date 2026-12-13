@@ -45,10 +45,10 @@ const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined>
   COMMUNITY_RULES_UPDATED: { label: "The community rules change" },
   PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
   GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
-  SUPPORT_TICKET_RECEIVED: { label: "A ticket I sent is received" },
-  SUPPORT_TICKET_REPLIED: { label: "The team answers one of my tickets" },
-  SUPPORT_TICKET_UPDATED: { label: "One of my tickets changes status" },
-  SUPPORT_TICKET_CLOSED: { label: "One of my tickets is closed" },
+  SUPPORT_TICKET_RECEIVED: { label: "My Help & feedback request is received" },
+  SUPPORT_TICKET_REPLIED: { label: "The team answers my request" },
+  SUPPORT_TICKET_UPDATED: { label: "My request changes status" },
+  SUPPORT_TICKET_CLOSED: { label: "My request is closed" },
   ACCESS_TOKEN_EXPIRING: { label: "One of my tokens expires within a week" },
   TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
 };
@@ -60,7 +60,7 @@ const AREAS: { group: PreferenceGroup; title: string; about: string }[] = [
   { group: "MESSAGES", title: "Messages", about: "Direct messages" },
   { group: "GOALS", title: "Goals", about: "Reminders and finished goals" },
   { group: "PEOPLE", title: "People", about: "Friends and the community" },
-  { group: "ACCOUNT", title: "Account", about: "Support tickets, tokens, security" },
+  { group: "ACCOUNT", title: "Account", about: "Help & feedback requests, tokens, security" },
 ];
 
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
