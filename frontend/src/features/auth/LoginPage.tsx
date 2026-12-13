@@ -9,7 +9,7 @@ import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
 import { safeReturnTo } from "@/shared/lib/safeReturnTo";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { Duck } from "@/shared/ui/Duck";
@@ -39,6 +39,8 @@ export function LoginPage() {
   // FD-2: back from a failed Log in with 42 (?error, no ?returnTo), the page they came for is still remembered
   const returnTo = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
   const failure = params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
+  // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error
+  const piscine = params.get("failure") === "piscine";
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
   if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
@@ -70,6 +72,12 @@ export function LoginPage() {
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
               This sign-in link has expired or was already used. Contact support for a new one.
             </p>
+          )}
+          {piscine && (
+            <div role="status" className="space-y-2 rounded-lg bg-muted px-3 py-2 text-sm">
+              <p>Clubroom is for 42 Lisboa students. It opens for you when you start the 42 cursus. Until then, you can look at clubs and campus events like any visitor.</p>
+              <Link to="/clubs" className={buttonVariants({ variant: "outline", size: "sm" })}>Browse clubs</Link>
+            </div>
           )}
           {failure && (
             <div role="alert" className="space-y-1 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
