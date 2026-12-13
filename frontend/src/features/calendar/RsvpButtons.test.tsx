@@ -93,6 +93,28 @@ describe("RsvpButtons", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("says offline under the buttons only when the page loaded offline (EA-3)", () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    renderButtons(blitz);
+    expect(screen.getByRole("alert").textContent).toBe("You're offline.");
+    expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    expect(api.PUT).not.toHaveBeenCalled();
+    online.mockRestore();
+  });
+
+  it("keeps the answer and offers Try again when the connection drops mid-save", async () => {
+    renderButtons(blitz);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    vi.mocked(api.PUT).mockRejectedValue(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: "Going, 2" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You're offline. We'll try again when you're back.",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
+    expect(screen.getByRole("button", { name: "Going, 2" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("alert").textContent).toBe("");
+    online.mockRestore();
+  });
+
   it("is closed once the event is over", () => {
     renderButtons({ ...blitz, canRsvp: false });
     expect(screen.queryByRole("group", { name: "Your answer" })).toBeNull();
