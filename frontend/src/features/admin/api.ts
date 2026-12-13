@@ -63,6 +63,31 @@ export function useApproveClub() {
 }
 
 /** Archiving changes the club page and the directory too, so their queries are refreshed with the console's. */
+/** CM2-7 (#1206): until when an archived club can be restored, 30 days after its last era ended; null when it can't. */
+export function restoreUntil(club: AdminClub, now = Date.now()): Date | null {
+  const ended = club.status === "ARCHIVED" ? club.eras?.at(-1)?.endedAt : undefined;
+  if (!ended) return null;
+  const until = new Date(Date.parse(ended) + 30 * 86_400_000);
+  return until.getTime() > now ? until : null;
+}
+
+/** CM2-7 (#1206): Restore, admins only: the club opens again as it was. */
+export function useRestoreClub() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (clubId: string) =>
+      (await api.POST("/api/admin/clubs/{clubId}/restore", { params: { path: { clubId } } })).data as AdminClub,
+    onSuccess: () => {
+      refreshPublicPages();
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+        queryClient.invalidateQueries({ queryKey: ["club"] }),
+        queryClient.invalidateQueries({ queryKey: ["public"] }),
+      ]);
+    },
+  });
+}
+
 export function useArchiveClub() {
   const queryClient = useQueryClient();
   return useMutation({

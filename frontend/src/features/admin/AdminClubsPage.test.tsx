@@ -41,6 +41,22 @@ describe("AdminClubsPage", () => {
     expect((screen.getByRole("button", { name: "Make owner" }) as HTMLButtonElement).disabled).toBe(true);   // pick someone first
   });
 
+  it("restores a club archived less than 30 days ago, and only then (CM2-7, #1206)", async () => {
+    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
+    const old = { ...chess, id: "c3", name: "Go Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: "2026-01-01T10:00:00Z" }] };
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [recent, old], page: 0, size: 100, totalElements: 2 } } as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: { ...recent, status: "ACTIVE" } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><AdminClubsPage /></TestRouter></QueryClientProvider>);
+
+    const buttons = await screen.findAllByRole("button", { name: "Restore…" });
+    expect(buttons).toHaveLength(1);                                             // Go Club is past the 30 days
+    fireEvent.click(buttons[0]!);
+    expect(screen.getByRole("dialog").textContent).toContain("Events cancelled by the archive stay cancelled.");
+    fireEvent.click(screen.getByRole("button", { name: "Restore club" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/restore", { params: { path: { clubId: "c2" } } }));
+    expect(toast.success).toHaveBeenCalledWith("Robot Lab is open again.");
+  });
+
   it("archives an active club with a reason", async () => {
     renderPage();
 

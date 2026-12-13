@@ -160,6 +160,14 @@ describe("JoinButton", () => {
     expect(api.POST).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a member's menu in an archived club, so they can leave (CM2-7, #1206)", async () => {
+    backend(member);
+    renderButton({ ...open, status: "ARCHIVED" });
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    expect((await screen.findByRole("dialog")).textContent).toContain("It's archived, so you can't join again unless it's revived.");
+  });
+
   it("offers nothing on a club that is not active", async () => {
     backend(visitor);
     renderButton({ ...open, status: "ARCHIVED" });

@@ -143,6 +143,7 @@ export function ProfilePage() {
                       <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="sm" shape="square" />
                       <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}
+                      {club.archived && <Badge variant="outline">Archived</Badge>}
                     </Link>
                   </li>
                 ))}

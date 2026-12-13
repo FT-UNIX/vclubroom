@@ -18,7 +18,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import {
-  type AdminClub, type ClubStatusFilter, useAdminClubs, useArchiveClub, useAssignOwner, useOwnerlessClubs,
+  type AdminClub, type ClubStatusFilter, restoreUntil, useAdminClubs, useArchiveClub, useAssignOwner, useOwnerlessClubs, useRestoreClub,
 } from "./api";
 
 type UserSummary = components["schemas"]["UserSummary"];
@@ -43,6 +43,7 @@ export function AdminClubsPage() {
   const { data, isPending } = ownerlessOnly ? orphans : all;
   const [archiving, setArchiving] = useState<AdminClub | null>(null);
   const [rescuing, setRescuing] = useState<AdminClub | null>(null);
+  const [restoring, setRestoring] = useState<AdminClub | null>(null);
   const orphanCount = orphans.data?.items?.length ?? 0;
 
   return (
@@ -77,14 +78,31 @@ export function AdminClubsPage() {
                 {club.status === "ACTIVE" && (
                   <Button variant="outline" size="sm" onClick={() => setArchiving(club)}>Archive</Button>
                 )}
+                {restoreUntil(club) && (
+                  <Button variant="outline" size="sm" title={`Until ${formatDate(restoreUntil(club)!.toISOString())}`}
+                          onClick={() => setRestoring(club)}>Restore…</Button>
+                )}
               </div>
             </CardContent>
           </Card>
         ))}
       </div>
       <ArchiveDialog club={archiving} onClose={() => setArchiving(null)} />
+      <RestoreDialog club={restoring} onClose={() => setRestoring(null)} />
       <OwnerDialog club={rescuing} onClose={() => setRescuing(null)} />
     </>
+  );
+}
+
+/** CM2-7 (#1206): an archive done by mistake, undone within 30 days. */
+function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () => void }) {
+  const restore = useRestoreClub();
+  const shown = useLastNonNull(club);
+  return (
+    <ConfirmDialog open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
+                   description="It opens again as it was, with the same owners and the same era. Events cancelled by the archive stay cancelled."
+                   confirmLabel="Restore club" busyLabel="Restoring…"
+                   onConfirm={() => restore.mutateAsync(club?.id ?? "").then(() => { toast.success(`${shown?.name} is open again.`); })} />
   );
 }
 
@@ -93,7 +111,8 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
     <ConfirmDialog open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
-                   description="Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. Pending join requests and ownership invitations are closed."
+                   // CM2-7 (#1206): who hears about it. (The count of cancelled events waits on the backend.)
+                   description="Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. Members are told by email. Upcoming events are cancelled and the people going are told. Pending join requests and ownership invitations are closed."
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
                    confirmLabel="Archive club" busyLabel="Archiving…"
                    onConfirm={(reason) => archive.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" })
