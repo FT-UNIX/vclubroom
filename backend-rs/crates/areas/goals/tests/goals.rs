@@ -431,8 +431,8 @@ async fn a_goal_ends_after_its_own_end_date() {
     assert_eq!(refused(g::create(&mut c, w.owner, w.club, wrong, NOW).await), Refusal::LengthInvalid);
 }
 
-/// #1391: "{goal} ended. See how it went.", in the bell, to whoever joined: on End goal (not to the manager who pressed
-/// it), and once an end date's club day is over (a goal ended by hand isn't told twice).
+/// #1391: "{goal} ended. See where everyone got to.", in the bell, to whoever joined: on End goal (not to the manager
+/// who pressed it), and once an end date's club day is over (a goal ended by hand isn't told twice).
 #[tokio::test]
 async fn joiners_hear_when_a_goal_ends() {
     let Some(w) = world().await else { return };
@@ -455,7 +455,7 @@ async fn joiners_hear_when_a_goal_ends() {
     let mut expected = vec![w.ana.user, w.rui.user];
     expected.sort_unstable();
     assert_eq!(notices[0]["recipients"], serde_json::json!(expected), "not the owner who ended it");
-    assert_eq!(notices[0]["draft"]["title"], "Read Dune ended. See how it went.");
+    assert_eq!(notices[0]["draft"]["title"], "Read Dune ended. See where everyone got to.");
     assert!(notices[0]["draft"]["body"].is_null());
     assert_eq!(notices[0]["draft"]["dedupKey"], format!("GOAL_ENDED:{}", by_hand.id));
     g::change(&mut c, w.owner, by_hand.id, end, NOW).await.unwrap();

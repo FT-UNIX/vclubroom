@@ -1,6 +1,6 @@
-//! "{goal} ended. See how it went." (#1391): in the bell only, to whoever joined, when a manager ends the goal or once
-//! its end date's club day is over (#1375). Without it, goals end silently overnight. The link opens the goal, which
-//! shows its Results once ended (goals-community-help.md).
+//! "{goal} ended. See where everyone got to." (#1391): in the bell only, to whoever joined, when a manager ends the
+//! goal or once its end date's club day is over (#1375). Without it, goals end silently overnight. The link opens the
+//! goal's page (its Results come with #1395).
 
 use std::future::Future;
 
@@ -35,7 +35,7 @@ pub async fn tell(conn: &mut PgConnection, goal_id: Uuid, ended_by: Option<Uuid>
     recipients.sort_unstable();
     let draft = notify::Draft {
         kind: notify::Type::GoalEnded,
-        title: format!("{} ended. See how it went.", goal.title),
+        title: format!("{} ended. See where everyone got to.", goal.title),
         body: None,
         link: Some(format!("/c/{}/goals/{goal_id}", club.slug)),
         data: serde_json::json!({ "goalId": goal_id }),
