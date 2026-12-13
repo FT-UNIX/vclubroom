@@ -8,14 +8,15 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
-import { ErrorState } from "@/shared/ui/ErrorState";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * Admin › Apps (E31-S03): every app people registered for "Sign in with Clubroom". U-23: every app asks for
  * what it needs the same way, with people's consent; "Verified" (the trusted flag) only says admins checked the app.
  */
 export function AdminAppsPage() {
-  const { data: apps, isPending, isError, refetch, isFetching } = useAdminApps();
+  const appsQuery = useAdminApps();
+  const { data: apps, isPending } = appsQuery;
   const trust = useTrustApp();
   const [verifying, setVerifying] = useState<{ id: string; name: string } | null>(null);
   return (
@@ -23,7 +24,7 @@ export function AdminAppsPage() {
       <PageHeader title="Apps" level={2}
                   description="Apps people registered to sign in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
       {/* #1064 AC-6: a failed load never reads as "No apps yet" */}
-      {isPending ? <Skeleton className="h-32" /> : isError ? <ErrorState what="the apps" onRetry={refetch} retrying={isFetching} /> : !apps?.length ? (
+      {isPending ? <Skeleton className="h-32" /> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
         <ul aria-label="Apps" className="divide-y rounded-xl border">
@@ -45,7 +46,7 @@ export function AdminAppsPage() {
             </li>
           ))}
         </ul>
-      )}
+      ))}
       <ConfirmDialog open={verifying !== null} tone="default" title={`Mark ${verifying?.name} as Verified?`}
                      description="Verified only shows people that admins checked this app. It doesn't share anything more."
                      confirmLabel="Mark as Verified" onClose={() => setVerifying(null)}

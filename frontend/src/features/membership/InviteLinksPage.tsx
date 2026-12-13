@@ -12,6 +12,7 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
@@ -35,7 +36,9 @@ const STATE: Record<NonNullable<InviteLink["state"]>, { label: string; variant: 
 export function InviteLinksPage() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
-  const { data: links, isPending } = useInviteLinks(clubId);
+  const linksQuery = useInviteLinks(clubId);
+  const links = linksQuery.data;
+  const isPending = linksQuery.isPending;
   const create = useCreateInviteLink(clubId);
   const revoke = useRevokeInviteLink(clubId);
   const [hours, setHours] = useState(168);
@@ -85,7 +88,7 @@ export function InviteLinksPage() {
           </div>
         </div>
       )}
-      {isPending ? <Skeleton className="h-24" /> : !links?.length ? (
+      {isPending ? <Skeleton className="h-24" /> : failedLoad(linksQuery, "invite links", { compact: true }) ?? (!links?.length ? (
         <EmptyState icon={LinkIcon} title="No invite links" description="Links you make appear here, with how often they were used." />
       ) : (
         <ul aria-label="Invite links" className="divide-y rounded-xl border">
@@ -103,13 +106,13 @@ export function InviteLinksPage() {
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (
-                  <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Revoke</Button>
+                  <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Revoke…</Button>
                 )}
               </li>
             );
           })}
         </ul>
-      )}
+      ))}
       <ConfirmDialog open={revoking !== null} title="Revoke this invite link?"
                      description="It stops working at once. People who joined through it stay members."
                      confirmLabel="Revoke" onConfirm={() => revoke.mutateAsync(revoking?.id ?? "")} onClose={() => setRevoking(null)} />

@@ -12,7 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Emoji, useAddEmoji, useEmojiSet, useRemoveEmoji } from "./api";
 import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
-import { ErrorState } from "@/shared/ui/ErrorState";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -27,7 +27,8 @@ export function CommunityEmojiSettings() {
 
 /** A set's emoji and the form to add one (clubId null: the Community's, for admins). */
 export function EmojiSettings({ clubId }: { clubId: string | null }) {
-  const { data, isPending, isError, refetch, isFetching } = useEmojiSet(clubId);
+  const emojiQuery = useEmojiSet(clubId);
+  const { data, isPending } = emojiQuery;
   const remove = useRemoveEmoji(clubId);
   const [removing, setRemoving] = useState<Emoji | null>(null);
   const emoji = data?.emoji ?? [];
@@ -46,7 +47,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
         <p className="text-sm text-muted-foreground">This set is full ({max} emoji). Remove one to add another.</p>
       )}
       {/* #1064 AC-6: a failed load never reads as "No emoji yet" */}
-      {isPending ? <Skeleton className="h-24" /> : isError ? <ErrorState what="the emoji" onRetry={refetch} retrying={isFetching} /> : emoji.length === 0 ? (
+      {isPending ? <Skeleton className="h-24" /> : failedLoad(emojiQuery, "the emoji", { compact: true }) ?? (emoji.length === 0 ? (
         <EmptyState icon={SmileIcon} title="No emoji yet" description="Add a picture and give it a :name: people can type." />
       ) : (
         <ul aria-label="Emoji" className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2">
@@ -69,7 +70,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
             </li>
           ))}
         </ul>
-      )}
+      ))}
       <p className="text-xs text-muted-foreground">{emoji.length} of {max} used.</p>
       <ConfirmDialog open={!!removing} title={`Remove :${removing?.name ?? ""}:?`} confirmLabel="Remove"
                      description="Where it was used, its name shows instead."

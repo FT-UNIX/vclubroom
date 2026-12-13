@@ -8,7 +8,8 @@ import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { CharacterCount, counterShown, overLimitError } from "@/shared/ui/CharacterCount";
+import { AUDIT_REASON, ConfirmDialog, REASON_MISSING } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -17,14 +18,23 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { Textarea } from "@/shared/ui/textarea";
 import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess, useFortyTwoLoginVisibility, useOverrideLabel } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
 
-/** `done`: the toast once it's done (#1064: every account action says so). */
-type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean; done: string } | null;
+/** PT-31: a reason for the audit log takes up to 500 characters. */
+const REASON_LIMIT = 500;
+
+type Confirm = {
+  title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean; tone?: "default" | "danger";
+  busy?: string;
+  /** The toast once it's done (#1064: every account action says so). */
+  done: string;
+} | null;
 
 /**
  * /admin/people, formerly /admin/users (E15-S02, E34-S06): every account, searchable. Admins create local accounts (D-09), make or unmake admins,
@@ -35,7 +45,8 @@ export function UsersPage() {
   const { data: me } = useMe();
   const [params] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");   // /admin/people?q=login, from a notification
-  const { data, isPending } = useAdminUsers(useDeferredValue(query.trim()));
+  const users = useAdminUsers(useDeferredValue(query.trim()));
+  const { data, isPending } = users;
   const update = useUpdateUser();
   const revokeTokens = useRevokeUserTokens();
   const resetTwoFactor = useResetUserTwoFactor();
@@ -47,15 +58,24 @@ export function UsersPage() {
 
   function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
     const name = user.displayName ?? user.login;
-    const [title, description, done] = change.status === "DISABLED"
-      ? [`Disable ${name}?`, "They are logged out everywhere and can't log in until an admin enables the account. Their clubs and posts stay.", `${name}'s account is disabled.`]
+    const done = change.status === "DISABLED" ? `${name}'s account is disabled.` : change.status === "ACTIVE" ? `${name} can log in again.`
+      : change.platformRole === "ADMIN" ? `${name} is an admin.` : `${name} is no longer an admin.`;
+    const [title, description] = change.status === "DISABLED"
+      // R9A-6 (until U-243): what Enable doesn't bring back
+      ? [`Disable ${name}'s account?`, "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and "
+        + "the apps they allowed stop working, and won't come back if you enable them again. Their clubs and posts stay."]
       : change.status === "ACTIVE"
-        ? [`Enable ${name}?`, "They can log in again, with their clubs and posts as they were.", `${name} can log in again.`]
+        // R9A-5: Enable is no longer one silent click, least of all for an admin
+        ? [`Enable ${name}'s account?`, user.role === "ADMIN"
+          ? `${name} is an admin, so they get admin rights back as soon as they log in. Remove admin first if they shouldn't.`
+          : `${name} can log in again.`]
         : change.platformRole === "ADMIN"
-          ? [`Make ${name} an admin?`, "They are logged out everywhere, and have admin rights when they log in again.", `${name} is an admin.`]
-          : [`Remove ${name}'s admin rights?`, "They are logged out everywhere, and log in again as a regular user.", `${name} is no longer an admin.`];
-    // U-21, PE-6, PE-9 (#1064): every change of role or status asks why, for the audit log; granting admin most of all
-    setConfirm({ title, description, label, withReason: true, done, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
+          ? [`Make ${name} an admin?`, "They're logged out everywhere, and have admin rights when they log in again."]
+          : [`Remove ${name}'s admin rights?`, "They're logged out everywhere, and log in again as a regular user."];
+    // U-21, #1251: all four ask why; the reason goes in the audit log
+    const tone = change.status === "DISABLED" || change.platformRole === "USER" ? "danger" : "default";
+    const busy = change.status === "ACTIVE" ? "Enabling…" : undefined;
+    setConfirm({ title, description, label, withReason: true, tone, busy, done, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
   return (
@@ -66,6 +86,7 @@ export function UsersPage() {
         <Input aria-label="Search users" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {isPending && <Skeleton className="h-24" />}
+      {failedLoad(users, "people")}
       {data?.items?.length === 0 && <NoResults query={query} onClear={query ? () => setQuery("") : undefined} />}
       <ul aria-label="Users" className="space-y-2">
         {data?.items?.map((user) => {
@@ -153,7 +174,7 @@ export function UsersPage() {
       {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
       <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
-                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} onConfirm={async (reason) => { const { run, done } = confirm!; await run(reason); toast.success(done); }}
+                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} tone={confirm?.tone} busyLabel={confirm?.busy} onConfirm={async (reason) => { const { run, done } = confirm!; await run(reason); toast.success(done); }}
                      onClose={() => setConfirm(null)} />
     </>
   );
@@ -182,11 +203,22 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => temporaryPassword());
   const [admin, setAdmin] = useState(false);
+  const [reason, setReason] = useState("");             // #1251, R9A-1: an admin from the start says why
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [fortyTwo, setFortyTwo] = useState("");
   const [label, setLabel] = useState<"GUEST" | "PARTNER">("GUEST");
 
   function onCreate() {
+    if (admin) {
+      const problem = !reason.trim() ? REASON_MISSING : overLimitError(reason.trim().length, REASON_LIMIT);
+      if (problem) {
+        setReasonError(problem);
+        document.getElementById("new-admin-reason")?.focus();
+        return;
+      }
+    }
     create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin, label,
+      ...(admin ? { reason: reason.trim() } : {}),
       ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
         toast.success(`${user.displayName} can now log in as ${user.login}.`);
@@ -230,6 +262,18 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         <label className="flex items-center gap-3 text-sm">
           <Switch checked={admin} onCheckedChange={setAdmin} aria-label="Admin" /> Admin
         </label>
+        {admin && (
+          <Field>
+            <FieldLabel htmlFor="new-admin-reason">{AUDIT_REASON.label} (required)</FieldLabel>
+            <Textarea id="new-admin-reason" rows={2} placeholder={AUDIT_REASON.placeholder} value={reason} aria-required
+                      aria-invalid={!!reasonError || undefined}
+                      aria-describedby={[reasonError && "new-admin-reason-error", "new-admin-reason-hint", counterShown(reason.trim().length, REASON_LIMIT) && "new-admin-reason-count"].filter(Boolean).join(" ")}
+                      onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />
+            {reasonError && <p id="new-admin-reason-error" className="text-xs font-medium text-destructive-ink">{reasonError}</p>}
+            <p id="new-admin-reason-hint" className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
+            <CharacterCount id="new-admin-reason-count" length={reason.trim().length} limit={REASON_LIMIT} />
+          </Field>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!username.trim() || !displayName.trim() || password.length < 10 || create.isPending} onClick={onCreate}>Create account</Button>
@@ -344,7 +388,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Reset {user.displayName}'s password</DialogTitle>
-          <DialogDescription>They are logged out everywhere and log in with this temporary password.</DialogDescription>
+          <DialogDescription>They're logged out everywhere and log in with this temporary password.</DialogDescription>
         </DialogHeader>
         <PasswordField id="reset-password" value={password} onChange={setPassword} />
         <DialogFooter>

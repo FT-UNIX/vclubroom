@@ -67,7 +67,9 @@ export function AuditLogPage() {
   const [params, setParams] = useSearchParams();
   const person = params.get("person") ?? undefined;                    // U-21: from People › See audit log
   const [filters, setFilters] = useState<AuditFilters>({});
+  // load-state: filter options; the log itself is guarded
   const { data: actions = [] } = useAuditActions();
+  // load-state: filter options
   const { data: actors = [] } = useAuditActors();                       // U-21: every admin, not only those on this page
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useAuditLog({ ...filters, target: person });
   const entries = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
