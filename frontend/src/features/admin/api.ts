@@ -376,6 +376,22 @@ export function useFortyTwoLoginsSetting() {
   });
 }
 
+/**
+ * How many people a switch would email (NT-7, #1178): admins see the reach before Save. Null while it loads or when the
+ * server can't tell; the dialog then just leaves the line out.
+ */
+export function useFortyTwoLoginsReach(mode: "SHOWN" | "HIDDEN") {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "forty-two-logins", "reach", mode],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/admin/settings/forty-two-logins/reach", { params: { query: { mode } } });
+      if (error) throw new Error("Couldn't count who gets an email.");
+      return data.emails;
+    },
+    retry: false,
+  });
+}
+
 export function useSwitchFortyTwoLogins() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import { useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
+import { useFortyTwoLoginsReach, useFortyTwoLoginsSetting, useSwitchFortyTwoLogins } from "./api";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
 
 type Mode = "SHOWN" | "HIDDEN";
@@ -45,14 +45,17 @@ export function PlatformSettingsPage() {
 function SwitchDialog({ mode, toRename, onConfirm, onClose }: {
   mode: Mode; toRename: number; onConfirm: (reason: string) => Promise<void>; onClose: () => void;
 }) {
+  const { data: emails } = useFortyTwoLoginsReach(mode);
+  // NT-7: a change that emails many people says so before Save
+  const reach = emails === undefined ? "" : emails === 0 ? " Nobody gets an email." : ` This emails ${emails.toLocaleString("en-US")} ${emails === 1 ? "person" : "people"}.`;
   return (
     <ConfirmDialog open onClose={onClose} withReason
                    // hiding renames people and breaks old profile links: danger; showing them again is harmless
                    tone={mode === "HIDDEN" ? "danger" : "default"}
                    title={mode === "HIDDEN" ? "Hide 42 logins for everyone?" : "Show 42 logins for everyone?"}
-                   description={mode === "HIDDEN"
+                   description={(mode === "HIDDEN"
                      ? `${toRename === 1 ? "1 person whose Clubroom name is their 42 login gets" : `${toRename} people whose Clubroom name is their 42 login get`} one made from their display name, like ana.lopes. They can change it. Old profile links like /u/alopes stop working. You can switch back any time.`
-                     : "Every 42 login shows on profiles again, and people can't hide theirs. Clubroom names stay."}
+                     : "Every 42 login shows on profiles again, and people can't hide theirs. Clubroom names stay.") + reach}
                    confirmLabel={mode === "HIDDEN" ? "Hide 42 logins" : "Show 42 logins"} busyLabel="Switching…"
                    onConfirm={(reason) => onConfirm(reason ?? "")} />
   );
