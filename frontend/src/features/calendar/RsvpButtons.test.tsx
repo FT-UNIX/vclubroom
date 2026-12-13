@@ -174,10 +174,10 @@ describe("RsvpButtons", () => {
   // AX-8: each change is heard exactly once: Going and a removed answer through announce, Maybe and Can't go through
   // their meaning region (KA-1), never both
   const changes: [string, ClubEvent["myRsvp"], string, ClubEvent["myRsvp"], string][] = [
-    ["none to Going", null, "Going", "GOING", "Going. Added to your events."],
+    ["none to Going", undefined, "Going", "GOING", "Going. Added to your events."],
     ["Going to Maybe", "GOING", "Maybe", "INTERESTED", "You might go."],
     ["Maybe to Going", "INTERESTED", "Going", "GOING", "Going. Added to your events."],
-    ["Can't go to none", "NOT_GOING", "Can't go", null, "Answer removed."],
+    ["Can't go to none", "NOT_GOING", "Can't go", undefined, "Answer removed."],
   ];
   it.each(changes)("says %s exactly once (AX-8)", async (_, before, press, after, said) => {
     vi.mocked(api.PUT).mockResolvedValue({ data: { ...blitz, myRsvp: after } } as never);
