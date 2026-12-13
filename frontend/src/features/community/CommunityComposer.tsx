@@ -52,7 +52,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES} compact
+          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" picturesOnly max={MAX_IMAGES} compact
                        onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
           {!replyTo && !topicId && !quoteOf && (
             <ChoiceSelect aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic} onValueChange={setChosenTopic}
