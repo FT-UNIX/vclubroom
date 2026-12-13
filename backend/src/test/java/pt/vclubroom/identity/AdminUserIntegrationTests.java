@@ -148,13 +148,15 @@ class AdminUserIntegrationTests {
         String id = account(login, "temporary-123");
         Cookie laptop = session(login, "temporary-123");
         Cookie phone = session(login, "temporary-123");
+        me(laptop).andExpect(jsonPath("$.passwordChangeRequired").value(true));       // #1267: the admin's password is temporary
 
         changeOwnPassword(laptop, "wrong-password", "my-own-secret").andExpect(status().isUnprocessableEntity())
             .andExpect(jsonPath("$.code").value("WRONG_PASSWORD"));
         changeOwnPassword(laptop, "temporary-123", "short").andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("WEAK_PASSWORD"));
         changeOwnPassword(laptop, "temporary-123", "my-own-secret").andExpect(status().isNoContent());
-        me(laptop).andExpect(status().isOk());                                          // this browser stays
+        me(laptop).andExpect(status().isOk())                                           // this browser stays
+            .andExpect(jsonPath("$.passwordChangeRequired").value(false));
         me(phone).andExpect(status().isUnauthorized());                                 // the others are logged out
         login(login, "temporary-123").andExpect(status().isUnauthorized());
         login(login, "my-own-secret").andExpect(status().isOk());
@@ -163,7 +165,7 @@ class AdminUserIntegrationTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\"}"))
             .andExpect(status().isNoContent());
         me(laptop).andExpect(status().isUnauthorized());
-        login(login, "fresh-start-1").andExpect(status().isOk());
+        me(session(login, "fresh-start-1")).andExpect(jsonPath("$.passwordChangeRequired").value(true));   // #1267: a reset too
 
         UUID student = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "stud-" + TestRequests.suffix(), null,
             "A Student", null, 2024, "march", false, false, List.of("Lisboa"), List.of())).id();
