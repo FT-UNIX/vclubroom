@@ -67,6 +67,6 @@ export function BadgeSettings({ userId }: { userId: string }) {
   return (
     // errors: SettingSwitch says so, with Retry (SM-2)
     <SettingSwitch label="Show my badges on my profile" checked={data?.shown ?? true} disabled={!data} save={(on) => show.mutateAsync(on)}
-                   help="Badges come from club goals. When hidden, only you see them." />
+                   help="Badges you've earned. When hidden, only you see them." />
   );
 }
