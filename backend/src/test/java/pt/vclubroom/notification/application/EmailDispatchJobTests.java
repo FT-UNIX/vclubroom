@@ -147,6 +147,23 @@ class EmailDispatchJobTests {
             """, "Clubroom Support <support@clubroom.test>"));
     }
 
+    /** #1352: with no request to link, the footer says where to reach us instead. */
+    @Test
+    void aSupportEmailWithoutALinkSaysWhereToReachUs() {
+        notification("bob@example.test", true, "SUPPORT_TICKET_UPDATED", "T-18: updated", null, null);
+
+        job.sendPendingEmails();
+
+        verify(emailSender).send(new OutgoingEmail("bob@example.test", "[Clubroom Support] T-18: updated", """
+            Clubroom Support
+            ================
+
+            --
+            Replies to this email aren't read. To reach us, use Help & feedback in Clubroom.
+            Choose which emails you get: https://clubroom.test/settings/notifications
+            """, "Clubroom Support <support@clubroom.test>"));
+    }
+
     @Test
     void failuresBackOffAndStopAfterFiveAttempts() {
         UUID id = notification("down@example.test", true);

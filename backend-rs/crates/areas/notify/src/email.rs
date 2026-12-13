@@ -143,6 +143,8 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
                 text.push_str(" Answer on the request page: ");
                 text.push_str(&links.public_url);
                 text.push_str(link);
+            } else {
+                text.push_str(" To reach us, use Help & feedback in Clubroom.");
             }
             text.push_str("\nChoose which emails you get: ");
         } else {
@@ -445,6 +447,13 @@ mod tests {
         );
         assert_eq!(club.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
         assert_eq!(ticket.unsubscribe.as_deref(), Some("https://club.example/settings/notifications"));
+        // #1352: with no request to link, the footer says where to reach us instead.
+        let unlinked = compose(&due(Type::SupportTicketReplied, None, None), "a@x.org", &links);
+        assert_eq!(
+            unlinked.text,
+            "Clubroom Support\n================\n\n--\nReplies to this email aren't read. To reach us, use Help & \
+             feedback in Clubroom.\nChoose which emails you get: https://club.example/settings/notifications\n"
+        );
     }
 
     #[test]

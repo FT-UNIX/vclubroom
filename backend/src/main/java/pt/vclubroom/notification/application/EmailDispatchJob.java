@@ -80,7 +80,8 @@ class EmailDispatchJob {
         if (n.body() != null && !n.body().isBlank()) text.append(n.body()).append("\n\n");
         if (n.link() != null) text.append("Your request: ").append(publicUrl).append(n.link()).append("\n\n");
         text.append("--\nReplies to this email aren't read.");                      // #1352 (RC-1): as the Rust mail role
-        if (n.link() != null) text.append(" Answer on the request page: ").append(publicUrl).append(n.link());
+        text.append(n.link() != null ? " Answer on the request page: " + publicUrl + n.link()
+            : " To reach us, use Help & feedback in Clubroom.");
         return text.append("\nChoose which emails you get: ").append(publicUrl).append(AppLinks.notificationSettings()).append("\n").toString();
     }
 }
