@@ -6,12 +6,14 @@ import { Duck } from "./Duck";
  * A load that failed (E57-S02): says so, with Retry, so an outage never looks like an empty list. `compact` for a
  * section inside a page (a line with Retry); the full version, with the confused duck, for a whole page or list.
  */
-export function ErrorState({ what = "this", onRetry, retrying = false, compact = false }: {
+export function ErrorState({ what = "this", onRetry, retrying = false, compact = false, polite = false }: {
   /** What couldn't load, in a few words: "your clubs", "the posts". */
   what?: string;
   onRetry?: () => unknown;
   retrying?: boolean;
   compact?: boolean;
+  /** R8I-5: a section among others (Home) says it politely (role=status), not as an alert. */
+  polite?: boolean;
 }) {
   const retry = onRetry && (
     <Button variant="outline" size="sm" disabled={retrying} onClick={() => void onRetry()}>
@@ -20,7 +22,7 @@ export function ErrorState({ what = "this", onRetry, retrying = false, compact =
   );
   if (compact) {
     return (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-3 text-sm">
+      <div role={polite ? "status" : "alert"} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-3 text-sm">
         <span>Couldn't load {what}.</span>
         {retry}
       </div>

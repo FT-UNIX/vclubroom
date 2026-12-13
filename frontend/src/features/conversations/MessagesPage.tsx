@@ -17,6 +17,7 @@ import { ConversationAvatar } from "./ConversationAvatar";
 import { conversationName, othersIn } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
 import { PeopleButton } from "./PeopleButton";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review), and
@@ -102,7 +103,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
         </label>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
-        {isPending ? <Skeleton className="mx-3 h-40" /> : isError && !data ? (
+        {isPending ? <Loading label="Loading messages…"><Skeleton className="mx-3 h-40" /></Loading> : isError && !data ? (
           <ErrorState what="your conversations" onRetry={refetch} retrying={isRefetching} />
         ) : conversations.length === 0 ? (
           // PM-6: a new account, no Chats label (there's no list); People in the header still works

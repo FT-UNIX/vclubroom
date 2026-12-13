@@ -35,7 +35,8 @@ export function MessageText({ body, mentions, myId }: { body: string; mentions?:
         // The link role (AA in both themes; mentions are links to profiles): mine stronger (design review).
         const look = cn("rounded px-0.5 text-link", part === myId ? "bg-link/20 font-semibold" : "bg-link/10 font-medium");
         return who
-          ? <PersonLink key={i} login={who.login} name={who.displayName ?? who.login} className={look}>@{who.login}</PersonLink>
+          ? <PersonLink key={i} login={who.login} name={who.displayName ?? who.login} className={look}
+                        description={part === myId ? "mentions you" : who.displayName ?? who.login}>@{who.login}</PersonLink>
           : <span key={i} className={look}>@someone</span>;
       })}
     </>

@@ -18,6 +18,7 @@ import { cn } from "@/shared/lib/utils";
 import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -51,7 +52,7 @@ export function ConversationPage() {
     if (typeof lastId === "number") markRead(lastId);
   }, [lastId, markRead]);
 
-  if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
+  if (isPending) return <Loading label="Loading messages…"><Skeleton className="h-64 max-w-2xl" /></Loading>;
   if (error instanceof ApiError && error.status === 404) {
     return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
   }

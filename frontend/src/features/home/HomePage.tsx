@@ -17,6 +17,7 @@ import { Duck } from "@/shared/ui/Duck";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MyClub, useMyClubs } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -96,8 +97,8 @@ function MyClubs() {
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
-      {isPending ? <Skeleton className="h-24" /> : isError && !clubs ? (
-        <ErrorState compact what="your clubs" onRetry={refetch} retrying={isRefetching} />
+      {isPending ? <Loading label="Loading your clubs…"><Skeleton className="h-24" /></Loading> : isError && !clubs ? (
+        <ErrorState compact polite what="your clubs" onRetry={refetch} retrying={isRefetching} />
       ) : !clubs?.length && waiting.length === 0 ? (
         <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
           <Duck pose="clipboard" size={60} />
@@ -158,7 +159,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
   return (
     <section aria-label="Next up">
       <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
-      {pending ? <Skeleton className="h-28" /> : failed ? <ErrorState compact what="your events" onRetry={onRetry} /> : events.length === 0 ? (
+      {pending ? <Loading label="Loading your events…"><Skeleton className="h-28" /></Loading> : failed ? <ErrorState compact polite what="your events" onRetry={onRetry} /> : events.length === 0 ? (
         <NothingSoon after={new Date(Date.now() + 14 * DAY).toISOString()} />
       ) : (
         <ul className="flex flex-col gap-3">

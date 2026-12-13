@@ -14,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { PAGE_SIZE, readFilters, useCategories, useDirectory } from "./api";
 import { ClubCard } from "./ClubCard";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 const SORTS = [
   { value: "active", label: "Most active" },
@@ -115,9 +116,11 @@ export function ClubDirectoryPage() {
       </div>
 
       {isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
-          {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36" />)}
-        </div>
+        <Loading label="Loading clubs…">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36" />)}
+          </div>
+        </Loading>
       ) : isError && !result ? (
         <ErrorState what="the clubs" onRetry={refetch} retrying={isRefetching} />
       ) : total === 0 ? (
