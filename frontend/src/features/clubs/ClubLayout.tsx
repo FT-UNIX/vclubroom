@@ -47,7 +47,7 @@ export function ClubLayout() {
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
   const missing = error instanceof ApiError && error.status === 404;
-  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name);
+  usePageTitle(missing ? "Club isn't available" : current === "Home" ? null : current, missing ? null : club?.name);
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
@@ -55,7 +55,7 @@ export function ClubLayout() {
       return (
         <EmptyState
           icon={SearchXIcon}
-          title="Club not found"
+          title="This club isn't available."
           description="This club does not exist, or it is still waiting for approval."
           action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
         />
