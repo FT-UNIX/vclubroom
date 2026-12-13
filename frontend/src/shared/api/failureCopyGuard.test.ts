@@ -3,12 +3,14 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * FC2-6, kept this way by a test over the source rather than an ESLint rule, so the old sites can sit in a baseline
- * that only shrinks: new code says failures through failureText or toastError, never an error's own .message, and a
- * button says "Try again", never "Retry".
+ * FC2-6 and FC2-7, kept this way by a test over the source rather than an ESLint rule, so the old sites can sit in a
+ * baseline that only shrinks (failure-copy-baseline.json; lower a file's count when you fix it): new code says failures
+ * through failureText, toastError or failureLine, never an error's own .message; a button says "Try again", never
+ * "Retry"; and a pressed button is aria-disabled while it works, never disabled (FC2-5: disabled drops focus).
  */
 const src = resolve(__dirname, "../..");
 const RAW = /\b(?:toast(?:\.\w+)?|setError|setProblem)\([^;]*?\.message\b/g;
+const PENDING = /disabled=\{[^}]*\bisPending\b[^}]*\}/g;
 const RETRY = /(?:label:\s*["']Retry|>\s*Retry(?:\s+all)?\s*<)/;   // no g: .test() would carry lastIndex across files
 
 function sources(dir: string): string[] {
@@ -22,12 +24,17 @@ function sources(dir: string): string[] {
 describe("failure copy guard (FC2-6)", () => {
   const files = sources(src).map((path) => ({ file: relative(src, path), text: readFileSync(path, "utf8") }));
 
-  it("adds no raw error text to a toast or an error line (use failureText or toastError)", () => {
-    const allowed = JSON.parse(readFileSync(resolve(__dirname, "raw-error-baseline.json"), "utf8")) as Record<string, number>;
-    const over = files
-      .map(({ file, text }) => ({ file, count: text.match(RAW)?.length ?? 0 }))
-      .filter(({ file, count }) => count > (allowed[file] ?? 0));
-    expect(over).toEqual([]);
+  const baseline = JSON.parse(readFileSync(resolve(__dirname, "failure-copy-baseline.json"), "utf8")) as Record<string, Record<string, number>>;
+  const over = (pattern: RegExp, allowed: Record<string, number>) => files
+    .map(({ file, text }) => ({ file, count: text.match(pattern)?.length ?? 0 }))
+    .filter(({ file, count }) => count > (allowed[file] ?? 0));
+
+  it("adds no raw error text to a toast or an error line (use failureText, toastError or failureLine)", () => {
+    expect(over(RAW, baseline.rawMessage!)).toEqual([]);
+  });
+
+  it("disables no more buttons while they work (aria-disabled, FC2-5)", () => {
+    expect(over(PENDING, baseline.disabledWhilePending!)).toEqual([]);
   });
 
   it("labels no button or toast action Retry (say Try again)", () => {

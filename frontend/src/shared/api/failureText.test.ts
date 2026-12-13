@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, failureText, OFFLINE_TEXT } from "./errors";
+import { ApiError, ConfirmCancelled, failureLine, failureText, OFFLINE_TEXT } from "./errors";
 
 const api = (status: number, extra: object = {}) => new ApiError(status, { status, ...extra });
 
@@ -40,5 +40,10 @@ describe("failureText (failure-copy.md FC2-1)", () => {
     const failure = failureText(api(400, { errors: [{ field: "name", message: "Fill this in." }] }), { action: "save" });
     expect(failure.text).toBe("");
     expect(failure.fields).toEqual([{ field: "name", message: "Fill this in." }]);
+  });
+
+  it("gives inline lines the same words, and nothing for a cancelled confirmation (FC2-7)", () => {
+    expect(failureLine(new Error("x"), "make a new link")).toBe("Couldn't make a new link. Try again.");
+    expect(failureLine(new ConfirmCancelled(), "create the token")).toBe("");
   });
 });

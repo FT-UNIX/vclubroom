@@ -26,13 +26,13 @@ export class ApiError extends Error {
 }
 
 /**
- * A failure that was already answered, so nothing more is said: the person cancelled a "confirm it's you" prompt (F369-1).
- * failureText gives it no text, and toastError shows nothing.
+ * The person cancelled "Confirm it's you" (SD-2): confirmed() rejects with this (FC2-7, F369-1). Nothing more is said,
+ * so failureText gives it no text, toastError and failureLine show nothing, and callers never check for it themselves.
  */
-export class QuietError extends Error {
-  constructor(reason = "cancelled") {
-    super(reason);
-    this.name = "QuietError";
+export class ConfirmCancelled extends Error {
+  constructor() {
+    super("cancelled");
+    this.name = "ConfirmCancelled";
   }
 }
 
@@ -139,7 +139,7 @@ export function failureText(error: unknown, { action, known = {} }: {
   action: string;
   known?: Record<string, string | ((error: ApiError) => string)>;
 }): Failure {
-  if (error instanceof QuietError) return { text: "", retry: false, refresh: false };
+  if (error instanceof ConfirmCancelled) return { text: "", retry: false, refresh: false };
   if (isOffline(error)) return { text: OFFLINE_TEXT, retry: true, refresh: false };
   if (!(error instanceof ApiError)) return { text: `Couldn't ${action}. Try again.`, retry: true, refresh: false };
   const { status, code } = error;
@@ -163,4 +163,9 @@ export function failureText(error: unknown, { action, known = {} }: {
   if (status === 429) return { text: error.problem?.detail || "That's a lot at once. Try again in a minute.", retry: true, refresh: false };
   if (status >= 500) return { text: "Something went wrong on our side. Try again.", retry: true, refresh: false, errorId };
   return { text: `Couldn't ${action}. Try again.`, retry: true, refresh: false };
+}
+
+/** FC2-2 inside a dialog or a form: the error line's text, or "" for nothing to show (FC2-7). */
+export function failureLine(error: unknown, action: string, known?: Record<string, string | ((error: ApiError) => string)>): string {
+  return failureText(error, { action, known }).text;
 }
