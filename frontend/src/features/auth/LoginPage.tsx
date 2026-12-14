@@ -142,7 +142,14 @@ function LocalLoginForm({ returnTo, focusPassword = false }: { returnTo: string;
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    // #1564: method="post", so a submit before the page's code has loaded never puts the password in the address (a
+    // GET /login?username=…&password=…); posting to /login without code changes nothing
+    <form method="post" action="/login" onSubmit={onSubmit} noValidate>
+      <noscript>
+        <p className="mb-3 text-sm">
+          Clubroom needs JavaScript to log in. Use <a href="/oauth2/authorization/fortytwo" className="text-link underline underline-offset-4">Log in with 42</a>, or turn JavaScript on.
+        </p>
+      </noscript>
       <FieldGroup>
         <Field data-invalid={!!errors.username}>
           <FieldLabel htmlFor="username">Clubroom name</FieldLabel>

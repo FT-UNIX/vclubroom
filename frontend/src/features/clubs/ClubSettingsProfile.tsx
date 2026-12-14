@@ -74,7 +74,7 @@ export function ClubSettingsProfile() {
 
   return (
     <>
-    <form onSubmit={save} noValidate className="max-w-2xl space-y-8">
+    <form method="post" onSubmit={save} noValidate className="max-w-2xl space-y-8">   {/* #1564: never a GET before hydration */}
       <section aria-labelledby="images-heading" className="space-y-4">
         <h2 id="images-heading" className="text-base font-semibold">Images</h2>
         <ImageField label="Avatar" purpose="CLUB_AVATAR" picked={avatar} onPicked={setAvatar}
