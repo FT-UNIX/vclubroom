@@ -37,7 +37,7 @@ export const AUDIT_REASON: ConfirmReason = {
  */
 export function ConfirmDialog({
   open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
-  onConfirm, onClose, reason, withReason = false, children, validate,
+  onConfirm, onClose, reason, withReason = false, children, validate, known, blocked,
 }: {
   open: boolean;
   title: ReactNode;
@@ -55,6 +55,13 @@ export function ConfirmDialog({
   reason?: ConfirmReason;
   /** Shorthand for `reason={AUDIT_REASON}`. */
   withReason?: boolean;
+  /**
+   * Why it can't be done, known before any press (#1525: the only admin): said as the description, and the confirm
+   * button stays focusable but does nothing (aria-disabled, PT-30).
+   */
+  blocked?: string;
+  /** Error codes said in this confirm's own words (failureText's `known`), as LAST_ADMIN's "Rui is Clubroom's only admin…". */
+  known?: Record<string, string>;
   /** More content between the description and the buttons. */
   children?: ReactNode;
   /** Checks the content first; false stops quietly, the content showing its own error at its field. */
@@ -79,6 +86,7 @@ export function ConfirmDialog({
   }
 
   async function confirm() {
+    if (blocked) return;
     if (validate && !validate()) return;
     if (asked?.required && !text.trim()) {
       setMissing(true);
@@ -100,7 +108,7 @@ export function ConfirmDialog({
       onClose();
     } catch (e) {
       if (e instanceof ConfirmCancelled) { setBusy(false); return; }   // FC2-7: "Confirm it's you" was cancelled; it stays
-      setError(failureLine(e, action) || `Couldn't ${action}. Try again.`);   // #1348: never the error's own text
+      setError(failureLine(e, action, known) || `Couldn't ${action}. Try again.`);   // #1348: never the error's own text
       setBusy(false);
     }
   }
@@ -110,7 +118,7 @@ export function ConfirmDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription>{blocked ?? description}</DialogDescription>
         </DialogHeader>
         {children}
         {asked && (
@@ -137,7 +145,8 @@ export function ConfirmDialog({
         <DialogFooter>
           {/* AX-2 (#1146, R3B-34): busy, not disabled, so focus stays on the pressed button and its label is heard */}
           <Button variant="ghost" busy={busy} onClick={close}>{cancelLabel}</Button>
-          <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} onClick={() => void confirm()}>
+          <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} {...(blocked ? { "aria-disabled": true } : {})}
+                  onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}
           </Button>
         </DialogFooter>

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { SessionsCard } from "./SessionsCard";
 
@@ -26,6 +27,29 @@ describe("Your sessions (SD-1, #1188)", () => {
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/me/sessions/{sessionId}", { params: { path: { sessionId: "s2" } } }));
     fireEvent.click(screen.getByRole("button", { name: "Log out other devices" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/sessions/log-out-others"));
+  });
+
+  it("after a Log out, says which device and moves focus to the next row's, then to Log out other devices (DS-1)", async () => {
+    const now = new Date().toISOString();
+    let rows = [
+      { id: "s1", device: "Firefox on Linux", place: null, lastActiveAt: now, current: true },
+      { id: "s2", device: "Chrome on a Mac", place: null, lastActiveAt: now, current: false },
+      { id: "s3", device: "Safari on iPhone", place: null, lastActiveAt: now, current: false },
+    ];
+    vi.mocked(api.GET).mockImplementation((async () => ({ data: rows })) as never);
+    vi.mocked(api.DELETE).mockImplementation((async (_path: string, init: { params: { path: { sessionId: string } } }) => {
+      rows = rows.filter((row) => row.id !== init.params.path.sessionId);
+      return {};
+    }) as never);
+    render(<QueryClientProvider client={new QueryClient()}><SessionsCard /></QueryClientProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Log out Chrome on a Mac" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Logged out Chrome on a Mac."));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Log out Safari on iPhone" })));
+    fireEvent.click(screen.getByRole("button", { name: "Log out Safari on iPhone" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Logged out Safari on iPhone."));
+    // the last one: no other device is left, so focus goes to the list
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("list", { name: "Your sessions" })));
   });
 
   it("says when the sessions couldn't load, with Try again (WQ-2)", async () => {
