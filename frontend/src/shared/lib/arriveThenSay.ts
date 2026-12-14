@@ -7,6 +7,9 @@
  * Returns a cancel, which stops the wait and the saying: a component that started it and goes away calls it. With no
  * document left (a torn-down test environment), it stops by itself.
  */
+/** What a dialog or menu returns focus to when it closes: its trigger. */
+const OPENER = "[aria-haspopup], [data-slot$='-trigger']";
+
 export function arriveThenSay(say: () => void, { target = "[data-club-title], #main h1", waitMs = 5000 } = {}): () => void {
   const start = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -20,7 +23,14 @@ export function arriveThenSay(say: () => void, { target = "[data-club-title], #m
         if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
         heading.focus();
       }
-      timer = setTimeout(() => { if (!cancelled) say(); }, 700);
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        // #1654: the closed dialog or menu hands focus back to what opened it (its trigger), and under load that can
+        // come after the focus above. Take it back to the heading; focus the person moved elsewhere stays where it is.
+        const now = document.activeElement;
+        if (heading && now !== heading && (now === document.body || (now instanceof HTMLElement && now.matches(OPENER)))) heading.focus();
+        say();
+      }, 700);
     } else {
       timer = setTimeout(step, 50);
     }
