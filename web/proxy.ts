@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { refusedAdmin } from "./server/admin-check";
 import { clubExists, knownSlug, movedTo } from "./server/club-exists";
+import { visitorHeaders } from "./server/visitor";
 import { headFirst } from "./server/head-first";
 import { isMemberPath, SESSION_COOKIE } from "./server/member-areas";
 
@@ -53,15 +54,16 @@ export async function proxy(request: NextRequest) {
   const document = !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
   // A club's old address: a real 308 to the one it has now (#821), which the layout's redirect can't send once the
   // stream has started. The client router's own requests are left to ClubLayout, as before.
-  const moved = document ? await movedClub(pathname) : undefined;
+  const visitor = visitorHeaders(request.headers);                      // #1467: the visitor's limit, not the container's
+  const moved = document ? await movedClub(pathname, visitor) : undefined;
   if (moved) {
     const to = request.nextUrl.clone();
     to.pathname = moved;
     return NextResponse.redirect(to, 308);
   }
-  const missing = club !== undefined && document && !(await clubExists(decodeURIComponent(club)));
+  const missing = club !== undefined && document && !(await clubExists(decodeURIComponent(club), visitor));
   // A member on an admin page: the layout's forbidden() answers 403 only if the head waits for it (E43-S07, #715)
-  const refused = !missing && document && ADMIN_PATH.test(pathname) && (await refusedAdmin(request.headers.get("cookie") ?? ""));
+  const refused = !missing && document && ADMIN_PATH.test(pathname) && (await refusedAdmin(request.headers.get("cookie") ?? "", visitor));
   // A club id not known yet: the layout finds its address and redirects, with a 308 if the head waits for it
   const clubId = document && ID.test(CLUB_PAGES.exec(pathname)?.[1] ?? "");
   if (refused || clubId) headFirst(headers);
@@ -76,7 +78,7 @@ export async function proxy(request: NextRequest) {
  * Where a club page moved, when it was asked by an old address (the public API knows a club's old ones) or by an id
  * a public answer gave, keeping the rest of the path. Undefined when it hasn't moved, or nothing public is known here.
  */
-async function movedClub(pathname: string): Promise<string | undefined> {
+async function movedClub(pathname: string, visitor: Record<string, string>): Promise<string | undefined> {
   const pages = CLUB_PAGES.exec(pathname);
   const page = pages ?? CLUB_PROFILE.exec(pathname);
   if (!page) return undefined;
@@ -86,7 +88,7 @@ async function movedClub(pathname: string): Promise<string | undefined> {
   } catch {
     return undefined;                                      // malformed: the page says not found
   }
-  const now = ID.test(asked) ? knownSlug(asked) : await movedTo(asked);
+  const now = ID.test(asked) ? knownSlug(asked) : await movedTo(asked, visitor);
   if (!now) return undefined;
   return pages ? `/c/${encodeURIComponent(now)}${pages[2] ?? ""}` : `/clubs/${encodeURIComponent(now)}/about`;
 }
@@ -95,5 +97,5 @@ async function movedClub(pathname: string): Promise<string | undefined> {
 export const config = {
   // #1419: each entry anchored to the files it means, so a page that only starts with one ("/logout", "/icons-x") still
   // gets the CSP and the logged-out redirect. A literal: Next reads it at build time and ignores a variable
-  matcher: [{ source: "/((?!_next/static/|_next/image|healthz$|favicon\\.svg$|icons/|logo\\.svg$|duck/|duck-no-border\\.svg$|theme-init\\.js$|manifest\\.webmanifest$).*)" }],
+  matcher: [{ source: "/((?!_next/static/|_next/image|healthz$|favicon\\.svg$|icons/|logo\\.svg$|duck/|theme-init\\.js$|manifest\\.webmanifest$).*)" }],
 };

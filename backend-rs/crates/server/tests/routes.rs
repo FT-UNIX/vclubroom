@@ -124,6 +124,7 @@ async fn a_session_reaches_the_caller_probe() {
     let a = send(via_nginx("GET", "/api/v2-probe/caller", &session(true)).body(Body::empty()).unwrap()).await;
     assert_eq!(a.status, StatusCode::OK);
     assert_eq!(a.body, serde_json::json!({ "kind": "session", "userId": USER, "admin": true }));
+    assert_eq!(a.headers["cache-control"], "no-store", "#1188: a personal answer stays out of caches");
 }
 
 #[tokio::test]
