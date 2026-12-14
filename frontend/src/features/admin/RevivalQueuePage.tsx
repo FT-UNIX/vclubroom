@@ -11,6 +11,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * /admin/revivals (E14-S02-T3): students asking to bring an archived club back, oldest first. Approving one starts
@@ -23,7 +24,7 @@ export function RevivalQueuePage() {
   return (
     <>
       <PageHeader title="Revival requests" description="Requests are listed oldest first." />
-      {isPending && <Skeleton className="h-32" />}
+      {isPending && <Loading label="Loading revival requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
         <EmptyState icon={HistoryIcon} title="Nothing to review" description="Requests to revive archived clubs appear here." />

@@ -18,6 +18,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type AdminClub, type ClubStatusFilter, archiveConsequences, restoreUntil, useAdminClubs, useArchiveClub, useArchivePreview, useAssignOwner, useOwnerlessClubs, useRestoreClub,
@@ -69,7 +70,7 @@ export function AdminClubsPage() {
           <TabsTrigger value="OWNERLESS">No owner{orphanCount > 0 && ` (${orphanCount})`}</TabsTrigger>
         </TabsList>
       </Tabs>
-      {isPending && <Skeleton className="h-24" />}
+      {isPending && <Loading label="Loading clubs…"><Skeleton className="h-24" /></Loading>}
       {failedLoad(shown, "the clubs")}
       {data?.items?.length === 0 && <EmptyState icon={InboxIcon} title={ownerlessOnly ? "Every club has an owner." : EMPTY[status] ?? "No clubs with this status"} />}
       <div className="space-y-2">

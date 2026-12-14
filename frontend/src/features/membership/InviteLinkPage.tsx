@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
 import { ApiError } from "@/shared/api/errors";
+import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -12,6 +13,7 @@ import { Duck } from "@/shared/ui/Duck";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink, usePublicInvite } from "./api";
+import { joinedLine } from "./JoinButton";
 import { copyText } from "@/shared/lib/copyText";
 
 /** A link's states that no longer let anyone in, and the join errors that mean the same (G-2). */
@@ -106,7 +108,8 @@ function MemberInvite({ token }: { token: string }) {
             <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => {
               setJoinFailed(false);
               join.mutate(undefined, {
-                onSuccess: (joined) => { toast.success(`Welcome to ${club.name}!`); navigate(joined?.landingPath || clubPage, { replace: true }); },
+                // AX-8: on the club's page first, then "Joined Go Club." once its name is there to land on (F388-3)
+                onSuccess: (joined) => { navigate(joined?.landingPath || clubPage, { replace: true }); arriveThenSay(() => toast.success(joinedLine(club.name ?? ""))); },
                 // G-2: never the server's words. A link that died meanwhile shows the dead-link page; already a member
                 // is a success; anything else says so under the button, which stays
                 onError: (e) => {

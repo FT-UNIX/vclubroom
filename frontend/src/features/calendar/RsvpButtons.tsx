@@ -2,6 +2,7 @@ import { CheckIcon, Loader2Icon, StarIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
+import { announce } from "@/shared/lib/announce";
 import { useOnline } from "@/shared/lib/useOnline";
 import { PushOffer } from "@/features/notifications";
 import { cn } from "@/shared/lib/utils";
@@ -13,6 +14,12 @@ const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] =
   { status: "INTERESTED", label: "Maybe", icon: StarIcon },
   { status: "NOT_GOING", label: "Can't go", icon: XIcon },
 ];
+
+/**
+ * What a saved answer says (AX-8, R7F-22), focus staying on the button. Maybe and Can't go are said by their meaning
+ * region (#1260, KA-1), so they aren't announced twice.
+ */
+const DONE: Partial<Record<RsvpStatus, string>> = { GOING: "Going. Added to your events." };
 
 /**
  * Going / Maybe / Can't go (BR-22; the words are U-62 A's, #1260, the API's values stay), with the counts. Pressing your current answer takes it back. Closed once
@@ -58,6 +65,11 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     setFailure(null);
     setTapped(button);
     rsvp.mutate(target, {
+      onSuccess: () => {
+        const said = target ? DONE[target] : "Answer removed.";
+        if (said) announce(said);
+        if (target === "GOING") setWentGoing(true);                   // PU-1: the reminder offer, after Going
+      },
       onError: (error) => {
         // The design lead: a drop mid-save leaves the answer as it was and says so, trying again once back online
         if (!(error instanceof ApiError) && navigator.onLine === false) {
@@ -70,7 +82,6 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
         // EA-1: only the generic failure can be tried again; a closed, refused or deleted event can't
         setFailure({ line, retry: error instanceof ApiError && (error.code === "RSVP_CLOSED" || error.status === 403 || error.status === 404) ? undefined : { target, button } });
       },
-      onSuccess: () => { if (target === "GOING") setWentGoing(true); },    // PU-1: the reminder offer, after Going
       onSettled: () => setTapped(null),
     });
   }

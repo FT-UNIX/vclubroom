@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
 import { LeaveDialog, preloadLeaveDialog, useLeaveDialogLoading } from "./LazyLeaveDialog";
+import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { toastError } from "@/shared/ui/toastError";
 
 export interface JoinableClub {
@@ -53,7 +54,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     rest.delete("intent");
     setParams(rest, { replace: true });
     if (joinable) {
-      join.mutate(undefined, joinFeedback(club.name));                // errors: joinFeedback has onError
+      join.mutate(undefined, joinFeedback(club.name, true));          // errors: joinFeedback has onError
     }
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name]);
 
@@ -108,12 +109,21 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   );
 }
 
-/** The same toasts whether the join comes from a click or from ?intent=join. */
-function joinFeedback(clubName: string) {
+/**
+ * The same toasts whether the join comes from a click or from ?intent=join. AX-8: "Joined Robot Lab." After arriving
+ * by link (`arrived`), the club's name takes focus and the toast waits for the page title to be read (R7F-24).
+ */
+function joinFeedback(clubName: string, arrived = false) {
   return {
-    onSuccess: (outcome: { status?: string }) =>
-      toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : `Request sent. You'll be told when ${clubName} answers.`),
+    onSuccess: (outcome: { status?: string }) => {
+      const line = outcome.status === "JOINED" ? joinedLine(clubName) : `Request sent. You'll be told when ${clubName} answers.`;
+      if (arrived) arriveThenSay(() => toast.success(line));   // F388-3: waits for the club's name, then speaks
+      else toast.success(line);
+    },
     onError: (error: Error) => toastError(error, `join ${clubName}`),
   };
 }
+
+/** AX-8's confirmation of a join. */
+export const joinedLine = (clubName: string) => `Joined ${clubName}.`;
 

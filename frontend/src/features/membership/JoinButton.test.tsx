@@ -59,7 +59,7 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Join club" }, { timeout: 3000 }));
     await waitFor(() => expect(vi.mocked(api.POST).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join"));
     expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();    // membership refetched
-    expect(toast.success).toHaveBeenCalledWith("Welcome to Chess Club!");
+    expect(toast.success).toHaveBeenCalledWith("Joined Chess Club.");   // AX-8
   });
 
   it("sends a request to an approval club, then waits", async () => {

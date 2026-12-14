@@ -8,6 +8,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useState } from "react";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
@@ -24,7 +25,7 @@ export function AdminAppsPage() {
       <PageHeader title="Apps" level={2}
                   description="Apps people registered to log in with Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
       {/* #1064 AC-6: a failed load never reads as "No apps yet" */}
-      {isPending ? <Skeleton className="h-32" /> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (
+      {isPending ? <Loading label="Loading apps…"><Skeleton className="h-32" /></Loading> : failedLoad(appsQuery, "the apps") ?? (!apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
         <ul aria-label="Apps" className="divide-y rounded-xl border">
