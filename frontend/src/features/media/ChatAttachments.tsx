@@ -47,7 +47,7 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
             </span>
           )}
           {item.status === "error" && <span role="alert" className="sr-only">{item.error}</span>}
-          <button type="button" aria-label={`Remove ${isolate(item.file.name)}`} onClick={() => remove(item.key)}
+          <button type="button" data-file-key={item.key} data-file-action="remove" aria-label={`Remove ${isolate(item.file.name)}`} onClick={() => remove(item.key)}
                   className={cn(HIT_AREA_44, "absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-sm hover:text-foreground")}>
             <XIcon aria-hidden="true" className="size-3" />
           </button>
@@ -58,7 +58,7 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
         <li key={`error-${failed.key}`} className="flex basis-full flex-wrap items-center gap-2 text-xs text-destructive-ink">
           <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" /> {failed.error}
           {failed.retry && (
-            <button type="button" onClick={() => retry(failed.key)} aria-label={`Try again: ${isolate(failed.file.name)}`}
+            <button type="button" data-file-key={failed.key} data-file-action="retry" onClick={() => retry(failed.key)} aria-label={`Try again: ${isolate(failed.file.name)}`}
                     className="font-semibold text-link underline-offset-4 hover:underline">Try again</button>
           )}
         </li>
@@ -72,9 +72,10 @@ export function useChatAttachments({ purpose = "CHAT_ATTACHMENT", max = 4, onCha
   function focusFailed() {
     const first = failed[0];
     if (!first) return;
-    const name = isolate(first.file.name);
-    const target = document.querySelector<HTMLElement>(`[aria-label="Try again: ${CSS.escape(name)}"]`)
-      ?? document.querySelector<HTMLElement>(`[aria-label="Remove ${CSS.escape(name)}"]`);
+    // by the row's key, not its label: a right-to-left or emoji name carries isolate's marks in the label
+    const key = CSS.escape(first.key);
+    const target = document.querySelector<HTMLElement>(`[data-file-key="${key}"][data-file-action="retry"]`)
+      ?? document.querySelector<HTMLElement>(`[data-file-key="${key}"][data-file-action="remove"]`);
     target?.focus();
   }
 
