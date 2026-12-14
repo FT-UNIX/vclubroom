@@ -16,6 +16,6 @@ export { rememberReturnTo } from "./returnTo";
 export { LogoutFailedBanner } from "./LogoutFailedBanner";
 export { SessionWatch } from "./SessionWatch";
 export { SessionsCard } from "./SessionsCard";
-export { ConfirmIdentityDialog } from "./ConfirmIdentityDialog";
+export { ConfirmIdentityDialog } from "./LazyConfirmIdentityDialog";
 export { ConfirmResumeNote, useConfirmResume } from "./confirmResume";
 export { SessionEndedBanner } from "./SessionEndedBanner";
