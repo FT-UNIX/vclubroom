@@ -32,6 +32,11 @@ pub const MAX_DEVICES: i64 = 20;
 pub const TESTS_PER_HOUR: i64 = 3;
 /// The body's length in characters (PU-5: the first 120).
 pub const BODY_CHARS: usize = 120;
+
+/// A subscription not seen for longer than a session lasts belongs to a browser nobody is signed in on any more (#1423):
+/// no push goes to it, and [`send_due`] deletes it. Sessions are Spring Session's, idle for `spring.session.timeout`
+/// (backend/src/main/resources/application.yml, 14d); a test keeps the two the same.
+pub const STALE_AFTER: time::Duration = time::Duration::days(14);
 /// Rows claimed at a time: each is one POST of at most 10 seconds, so a batch fits well inside its lease.
 pub const BATCH: i64 = 20;
 const LEASE: Duration = Duration::from_secs(300);
@@ -93,7 +98,8 @@ pub fn session_hash(session_id: &str) -> String {
 }
 
 /// Adds this browser's subscription, or moves it to me when the endpoint is known (someone else signed in on the same
-/// browser). Past [`MAX_DEVICES`], my oldest go.
+/// browser). Past [`MAX_DEVICES`], my oldest go. The page sends it again on each load (#1423): that marks it seen and
+/// binds it to this session, so after signing in again it follows the new session without a word.
 ///
 /// # Errors
 /// [`Refused`] for a bad subscription; a database error.
@@ -118,10 +124,11 @@ pub async fn subscribe(
     let hash = session.map(session_hash);
     let row = sqlx::query!(
         r#"INSERT INTO notification.push_subscriptions
-               (id, user_id, platform, endpoint, p256dh, auth, user_agent, session_hash, created_at)
-           VALUES ($1, $2, 'web', $3, $4, $5, $6, $7, $8)
+               (id, user_id, platform, endpoint, p256dh, auth, user_agent, session_hash, created_at, seen_at)
+           VALUES ($1, $2, 'web', $3, $4, $5, $6, $7, $8, $8)
            ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh,
-               auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, session_hash = EXCLUDED.session_hash
+               auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, session_hash = EXCLUDED.session_hash,
+               seen_at = EXCLUDED.seen_at
            RETURNING id, platform, user_agent, created_at, last_used_at"#,
         Uuid::now_v7(),
         me,
@@ -310,8 +317,10 @@ pub async fn queue(
     }
     let recipients: Vec<Uuid> = rows.iter().map(|(_, r)| *r).collect();
     let devices = sqlx::query!(
-        "SELECT id, user_id FROM notification.push_subscriptions WHERE user_id = ANY($1) AND platform = 'web'",
-        &recipients
+        "SELECT id, user_id FROM notification.push_subscriptions
+         WHERE user_id = ANY($1) AND platform = 'web' AND seen_at >= $2",
+        &recipients,
+        now - STALE_AFTER
     )
     .fetch_all(&mut *conn)
     .await?;
@@ -524,6 +533,13 @@ pub async fn send_due(
     now: OffsetDateTime,
 ) -> Result<Vec<Outcome>, sqlx::Error> {
     let lease = now + LEASE;
+    // #1423: a browser not seen for a session's length goes, with whatever was still queued for it.
+    sqlx::query!(
+        "DELETE FROM notification.push_subscriptions WHERE platform = 'web' AND seen_at < $1",
+        now - STALE_AFTER
+    )
+    .execute(pool)
+    .await?;
     let due = sqlx::query_as!(
         Due,
         r#"WITH claimed AS (
