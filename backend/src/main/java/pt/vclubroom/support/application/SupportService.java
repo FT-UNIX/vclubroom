@@ -106,7 +106,11 @@ public class SupportService {
         if (fromHere >= CANT_LOG_IN_PER_ADDRESS + CANT_LOG_IN_APPENDS) {
             return null;                                                         // the same {} answer; nothing kept
         }
-        String what = switch (form.what() == null ? "" : form.what()) {
+        String reason = switch (form.what() == null ? "" : form.what()) {
+            case "LOST_42", "NO_PASSWORD", "FORGOT_PASSWORD" -> form.what();
+            default -> "OTHER";
+        };
+        String what = switch (reason) {
             case "LOST_42" -> "I lost access to my 42 account";
             case "NO_PASSWORD" -> "I never set a password and 42 login doesn't work";
             case "FORGOT_PASSWORD" -> "I forgot my password";
@@ -124,7 +128,7 @@ public class SupportService {
             messages.save(TicketMessage.fromReporter(ticket.id(), "Another Can't log in request for this email:\n" + description, now));
             ticket.reporterReplied(now);
         } else {
-            ticket = tickets.save(Ticket.openCantLogIn(tickets.nextNumber(), "Can't log in", description, email, now));
+            ticket = tickets.save(Ticket.openCantLogIn(tickets.nextNumber(), "Can't log in", description, email, reason, now));
         }
         jdbc.update("insert into support.cant_log_in_requests (id, email, requested_from, ticket_id, created_at) values (?, ?, ?, ?, ?)",
             UUID.randomUUID(), lower, from, ticket.id(), java.sql.Timestamp.from(now));

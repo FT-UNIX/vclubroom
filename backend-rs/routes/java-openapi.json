@@ -3465,6 +3465,47 @@
         },
         "type" : "object"
       },
+      "NeedsYou" : {
+        "properties" : {
+          "clubApprovals" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "deletionsDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "helpWaiting" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lockedOut" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "noOwner" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "offers" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reports" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reviews" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "revivals" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "NewCommunityPost" : {
         "properties" : {
           "body" : {
@@ -6414,6 +6455,24 @@
           }
         },
         "tags" : [ "topic-admin-controller" ]
+      }
+    },
+    "/api/admin/needs-you" : {
+      "get" : {
+        "operationId" : "counts",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NeedsYou"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "needs-you-controller" ]
       }
     },
     "/api/admin/ops" : {
