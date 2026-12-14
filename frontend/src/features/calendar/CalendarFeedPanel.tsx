@@ -9,6 +9,7 @@ import {
 import { Input } from "@/shared/ui/input";
 import { useCalendarFeed, useNewCalendarFeed, useTurnOffCalendarFeed } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { ConfirmResumeNote } from "@/features/auth";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
@@ -56,9 +57,10 @@ export function CalendarFeedPanel() {
       ) : (
         <p>You have no calendar link yet.</p>
       )}
+      <ConfirmResumeNote form="calendar-link" />
       <div className="flex flex-wrap gap-2">
         {!active && !url && (
-          <Button disabled={create.isPending} onClick={() => void makeLink().catch((e: Error) => toastError(e, "make the link"))}>
+          <Button disabled={create.isPending} onClick={() => void makeLink().catch((e: unknown) => toastError(e, "make the link"))}>
             <CalendarPlusIcon aria-hidden="true" /> Get my calendar link
           </Button>
         )}

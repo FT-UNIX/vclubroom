@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { useLeaveGuard } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
@@ -18,10 +17,11 @@ import {
   useTwoFactorStatus,
 } from "./twoFactor";
 import { CodeField, codeReady, notReadyWords } from "./CodeField";
-import { logout } from "./logout";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
 import { toastError } from "@/shared/ui/toastError";
+import { ConfirmResumeNote } from "./confirmResume";
+import { aboutThePassword, PasswordLine } from "./PasswordPaused";
 import { failureLine } from "@/shared/api/errors";
 import { copyText } from "@/shared/lib/copyText";
 
@@ -59,23 +59,23 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   const start = useStartTwoFactor();
   const { data: me } = useMe();
   const [password, setPassword] = useState("");
-  const [signInAgain, setSignInAgain] = useState(false);
+  const [empty, setEmpty] = useState(false);                             // #404: an empty password is stopped here
   const { data: methods } = useSignInMethods();
   // E47-S01: a 42 account can have a password too (E37-S01), and then the server asks for it
   const hasPassword = methods?.passwordSet ?? me?.provider === "LOCAL";
-  const run = () => start.mutate(hasPassword ? password : undefined, {
-    onSuccess: onStarted,
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toastError(error, "turn on two-factor login");
-    },
-  });
-  async function reauthenticate() {
-    await logout().catch(() => undefined);
-    window.location.assign(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
-  }
+  const shown = empty || aboutThePassword(start.error);
+  const run = () => {
+    if (start.isPending) return;
+    if (hasPassword && !password) { setEmpty(true); return; }
+    start.mutate(hasPassword ? password : undefined, {
+      onSuccess: onStarted,
+      // a cancelled confirm says nothing (FC2-7); a wrong or paused password shows under its field
+      onError: (error) => { if (!aboutThePassword(error)) toastError(error, "turn on two-factor login"); },
+    });
+  };
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
+      <ConfirmResumeNote form="two-factor" />
       <p className="text-sm text-muted-foreground">
         Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), logging in also needs a
         code from your phone, so a stolen password isn't enough.
@@ -84,16 +84,12 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
         <Field className="max-w-64">
           <FieldLabel htmlFor="two-factor-password">Your password, to confirm it's you</FieldLabel>
           <Input id="two-factor-password" type="password" autoComplete="current-password" value={password}
-                 onChange={(event) => setPassword(event.target.value)} />
+                 aria-invalid={shown || undefined} aria-describedby={shown ? "two-factor-password-error" : undefined}
+                 onChange={(event) => { setPassword(event.target.value); setEmpty(false); }} />
+          <PasswordLine id="two-factor-password-error" empty={empty} error={start.error} />
         </Field>
       )}
-      {signInAgain && (
-        <p role="alert" className="text-sm">
-          For your safety, turning this on needs a login from the last 10 minutes.{" "}
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Log in again</Button>
-        </p>
-      )}
-      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor login</Button>
+      <Button type="submit" aria-disabled={start.isPending || undefined}>Turn on two-factor login</Button>
     </form>
   );
 }

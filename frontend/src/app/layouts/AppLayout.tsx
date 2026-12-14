@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
-import { PostLoginRedirect, SessionEndedBanner, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
+import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndedBanner, SessionWatch, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell, PushBridge } from "@/features/notifications";
@@ -46,7 +46,7 @@ export function AppLayout() {
           Skip to content
         </a>
         <PostLoginRedirect />
-        {me && <><PresenceHeartbeat /><MyStatusLive /><PushBridge /></>}
+        {me && <><PresenceHeartbeat /><MyStatusLive /><PushBridge /><SessionWatch /><ConfirmIdentityDialog /></>}
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
         {/* TL-03/04 (#1089): on a short screen it scrolls away instead of keeping a third of the height */}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur short:static">
@@ -88,6 +88,7 @@ export function AppLayout() {
           <NavigationProgress />
           <TroubleBar />
         </header>
+        <LogoutFailedBanner />
         <UpdateBar />
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>

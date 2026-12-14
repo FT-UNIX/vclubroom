@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
-import { PasswordForm, SignInMethodsCard, TwoFactorPanel } from "@/features/auth";
+import { PasswordForm, SessionsCard, SignInMethodsCard, TwoFactorPanel } from "@/features/auth";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Part } from "./Part";
 
@@ -19,6 +19,7 @@ export function SecuritySettings() {
         <Part id="sign-in-methods" title="How you log in"><SignInMethodsCard /></Part>
         <Part id="two-factor" title="Two-factor login"><TwoFactorPanel /></Part>
         <PasswordPart />
+        <Part id="sessions" title="Your sessions"><SessionsCard /></Part>
       </div>
     </>
   );

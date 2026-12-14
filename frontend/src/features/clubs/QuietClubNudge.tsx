@@ -2,20 +2,18 @@ import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { usePublicClub } from "@/features/discovery";
 import { Button, buttonVariants } from "@/shared/ui/button";
+import { readPerson, writePerson } from "@/shared/lib/personStorage";
 
 const QUIET_DAYS = 21;
 /** Younger clubs get CM2-8's Set up card instead. */
 const NEW_CLUB_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
-const key = (clubId: string) => `clubroom.quietNudge.${clubId}`;
+// #1188: the person's own (clubroom:u:<id>:quiet-nudge.<club>), so it goes with them on a shared computer
+const key = (clubId: string) => `quiet-nudge.${clubId}`;
 
 /** Whether "Not now" still hides the card for this club (21 days). Kept in this browser until tips move to the server (QS-6). */
 function snoozed(clubId: string, now: number): boolean {
-  try {
-    return Number(localStorage.getItem(key(clubId)) ?? 0) > now;
-  } catch {
-    return false;
-  }
+  return Number(readPerson("local", key(clubId)) ?? 0) > now;
 }
 
 /** How long a club has been quiet, in words: "3 weeks", "2 months". */
@@ -48,7 +46,7 @@ export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, now = Date
   if (hidden || young || !Number.isFinite(days) || days < QUIET_DAYS) return null;
 
   function notNow() {
-    try { localStorage.setItem(key(clubId), String(now + QUIET_DAYS * DAY)); } catch { /* private mode: hidden for this visit */ }
+    writePerson("local", key(clubId), String(now + QUIET_DAYS * DAY));   // private mode: hidden for this visit
     setHidden(true);
   }
 
