@@ -21,10 +21,13 @@ public class OpsService {
     private final EmailOutbox emails;
     private final TrackerQueue tickets;
     private final ApiThrottling throttling;
+    private final pt.vclubroom.identity.api.FortyTwoApp fortyTwoApp;
     private final Clock clock;
 
-    OpsService(JdbcTemplate jdbc, EmailOutbox emails, TrackerQueue tickets, ApiThrottling throttling, Clock clock) {
+    OpsService(JdbcTemplate jdbc, EmailOutbox emails, TrackerQueue tickets, ApiThrottling throttling,
+               pt.vclubroom.identity.api.FortyTwoApp fortyTwoApp, Clock clock) {
         this.jdbc = jdbc;
+        this.fortyTwoApp = fortyTwoApp;
         this.emails = emails;
         this.tickets = tickets;
         this.throttling = throttling;
@@ -39,7 +42,8 @@ public class OpsService {
             group by listener_id, event_type order by oldest
             """, (rs, row) -> new ListenerBacklog(shortName(rs.getString("listener_id")), shortName(rs.getString("event_type")),
             rs.getLong("pending"), rs.getTimestamp("oldest").toInstant()));
-        return new OpsReport(outbox, emails.backlog(), tickets.backlog(), throttling.refusedLastHour(), clock.instant());
+        return new OpsReport(outbox, emails.backlog(), tickets.backlog(), throttling.refusedLastHour(), clock.instant(),
+            fortyTwoApp.status().map(s -> new OpsReport.FortyTwoAppHealth(s.state().name(), s.since(), s.checkedAt())).orElse(null));
     }
 
     /** "pt.vclubroom.notification.application.ForumNotificationListener.on(pt.vclubroom…PostPublished)" → "ForumNotificationListener.on". */

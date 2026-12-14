@@ -1,5 +1,5 @@
 import { CrownIcon, LockIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, useId, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Badge } from "@/shared/ui/badge";
@@ -18,7 +18,9 @@ import {
 } from "./api";
 import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { failureLine } from "@/shared/api/errors";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 const COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#64748b"];
 
@@ -50,6 +52,8 @@ export function RolesEditor() {
   if (!roles) return <FullPageSpinner />;
   const labels = new Map(catalogue.map((p) => [p.code, p.label]));
   const held = new Set(membership.permissions ?? []);
+  // CS-U2 (U-299 A): a role with every power I have is at my level, so only an owner changes it (ROLE_NOT_BELOW_YOU)
+  const atMyLevel = (role: ClubRole) => !membership.owner && !role.owner && [...held].every((p) => (role.permissions ?? []).includes(p));
 
   return (
     <div className="space-y-4">
@@ -69,7 +73,9 @@ export function RolesEditor() {
                     {role.memberCount} {role.memberCount === 1 ? "member" : "members"}
                   </span>
                 </CardTitle>
-                {!role.owner && (
+                {atMyLevel(role) ? (
+                  <p className="text-sm text-muted-foreground"><bdi>{role.name}</bdi> has every power you have, so only an owner can change it.</p>
+                ) : !role.owner && (
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
                       {role.system ? "Edit permissions" : "Edit"}
@@ -118,20 +124,30 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
     setPermissions(next);
   }
 
+  // CS-U2, CS-U3: a refusal ("Event lead would have every power you have, so only an owner can do that.", or a holder
+  // who would equal me) is said under the list on Save (PT-30), with focus, never as a toast behind the dialog
+  const [failed, setFailed] = useState<string | null>(null);
+  const failedId = useId();
+  // the line takes focus once it's on screen, after the dialog's own focus handling
+  useEffect(() => { if (failed) document.getElementById(failedId)?.focus(); }, [failed, failedId]);
+
   function onSave() {
+    setFailed(null);
     const body = system ? { permissions: [...permissions] } : { name: name.trim(), color, permissions: [...permissions] };
     save.mutate({ roleId: role?.id, body }, {
       onSuccess: (saved) => {
-        toast.success(role ? `${saved.name} saved.` : `${saved.name} created.`);
+        toast.success(role ? `${isolate(saved.name)} saved.` : `${isolate(saved.name)} created.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => {
+        setFailed(failureLine(error, "save the role") || "Couldn't save the role. Try again.");
+      },
     });
   }
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{role ? `Edit ${role.name}` : "New role"}</DialogTitle>
           <DialogDescription>
@@ -144,10 +160,10 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
               <FieldLabel htmlFor="role-name">Name</FieldLabel>
               <Input id="role-name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} placeholder="Event lead" />
             </Field>
-            <div role="radiogroup" aria-label="Colour" className="flex gap-2">
+            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pointer-coarse:gap-3">
               {COLORS.map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={c} onClick={() => setColor(c)}
-                        className="size-7 rounded-full outline-hidden ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
+                        className="size-7 rounded-full outline-hidden pointer-coarse:size-11 ring-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring aria-checked:ring-2 aria-checked:ring-foreground"
                         style={{ backgroundColor: c }} />
               ))}
             </div>
@@ -169,9 +185,10 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
             );
           })}
         </fieldset>
+        {failed && <p id={failedId} tabIndex={-1} role="alert" className="text-sm text-destructive-ink">{failed}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={(!system && !name.trim()) || save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
+          <Button disabled={!system && !name.trim()} busy={save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -182,9 +199,9 @@ function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: Clu
   const remove = useDeleteRole(clubId);
   const shown = useLastNonNull(role);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
+    <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose} title={`Delete ${isolate(shown?.name)}?`}
                    description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
                    confirmLabel="Delete role" busyLabel="Deleting…"
-                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${shown?.name} deleted.`); })} />
+                   onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />
   );
 }

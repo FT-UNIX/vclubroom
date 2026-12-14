@@ -107,10 +107,11 @@ final class RateLimitFilter extends OncePerRequestFilter {
             }
             String recovery = recoveryBucket(path);
             if (recovery != null) {         // #1238: each form its own campus-sized bucket, refused while Redis is down
-                return List.of(new Bucket("ip:" + request.getRemoteAddr(), limits.anonymous(), true),
-                    new Bucket(recovery + request.getRemoteAddr(), limits.passwordResets(), true));
+                String address = pt.vclubroom.shared.web.ClientAddress.key(request.getRemoteAddr());   // #1546: IPv6 by /64
+                return List.of(new Bucket("ip:" + address, limits.anonymous(), true),
+                    new Bucket(recovery + address, limits.passwordResets(), true));
             }
-            return List.of(new Bucket("ip:" + request.getRemoteAddr(), limits.anonymous()));
+            return List.of(new Bucket("ip:" + pt.vclubroom.shared.web.ClientAddress.key(request.getRemoteAddr()), limits.anonymous()));
         });
     }
 

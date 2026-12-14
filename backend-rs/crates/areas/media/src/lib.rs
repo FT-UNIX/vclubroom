@@ -29,6 +29,10 @@ pub enum Purpose {
     Emoji,
     EventCover,
     PostAttachment,
+    /// A conversation message's file (E61-S09a); later club chat's too.
+    ChatAttachment,
+    /// A group conversation's picture (E61-S09a).
+    GroupPicture,
 }
 
 impl Purpose {
@@ -38,6 +42,8 @@ impl Purpose {
             Self::Emoji => "EMOJI",
             Self::EventCover => "EVENT_COVER",
             Self::PostAttachment => "POST_ATTACHMENT",
+            Self::ChatAttachment => "CHAT_ATTACHMENT",
+            Self::GroupPicture => "GROUP_PICTURE",
         }
     }
 }

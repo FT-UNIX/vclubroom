@@ -1,7 +1,6 @@
 import { CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "@/shared/navigation";
-import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -12,8 +11,10 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
+import { personName } from "@/shared/lib/bidi";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
 const EXPIRIES = [
@@ -52,14 +53,14 @@ export function InviteLinksPage() {
     event.preventDefault();
     create.mutate({ expiresInHours: hours, maxUses }, {
       onSuccess: (created) => { setMade(window.location.origin + (created.path ?? "")); setLimit(""); },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "make the link"),
     });
   }
 
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Anyone signed in who opens one of these links joins the club at once, even if the club asks for approval.
+        Anyone logged in who opens one of these links joins the club at once, even if the club asks for approval.
         Share them only with people you'd approve.
       </p>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
@@ -102,7 +103,7 @@ export function InviteLinksPage() {
                     <span>{link.uses ?? 0}{link.maxUses ? ` of ${link.maxUses}` : ""} {(link.uses ?? 0) === 1 && !link.maxUses ? "use" : "uses"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    By {link.createdBy?.displayName ?? "someone"} · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
+                    By <bdi>{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (
@@ -113,7 +114,7 @@ export function InviteLinksPage() {
           })}
         </ul>
       ))}
-      <ConfirmDialog open={revoking !== null} title="Revoke this invite link?"
+      <ConfirmDialog action="revoke the link" open={revoking !== null} title="Revoke this invite link?"
                      description="It stops working at once. People who joined through it stay members."
                      confirmLabel="Revoke" onConfirm={() => revoke.mutateAsync(revoking?.id ?? "")} onClose={() => setRevoking(null)} />
     </div>

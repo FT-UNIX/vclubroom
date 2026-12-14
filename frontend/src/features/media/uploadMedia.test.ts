@@ -32,6 +32,7 @@ const slot = { mediaId: "m1", uploadUrl: "http://localhost:5173/media-private/po
   method: "PUT", headers: { host: ["localhost:5173"], "content-type": ["image/png"] } };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   FakeXhr.status = 200;
@@ -54,6 +55,31 @@ describe("uploadMedia", () => {
     expect(FakeXhr.last.body).toBe(file);
     expect(progress).toEqual([50, 100]);
     expect(vi.mocked(api.POST).mock.calls[1]).toEqual(["/api/media/{mediaId}/complete", { params: { path: { mediaId: "m1" } } }]);
+  });
+
+  it("sends a photo without its GPS and camera data, but a profile picture as its dialog made it (#1468)", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    const exif = [0xff, 0xe1, 0x00, 0x10, ...Array.from("Exif\0\0GPS 38N", (c) => c.charCodeAt(0))];
+    const photo = new File([new Uint8Array([0xff, 0xd8, ...exif, 0xff, 0xda, 0x00, 0x02, 0x55, 0xff, 0xd9])], "beach.jpg", { type: "image/jpeg" });
+    vi.mocked(api.POST).mockResolvedValue({ data: slot } as never);
+    // the browser draws it (jsdom can't): the canvas writes the picture back with the encoder's own EXIF, which is dropped
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 2, height: 2, close: vi.fn() }));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (done) { done(new Blob([photo], { type: "image/jpeg" })); });
+    const preparing = vi.fn();
+    await uploadMedia(photo, "POST_ATTACHMENT", undefined, undefined, preparing);
+    expect(preparing.mock.calls).toEqual([[true], [false]]);                            // "Preparing…", then the upload
+    const sent = FakeXhr.last.body as File;
+    const bytes = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String.fromCharCode(...new Uint8Array(reader.result as ArrayBuffer)));
+      reader.readAsArrayBuffer(sent);
+    });
+    expect(bytes).not.toContain("GPS");
+    expect(vi.mocked(api.POST).mock.calls[0]![1]).toMatchObject({ body: { sizeBytes: sent.size, contentType: "image/jpeg" } });
+
+    await uploadMedia(photo, "PROFILE_PICTURE");
+    expect(FakeXhr.last.body).toBe(photo);
   });
 
   it("stops when storage refuses the upload", async () => {
