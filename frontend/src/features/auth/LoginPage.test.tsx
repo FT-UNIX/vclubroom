@@ -43,7 +43,7 @@ describe("LoginPage before its code has loaded (#1564)", () => {
     );
     const form = /<form[^>]*>/.exec(html)?.[0] ?? "";
     expect(form).toContain('method="post"');
-    expect(form).toContain('action="/login"');
+    expect(form).not.toContain("action=");                              // the same address, ?returnTo= included
     expect(html).toContain("Clubroom needs JavaScript to log in.");
     expect(html).toContain('href="/oauth2/authorization/fortytwo"');
   });
