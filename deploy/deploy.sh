@@ -27,7 +27,8 @@
 # scripts/scale-demo.sh and by-hand compose commands use it too), HEALTH_TIMEOUT seconds (420: all the health waits
 # of one switch together, so a deploy and its auto-rollback stay well inside a caller's 30-minute limit),
 # SERVICE_TIMEOUT seconds (120: one Rust role or the Next.js app), JAVA_TIMEOUT seconds (240: the Java replicas),
-# MIGRATE_TIMEOUT seconds (300, at most 900: the database migrations, #1604),
+# MIGRATE_TIMEOUT seconds (300, at most 600: the database migrations, #1604; with a failed rollout's health waits and
+# the revert's, more could pass Halite Deploy's 30 minutes, which would then show a timeout instead of exit 1 or 4),
 # DEPLOY_MIN_FREE_GB (5: free space Docker needs for the pull), SKIP_BACKUP=1 to skip the backup.
 # Option B (dedicated connector): COMPOSE_PROFILES=tunnel in .env.
 set -euo pipefail
@@ -361,9 +362,8 @@ has_migrate() { compose config --services 2>/dev/null | grep -qx migrate; }
 # rollback stay inside a caller's 30 minutes.
 migrate_database() {
   has_migrate || return 0
-  local limit=${MIGRATE_TIMEOUT:-300} out started cmd status=0 version
-  [[ $limit =~ ^[1-9][0-9]*$ ]] || limit=300
-  [ "$limit" -le 900 ] || limit=900
+  local limit out started cmd status=0 version
+  limit=$(migrate_limit "${MIGRATE_TIMEOUT:-}")
   say "Migrating the database…"
   out=$(mktemp); started=$SECONDS
   for cmd in info migrate; do
@@ -382,10 +382,19 @@ migrate_database() {
   return 1
 }
 
+# MIGRATE_TIMEOUT as seconds: 300 when unset or not a positive number, at most 600.
+migrate_limit() {
+  local limit=${1:-300}
+  [[ $limit =~ ^[1-9][0-9]*$ ]] || limit=300
+  [ "$limit" -le 600 ] || limit=600
+  printf '%s' "$limit"
+}
+
 # The reason a migration failed, from Flyway's output (FILE) and exit STATUS (124: it ran past LIMIT seconds): which
 # migration and what PostgreSQL said, "V202612180900 (club tags): column "x" does not exist". PostgreSQL's words are
 # cut to 300 characters, so the final line still ends with "vY is live again." within what a caller shows (Halite
-# Deploy: 4096 bytes).
+# Deploy: 4096 bytes). Without a UTF-8 locale (LANG unset under an agent or cron) bash cuts bytes, so iconv then
+# drops a character cut in half: the line stays valid UTF-8 for a caller's JSON.
 migration_failure() {
   local file=$1 status=$2 limit=$3 at error
   if [ "$status" = 124 ]; then
@@ -395,7 +404,7 @@ migration_failure() {
     error=$(sed -n 's/^Message *: ERROR: //p' "$file" | head -1)
     [ -n "$error" ] || error=$(sed -n 's/^ERROR: //p' "$file" | head -1)
     error=${error%.}
-    [ "${#error}" -le 300 ] || error="${error:0:299}…"
+    [ "${#error}" -le 300 ] || error="$(printf '%s' "${error:0:299}" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null || true)…"
     [ -z "$at" ] || error="V${at%% - *} (${at#* - }): $error"
   fi
   printf 'The database migration failed: %s.' "${error:-Flyway stopped (exit $status)}"

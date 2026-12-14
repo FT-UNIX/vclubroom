@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # deploy.sh's reason for a failed database migration (#1604): which migration, PostgreSQL's words cut to 300
-# characters, a timeout, and Flyway stopping without saying why. Run from the repository root; CI runs it.
+# characters, a timeout, and Flyway stopping without saying why; and MIGRATE_TIMEOUT's limits. Run from the
+# repository root; CI runs it.
 set -euo pipefail
 export LC_ALL=C.UTF-8
-eval "$(sed -n '/^migration_failure() {/,/^}/p' deploy/deploy.sh)"
+eval "$(sed -n '/^migration_failure() {/,/^}/p;/^migrate_limit() {/,/^}/p' deploy/deploy.sh)"
 dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
 fail=0
 check() {
@@ -29,6 +30,12 @@ check "a long message is cut to 300 characters" \
   "The database migration failed: V202612180900 (club tags): $(printf 'é%.0s' $(seq 1 299))…." "$got"
 if [ "$(printf '%s' "$got" | wc -c)" -lt 1024 ]; then echo "ok   and stays well under Halite Deploy's 4096 bytes"; else echo "FAIL too long"; fail=1; fi
 
+# without a UTF-8 locale bash counts bytes: the cut may fall inside "é", and the line must still be valid UTF-8
+got=$(LC_ALL=C migration_failure "$dir/long" 1 300)
+if printf '%s' "$got" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then echo "ok   valid UTF-8 under LC_ALL=C"; else echo "FAIL invalid UTF-8 under LC_ALL=C"; fail=1; fi
+check "under LC_ALL=C, whole characters up to 299 bytes" \
+  "The database migration failed: V202612180900 (club tags): $(printf 'é%.0s' $(seq 1 149))…." "$got"
+
 check "a timeout" 'The database migration failed: it took more than 300 s.' "$(migration_failure "$dir/broken" 124 300)"
 
 printf 'ERROR: Unable to obtain connection from database\n' > "$dir/connect"
@@ -37,4 +44,8 @@ check "an error before any migration" \
 
 : > "$dir/silent"
 check "nothing said" 'The database migration failed: Flyway stopped (exit 137).' "$(migration_failure "$dir/silent" 137 300)"
+check "MIGRATE_TIMEOUT unset" 300 "$(migrate_limit "")"
+check "MIGRATE_TIMEOUT 120" 120 "$(migrate_limit 120)"
+check "MIGRATE_TIMEOUT capped at 600" 600 "$(migrate_limit 900)"
+check "MIGRATE_TIMEOUT not a number" 300 "$(migrate_limit 10m)"
 exit $fail
