@@ -10,6 +10,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { ApiError } from "@/shared/api/errors";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 const WHAT = [
   ["NEW_FORTY_TWO_LOGIN", "I'm new and Log in with 42 doesn't work"],
@@ -22,6 +23,7 @@ const WHAT = [
 
 /** /cant-log-in (E37-S06): a support ticket for someone who can't sign in; the team answers by email. */
 export function CantLogInPage() {
+  usePageTitle("Can't log in");
   const [params] = useSearchParams();
   // FD-1, HR-6: Log in's "Can't log in?" and a public page's "Tell us about it" come with the reason that fits
   const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";

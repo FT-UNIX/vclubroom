@@ -15,6 +15,7 @@ import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { emojiToken } from "@/shared/ui/customEmoji";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -24,6 +25,7 @@ export function ClubEmojiSettings() {
 
 /** Admin › Community › Community emoji (E39-S01): the set everyone can use in the Community. */
 export function CommunityEmojiSettings() {
+  usePageTitle("Emoji", "Admin");                                    // #958: "Emoji · Admin · Clubroom"
   return <EmojiSettings clubId={null} />;
 }
 

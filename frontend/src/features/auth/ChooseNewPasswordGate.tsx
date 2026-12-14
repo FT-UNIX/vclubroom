@@ -7,11 +7,20 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { useNewPassword } from "./newPassword";
 import type { Me } from "./useMe";
+import { logout } from "./logout";
+import { endSessionHere } from "./sessionEnd";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 /** E37-S06: after logging in with an admin's temporary password, the person picks their own before anything else. */
 export function ChooseNewPasswordGate({ me }: { me: Me }) {
   const queryClient = useQueryClient();
+  usePageTitle("Choose a new password");
   const pw = useNewPassword({ next: "own-new", again: "own-again" });
+  // #958: a way out, as the two-factor setup has (#1188: every tab, then a full load of Log in)
+  async function signOut() {
+    await logout().catch(() => undefined);
+    endSessionHere(me.provider !== "LOCAL" || !!me.fortyTwoLogin);
+  }
   const save = useMutation({
     mutationFn: async () => { await api.PUT("/api/me/sign-in-methods/temporary-password", { body: { newPassword: pw.next } }); },
     onSuccess: () => queryClient.setQueryData(["me"], { ...me, passwordChangeRequired: false }),
@@ -38,6 +47,7 @@ export function ChooseNewPasswordGate({ me }: { me: Me }) {
             {save.isError && <p role="alert" className="text-sm text-destructive-ink">{failureLine(save.error, "save your password")}</p>}
             <Button type="submit" className="w-full" busy={save.isPending}>Save password</Button>
           </form>
+          <Button variant="link" className="mt-3 h-auto px-0 text-muted-foreground" onClick={() => void signOut()}>Log out</Button>
         </CardContent>
       </Card>
     </div>

@@ -12,6 +12,7 @@ import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { cn } from "@/shared/lib/utils";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 function hostOf(url: string): string {
   try {
@@ -37,6 +38,7 @@ export function ConsentPage() {
   const [nothing, setNothing] = useState(false);              // F1026-1: Allow pressed with nothing to allow
   const [failure, setFailure] = useState<string | null>(null);
   const [loggedOut, setLoggedOut] = useState(false);
+  usePageTitle(request?.name ? `Allow ${request.name}?` : "Allow an app?");   // #958
 
   if (!clientId || !state) {
     return <Notice>This page is part of logging in to an app. Start again from the app.</Notice>;
