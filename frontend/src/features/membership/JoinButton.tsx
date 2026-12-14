@@ -6,7 +6,7 @@ import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
-import { LeaveDialog } from "./LeaveDialog";
+import { LeaveDialog, preloadLeaveDialog, useLeaveDialogLoading } from "./LazyLeaveDialog";
 import { toastError } from "@/shared/ui/toastError";
 
 export interface JoinableClub {
@@ -34,6 +34,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   const join = useJoinClub(club.id);
   const cancel = useCancelJoinRequest(club.id);
   const [leaving, setLeaving] = useState(false);
+  const leaveLoading = useLeaveDialogLoading(leaving);           // #1556: the dialog loads on first use
   const intentHandled = useRef(false);
 
   const joinable = club.status === "ACTIVE" && !!membership && !membership.member && !membership.pendingRequest;
@@ -60,7 +61,8 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 
   const action = membership.member ? (
     <DropdownMenu>
-      <DropdownMenuTrigger className={buttonVariants({ variant: "secondary" })}>
+      <DropdownMenuTrigger className={buttonVariants({ variant: "secondary" })} aria-busy={leaveLoading || undefined}
+                           onPointerEnter={preloadLeaveDialog} onFocus={preloadLeaveDialog}>
         <CheckIcon /> Member <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

@@ -12,7 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
-import { readOnlyLine } from "./FeaturedGoalStrip";
+import { readOnlyLine } from "./readOnlyLine";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
