@@ -123,7 +123,13 @@ pub async fn subscribe(
     let agent = user_agent.map(|a| a.chars().take(255).collect::<String>());
     let hash = session.map(session_hash);
     let row = sqlx::query!(
-        r#"INSERT INTO notification.push_subscriptions
+        // #541: a browser that moves to another account takes none of the last one's waiting pushes with it, and
+        // every subscribe marks the subscription seen (#1423: web devices not seen for a while are forgotten).
+        r#"WITH moved AS (
+               DELETE FROM notification.push_deliveries d USING notification.push_subscriptions s
+               WHERE d.subscription_id = s.id AND s.endpoint = $3 AND s.user_id <> $2
+           )
+           INSERT INTO notification.push_subscriptions
                (id, user_id, platform, endpoint, p256dh, auth, user_agent, session_hash, created_at, seen_at)
            VALUES ($1, $2, 'web', $3, $4, $5, $6, $7, $8, $8)
            ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh,
@@ -274,6 +280,9 @@ fn tag(kind: Type, data: &Value, notification: Uuid) -> String {
     let id = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_owned);
     if matches!(kind, Type::FriendRequestReceived | Type::FriendRequestAccepted) {
         "friend".to_owned()
+    } else if let Some(conversation) = id("conversationId") {
+        // #1378: a conversation's pushes replace each other, and opening it clears them (the app's clear-on-open)
+        format!("dm:{conversation}")
     } else if let Some(event) = id("eventId") {
         format!("event:{event}")
     } else if let Some(post) = id("postId") {
@@ -297,6 +306,19 @@ fn first_chars(text: &str) -> String {
         out.push('…');
     }
     out
+}
+
+/// #541: the push body with "Show message text in push" off: Clubroom's own words stay, an event's and a help
+/// reply's go (the title says enough), any other says to open Clubroom.
+fn hidden_body(draft: &Draft) -> Option<String> {
+    let body = draft.body.as_deref()?;
+    if crate::hidden::drops_body(draft.kind) {
+        None
+    } else if draft.kind.body_is_ours() {
+        Some(first_chars(body))
+    } else {
+        Some("Open Clubroom to read it.".to_owned())
+    }
 }
 
 /// Queues a push to every device of these recipients, for their freshly inserted rows (`(notification id,
@@ -327,16 +349,21 @@ pub async fn queue(
     if devices.is_empty() {
         return Ok(0);
     }
-    let quotes = matches!(draft.kind, Type::NewComment | Type::NewReply);
-    let hidden: Vec<Uuid> = if quotes {
-        sqlx::query_scalar!(
-            "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
-            &recipients
-        )
-        .fetch_all(&mut *conn)
-        .await?
-    } else {
-        Vec::new()
+    // #541: with "Show message text in push" off, only Clubroom's own words reach the lock screen
+    let hidden: Vec<Uuid> = sqlx::query_scalar!(
+        "SELECT user_id FROM notification.settings WHERE user_id = ANY($1) AND NOT show_message_text",
+        &recipients
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    // A post, comment, event or goal deleted before the push goes sends none (the design lead, the code review)
+    if crate::hidden::gone(conn, draft.kind, &draft.data, &draft.dedup_key).await? {
+        return Ok(0);
+    }
+    let neutral_title = match crate::hidden::title(conn, draft, actor).await? {
+        crate::hidden::Said::Gone => return Ok(0),
+        crate::hidden::Said::Title(title) => Some(title),
+        crate::hidden::Said::Keep => None,
     };
     let icon = match actor {
         Some(actor) => sqlx::query_scalar!("SELECT avatar_url FROM identity.users WHERE id = $1", actor)
@@ -349,13 +376,14 @@ pub async fn queue(
     let (mut ids, mut subscriptions, mut notifications, mut payloads) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (notification, recipient) in rows {
-        let body = if hidden.contains(recipient) {
-            Some("Open Clubroom to read it.".to_owned())
-        } else {
-            draft.body.as_deref().map(first_chars)
+        let hide = hidden.contains(recipient);
+        let body = if hide { hidden_body(draft) } else { draft.body.as_deref().map(first_chars) };
+        let title = match &neutral_title {
+            Some(neutral) if hide => neutral.as_str(),
+            _ => draft.title.as_str(),
         };
         let payload = json!({
-            "title": draft.title,
+            "title": title,
             "body": body,
             "link": draft.link,
             "tag": tag(draft.kind, &draft.data, *notification),
@@ -507,6 +535,8 @@ pub enum Outcome {
     Retry,
     /// Given up: another 4xx, or the last attempt.
     Failed,
+    /// Not sent: what it's about went in the meantime (#541).
+    Dropped,
 }
 
 #[derive(Debug)]
@@ -520,6 +550,7 @@ struct Due {
     payload: Value,
     urgency: String,
     attempts: i32,
+    notification_id: Option<Uuid>,
 }
 
 /// Sends the pushes that are due, one claimed batch.
@@ -550,7 +581,7 @@ pub async fn send_due(
            FROM claimed, notification.push_subscriptions s
            WHERE d.id = claimed.id AND s.id = d.subscription_id
            RETURNING d.id, d.subscription_id AS subscription, s.user_id, s.endpoint, s.p256dh, s.auth, d.payload,
-                     d.urgency, d.attempts"#,
+                     d.urgency, d.attempts, d.notification_id"#,
         now,
         BATCH,
         lease
@@ -584,6 +615,13 @@ async fn send_one(
     let (Ok(endpoint), Some(keys)) = (Url::parse(&row.endpoint), DeviceKeys::parse(&row.p256dh, &row.auth)) else {
         return (Outcome::Failed, Some("the subscription isn't valid".to_owned()), None);
     };
+    if let Some(notification) = row.notification_id {
+        match still_there(pool, notification).await {
+            Ok(false) => return (Outcome::Dropped, None, None),
+            Ok(true) => {}
+            Err(_) => return (Outcome::Retry, Some("checking the notice".to_owned()), None),
+        }
+    }
     let mut payload = row.payload.clone();
     if payload["type"] != "TEST" {
         let unread = sqlx::query_scalar!(
@@ -616,6 +654,22 @@ async fn send_one(
     }
 }
 
+/// The code review on #541: what the notice is about is looked at again just before sending, since a push can wait.
+async fn still_there(pool: &PgPool, notification: Uuid) -> Result<bool, sqlx::Error> {
+    let Some(n) =
+        sqlx::query!("SELECT type, data, dedup_key FROM notification.notifications WHERE id = $1", notification)
+            .fetch_optional(pool)
+            .await?
+    else {
+        return Ok(true); // read and cleaned up, say: nothing says it's gone
+    };
+    let Some(kind) = Type::parse(&n.r#type) else {
+        return Ok(true);
+    };
+    let mut conn = pool.acquire().await?;
+    Ok(!crate::hidden::gone(&mut conn, kind, &n.data, &n.dedup_key).await?)
+}
+
 async fn mark(
     pool: &PgPool,
     row: &Due,
@@ -638,6 +692,9 @@ async fn mark(
             )
             .execute(pool)
             .await?;
+        }
+        Outcome::Dropped => {
+            sqlx::query!("DELETE FROM notification.push_deliveries WHERE id = $1", row.id).execute(pool).await?;
         }
         Outcome::Gone => {
             // Its other pushes go with it (ON DELETE CASCADE).
@@ -736,6 +793,7 @@ mod tests {
         assert_eq!(tag(Type::EventReminder, &json!({"eventId": "e1"}), n), "event:e1");
         assert_eq!(tag(Type::NewComment, &json!({"postId": "p1"}), n), "post:p1");
         assert_eq!(tag(Type::FriendRequestReceived, &json!({}), n), "friend");
+        assert_eq!(tag(Type::NewDirectMessage, &json!({"conversationId": "c1"}), n), "dm:c1");
         assert_eq!(tag(Type::ClubApproved, &json!({"clubId": "c"}), n), format!("n:{n}"));
     }
 

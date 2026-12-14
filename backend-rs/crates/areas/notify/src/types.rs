@@ -246,6 +246,27 @@ impl Type {
         )
     }
 
+    /// #541: whether its push body is Clubroom's own words and names only, nothing anyone wrote (push.md: content
+    /// goes, names stay). It stays on the lock screen with "Show message text in push" off; every other body is
+    /// replaced then, or dropped (`hidden::drops_body`).
+    #[must_use]
+    pub const fn body_is_ours(self) -> bool {
+        matches!(
+            self,
+            Self::AccessTokenExpiring
+                | Self::TwoFactorReset
+                | Self::TwoFactorLockouts
+                | Self::SignInMethodChanged
+                | Self::AccessRestored
+                | Self::AccountMerged
+                | Self::ClubroomNameAssigned
+                | Self::FtLoginShownAgain
+                | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ProfilePictureRemoved
+        )
+    }
+
     /// Push when nobody chose otherwise (PU-3's "On by default"). Locked types push whatever was stored.
     #[must_use]
     pub const fn push_default(self) -> bool {

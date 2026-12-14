@@ -1,6 +1,7 @@
 import type { Client, IMessage, StompSubscription } from "@stomp/stompjs";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { afterPageSettles } from "@/shared/lib/afterPageSettles";
 
 /** What every push looks like (realtime.md §4). */
 export interface RealtimeEnvelope<T = unknown> {
@@ -30,14 +31,14 @@ export function backoff(failures: number, random = Math.random): number {
 }
 
 /**
- * One STOMP connection per tab, opened only for logged-in users (08-frontend §7). Pushes are best effort: after a
- * reconnect every query is refreshed, so whatever was missed during the gap shows up. The STOMP client loads on demand
- * when a connection opens (E21-S02): visitors never download it, and it isn't part of the first paint.
+ * One STOMP connection per tab, opened only for logged-in users (08-frontend §7). The STOMP client loads on demand
+ * once the page has settled (E21-S02, #1556): visitors never download it, and no page's first visit does. Pushes are
+ * best effort: on every connect, the first included, the page's queries are read again, so whatever happened between
+ * their first load and the connection (or during a gap) shows up.
  */
 export function RealtimeProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<RealtimeState>({ client: null, connected: false });
-  const hasConnectedBefore = useRef(false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -72,8 +73,7 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
       opened.onConnect = () => {
         failures = 0;
         setState({ client: opened, connected: true });
-        if (hasConnectedBefore.current) void queryClient.invalidateQueries();
-        hasConnectedBefore.current = true;
+        void queryClient.invalidateQueries();                  // #1556: the first connect too, which now comes later
       };
       opened.onWebSocketClose = () => {
         failures += 1;
@@ -82,9 +82,10 @@ export function RealtimeProvider({ enabled, children }: { enabled: boolean; chil
       opened.activate();
       client = opened;
     };
-    load(0);
+    const cancelWait = afterPageSettles(() => load(0));
     return () => {
       gone = true;
+      cancelWait();
       clearTimeout(retry);
       setState({ client: null, connected: false });
       if (client) void client.deactivate();
