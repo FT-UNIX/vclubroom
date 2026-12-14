@@ -201,7 +201,9 @@ export function defineLayoutGates() {
     await page.goto("/community", { waitUntil: "networkidle" });
     const chat = page.getByRole("radio", { name: "Chat" }).or(page.getByRole("button", { name: "Chat" }));
     if (await chat.count()) await chat.first().click();
+    else skipped("iPhone landscape: no Posts | Chat control on /community; the page's own chat was used");
     const composer = page.getByRole("textbox").last();
+    if (!(await composer.count())) skipped("iPhone landscape: no chat to open on this stack");
     test.skip(!(await composer.count()), "no chat to open on this stack");
     await composer.focus();
     const box = await composer.boundingBox();
@@ -254,66 +256,49 @@ export function defineLayoutGates() {
       await page.goto(`/c/${club}/events`, { waitUntil: "networkidle" });
       const newEvent = page.getByRole("button", { name: "New event" });
       if (await newEvent.count()) { await newEvent.click(); await inView("the event dialog", "Schedule event"); }
-    }
+      else skipped("keyboard: no New event button in the first public club");
+    } else skipped("keyboard: no public club, so no event dialog");
     await page.goto("/community", { waitUntil: "networkidle" });
     const report = page.getByRole("button", { name: /^Report/ }).first();
     if (await report.count()) { await report.click(); await inView("the report dialog", "Send report"); }
+    else skipped("keyboard: nothing to report on /community");
     await page.goto("/admin/people", { waitUntil: "networkidle" });
     const revoke = page.getByRole("button", { name: "Revoke tokens" }).first();
     if (await revoke.count()) { await revoke.click(); await inView("a confirm with a reason", "Revoke tokens"); }
+    else skipped("keyboard: no Revoke tokens on Admin › People");
     await ctx.close();
   });
 
-  /**
-   * LY-9's flagged pages at 360 px, on fixtures made here, as names that are long on purpose: Admin › Merge accounts
-   * with both sides' names in full (AP-1), a 45-character club name on its card and in its header (CD-1, CL-3), the
-   * club's chat with three files waiting (PH-1), and the bell with a notice open (NM-8's two lines are its clamp).
-   */
   test("LY-9's flagged pages at 360 px: long names wrap, never cut", async ({ browser, baseURL }) => {
-    const admin = await adminSession(baseURL!);
-    const stamp = Date.now().toString(36);
-    const PASSWORD = "Layout-gates-1-5-0!";
-    const keep = { username: `ly9keep${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos Sampaio" };
-    const twin = { username: `ly9twin${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos (old account)" };
-    const made: Record<string, string> = {};
-    for (const person of [keep, twin]) {
-      made[person.username] = (await admin.send("POST", "/api/admin/users", { ...person, temporaryPassword: PASSWORD })).id;
-    }
-    const founder = await sessionAs(baseURL!, keep.username, PASSWORD);
-    const requested = await founder.send("POST", "/api/clubs", { name: "Associação de Robótica e Eletrónica de Lisboa", category: "Tech" });
-    const slug: string = (await admin.send("POST", `/api/admin/clubs/${requested.id}/approve`, {})).slug;
-
+    const fx = await longNames(baseURL!);
     const ctx = await context(browser, baseURL!, { ...SIZES[0]!.options, reducedMotion: "reduce" }, true);
     const page = await ctx.newPage();
 
     // AP-1: both accounts in full, and the picker's rows too
-    await checkPage(page, `/admin/people/${made[keep.username]}/merge`, true);
-    await page.getByRole("textbox", { name: "Find the account to merge in" }).fill(twin.username);
+    await checkPage(page, `/admin/people/${fx.keepId}/merge`, true);
+    await page.getByRole("textbox", { name: "Find the account to merge in" }).fill(fx.twinLogin);
     const pick = page.getByRole("list", { name: "Accounts" }).getByRole("button").first();
     await expect(pick, "the picker finds the other account").toBeVisible();
     expect(await cutWords(page), "Merge accounts: the picker's rows aren't cut").toEqual([]);
     await pick.click();
-    await expect(page.getByText(twin.displayName).first()).toBeVisible();
+    await expect(page.getByText(fx.twinName).first()).toBeVisible();
     await checkHere(page, "Merge accounts, both sides", true);
 
     // CD-1, CL-3: the long name wraps on its card and in the big header
     await checkPage(page, "/clubs", true);
-    await checkPage(page, `/c/${slug}`, true);
+    await checkPage(page, `/c/${fx.slug}`, true);
 
-    // PH-1: the club's chat with three files waiting; the text keeps its width
-    const chatLink = page.getByRole("link", { name: /chat/i }).first();
-    if (await chatLink.count()) {
-      await chatLink.click();
-      await page.waitForLoadState("networkidle");
-      const files = page.locator("input[type=file]").first();
-      if (await files.count()) {
-        await files.setInputFiles(["one", "two", "three"].map((name) => ({ name: `${name}-a-rather-long-file-name.png`, mimeType: "image/png", buffer: PNG })));
-        const composer = page.getByRole("textbox", { name: "Write a message" });
-        const box = await composer.boundingBox();
-        expect(box && box.width >= 200, "the composer's text keeps its width with three files waiting").toBeTruthy();
-      }
-      await checkHere(page, "the club's chat", true);
-    }
+    // PH-1: three long-named files waiting in the club's chat; each row's name and size stay readable
+    await page.goto(fx.chatPath, { waitUntil: "networkidle" });
+    const files = page.locator("input[type=file]").first();
+    if (await files.count()) {
+      await files.setInputFiles(["first", "second", "third"].map((name) => ({
+        name: `${name}-photo-from-the-robotics-workshop-at-campus-lisboa.png`, mimeType: "image/png", buffer: PNG,
+      })));
+      await expect(page.locator("[data-file-row]")).toHaveCount(3);
+      expect(await squeezedFileRows(page), "PH-1: each file row's name and size stay readable at 360 px").toEqual([]);
+      await checkHere(page, "the club's chat with three files", true);
+    } else skipped("PH-1: the club's chat has no file input on this stack");
 
     // NM-8: the bell's rows clamp at two lines (allowed only there); nothing else in the menu is cut
     await page.goto("/", { waitUntil: "networkidle" });
@@ -322,8 +307,148 @@ export function defineLayoutGates() {
     expect(await cutWords(page), "the bell: nothing cut but its two-line bodies").toEqual([]);
     await ctx.close();
   });
+
+  for (const size of [SIZES[0]!, SIZES[2]!]) {
+    test(`club settings at ${size.name}: profile, invite links, roles, members, blocked`, async ({ browser, baseURL }) => {
+      const fx = await longNames(baseURL!);
+      const ctx = await browser.newContext({ ...size.options, baseURL, reducedMotion: "reduce", storageState: await fx.founder.storageState() });
+      const page = await ctx.newPage();
+      for (const sub of ["", "/profile", "/invites", "/roles", "/blocked"]) await checkPage(page, `/c/${fx.slug}/settings${sub}`, size === SIZES[0]);
+      await checkPage(page, `/c/${fx.slug}/members`, size === SIZES[0]);
+      await ctx.close();
+    });
+  }
+
+  /**
+   * LY-9's forced-colors pass (Windows high contrast, FC-1 to FC-4), once at 1280 on Home, a club, Settings › Profile and
+   * a dialog: focus shows as an outline (box shadows are dropped), switches differ by more than their fill, and the
+   * selected tab, chip or segment has a border or underline.
+   */
+  test("forced colors at 1280: focus, switches and selected items show without colour (FC-1 to FC-4)", async ({ browser, baseURL }) => {
+    const fx = await longNames(baseURL!);
+    const ctx = await browser.newContext({ ...SIZES[1]!.options, baseURL, storageState: await fx.founder.storageState() });
+    const page = await ctx.newPage();
+    await page.emulateMedia({ forcedColors: "active" });
+    for (const path of ["/", `/c/${fx.slug}`, "/settings/profile", "/settings/notifications"]) {
+      await page.goto(path, { waitUntil: "networkidle" });
+      expect(await focusWithoutOutline(page), `${path}: every focused control shows an outline`).toEqual([]);
+      expect(await selectedByFillOnly(page), `${path}: selected tabs, chips and segments have a border or underline`).toEqual([]);
+      const switches = await switchStates(page);
+      if (switches === null) skipped(`forced colors: ${path} has no switch in both states`);
+      else expect(switches, `${path}: a switch's on and off differ by more than their fill`).toBe(true);
+    }
+    // a dialog: the founder's New event dialog in their club
+    await page.goto(`/c/${fx.slug}/events`, { waitUntil: "networkidle" });
+    const opener = page.getByRole("button", { name: "New event" });
+    if (await opener.count()) {
+      await opener.click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(await focusWithoutOutline(page, 8), "a dialog: every focused control shows an outline").toEqual([]);
+      await page.keyboard.press("Escape");
+    } else skipped("forced colors: no New event button in the fixture club");
+    await ctx.close();
+  });
+}
+
+/** A gate that couldn't run here says so in the report, never passing in silence. */
+function skipped(what: string) {
+  test.info().annotations.push({ type: "skipped", description: what });
+}
+
+type LongNames = { keepId: string; twinLogin: string; twinName: string; slug: string; chatPath: string; founder: Awaited<ReturnType<typeof sessionAs>>["api"] };
+const fixtures = new Map<string, Promise<LongNames>>();
+
+/**
+ * LY-9's fixtures, made once per run: two accounts with long names (AP-1's Merge accounts) and a 45-character club
+ * they found, with its chat (CD-1, CL-3, PH-1). The founder's session opens the club's settings.
+ */
+function longNames(baseURL: string): Promise<LongNames> {
+  const made = fixtures.get(baseURL) ?? (async () => {
+    const admin = await adminSession(baseURL);
+    const stamp = Date.now().toString(36);
+    const PASSWORD = "Layout-gates-1-5-0!";
+    const keep = { username: `ly9keep${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos Sampaio" };
+    const twin = { username: `ly9twin${stamp}`, displayName: "Maria Constança Albuquerque de Vasconcelos (old account)" };
+    const keepId: string = (await admin.send("POST", "/api/admin/users", { ...keep, temporaryPassword: PASSWORD })).id;
+    await admin.send("POST", "/api/admin/users", { ...twin, temporaryPassword: PASSWORD });
+    const founder = await sessionAs(baseURL, keep.username, PASSWORD);
+    const requested = await founder.send("POST", "/api/clubs", { name: "Associação de Robótica e Eletrónica de Lisboa", category: "Tech" });
+    const slug: string = (await admin.send("POST", `/api/admin/clubs/${requested.id}/approve`, {})).slug;
+    await expect.poll(async () => ((await (await founder.api.get(`/api/clubs/${requested.id}/spaces`)).json()) as unknown[]).length,
+      { message: "the club's default space", timeout: 15_000 }).toBeGreaterThan(0);
+    type Channel = { type: string; slug: string };
+    const [space] = await (await founder.api.get(`/api/clubs/${requested.id}/spaces`)).json();
+    const chat = space.channels.find((channel: Channel) => channel.type === "CHAT") ?? space.channels[0];
+    return { keepId, twinLogin: twin.username, twinName: twin.displayName, slug, chatPath: `/c/${slug}/s/${space.slug}/${chat.slug}`, founder: founder.api };
+  })();
+  fixtures.set(baseURL, made);
+  return made;
+}
+
+/** PH-1: a waiting file's row keeps a text column of 140 px or more, or its name on one line, with its size in view. */
+async function squeezedFileRows(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-file-row]")].flatMap((row) => {
+    const text = row.querySelector<HTMLElement>("[data-file-text]");
+    const name = row.querySelector<HTMLElement>("[data-file-name]");
+    const size = row.querySelector<HTMLElement>("[data-file-size]");
+    if (!text || !name || !size) return [`a file row without its name or size`];
+    const lineHeight = Number.parseFloat(getComputedStyle(name).lineHeight) || 20;
+    const oneLine = name.getBoundingClientRect().height <= lineHeight * 1.5;
+    const wide = text.getBoundingClientRect().width >= 140;
+    const sizeBox = size.getBoundingClientRect();
+    const sizeShown = sizeBox.width > 0 && sizeBox.right <= text.getBoundingClientRect().right + 1;
+    return (wide || oneLine) && sizeShown ? [] : [`"${(name.textContent ?? "").slice(0, 30)}": ${wide ? "" : "squeezed, "}${sizeShown ? "" : "size cut"}`];
+  }));
+}
+
+/** FC-1: Tab through; a focused control's outline must show (forced colors drops box shadows and rings made of them). */
+async function focusWithoutOutline(page: Page, presses = 25): Promise<string[]> {
+  const missing: string[] = [];
+  for (let i = 0; i < presses; i++) {
+    await page.keyboard.press("Tab");
+    const bad = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return null;
+      const style = getComputedStyle(el);
+      const shows = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
+      return shows ? null : `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`;
+    });
+    if (bad && !missing.includes(bad)) missing.push(bad);
+  }
+  return missing;
+}
+
+/** FC-3/FC-4: a selected tab, chip or segment needs a border, outline or underline: a fill alone vanishes. */
+async function selectedByFillOnly(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>(
+    "[role=tab][aria-selected=true], [aria-pressed=true], [role=radiogroup] [role=radio][aria-checked=true], [aria-current=page]")]
+    .filter((el) => {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) return false;
+      const marked = (style: CSSStyleDeclaration) => ["Top", "Right", "Bottom", "Left"].some((side) =>
+        style.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none" && Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0)
+        || /underline/.test(style.textDecorationLine) || (style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0);
+      const pseudo = (which: string) => { const p = getComputedStyle(el, which); return p.content !== "none" && marked(p); };
+      return !(marked(getComputedStyle(el)) || pseudo("::before") || pseudo("::after"));
+    })
+    .map((el) => `${el.getAttribute("role") ?? el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 30)}"`));
+}
+
+/** FC-2: an on and an off switch differ by their thumb's place or their border, not only their fill; null without both. */
+async function switchStates(page: Page): Promise<boolean | null> {
+  return page.evaluate(() => {
+    const look = (el: HTMLElement) => {
+      const thumb = el.querySelector<HTMLElement>("[data-slot=switch-thumb]") ?? el.firstElementChild as HTMLElement | null;
+      const style = getComputedStyle(el);
+      return { thumb: thumb ? Math.round(thumb.getBoundingClientRect().left - el.getBoundingClientRect().left) : 0, border: `${style.borderStyle} ${style.borderWidth}` };
+    };
+    const on = document.querySelector<HTMLElement>("[role=switch][aria-checked=true]");
+    const off = document.querySelector<HTMLElement>("[role=switch][aria-checked=false]");
+    if (!on || !off) return null;
+    const a = look(on), b = look(off);
+    return a.thumb !== b.thumb || a.border !== b.border;
+  });
 }
 
 /** A 1×1 PNG for the attachment row. */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-
