@@ -174,11 +174,16 @@ describe("UsersPage", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Reset Nina Partner's password?" })).toBeTruthy();   // RA-1
     fireEvent.change(within(dialog).getByLabelText("Temporary password"), { target: { value: "fresh-start-1" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Set password" }));              // #496: not without a reason
+    fireEvent.change(within(dialog).getByLabelText("Temporary password"), { target: { value: "short" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));            // PT-30: said at the field
+    expect(within(dialog).getByText("Use at least 10 characters.")).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Temporary password"));
+    fireEvent.change(within(dialog).getByLabelText("Temporary password"), { target: { value: "fresh-start-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));            // #496: not without a reason
     expect(await within(dialog).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalledWith("/api/admin/users/{userId}/password", expect.anything());
     fireEvent.change(within(dialog).getByLabelText(/^Reason/), { target: { value: "Locked out, checked in person" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Set password" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset password" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/password",
       { params: { path: { userId: "u-nina" } }, body: { temporaryPassword: "fresh-start-1", reason: "Locked out, checked in person" } }));
   });

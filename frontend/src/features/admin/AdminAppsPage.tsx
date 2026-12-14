@@ -46,7 +46,7 @@ export function AdminAppsPage() {
                      title={verifying?.trusted ? `Mark ${verifying.name} as Verified?` : `Remove Verified from ${verifying?.name}?`}
                      description={verifying?.trusted
                        ? "Verified only shows people that admins checked this app. It doesn't share anything more."
-                       : "People no longer see the Verified mark when it asks for access."}   // TO REVIEW
+                       : "People no longer see the Verified mark when it asks for access."}
                      confirmLabel={verifying?.trusted ? "Mark as Verified" : "Remove Verified"} onClose={() => setVerifying(null)}
                      onConfirm={(reason) => trust.mutateAsync({ appId: verifying?.id ?? "", trusted: !!verifying?.trusted, reason: reason ?? "" })
                        .then(() => toast.success(verifying?.trusted ? `${verifying.name} is verified` : `${verifying?.name} isn't verified any more`))} />
