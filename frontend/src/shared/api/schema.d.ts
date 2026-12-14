@@ -5800,6 +5800,8 @@ export interface components {
             reason?: string;
         };
         AdminUserView: {
+            /** @description #1525 (hand-written until the backend's snapshot): the only active admin, who can't stop being one */
+            onlyAdmin?: boolean;
             handle?: string;
             /** @enum {string} */
             fortyTwoLoginVisibility?: "SHOWN" | "HIDDEN";
