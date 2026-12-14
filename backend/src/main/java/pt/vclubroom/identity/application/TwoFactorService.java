@@ -162,8 +162,12 @@ public class TwoFactorService {
     @Transactional
     public void resetByAdmin(Actor admin, UUID userId) {
         if (admin.userId().equals(userId)) {
-            throw new ForbiddenException("CANNOT_RESET_OWN_TWO_FACTOR", "Another administrator has to reset your two-factor sign-in.");
+            throw new ForbiddenException("CANNOT_RESET_OWN_TWO_FACTOR", "Only Clubroom's owner can reset your two-factor login.");
         }
+        users.findById(userId).filter(User::isAdmin).ifPresent(other -> {      // #1525 (owner, A): never another admin's
+            throw new ForbiddenException("ADMIN_ACCOUNT",
+                other.displayName() + " is an admin, so their two-factor login can only be reset by Clubroom's owner.");
+        });
         TwoFactor t = requireOn(userId);
         recoveryCodes.deleteAllOf(userId);
         twoFactors.delete(t);

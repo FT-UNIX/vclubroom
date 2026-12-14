@@ -135,7 +135,7 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     void resetPassword(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                        @Valid @RequestBody PasswordRequest request) {
-        accounts.resetPassword(userId, request.temporaryPassword());
+        accounts.resetPassword(me.actor(), userId, request.temporaryPassword());
         audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId, login(userId));
     }
 

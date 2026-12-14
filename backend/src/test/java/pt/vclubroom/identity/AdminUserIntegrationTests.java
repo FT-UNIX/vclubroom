@@ -61,6 +61,55 @@ class AdminUserIntegrationTests {
             .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
+    @Autowired
+    pt.vclubroom.identity.application.LocalAccountService accounts;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** #1525: an admin's password is reset by nobody but the owner, and nobody resets their own here. */
+    @Test
+    void anAdminsPasswordAndYourOwnArentResetHere() throws Exception {
+        String id = account("rui-" + TestRequests.suffix(), "temporary-123");
+        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isOk());
+        var reset = "{\"temporaryPassword\":\"another-temp-456\"}";
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ADMIN_ACCOUNT"))
+            .andExpect(jsonPath("$.detail").value("Nina Partner is an admin, so their password can only be reset by Clubroom's owner."));
+        mvc.perform(post("/api/admin/users/{id}/password", ADMIN).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset))
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CANNOT_CHANGE_SELF"));
+        change(id, "{\"platformRole\":\"USER\",\"reason\":\"Back to the team\"}").andExpect(status().isOk());
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset)).andExpect(status().is2xxSuccessful());
+    }
+
+    /**
+     * #1525: the last active admin can't be demoted or disabled. Shown inside one transaction where every other admin is
+     * disabled for a moment, then rolled back (the test database has many admins).
+     */
+    @Test
+    void theLastAdminStaysOne() throws Exception {
+        UUID rui = UUID.fromString(account("rui-" + TestRequests.suffix(), "temporary-123"));
+        change(rui.toString(), "{\"platformRole\":\"ADMIN\"}").andExpect(status().isOk());
+        var actor = new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true);
+        tx.executeWithoutResult(status -> {
+            jdbc.update("update identity.users set status = 'DISABLED' where platform_role = 'ADMIN' and id <> ?", rui);
+            for (var attempt : List.<Runnable>of(
+                () -> accounts.update(actor, rui, pt.vclubroom.identity.api.PlatformRole.USER, null),
+                () -> accounts.update(actor, rui, null, pt.vclubroom.identity.domain.UserStatus.DISABLED))) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(attempt::run)
+                    .hasMessage("Nina Partner is Clubroom's only admin. Make someone else an admin first.");
+            }
+            status.setRollbackOnly();
+        });
+        change(rui.toString(), "{\"platformRole\":\"USER\",\"reason\":\"Done\"}").andExpect(status().isOk());   // others exist again
+    }
+
     private String xsrfToken() throws Exception {
         return mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
     }

@@ -56,6 +56,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select u.id from User u where u.platformRole = :role and u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE")
     List<UUID> findIdsByRole(@Param("role") PlatformRole role);
 
+    /**
+     * #1525: the active admins, locked until the transaction ends, so two admins taking each other's rights at once
+     * can't both succeed and leave none.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.platformRole = pt.vclubroom.identity.api.PlatformRole.ADMIN"
+        + " and u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE order by u.id")
+    List<User> lockActiveAdmins();
+
     @Query("select u.id from User u where u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE")
     List<UUID> findActiveIds();
 
