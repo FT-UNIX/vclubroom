@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
+import { useLocation } from "@/shared/navigation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -16,13 +17,19 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Where Log in sent them, #part included (PW-2). */
+function Here() {
+  const { hash } = useLocation();
+  return <p>club wizard{hash && ` at ${hash}`}</p>;
+}
+
 function renderLogin(path = "/login", me: object | null = null, waiting = false) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(["me"], me);     // null: logged out
   queryClient.setQueryData(["auth", "two-factor"], waiting);   // no sign-in waiting for a code
   render(
     <QueryClientProvider client={queryClient}>
-      <TestRouter url={path} path="/login" routes={{ "/clubs/new": <p>club wizard</p>, "/login/two-factor": <p>code page</p> }}><LoginPage /></TestRouter>
+      <TestRouter url={path} path="/login" routes={{ "/clubs/new": <Here />, "/login/two-factor": <p>code page</p> }}><LoginPage /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -126,6 +133,11 @@ describe("LoginPage", () => {
     expect(await screen.findByText("Too many tries. Wait a minute and try again.")).toBeTruthy();
     submit("admin", "wrong");
     expect(await screen.findByText("Something went wrong on our side. Try again.")).toBeTruthy();
+  });
+
+  it("goes back with the address's #part, which the redirect left on Log in's own address (PW-2, #1613)", async () => {
+    renderLogin("/login?returnTo=%2Fclubs%2Fnew#rules", { id: "u1", login: "admin", provider: "LOCAL" });
+    expect(await screen.findByText("club wizard at #rules")).toBeTruthy();
   });
 
   it("logs in and goes back to the page in returnTo", async () => {

@@ -1,4 +1,5 @@
 import { RefreshCwIcon } from "lucide-react";
+import { AppBanner, BANNER_RANK } from "@/shared/ui/AppBanner";
 import { Button } from "@/shared/ui/button";
 import { useWhoAmI } from "./useMe";
 
@@ -24,9 +25,12 @@ export function TroubleBar() {
   const { trouble, updating, me } = useWhoAmI();
   if (!trouble || !me) return null;
   return (
-    <p role="status" className="border-t bg-muted px-4 py-1 text-center text-xs text-muted-foreground">
-      {/* F432-2 (#1136) */}
-      {updating ? "Clubroom is updating. Trying again…" : "Clubroom is having trouble. Trying again…"}
-    </p>
+    // HP-1: one of the app banners, under the top bar, when nothing higher is showing
+    <AppBanner rank={BANNER_RANK.trouble}>
+      <p role="status" className="border-b bg-muted py-1 text-center text-xs text-muted-foreground">
+        {/* F432-2 (#1136) */}
+        {updating ? "Clubroom is updating. Trying again…" : "Clubroom is having trouble. Trying again…"}
+      </p>
+    </AppBanner>
   );
 }
