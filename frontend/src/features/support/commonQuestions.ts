@@ -31,7 +31,7 @@ export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
     answer: [
       "Busy stops notifications from being emailed or pushed while it's on. They wait in the bell for when you're back.",
       "A few things still come through, like security notices and changes to events you're going to.",
-      "Pick how long from your status menu: For 1 hour, For 4 hours, Until 04:00, or Until I turn it off.",
+      "Pick how long from your status menu: For 1 hour, For 4 hours, Until 04:00, Until tomorrow at 18:00, Choose a date…, or Until I turn it off.",
     ],
   },
   {
@@ -39,7 +39,7 @@ export const COMMON_QUESTIONS: { question: string; answer: string[] }[] = [
     answer: [
       "Use the same way you logged in before. If that was Log in with 42, tap it again. On a shared computer, log out of 42 intra too when you're done.",
       "If Log in with 42 fails, the Log in page says why and what to try next. Still stuck? Tap \"Can't log in?\" on the Log in page and tell us what happens. We'll email you.",
-      "Want a backup? Set a password in Settings › Account and security › Login methods.",
+      "Want a backup? Set a password in Settings › Account and security › How you log in.",
     ],
   },
 ];
