@@ -130,17 +130,40 @@ class OAuthServerConfig {
         return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(keys.current().orElseThrow())));
     }
 
+    /** #1251: the introspection answer, inactive while the token's person isn't an active account. */
+    private static org.springframework.security.authentication.AuthenticationProvider pausedWhileDisabled(
+            org.springframework.security.authentication.AuthenticationProvider introspection, OAuthAccessTokens appTokens) {
+        return new org.springframework.security.authentication.AuthenticationProvider() {
+            @Override
+            public org.springframework.security.core.Authentication authenticate(org.springframework.security.core.Authentication request) {
+                var answer = (org.springframework.security.oauth2.server.authorization.authentication.OAuth2TokenIntrospectionAuthenticationToken)
+                    introspection.authenticate(request);
+                if (answer == null || !answer.getTokenClaims().isActive() || appTokens.ownerActive(answer.getToken())) {
+                    return answer;
+                }
+                return new org.springframework.security.oauth2.server.authorization.authentication.OAuth2TokenIntrospectionAuthenticationToken(
+                    answer.getToken(), (org.springframework.security.core.Authentication) answer.getPrincipal(),
+                    org.springframework.security.oauth2.server.authorization.OAuth2TokenIntrospection.builder().build());
+            }
+
+            @Override
+            public boolean supports(Class<?> type) {
+                return introspection.supports(type);
+            }
+        };
+    }
+
     /**
-     * U-243 A: a disabled account's apps are paused, not revoked, so a refresh while it's disabled mints nothing
-     * (invalid_grant) and the refresh token works again after Enable. Every client's access tokens are references
-     * (OAuthAppService, FirstPartyClients), so this is the one place a refresh makes one.
+     * U-243 A: a disabled account's apps are paused, not revoked, so nothing is minted while it's disabled (an
+     * authorization code's exchange or a refresh: invalid_grant), and the refresh token works again after Enable.
+     * Every client's access tokens are references (OAuthAppService, FirstPartyClients), so this is the one place a
+     * token is made.
      */
     @Bean
     OAuth2TokenCustomizer<org.springframework.security.oauth2.server.authorization.token.OAuth2TokenClaimsContext>
-            pausedAccountsRefreshNothing(UserRepository users) {
+            pausedAccountsGetNoTokens(UserRepository users) {
         return context -> {
-            if (!org.springframework.security.oauth2.core.AuthorizationGrantType.REFRESH_TOKEN.equals(context.getAuthorizationGrantType())
-                || context.getAuthorization() == null) {
+            if (context.getAuthorization() == null) {
                 return;
             }
             UUID userId;
@@ -250,6 +273,10 @@ class OAuthServerConfig {
                 if (keys.enabled()) {
                     s.oidc(oidc -> oidc.userInfoEndpoint(info -> info.userInfoMapper(OAuthServerConfig::userInfo)));  // E28-S01
                 }
+                // #1251 (U-243, the code review): a disabled person's tokens are paused, so introspection says inactive
+                s.tokenIntrospectionEndpoint(endpoint -> endpoint.authenticationProviders(providers -> providers.replaceAll(
+                    provider -> provider instanceof org.springframework.security.oauth2.server.authorization.authentication.OAuth2TokenIntrospectionAuthenticationProvider
+                        ? pausedWhileDisabled(provider, appTokens) : provider)));
             })
             .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
             .securityContext(ctx -> ctx.securityContextRepository(sessions))
