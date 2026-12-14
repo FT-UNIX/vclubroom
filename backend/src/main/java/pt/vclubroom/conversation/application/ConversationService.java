@@ -298,8 +298,9 @@ public class ConversationService {
     public ConversationView acceptInvite(UUID me, UUID inviteId) {
         Map<String, Object> invite = pendingInvite(me, inviteId);
         UUID conversationId = (UUID) invite.get("conversation_id");
+        jdbc.queryForList("select id from conversation.conversations where id = ? for update", conversationId);   // #1539
         Set<UUID> current = otherParticipants(me, conversationId);
-        if (current.size() + 1 >= MAX_PEOPLE) {
+        if (current.size() >= MAX_PEOPLE) {                             // #1539: with me, the 20th may still join
             throw new ConflictException("GROUP_FULL", "A group has at most " + MAX_PEOPLE + " people.");
         }
         for (UUID other : current) {
@@ -375,9 +376,13 @@ public class ConversationService {
         return view(me, conversationId);
     }
 
+    /**
+     * #1539: the group's row is locked first, so adding, removing and joining are decided one after the other: two
+     * at once can't both see room for the 20th person, nor work from a list the other just changed.
+     */
     private Map<String, Object> requireGroup(UUID me, UUID conversationId) {
         requireParticipant(me, conversationId);
-        Map<String, Object> c = jdbc.queryForMap("select * from conversation.conversations where id = ?", conversationId);
+        Map<String, Object> c = jdbc.queryForMap("select * from conversation.conversations where id = ? for update", conversationId);
         if (!"GROUP".equals(c.get("kind"))) {
             throw new InvalidRequestException("NOT_A_GROUP", "This is a conversation between two people.");
         }
