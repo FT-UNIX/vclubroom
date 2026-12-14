@@ -268,15 +268,19 @@ fn links() -> Links {
 async fn emails_are_sent_and_marked_one_by_one() {
     let Some(pool) = db().await else { return };
     let (ana, closed, merged) = (someone(&pool, "ana").await, someone(&pool, "cls").await, someone(&pool, "mrg").await);
+    let sent = email_requested(&pool, ana, Type::ClubApproved, "E1").await;
+    let support = email_requested(&pool, ana, Type::SupportTicketReceived, "E2").await;
+    // Asked for while still active; the account closes before the email goes (the sender stops asking)
+    let nobody = email_requested(&pool, closed, Type::ClubApproved, "E3").await;
     sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = ANY($1)")
         .bind(vec![closed, merged])
         .execute(&pool)
         .await
         .unwrap();
-    let sent = email_requested(&pool, ana, Type::ClubApproved, "E1").await;
-    let support = email_requested(&pool, ana, Type::SupportTicketReceived, "E2").await;
-    let nobody = email_requested(&pool, closed, Type::ClubApproved, "E3").await;
     let told = email_requested(&pool, merged, Type::AccountMerged, "E4").await;
+    // #1178 (R4D-16): a disabled account collects nothing new, but its merge is still told (above)
+    dispatch::handle(&pool, &tell(Type::ClubApproved, "E5", &[closed]), NOW).await.unwrap();
+    assert!(row(&pool, closed, "E5").await.is_none(), "disabled: nothing collected");
     let (mailer, memory) = Mailer::memory();
     let marks = email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
     assert_eq!(marks.iter().filter(|m| **m == Mark::Sent).count(), 3);
