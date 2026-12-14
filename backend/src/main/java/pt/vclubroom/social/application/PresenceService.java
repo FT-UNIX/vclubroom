@@ -157,19 +157,36 @@ public class PresenceService implements Presence {
         hidden.addAll(blocks.blockersOf(me));
         List<String> beats = redis.opsForValue().multiGet(ids.stream().map(id -> KEY + id).toList());
         Map<UUID, MyStatus> chosen = statuses(ids);
+        Set<UUID> friends = friendsAmong(me, ids);
         List<PresenceView> views = new ArrayList<>();
         for (int i = 0; i < ids.size(); i++) {
             UUID id = ids.get(i);
             String beat = beats == null ? null : beats.get(i);
             MyStatus status = chosen.getOrDefault(id, new MyStatus("AUTO", null, null, null));
             if (hidden.contains(id) || "INVISIBLE".equals(status.mode())) {
-                views.add(new PresenceView(id, "OFFLINE", null, null, null));
+                views.add(new PresenceView(id, "OFFLINE", null, null, null, null));
                 continue;
             }
-            String state = beat == null ? "OFFLINE" : "BUSY".equals(status.mode()) ? "BUSY" : "active".equals(beat) ? "ONLINE" : "AWAY";
-            views.add(new PresenceView(id, state, status.text(), status.emoji(), status.expiresAt()));
+            boolean busy = "BUSY".equals(status.mode());
+            boolean friend = friends.contains(id);
+            // #1190 (U-177 A, FC-10), as Rust's presence: with the app closed, friends still see Busy, and only friends
+            // (and you) see when it ends
+            String state = beat == null ? (busy && friend ? "BUSY" : "OFFLINE")
+                : busy ? "BUSY" : "active".equals(beat) ? "ONLINE" : "AWAY";
+            Instant until = "BUSY".equals(state) && friend ? status.busyUntil() : null;
+            views.add(new PresenceView(id, state, status.text(), status.emoji(), status.expiresAt(), until));
         }
         return views;
+    }
+
+    /** Who among {@code ids} is my friend; myself too (my own Busy end is mine to see). Rust's friends_among. */
+    private Set<UUID> friendsAmong(UUID me, List<UUID> ids) {
+        Set<UUID> friends = new HashSet<>(jdbc.queryForList("""
+            select case when user_a = :me then user_b else user_a end from social.friendships
+            where (user_a = :me and user_b in (:ids)) or (user_b = :me and user_a in (:ids))""",
+            new MapSqlParameterSource("me", me).addValue("ids", ids), UUID.class));
+        friends.add(me);
+        return friends;
     }
 
     @Override
