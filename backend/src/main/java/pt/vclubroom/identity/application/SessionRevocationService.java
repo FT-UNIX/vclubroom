@@ -44,6 +44,22 @@ public class SessionRevocationService {
         revokeAllExcept(userId, null);
     }
 
+    /**
+     * #1338: the server's break-glass reset ends the sessions started before it, never one started after (a late
+     * delivery mustn't sign out the fresh sign-in). Rust is told per browser, so the new browser's pushes stay.
+     * How many went.
+     */
+    @Transactional
+    public int revokeStartedBefore(UUID userId, Instant before) {
+        List<String> ended = sessions.findByPrincipalName(userId.toString()).entrySet().stream()
+            .filter(e -> e.getValue().getCreationTime().isBefore(before)).map(Map.Entry::getKey).toList();
+        for (String id : ended) {
+            sessions.deleteById(id);
+            outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", hash(id)));
+        }
+        return ended.size();
+    }
+
     /** After changing your own password: every other browser is logged out, this one stays. How many went. */
     @Transactional
     public int revokeAllExcept(UUID userId, String keptSessionId) {

@@ -32,7 +32,8 @@ fn day(at: OffsetDateTime) -> String {
         .map_or_else(String::new, |z| z.strftime("%-d %b %Y").to_string())
 }
 
-/// The outbox kind that asks Java to end every session of a person (`identity.sessions_end`, `{userId}`).
+/// The outbox kind that asks Java to end a person's sessions started before a moment (`identity.sessions_end`,
+/// `{userId, before}`): a sign-in after the reset survives a late delivery.
 pub const SESSIONS_END: &str = "identity.sessions_end";
 
 /// Turns `login`'s two-factor login off, audited as "Clubroom setup", and emails them (Java's `TWO_FACTOR_RESET` words).
@@ -55,7 +56,10 @@ pub async fn reset_two_factor(
         &mut tx,
         platform::outbox::Target::Java,
         SESSIONS_END,
-        &serde_json::json!({ "userId": person.id }),
+        &serde_json::json!({
+            "userId": person.id,
+            "before": platform::instant::format(now)
+        }),
     )
     .await?;
     admin::audit::record(
