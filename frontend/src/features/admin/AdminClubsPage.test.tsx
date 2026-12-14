@@ -41,15 +41,18 @@ describe("AdminClubsPage", () => {
     expect((screen.getByRole("button", { name: "Make owner" }) as HTMLButtonElement).disabled).toBe(true);   // pick someone first
   });
 
-  it("restores a club archived less than 30 days ago, and only then (CM2-7, #1206)", async () => {
-    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
+  it("restores a club the server says can still be restored, and only then (CM2-7, AD-1, #1206)", async () => {
+    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", restoreUntil: new Date(Date.now() + 28 * 86_400_000).toISOString(),
+      eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
     const old = { ...chess, id: "c3", name: "Go Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: "2026-01-01T10:00:00Z" }] };
-    vi.mocked(api.GET).mockResolvedValue({ data: { items: [recent, old], page: 0, size: 100, totalElements: 2 } } as never);
+    // AD-1: a recent era end alone isn't enough; without the server's restoreUntil there is no Restore
+    const unsaid = { ...chess, id: "c4", name: "Art Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: new Date(Date.now() - 86_400_000).toISOString() }] };
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [recent, old, unsaid], page: 0, size: 100, totalElements: 3 } } as never);
     vi.mocked(api.POST).mockResolvedValue({ data: { ...recent, status: "ACTIVE" } } as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><AdminClubsPage /></TestRouter></QueryClientProvider>);
 
     const buttons = await screen.findAllByRole("button", { name: "Restore…" });
-    expect(buttons).toHaveLength(1);                                             // Go Club is past the 30 days
+    expect(buttons).toHaveLength(1);                                             // Go Club is past the 30 days; Art Club unsaid
     expect(buttons[0]!.getAttribute("aria-describedby")).toBe("restore-until-c2");
     expect(document.getElementById("restore-until-c2")!.textContent).toMatch(/^Until (today|tomorrow|\w{3} \d{1,2} \w{3}( \d{4})?)$/);   // WQ-14, shown
     fireEvent.click(buttons[0]!);

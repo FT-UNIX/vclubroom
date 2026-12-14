@@ -32,4 +32,12 @@ public interface ClubAuthorization {
     Set<UUID> holdersOf(UUID clubId, ClubPermission permission);
 
     Set<UUID> clubIdsOf(UUID userId);
+
+    /**
+     * BR-14b for other modules (#1519: taking someone out of a group): acting on a member needs every permission they
+     * hold. Owners and admins hold every permission.
+     *
+     * @throws pt.vclubroom.shared.error.ForbiddenException MEMBER_ABOVE_YOU
+     */
+    void ensureNotAbove(UUID clubId, Actor actor, UUID userId);
 }

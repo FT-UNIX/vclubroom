@@ -39,4 +39,26 @@ describe("Timeline", () => {
     ]);
     expect(screen.queryByRole("button", { name: "Older events" })).toBeNull();
   });
+
+  it("shows a restore as its own line, and the archival it undid doesn't end the era (TL-2)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [
+      { id: "11", era: 1, type: "ARCHIVED", data: { reason: "Nobody came" }, occurredAt: at },
+      { id: "10", era: 1, type: "RESTORED", data: { by: "ADMIN" }, occurredAt: at },
+      { id: "9", era: 1, type: "ARCHIVED", data: {}, occurredAt: at },
+      { id: "8", era: 1, type: "RESTORED", actor: ada, data: { by: "OWNER" }, occurredAt: at },
+      { id: "7", era: 1, type: "ARCHIVED", data: { reason: "Summer break" }, occurredAt: at },
+      { id: "6", era: 1, type: "SOMETHING_NEW", data: {}, occurredAt: at },
+    ], nextCursor: null } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><Timeline clubId="c1" /></QueryClientProvider>);
+
+    const items = within(await screen.findByRole("list", { name: "Timeline" })).getAllByRole("listitem");
+    expect(items.map((item) => item.querySelector("p")?.textContent)).toEqual([
+      "Archived: Nobody came. Era 1 ends",
+      "Restored by an admin: era 1 goes on",
+      "Archived",
+      "Restored by Ada Founder: era 1 goes on",
+      "Archived: Summer break",
+      "Something changed",                                                   // TL-1: never the raw type
+    ]);
+  });
 });

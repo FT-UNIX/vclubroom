@@ -6,8 +6,9 @@ import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Input } from "@/shared/ui/input";
 import { type CreatedToken, type Token, useRevokeToken, useTokens } from "./api";
-import { CreateTokenDialog } from "./CreateTokenDialog";
+import { CreateTokenDialog, type TokenForm } from "./CreateTokenDialog";
 import { MAX_ACTIVE_TOKENS, describeScopes } from "./scopes";
+import { useConfirmResume } from "@/features/auth";
 import { Link } from "@/shared/navigation";
 import { copyText } from "@/shared/lib/copyText";
 
@@ -18,7 +19,9 @@ import { copyText } from "@/shared/lib/copyText";
 export function TokensPanel() {
   const { data: tokens } = useTokens();
   const revoke = useRevokeToken();
-  const [creating, setCreating] = useState(false);
+  // SD-2b: back from confirming with 42, the form that asked reopens with what was typed
+  const resumed = useConfirmResume<TokenForm>("create-token");
+  const [creating, setCreating] = useState(!!resumed);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [revoking, setRevoking] = useState<Token | null>(null);
   const full = (tokens ?? []).filter((t) => !t.expired).length >= MAX_ACTIVE_TOKENS;
@@ -34,7 +37,7 @@ export function TokensPanel() {
         <div className="space-y-2 rounded-lg border p-3">
           <p className="font-medium">“{created.details?.name}” is ready. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-xs"
+            <Input id="new-token" aria-label="New token" readOnly value={created.token ?? ""} className="font-mono text-base sm:pointer-fine:text-xs"
                    onFocus={(e) => e.target.select()} />
             <Button variant="outline"
                     onClick={() => void copyText(created.token ?? "", "Token", { select: "new-token" })}>
@@ -69,10 +72,10 @@ export function TokensPanel() {
       <Button disabled={full} onClick={() => setCreating(true)}><KeyRoundIcon aria-hidden="true" /> New token</Button>
       {full && <p className="text-muted-foreground">You have {MAX_ACTIVE_TOKENS} active tokens: revoke one to create another.</p>}
       {creating && (
-        <CreateTokenDialog onClose={() => setCreating(false)}
+        <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
                            onCreated={(token) => { setCreated(token); setCreating(false); }} />
       )}
-      <ConfirmDialog open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
+      <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
                      description="The scripts and apps using it stop working at once. This can't be undone."
                      onConfirm={async () => {
                        await revoke.mutateAsync(revoking?.id ?? "");

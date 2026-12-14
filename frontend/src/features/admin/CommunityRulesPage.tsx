@@ -13,7 +13,10 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Textarea } from "@/shared/ui/textarea";
 import { fetchRulesVersion, type RulesVersion, usePublishRules, useRulesHistory } from "./api";
 import { Checkbox } from "@/shared/ui/checkbox";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { copyText } from "@/shared/lib/copyText";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 const MAX_BODY = 20_000;
 const MAX_NOTE = 300;
@@ -25,8 +28,10 @@ const RULES_STYLE = "space-y-4 text-base [&_h2]:pt-4 [&_h2]:text-xl";
  * copy back into the editor. Flow and copy: design lead.
  */
 export function CommunityRulesPage() {
-  const { data: current } = useCommunityRules();
-  const { data: history } = useRulesHistory();
+  const rules = useCommunityRules();
+  const current = rules.data;
+  const historyQuery = useRulesHistory();
+  const history = historyQuery.data;
   const publish = usePublishRules();
   const [editing, setEditing] = useState<{ base: number; draft: string } | null>(null);
   const [tab, setTab] = useState<"write" | "preview">("write");
@@ -36,17 +41,27 @@ export function CommunityRulesPage() {
   const [conflict, setConflict] = useState(false);
   const [viewing, setViewing] = useState<RulesVersion | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [replacing, setReplacing] = useState<number | null>(null);       // RU-3: a version waiting to replace a draft
   const leaving = useRef(false);                               // proceeded: the blocker mustn't be reset after that
 
   const dirty = !!editing && !!current && (editing.draft.trim() !== current.body.trim() || note.trim() !== "");
   const { pathname } = useLocation();
   const blocker = useLeaveGuard((next) => dirty && (!next || next.pathname !== pathname));
 
-  if (!current) return null;
+  const [long, setLong] = useState(false);                 // F1355-3: tried to publish over the limit
+  // AD-2 (#1430): the heading always, then the rules once they're in, or why they aren't
+  if (!current) {
+    return (
+      <>
+        <div className="max-w-prose"><PageHeader title="Community rules" level={2} /></div>
+        {failedLoad(rules, "the rules") ?? <Skeleton className="h-64 max-w-prose" aria-hidden="true" />}
+      </>
+    );
+  }
   const draft = editing?.draft ?? "";
-  const tooLong = draft.length > MAX_BODY;
+  const tooLong = textLength(draft) > MAX_BODY;
   const unchanged = draft.trim() === current.body.trim();
-  const canPublish = !!editing && !!draft.trim() && !tooLong && !unchanged && (!tell || !!note.trim());
+  const canPublish = !!editing && !!draft.trim() && !unchanged && (!tell || !!note.trim());
 
   function startEditing(body = current!.body) {
     setEditing({ base: current!.version, draft: body });
@@ -73,14 +88,20 @@ export function CommunityRulesPage() {
     }
   }
 
-  async function copyToEditor(version: number) {
+  /** RU-3: unsaved edits are never replaced without asking. */
+  function copyToEditor(version: number) {
+    if (dirty) setReplacing(version);
+    else void copyNow(version);
+  }
+
+  async function copyNow(version: number) {
     try {
       const v = await fetchRulesVersion(version);
       startEditing(v.body);
       setViewing(null);
       toast.success(`Version ${version} is in the editor. Nothing changes until you publish.`);
-    } catch (error) {
-      toast.error((error as Error).message);
+    } catch {
+      toast.error(`Couldn't open version ${version}. Try again.`);
     }
   }
 
@@ -116,11 +137,13 @@ export function CommunityRulesPage() {
           {tab === "write" ? (
             <div className="grid gap-1">
               <label htmlFor="rules-body" className="sr-only">Rules, in Markdown</label>
-              <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-[13px]" value={draft} aria-invalid={tooLong || !draft.trim()}
+              <Textarea id="rules-body" rows={22} className="font-mono leading-relaxed md:text-[13px]" value={draft} aria-invalid={(long && tooLong) || !draft.trim()}
+                        aria-describedby={["rules-hint", counterShown(textLength(draft), MAX_BODY) && "rules-count", long && tooLong && "rules-error"].filter(Boolean).join(" ")}
                         onChange={(e) => setEditing({ ...editing, draft: e.target.value })} />
-              <p className={tooLong ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-                Markdown: ## for a rule's heading, - for a list. {draft.length.toLocaleString("en-GB")} / {MAX_BODY.toLocaleString("en-GB")} characters.
-              </p>
+              <p id="rules-hint" className="text-xs text-muted-foreground">Markdown: ## for a rule's heading, - for a list.</p>
+              {/* F1355-3: the shared counter (PT-31), from 80 % of the limit */}
+              <CharacterCount id="rules-count" length={textLength(draft)} limit={MAX_BODY} />
+              {long && tooLong && <span id="rules-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(draft), MAX_BODY)}</span>}
             </div>
           ) : (
             <div role="tabpanel" aria-label="Preview" className="rounded-xl border p-5">
@@ -144,7 +167,10 @@ export function CommunityRulesPage() {
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!canPublish || publish.isPending} onClick={() => setConfirming(true)}>Publish</Button>
+              <Button disabled={!canPublish || publish.isPending} onClick={() => {
+                if (tooLong) { setTab("write"); setLong(true); setTimeout(() => document.getElementById("rules-body")?.focus()); return; }
+                setConfirming(true);
+              }}>Publish</Button>
               <Button variant="ghost" onClick={() => (dirty ? setDiscarding(true) : stopEditing())}>Discard changes</Button>
             </div>
           )}
@@ -155,7 +181,7 @@ export function CommunityRulesPage() {
 
       <section aria-labelledby="rules-history" className="mt-10 max-w-prose">
         <h3 id="rules-history" className="mb-3 text-lg font-bold">History</h3>
-        <ol className="divide-y rounded-xl border">
+        {failedLoad(historyQuery, "the earlier versions", { compact: true }) ?? <ol className="divide-y rounded-xl border">
           {(history ?? []).map((v) => (
             <li key={v.version} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm">
               <div className="min-w-0 flex-1">
@@ -164,19 +190,19 @@ export function CommunityRulesPage() {
                   {v.version === current.version && <span className="text-muted-foreground"> · current</span>}</p>
                 {v.note && <p className="text-muted-foreground">{v.note}</p>}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, (e: Error) => toast.error(e.message))}>View</Button>
-              <Button size="sm" variant="ghost" onClick={() => void copyToEditor(v.version)}>Copy to editor</Button>
+              <Button size="sm" variant="ghost" onClick={() => void fetchRulesVersion(v.version).then(setViewing, () => toast.error(`Couldn't open version ${v.version}. Try again.`))}>View</Button>
+              <Button size="sm" variant="ghost" onClick={() => copyToEditor(v.version)}>Copy to editor</Button>
             </li>
           ))}
-        </ol>
+        </ol>}
       </section>
 
-      <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
+      <ConfirmDialog action="publish the rules" open={confirming} onClose={() => setConfirming(false)} tone="default" title="Publish the new rules?"
                      description={`Everyone sees them at once.${tell ? " Everyone also gets a notice with what changed." : ""}`}
                      confirmLabel="Publish" busyLabel="Publishing…" cancelLabel="Keep editing" onConfirm={confirmPublish} />
 
       <Dialog open={!!viewing} onOpenChange={(open) => { if (!open) setViewing(null); }}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="sm:max-w-2xl">
           {viewing && (
             <>
               <DialogHeader>
@@ -186,14 +212,18 @@ export function CommunityRulesPage() {
               <Markdown className={RULES_STYLE}>{viewing.body}</Markdown>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setViewing(null)}>Close</Button>
-                <Button variant="outline" onClick={() => void copyToEditor(viewing.version)}>Copy to editor</Button>
+                <Button variant="outline" onClick={() => copyToEditor(viewing.version)}>Copy to editor</Button>
               </DialogFooter>
             </>
           )}
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
+      <ConfirmDialog action="copy that version" open={replacing !== null} onClose={() => setReplacing(null)} tone="default" title="Replace your changes?"
+                     description={`Version ${replacing} takes the place of what's in the editor. Your changes are lost.`}
+                     confirmLabel="Replace" cancelLabel="Keep my changes" onConfirm={async () => { await copyNow(replacing!); }} />
+
+      <ConfirmDialog action="leave" open={blocker.blocked} title="Leave without publishing?" description="Your changes to the rules will be lost."
                      confirmLabel="Leave" cancelLabel="Stay"
                      onConfirm={async () => { leaving.current = true; blocker.proceed(); }}
                      onClose={() => { if (!leaving.current) blocker.stay(); leaving.current = false; }} />

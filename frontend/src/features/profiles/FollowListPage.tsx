@@ -21,6 +21,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useProfile } from "./api";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
 import { holdSend } from "@/shared/lib/heldSends";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
@@ -104,7 +105,7 @@ export function FollowList({ person, kind, isMine, me }: {
     const id = entry.person?.id ?? "";
     pending.current.add(id);
     setRemoved((r) => new Set(r).add(id));
-    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toast.error(e.message); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
+    const commit = () => { if (pending.current.delete(id)) remove.mutate(id, { onError: (e) => { toastError(e, `remove ${entry.person?.displayName || "them"} from your followers`); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } }); };
     toast("Removed. They can follow you again; block them to stop that.", {
       duration: UNDO_MS,
       action: { label: "Undo", onClick: () => { pending.current.delete(id); setRemoved((r) => { const n = new Set(r); n.delete(id); return n; }); } },
@@ -151,7 +152,7 @@ function emptyText(kind: "followers" | "following", mine: boolean, name: string,
 }
 
 function emptyHint(kind: "followers" | "following"): string {
-  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in Discover.";
+  return kind === "followers" ? "When people follow you, they'll show up here." : "Follow people from their profile, or find them in People › Find people.";
 }
 
 /** One person: the shared row with presence, label and "Follows you", Follow/Following (or "You"); my followers also get "…". */
@@ -159,9 +160,9 @@ function Row({ entry, me, presence, onRemove }: { entry: FollowEntry; me?: strin
   const p = entry.person ?? {};
   const name = p.displayName ?? p.login ?? "";
   return (
-    <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} />} name={name} login={p.login ?? undefined}
+    <PersonRow avatar={<PresenceAvatar name={name} url={p.avatarUrl} presence={presence} withLine />} name={name} login={p.login ?? undefined}
                tags={<AccountLabel label={p.label} className="ml-0" />} hint={entry.followsMe && p.id !== me ? "Follows you" : undefined}
-               line={presenceLine(presence)}
+               line={presenceLine(presence)} actionsBelow        // PW-155 (#1074): the name keeps the row on phones
                actions={<>
                  {p.id === me ? <span className="min-w-28 text-center text-sm text-muted-foreground">You</span>
                    : p.id && <FollowButton userId={p.id} name={name} following={!!entry.followedByMe} />}

@@ -72,7 +72,7 @@ class TwoFactorForAdminsIntegrationTests {
     private byte[] setUp(User who) throws Exception {
         String body = as(who, post("/api/me/two-factor"), "{\"password\":\"secret\"}").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         byte[] secret = base32Decode(com.jayway.jsonpath.JsonPath.read(body, "$.secret"));
-        as(who, post("/api/me/two-factor/confirm"), "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) - 1) + "\"}")
+        as(who, post("/api/me/two-factor/confirm"), "{\"password\":\"secret\",\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) - 1) + "\"}")
             .andExpect(status().isOk());
         return secret;
     }
@@ -95,7 +95,7 @@ class TwoFactorForAdminsIntegrationTests {
     @Test
     void anAdministratorCantTurnItOff() throws Exception {
         byte[] secret = setUp(admin);
-        as(admin, delete("/api/me/two-factor"), "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now())) + "\"}")
+        as(admin, delete("/api/me/two-factor"), "{\"password\":\"secret\",\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now())) + "\"}")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TWO_FACTOR_REQUIRED_FOR_ADMINS"));
     }
 

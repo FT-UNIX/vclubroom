@@ -33,6 +33,24 @@ pub struct PublicStatus {
     pub services: Vec<Service>,
     #[serde(with = "platform::instant")]
     pub checked_at: OffsetDateTime,
+    /// #1363: what Java's 42 app check says, for GET /api/public/login-status (not part of this answer).
+    #[serde(skip)]
+    pub forty_two: Option<status::FortyTwoLogin>,
+}
+
+/// GET /api/public/login-status (#1363, FD-3): whether Log in with 42 works, for the login page's banner.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginStatus {
+    /// `working`, `refused` (42 refuses Clubroom's app) or `down` (42 doesn't answer); `working` while unknown.
+    pub forty_two: status::FortyTwoLogin,
+}
+
+impl PublicStatus {
+    #[must_use]
+    pub fn login(&self) -> LoginStatus {
+        LoginStatus { forty_two: self.forty_two.unwrap_or(status::FortyTwoLogin::Working) }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -276,7 +294,13 @@ pub fn public(snapshot: &Snapshot, (summary, rows): &(State, Vec<Found>)) -> Pub
         reason: None,
         checked_at: Some(snapshot.now),
     }));
-    PublicStatus { status: *summary, summary: status::sentence(*summary, rows), services, checked_at: snapshot.now }
+    PublicStatus {
+        status: *summary,
+        summary: status::sentence(*summary, rows),
+        services,
+        checked_at: snapshot.now,
+        forty_two: snapshot.forty_two_login(),
+    }
 }
 
 fn instances<'a>(snapshot: &'a Snapshot, needs: &[Need]) -> Vec<&'a Beat> {

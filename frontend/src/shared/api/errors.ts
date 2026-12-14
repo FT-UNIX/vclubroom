@@ -81,6 +81,8 @@ const LIMITS: Record<string, (error: ApiError) => Pick<Failure, "text" | "link">
   TOO_MANY_ATTACHMENTS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many files for one message." : `You can attach up to ${n} files to one message.` }; },
   PROFILE_TOO_MANY_LINKS: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many links." : `You can add up to ${n} links.` }; },
   COMMUNITY_TOO_MANY_IMAGES: (e) => { const n = limitIn(e); return { text: n === null ? "That's too many pictures for one post." : `A post can have up to ${n} pictures.` }; },
+  TICKET_LIMIT_REACHED: () => ({ text: "You've sent as many help requests as you can for now. Try again tomorrow, or add to one you've already sent.",
+    link: { label: "Your requests", to: "/support" } }),
 };
 
 export const OFFLINE_TEXT = "You're offline. We'll try again when you're back.";
@@ -123,15 +125,17 @@ export const APPROVED_CODES: Record<string, string | null> = {
   INVITE_LINK_USED_UP: null,
   INVITE_LIMIT_REACHED: "This club has 20 working links. Turn one off to make another.",
   JOIN_REQUEST_NOT_PENDING: "Someone already answered this request.",
+  LAST_OWNER: "A club always has an owner. Invite a co-owner in Settings › Ownership first.",
   LAST_SIGN_IN_METHOD: null,
   LOGIN_RATE_LIMITED: "Too many tries. Wait a minute and try again.",       // DZ-6 (#1136): nginx's login limit, Retry-After 60
   MEDIA_TOO_LARGE: "This file is too big to upload. Try a smaller one: images up to 10 MB.",
   MEDIA_TYPE_NOT_ALLOWED: "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
+  MEMBER_ABOVE_YOU: null,                 // MB-1 (#1079): "You can only act on members whose permissions you also have."
   MEMBERSHIP_NOT_ACTIVE: "You're no longer a member of this club.",
   NO_EMAIL: null,
   NO_FORTY_TWO_PICTURE: null,
-  NO_PASSWORD: "This account has no password yet: set one in Settings › Security.",
-  NO_TEMPORARY_PASSWORD: "Change your password in Settings › Security.",
+  NO_PASSWORD: "This account has no password yet: set one in Settings › Account and security › How you log in.",
+  NO_TEMPORARY_PASSWORD: "Change your password in Settings › Account and security › Change password.",
   NOT_A_MEMBER: "Join the club first.",
   NOT_AUTHOR: "Only the person who wrote this can edit it.",
   NOT_LOCAL_ACCOUNT: null,
@@ -218,4 +222,19 @@ export function failureLine(error: unknown, action: string, known?: Record<strin
 export function passwordPausedMinutes(error: unknown): number | null {
   if (!(error instanceof ApiError) || error.code !== "PASSWORD_PAUSED") return null;
   return Math.max(1, Math.ceil((error.problem?.retryAfter ?? 60) / 60));
+}
+
+/**
+ * #1146 (FC2-4, WA-1): where a failure belongs on a form. The server's field errors by field, plus codes that name a
+ * field (`{ WRONG_PASSWORD: "currentPassword" }`) in failureText's words. Empty when nothing belongs on a field: say
+ * it at the form, or in a toast.
+ */
+export function errorsOnFields<F extends string>(error: unknown, action: string, codes: Partial<Record<string, F>> = {}): Partial<Record<F, string>> {
+  const failure = failureText(error, { action });
+  const found: Partial<Record<F, string>> = {};
+  for (const { field, message } of failure.fields ?? []) found[field as F] ??= message;
+  const code = error instanceof ApiError ? error.code : undefined;
+  const named = code ? codes[code] : undefined;
+  if (named && !found[named] && failure.text) found[named] = failure.text;
+  return found;
 }

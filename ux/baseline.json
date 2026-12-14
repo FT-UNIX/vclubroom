@@ -1,0 +1,319 @@
+{
+ "sha": "5dcbf975",
+ "rules": {
+  "PT-30": {
+   "kind": "pattern",
+   "level": "error",
+   "total": 115,
+   "files": {
+    "frontend/src/features/admin/AdminAppsPage.tsx": 1,
+    "frontend/src/features/admin/AdminClubsPage.tsx": 1,
+    "frontend/src/features/admin/ApprovalQueuePage.tsx": 1,
+    "frontend/src/features/admin/AuditLogPage.tsx": 1,
+    "frontend/src/features/admin/CampusGroupsPage.tsx": 1,
+    "frontend/src/features/admin/CommunityRulesPage.tsx": 1,
+    "frontend/src/features/admin/HealthPage.tsx": 1,
+    "frontend/src/features/admin/MergeAccountsPage.tsx": 1,
+    "frontend/src/features/admin/RevivalQueuePage.tsx": 1,
+    "frontend/src/features/admin/UsersPage.tsx": 6,
+    "frontend/src/features/auth/CantLogInPage.tsx": 1,
+    "frontend/src/features/auth/ChooseNewPasswordGate.tsx": 1,
+    "frontend/src/features/auth/LoginPage.tsx": 1,
+    "frontend/src/features/auth/PasswordForm.tsx": 1,
+    "frontend/src/features/auth/PasswordResetPages.tsx": 2,
+    "frontend/src/features/auth/SecondFactorPage.tsx": 1,
+    "frontend/src/features/auth/SignInMethodsCard.tsx": 5,
+    "frontend/src/features/auth/TwoFactorPanel.tsx": 3,
+    "frontend/src/features/auth/WelcomeDialog.tsx": 1,
+    "frontend/src/features/calendar/CalendarFeedPanel.tsx": 1,
+    "frontend/src/features/calendar/EventDialog.tsx": 1,
+    "frontend/src/features/clubs/ClubAddressForm.tsx": 1,
+    "frontend/src/features/clubs/ClubSettingsProfile.tsx": 2,
+    "frontend/src/features/clubs/CreateClubWizard.tsx": 1,
+    "frontend/src/features/clubs/RevivalDialog.tsx": 1,
+    "frontend/src/features/community/CommunityComposer.tsx": 1,
+    "frontend/src/features/community/CommunityPostCard.tsx": 3,
+    "frontend/src/features/community/CommunityTab.tsx": 1,
+    "frontend/src/features/community/CommunityTopicsPage.tsx": 4,
+    "frontend/src/features/conversations/GroupPanel.tsx": 5,
+    "frontend/src/features/conversations/MessageButton.tsx": 2,
+    "frontend/src/features/conversations/NewMessageButton.tsx": 1,
+    "frontend/src/features/developer/AppDialog.tsx": 1,
+    "frontend/src/features/developer/ConsentPage.tsx": 3,
+    "frontend/src/features/developer/CreateTokenDialog.tsx": 1,
+    "frontend/src/features/emoji/EmojiSettings.tsx": 1,
+    "frontend/src/features/feed/FeedPage.tsx": 1,
+    "frontend/src/features/forum/ChannelFeed.tsx": 1,
+    "frontend/src/features/forum/ClubFeed.tsx": 1,
+    "frontend/src/features/forum/Comments.tsx": 2,
+    "frontend/src/features/forum/PostActions.tsx": 1,
+    "frontend/src/features/forum/PostComposer.tsx": 1,
+    "frontend/src/features/friends/FollowButton.tsx": 1,
+    "frontend/src/features/friends/FriendButton.tsx": 4,
+    "frontend/src/features/goals/CheckInButton.tsx": 1,
+    "frontend/src/features/goals/LeaderboardPanel.tsx": 1,
+    "frontend/src/features/goals/NewGoalForm.tsx": 1,
+    "frontend/src/features/groups/GroupsSettings.tsx": 1,
+    "frontend/src/features/history/Timeline.tsx": 1,
+    "frontend/src/features/membership/InviteLinkPage.tsx": 1,
+    "frontend/src/features/membership/InviteLinksPage.tsx": 1,
+    "frontend/src/features/membership/JoinButton.tsx": 1,
+    "frontend/src/features/membership/JoinRequestsPage.tsx": 2,
+    "frontend/src/features/membership/MembersPage.tsx": 2,
+    "frontend/src/features/membership/OwnershipInvitationsList.tsx": 2,
+    "frontend/src/features/membership/OwnershipPanel.tsx": 3,
+    "frontend/src/features/membership/RolesEditor.tsx": 1,
+    "frontend/src/features/notifications/NotificationsPage.tsx": 2,
+    "frontend/src/features/notifications/PreferencesForm.tsx": 1,
+    "frontend/src/features/people/PeoplePage.tsx": 3,
+    "frontend/src/features/profiles/BioForm.tsx": 1,
+    "frontend/src/features/profiles/ClubroomNameForm.tsx": 1,
+    "frontend/src/features/profiles/FollowListPage.tsx": 1,
+    "frontend/src/features/profiles/PictureCropDialog.tsx": 2,
+    "frontend/src/features/profiles/ProfileLinksEditor.tsx": 3,
+    "frontend/src/features/profiles/ProfileLookForm.tsx": 1,
+    "frontend/src/features/profiles/ProfilePage.tsx": 1,
+    "frontend/src/features/profiles/ProfilePictureForm.tsx": 1,
+    "frontend/src/features/reports/AdminReportsPage.tsx": 2,
+    "frontend/src/features/reports/ReportDialog.tsx": 1,
+    "frontend/src/features/spaces/SpaceSettings.tsx": 3,
+    "frontend/src/shared/chat/useChatScroll.tsx": 1
+   }
+  },
+  "PT-9": {
+   "kind": "pattern",
+   "level": "warn",
+   "total": 0,
+   "files": {}
+  },
+  "FC2-7": {
+   "kind": "pattern",
+   "level": "error",
+   "total": 10,
+   "files": {
+    "frontend/src/features/admin/AdminAppsPage.tsx": 1,
+    "frontend/src/features/admin/AdminClubsPage.tsx": 1,
+    "frontend/src/features/admin/ApprovalQueuePage.tsx": 1,
+    "frontend/src/features/admin/CampusGroupsPage.tsx": 2,
+    "frontend/src/features/admin/UsersPage.tsx": 5
+   }
+  },
+  "AX-LIST-SEP": {
+   "kind": "pattern",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "TOKENS": {
+   "kind": "pattern",
+   "level": "warn",
+   "total": 14,
+   "files": {
+    "frontend/src/features/admin/HealthPage.tsx": 2,
+    "frontend/src/features/admin/MergeAccountsPage.tsx": 1,
+    "frontend/src/features/auth/SessionEndedBanner.tsx": 1,
+    "frontend/src/features/community/CommunityPostCard.tsx": 1,
+    "frontend/src/features/developer/CreateTokenDialog.tsx": 1,
+    "frontend/src/features/membership/RolesEditor.tsx": 1,
+    "frontend/src/features/platform/ServiceState.tsx": 1,
+    "frontend/src/features/platform/StatusPage.tsx": 1,
+    "frontend/src/features/presence/PresenceDot.tsx": 3,
+    "frontend/src/features/presence/StatusMenuItems.tsx": 2
+   }
+  },
+  "ON-FILL": {
+   "kind": "pattern",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "TYPE-REM": {
+   "kind": "pattern",
+   "level": "error",
+   "total": 28,
+   "files": {
+    "frontend/src/app/settings/SettingsIndex.tsx": 1,
+    "frontend/src/app/settings/SettingsLayout.tsx": 1,
+    "frontend/src/features/admin/AdminLayout.tsx": 1,
+    "frontend/src/features/admin/CommunityRulesPage.tsx": 1,
+    "frontend/src/features/admin/OverviewPage.tsx": 1,
+    "frontend/src/features/auth/LoginPage.tsx": 1,
+    "frontend/src/features/calendar/CalendarList.tsx": 3,
+    "frontend/src/features/clubs/ClubAboutPage.tsx": 2,
+    "frontend/src/features/clubs/ClubHome.tsx": 3,
+    "frontend/src/features/clubs/ClubLayout.tsx": 1,
+    "frontend/src/features/clubs/CreateClubWizard.tsx": 1,
+    "frontend/src/features/conversations/ConversationAvatar.tsx": 1,
+    "frontend/src/features/home/HomePage.tsx": 7,
+    "frontend/src/features/media/MediaGallery.tsx": 1,
+    "frontend/src/shared/ui/EmptyState.tsx": 1,
+    "frontend/src/shared/ui/card.tsx": 1,
+    "web/app/global-error.tsx": 1
+   }
+  },
+  "W-1": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-2": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-3": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-4": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-5": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-6": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-7": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-8": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-9": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-10": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-11": {
+   "kind": "words",
+   "level": "warn",
+   "total": 2,
+   "files": {
+    "frontend/src/features/admin/AdminClubsPage.tsx": 1,
+    "frontend/src/shared/ui/StatusBadge.tsx": 1
+   }
+  },
+  "W-12": {
+   "kind": "words",
+   "level": "warn",
+   "total": 0,
+   "files": {}
+  },
+  "W-13": {
+   "kind": "words",
+   "level": "warn",
+   "total": 3,
+   "files": {
+    "frontend/src/features/discovery/PublicClubProfilePage.tsx": 1,
+    "frontend/src/features/membership/JoinButton.tsx": 1,
+    "frontend/src/features/support/commonQuestions.ts": 1
+   }
+  },
+  "W-14": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-15": {
+   "kind": "words",
+   "level": "warn",
+   "total": 4,
+   "files": {
+    "frontend/src/features/auth/ChooseNewPasswordGate.tsx": 1,
+    "frontend/src/features/auth/PasswordForm.tsx": 1,
+    "frontend/src/features/auth/PasswordResetPages.tsx": 1,
+    "frontend/src/features/auth/SignInMethodsCard.tsx": 1
+   }
+  },
+  "W-16": {
+   "kind": "words",
+   "level": "warn",
+   "total": 0,
+   "files": {}
+  },
+  "W-17": {
+   "kind": "words",
+   "level": "warn",
+   "total": 0,
+   "files": {}
+  },
+  "W-18": {
+   "kind": "words",
+   "level": "warn",
+   "total": 1,
+   "files": {
+    "web/app/(member)/settings/security/page.tsx": 1
+   }
+  },
+  "W-19": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-20": {
+   "kind": "words",
+   "level": "error",
+   "total": 0,
+   "files": {}
+  },
+  "W-21": {
+   "kind": "words",
+   "level": "warn",
+   "total": 0,
+   "files": {}
+  },
+  "W-22": {
+   "kind": "words",
+   "level": "warn",
+   "total": 6,
+   "files": {
+    "frontend/src/features/admin/UsersPage.tsx": 3,
+    "frontend/src/features/forum/Comments.tsx": 1,
+    "frontend/src/features/forum/PostCard.tsx": 1,
+    "frontend/src/features/membership/JoinRequestsPage.tsx": 1
+   }
+  },
+  "W-23": {
+   "kind": "words",
+   "level": "warn",
+   "total": 9,
+   "files": {
+    "frontend/src/features/admin/CampusGroupsPage.tsx": 1,
+    "frontend/src/features/groups/GroupPicker.tsx": 1,
+    "frontend/src/features/groups/GroupsSettings.tsx": 1,
+    "frontend/src/features/membership/LeaveDialog.tsx": 3,
+    "frontend/src/features/membership/MembersPage.tsx": 2,
+    "frontend/src/shared/api/errors.ts": 1
+   }
+  }
+ }
+}

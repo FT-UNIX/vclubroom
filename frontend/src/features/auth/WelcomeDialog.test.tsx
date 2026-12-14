@@ -26,4 +26,17 @@ describe("Welcome after a prepared account's first Login with 42 (E37-S02)", () 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/welcome-seen"));
   });
+
+  it("closes on a failed dismiss without marking the person confirmed (#432 review)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [] } as never);
+    vi.mocked(api.POST).mockRejectedValue(new Error("offline"));
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><TestRouter>
+      <WelcomeDialog me={{ id: "u1", login: "ana-club", displayName: "Ana Silva", welcomePending: true }} />
+    </TestRouter></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Welcome, Ana" })).toBeNull());
+    await waitFor(() => expect(api.POST).toHaveBeenCalledOnce());
+    expect(client.getQueryState(["me"])).toBeUndefined();                // nothing written: a guess stays a guess
+  });
 });

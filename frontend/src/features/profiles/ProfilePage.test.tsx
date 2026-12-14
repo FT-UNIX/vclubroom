@@ -31,6 +31,7 @@ describe("ProfilePage", () => {
 
     expect(await screen.findByRole("heading", { name: "Ada Lopes", level: 1 })).toBeTruthy();
     expect(screen.getByText("@ada")).toBeTruthy();
+    await waitFor(() => expect(document.title).toBe("Ada Lopes (@ada) · Clubroom"));            // R7F-21
     expect(screen.getByText(/· Here since/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "https://example.com" })).toBeTruthy();
     const links = within(screen.getByRole("region", { name: "Clubs" })).getAllByRole("link");

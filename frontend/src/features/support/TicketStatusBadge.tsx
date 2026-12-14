@@ -1,18 +1,16 @@
+import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
-import type { TicketStatus } from "./api";
+import type { Tone } from "./requestStatus";
 
-const LOOK: Record<TicketStatus, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
-  RECEIVED: { label: "Received", variant: "outline" },
-  OPEN: { label: "Open", variant: "secondary" },
-  IN_PROGRESS: { label: "In progress", variant: "default" },
-  WAITING_ON_REPORTER: { label: "Waiting for you", variant: "destructive" },
-  RESOLVED: { label: "Resolved", variant: "secondary" },
-  DECLINED: { label: "Won't do", variant: "outline" },
-  DUPLICATE: { label: "Duplicate", variant: "outline" },
+// HR-5: Waiting for you in the warning colour (the yellow fill until the --warning token lands), Done in success, the
+// rest neutral; the word is always there, so colour is never the only signal
+const TONE: Record<Tone, string> = {
+  warning: "",
+  success: "border-live-ink/50 text-live-ink",               // no fill: live-ink stays above 4.5:1 on the page and on hover
+  neutral: "",
 };
 
-/** What the team says about a ticket, in the reporter's words. */
-export function TicketStatusBadge({ status }: { status: TicketStatus }) {
-  const { label, variant } = LOOK[status];
-  return <Badge variant={variant}>{label}</Badge>;
+/** A request's status pill (HR-5). */
+export function TicketStatusBadge({ pill, tone }: { pill: string; tone: Tone }) {
+  return <Badge variant={tone === "warning" ? "default" : tone === "success" ? "outline" : "secondary"} className={cn(TONE[tone])}>{pill}</Badge>;
 }
