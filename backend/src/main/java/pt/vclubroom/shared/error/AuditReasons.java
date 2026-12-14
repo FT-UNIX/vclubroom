@@ -14,7 +14,7 @@ public final class AuditReasons {
     /** The reason, stripped; REASON_REQUIRED when there's none, REASON_TOO_LONG past {@link #MAX}. */
     public static String require(String reason) {
         if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+            throw new InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");   // F496-1
         }
         return limit(reason);
     }
@@ -27,7 +27,7 @@ public final class AuditReasons {
     private static String limit(String reason) {
         String r = reason.strip();
         if (r.length() > MAX) {
-            throw new InvalidRequestException("REASON_TOO_LONG", "Keep the reason to " + MAX + " characters.");
+            throw new InvalidRequestException("REASON_TOO_LONG", "Use " + MAX + " characters or fewer for the reason.");
         }
         return r;
     }

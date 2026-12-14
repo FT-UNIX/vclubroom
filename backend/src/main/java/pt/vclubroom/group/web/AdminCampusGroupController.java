@@ -66,7 +66,9 @@ class AdminCampusGroupController {
         String reason = pt.vclubroom.shared.error.AuditReasons.optional(request == null ? null : request.reason());
         CampusGroupService.Deleted deleted = groups.delete(groupId);
         java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
-        details.put("members", deleted.members());
+        // #496 NIT: a big group's whole list would make one huge audit row: the first 200 logins and how many there were
+        details.put("members", deleted.members().stream().limit(MEMBERS_LOGGED).toList());
+        details.put("memberCount", deleted.members().size());
         if (reason != null) {
             details.put("reason", reason);
         }
@@ -74,6 +76,9 @@ class AdminCampusGroupController {
     }
 
     record DeleteRequest(String reason) { }
+
+    /** How many of a deleted group's members its audit entry names. */
+    static final int MEMBERS_LOGGED = 200;
 
     @GetMapping("/{groupId}/members")
     List<GroupMemberView> members(@PathVariable("groupId") UUID groupId) {

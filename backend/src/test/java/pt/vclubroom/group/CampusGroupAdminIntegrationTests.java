@@ -94,10 +94,12 @@ class CampusGroupAdminIntegrationTests {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
         admin(delete("/api/admin/campus-groups/{id}", id), "{\"reason\":\"Merged into Mentors\"}").andExpect(status().isNoContent());
         assertThat(jdbc.queryForMap("""
-                select target_label, details->>'reason' as reason, details->'members'->>0 as member from audit.entries
+                select target_label, details->>'reason' as reason, details->'members'->>0 as member,
+                       details->>'memberCount' as count from audit.entries
                  where action = 'CAMPUS_GROUP_DELETED' and target_id = ?""", id))
             .containsEntry("target_label", name + " (2026)").containsEntry("reason", "Merged into Mentors")
-            .containsEntry("member", jdbc.queryForObject("select login from identity.users where id = ?", String.class, bea));
+            .containsEntry("member", jdbc.queryForObject("select login from identity.users where id = ?", String.class, bea))
+            .containsKey("count");
         mvc.perform(get("/api/campus-groups").with(user(ana, false))).andExpect(jsonPath("$[*].id", not(hasItem(id))));
     }
 
