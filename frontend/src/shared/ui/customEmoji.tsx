@@ -61,7 +61,7 @@ export function EmojiGlyph({ item, className }: { item: CustomEmojiItem; classNa
   const [active, setActive] = useState(false);
   const still = item.animated && item.posterUrl && !play && !active;
   return (
-    <img src={still ? item.posterUrl : item.url} alt={`:${item.name}:`} title={`:${item.name}:`} loading="lazy" draggable={false}
+    <img src={still ? item.posterUrl : item.url} alt={`:${isolate(item.name)}:`} title={`:${isolate(item.name)}:`} loading="lazy" draggable={false}
          className={cn("inline-block size-5 object-cover align-text-bottom", className)}
          onMouseEnter={() => setActive(true)} onMouseLeave={() => setActive(false)} onFocus={() => setActive(true)} onBlur={() => setActive(false)} />
   );

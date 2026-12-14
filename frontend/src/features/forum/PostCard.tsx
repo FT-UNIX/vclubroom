@@ -59,7 +59,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
           </p>
         ) : (
           <>
-            {post.title && <h3 className="text-lg font-semibold">{post.title}</h3>}
+            {post.title && <h3 dir="auto" className="text-lg font-semibold">{post.title}</h3>}
             {post.body && <Markdown onImage={onImage}>{post.body}</Markdown>}
             {!!post.media?.length && <MediaGallery media={post.media} viewer={viewer} />}
             {viewer.element}

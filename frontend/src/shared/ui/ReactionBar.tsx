@@ -167,7 +167,7 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
   const itemFor = (emoji: string) => set.items.find((e) => `:${e.name}:` === emoji);
   const cell = "flex size-9 items-center justify-center rounded-md outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
   const glyph = (item: CustomEmojiItem) => (
-    <button key={item.id} type="button" aria-label={`${verb} :${isolate(item.name)}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
+    <button key={item.id} type="button" aria-label={`${verb} :${isolate(item.name)}:`} onClick={() => onPick(`:${isolate(item.name)}:`)} className={cell}>
       <EmojiGlyph item={item} className="size-6" />
     </button>
   );

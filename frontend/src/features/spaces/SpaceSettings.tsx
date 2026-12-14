@@ -121,7 +121,7 @@ function SpaceCard({ clubId, space, sentence, first, last, onMove, onEdit, onCon
             <Button variant="ghost" size="icon-sm" aria-label={`Move ${isolate(space.name)} down`} disabled={last} onClick={() => onMove(1)}><ArrowDownIcon /></Button>
             <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
             <Button variant="outline" size="sm" onClick={() => onConfirm({
-              title: `Archive ${space.name}?`,
+              title: `Archive ${isolate(space.name)}?`,
               description: "It becomes read-only and leaves the sidebar. What was posted stays readable for those who could read it.",
               label: "Archive space",
               action: "archive the space",
@@ -169,7 +169,7 @@ function Channels({ clubId, space, onConfirm }: { clubId: string; space: Space; 
                           onClick={() => update.mutate({ channelId: channel.id ?? "", position: (channel.position ?? 0) + 1 }, { onError: fail })}><ArrowDownIcon /></Button>
                   <Button variant="ghost" size="sm" onClick={() => setRenaming(channel)}>Rename</Button>
                   <Button variant="outline" size="sm" onClick={() => onConfirm({
-                    title: `Archive #${channel.name}?`,
+                    title: `Archive #${isolate(channel.name)}?`,
                     description: "It becomes read-only and leaves the sidebar.",
                     label: "Archive channel",
                     action: "archive the channel",

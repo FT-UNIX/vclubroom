@@ -15,6 +15,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { useShortScreen } from "@/shared/lib/visualViewport";
+import { isolate } from "@/shared/lib/bidi";
 
 // A topic's chat (the whole chat thread) loads when Chat is first picked: Posts is the view Community opens on, and the
 // page stays within its size budget (E43-S15)
@@ -86,7 +87,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
       {/* One room per topic (#951): its live messages and draft stay its own */}
       {inRoom ? <Suspense fallback={<Skeleton className="h-64" />}><CommunityRoom key={current.slug} topic={current} /></Suspense> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
-                         placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
+                         placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (

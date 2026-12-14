@@ -114,7 +114,7 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
 
   function remove(userId: string, name?: string) {
     undo.run(userId, { action: "remove them from the group",
-      message: `${name} removed from ${group.name}.`,
+      message: `${name} removed from ${isolate(group.name)}.`,
       commit: () => membership.mutateAsync({ userId, add: false }),
     });
   }
@@ -134,7 +134,7 @@ function GroupMembers({ clubId, group }: { clubId: string; group: ClubGroup }) {
           ))}
         </ul>
       )}
-      <UserPicker clubId={clubId} includeOwners label={`Add a member to ${group.name}`} value={null}
+      <UserPicker clubId={clubId} includeOwners label={`Add a member to ${isolate(group.name)}`} value={null}
                   onChange={(picked) => { if (picked?.id) add(picked.id, picked.displayName); }} />
     </div>
   );
@@ -144,7 +144,7 @@ function DeleteGroupDialog({ clubId, group, onClose }: { clubId: string; group: 
   const remove = useDeleteGroup(clubId);
   const shown = useLastNonNull(group);                         // keeps its name while the dialog fades out
   return (
-    <ConfirmDialog action="delete the group" open={group !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
+    <ConfirmDialog action="delete the group" open={group !== null} onClose={onClose} title={`Delete ${isolate(shown?.name)}?`}
                    description="Spaces open only to this group close for its members, until you choose another audience in Settings › Spaces."
                    confirmLabel="Delete group" busyLabel="Deleting…"
                    onConfirm={() => remove.mutateAsync(group?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />

@@ -3,6 +3,7 @@ import { useCommunityRules } from "@/features/platform";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Input } from "@/shared/ui/input";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * The rules a removal cites (MO-2), exactly as /rules numbers and names them: its "## 9. No spam, scams or piracy"
@@ -62,7 +63,7 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
                    reason={{ label: "Note for them (optional)", required: false, placeholder: "Anything they should know" }}
                    onConfirm={(note) => {
                      const cited = rules.find((r) => String(r.number) === rule);
-                     const reason = rule === OTHER ? other.trim() : cited ? `Rule ${cited.number}: ${cited.name}` : "";
+                     const reason = rule === OTHER ? other.trim() : cited ? `Rule ${cited.number}: ${isolate(cited.name)}` : "";
                      if (!reason) return Promise.reject(new Error("Choose the rule it broke."));      // validate stops this first
                      return onConfirm({ reason, note: note || undefined }).then(() => { setRule(null); setOther(""); });
                    }}>
@@ -70,7 +71,7 @@ export function RemoveWithReasonDialog({ open, onClose, title, description, conf
                      id={rulesId} aria-invalid={ruleMissing || undefined} aria-describedby={ruleMissing ? `${rulesId}-missing` : undefined}
                      groupClassName="[@media(min-height:500px)]:max-h-56 [@media(min-height:500px)]:overflow-y-auto">
         {/* F368-3: on a short screen (a phone sideways) only the dialog scrolls, never a list inside it */}
-        {rules.map((r) => <RadioOption key={r.number} value={String(r.number)} label={`${r.number}. ${r.name}`} />)}
+        {rules.map((r) => <RadioOption key={r.number} value={String(r.number)} label={`${r.number}. ${isolate(r.name)}`} />)}
         <RadioOption value={OTHER} label="Something else" />
       </RadioFieldset>
       {ruleMissing && <p id={`${rulesId}-missing`} role="alert" className="text-sm text-destructive-ink">Choose the rule it broke.</p>}

@@ -45,7 +45,7 @@ export function AdminAppsPage() {
         </ul>
       ))}
       <ConfirmDialog action={verifying?.trusted ? "mark the app verified" : "remove Verified"} open={verifying !== null} tone="default" withReason
-                     title={verifying?.trusted ? `Mark ${verifying.name} as Verified?` : `Remove Verified from ${verifying?.name}?`}
+                     title={verifying?.trusted ? `Mark ${isolate(verifying.name)} as Verified?` : `Remove Verified from ${isolate(verifying?.name)}?`}
                      description={verifying?.trusted
                        ? "Verified only shows people that admins checked this app. It doesn't share anything more."
                        : "People no longer see the Verified mark when it asks for access."}

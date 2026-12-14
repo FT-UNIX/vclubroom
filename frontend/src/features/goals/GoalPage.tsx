@@ -58,7 +58,7 @@ export function GoalPage() {
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Goals
       </BackLink>
       <header className="space-y-2">
-        <h2 className="text-2xl font-semibold">{goal.title}</h2>
+        <h2 dir="auto" className="text-2xl font-semibold">{goal.title}</h2>
         <p className="text-sm text-muted-foreground">
           {goal.kind === "MILESTONES" ? "Milestones" : goal.kind === "CHALLENGE" ? (goal.cadence === "WEEKLY" ? "Weekly challenge" : "Daily challenge") : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
           {goal.ended && " · Ended"}
@@ -147,7 +147,7 @@ export function GoalPage() {
           <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
-      <ConfirmDialog action="delete the goal" open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
+      <ConfirmDialog action="delete the goal" open={deleting} title={`Delete "${isolate(goal.title)}"?`} description="Its items and everyone's progress go too. This can't be undone."
                      confirmLabel="Delete" onClose={() => setDeleting(false)}
                      onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />
     </div>

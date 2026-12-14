@@ -74,7 +74,7 @@ export function RolesEditor() {
                   </span>
                 </CardTitle>
                 {atMyLevel(role) ? (
-                  <p className="text-sm text-muted-foreground">{role.name} has every power you have, so only an owner can change it.</p>
+                  <p className="text-sm text-muted-foreground"><bdi>{role.name}</bdi> has every power you have, so only an owner can change it.</p>
                 ) : !role.owner && (
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
@@ -199,7 +199,7 @@ function DeleteRoleDialog({ clubId, role, onClose }: { clubId: string; role: Clu
   const remove = useDeleteRole(clubId);
   const shown = useLastNonNull(role);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose} title={`Delete ${shown?.name}?`}
+    <ConfirmDialog action="delete the role" open={role !== null} onClose={onClose} title={`Delete ${isolate(shown?.name)}?`}
                    description={shown?.memberCount ? `${shown.memberCount} ${shown.memberCount === 1 ? "member loses" : "members lose"} it, and what it allowed.` : "Nobody holds it."}
                    confirmLabel="Delete role" busyLabel="Deleting…"
                    onConfirm={() => remove.mutateAsync(role?.id ?? "").then(() => { toast.success(`${isolate(shown?.name)} deleted.`); })} />

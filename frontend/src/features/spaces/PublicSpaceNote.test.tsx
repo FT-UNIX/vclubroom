@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TestRouter } from "@/shared/navigation/testing";
 import { PublicSpaceNote } from "./PublicSpaceNote";
+import { wholeText } from "@/shared/ui/wholeText";
 
 const state = vi.hoisted(() => ({ membership: {} as { member?: boolean; owner?: boolean; permissions?: string[] } }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "u1" } }) }));
@@ -31,7 +32,7 @@ describe("a space anyone can read (#1341, OW-2)", () => {
   it("tells a visitor they're reading as one, with Join; a member who can't change it sees nothing", async () => {
     state.membership = { member: false };
     note();
-    expect(await screen.findByText("You're reading as a visitor. Join Robot Lab to write here.")).toBeTruthy();
+    expect(await screen.findByText(wholeText("You're reading as a visitor. Join Robot Lab to write here."))).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join club" })).toBeTruthy();
     cleanup();
     state.membership = { member: true, permissions: [] };

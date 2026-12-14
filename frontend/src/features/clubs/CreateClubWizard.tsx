@@ -79,7 +79,7 @@ export function CreateClubWizard() {
         icon={CircleCheckIcon}
         title="Request sent"
         titleId="request-sent-title"
-        description={`${submitted.name} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
+        description={`${isolate(submitted.name)} is waiting for an admin's approval. Until then only you and the admins can see it. You'll get a notice when an admin decides. Follow it in My requests below.`}
         action={
           <div className="flex flex-col items-center gap-3">
             <StatusBadge status={submitted.status as ClubStatus} />

@@ -130,7 +130,7 @@ function RestoreDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const restore = useRestoreClub();
   const shown = useLastNonNull(club);
   return (
-    <ConfirmDialog action="restore the club" open={club !== null} onClose={onClose} title={`Restore ${shown?.name}?`}
+    <ConfirmDialog action="restore the club" open={club !== null} onClose={onClose} title={`Restore ${isolate(shown?.name)}?`}
                    description="It opens again as it was, with the same owners and the same era. Events cancelled by the archive stay cancelled."
                    confirmLabel="Restore club" busyLabel="Restoring…" withReason
                    onConfirm={(reason) => restore.mutateAsync({ clubId: club?.id ?? "", reason: reason ?? "" }).then(() => { toast.success(`${isolate(shown?.name)} is open again.`); })} />
@@ -142,7 +142,7 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
   const { data: preview } = useArchivePreview(club?.id);
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog action="archive the club" open={club !== null} onClose={onClose} title={`Archive ${shown?.name}?`}
+    <ConfirmDialog action="archive the club" open={club !== null} onClose={onClose} title={`Archive ${isolate(shown?.name)}?`}
                    // CM2-7 (#1206): who hears about it, with the server's counts once they're in
                    description={`Its current era ends. Everything stays readable, but nothing new can be posted, and nobody can join. ${archiveConsequences(preview)}`}
                    reason={{ label: "Reason", hint: "Shown on the club page.", required: true }}
@@ -189,7 +189,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
     <Dialog open={club !== null} onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Find an owner for {club?.name}</DialogTitle>
+          <DialogTitle>Find an owner for <bdi>{club?.name}</bdi></DialogTitle>
           <DialogDescription>
             Nobody owns this club, so nobody can manage it. Pick one of its members (a moderator is a good choice). They
             become an owner straight away, and the change goes in the audit log.
@@ -197,7 +197,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         </DialogHeader>
         {club?.id && <UserPicker label="Search the club's members" clubId={club.id} includeOwners value={person} onChange={setPerson} />}
         {person && (
-          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and {club?.name}'s owners are told.</p>
+          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and <bdi>{club?.name}</bdi>'s owners are told.</p>
         )}
         <Field>
           <FieldLabel htmlFor="owner-reason">{AUDIT_REASON.label} (required)</FieldLabel>

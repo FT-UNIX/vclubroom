@@ -154,7 +154,7 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   const shown = useLastNonNull(member);
   const club = clubName ?? "the club";
   return (
-    <RemoveWithReasonDialog action={`remove and block ${shown?.displayName ?? "them"}`} open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
+    <RemoveWithReasonDialog action={`remove and block ${isolate(shown?.displayName ?? "them")}`} open={member !== null} onClose={onClose} title={`Remove and block ${isolate(shown?.displayName)}?`}
                    description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
@@ -190,8 +190,8 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   const first = (shown?.displayName ?? shown?.login ?? "They").split(" ")[0];
   const close = () => { setWhy(null); setMissing(false); onClose(); };
   return (
-    <ConfirmDialog action={`remove ${shown?.displayName ?? "them"}`} open={member !== null} onClose={close} tone="danger"
-                   title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`} description="What they posted stays."
+    <ConfirmDialog action={`remove ${isolate(shown?.displayName ?? "them")}`} open={member !== null} onClose={close} tone="danger"
+                   title={`Remove ${isolate(shown?.displayName)} from ${clubName ?? "the club"}?`} description="What they posted stays."
                    confirmLabel="Remove" busyLabel="Removing…"
                    validate={() => {
                      if (chosen) return true;
@@ -273,7 +273,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Roles of {member.displayName}</DialogTitle>
+          <DialogTitle>Roles of <bdi>{member.displayName}</bdi></DialogTitle>
           <DialogDescription>Everyone is a Member; owners are made in Settings › Ownership.</DialogDescription>
         </DialogHeader>
         {custom.length === 0

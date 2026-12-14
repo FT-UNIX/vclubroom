@@ -57,7 +57,7 @@ export function ChannelPage() {
   if (!listed && notice.data) {
     return (
       <EmptyState icon={ArchiveIcon} title="This channel was archived"
-                  description={`${notice.data.name} in ${notice.data.spaceName}${club.name ? `, ${club.name}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
+                  description={`${isolate(notice.data.name)} in ${notice.data.spaceName}${club.name ? `, ${isolate(club.name)}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
                   action={club.slug && <Link to={`/c/${club.slug}`} className={buttonVariants({ variant: "outline" })}>Open the club</Link>} />
     );
   }

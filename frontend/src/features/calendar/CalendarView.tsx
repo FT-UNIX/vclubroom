@@ -11,6 +11,7 @@ import { useThemeStore } from "@/shared/lib/theme";
 import { useNavigate } from "@/shared/navigation";
 import type { CalendarItem, CalendarRange } from "./api";
 import "./calendar.css";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * The Month and Week grids (08-frontend §11.3, PT-15), loaded only when one is picked (E43-S15): the List view is
@@ -81,7 +82,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
       ) : true)}
       eventDidMount={({ el, event }) => {
         const span = event.extendedProps?.span as string | undefined;
-        if (span) { el.title = `${event.title}, ${span}`; el.setAttribute("aria-label", `${event.title}, ${span}`); }
+        if (span) { el.title = `${isolate(event.title)}, ${span}`; el.setAttribute("aria-label", `${isolate(event.title)}, ${span}`); }
       }}
       dayHeaderContent={(info) => (info.view.type === "timeGridWeek" ? (
         <><span className={info.isToday ? "today-weekday" : undefined}>{info.weekdayText}</span>{" "}

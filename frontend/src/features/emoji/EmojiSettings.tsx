@@ -74,7 +74,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
         </ul>
       ))}
       <p className="text-xs text-muted-foreground">{emoji.length} of {max} used.</p>
-      <ConfirmDialog action="remove the emoji" open={!!removing} title={`Remove :${removing?.name ?? ""}:?`} confirmLabel="Remove"
+      <ConfirmDialog action="remove the emoji" open={!!removing} title={`Remove :${isolate(removing?.name ?? "")}:?`} confirmLabel="Remove"
                      description="Where it was used, its name shows instead."
                      onClose={() => setRemoving(null)}
                      onConfirm={() => remove.mutateAsync(removing?.id ?? "").then(() => toast.success("Emoji removed."))} />

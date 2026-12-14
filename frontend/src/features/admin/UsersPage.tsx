@@ -169,23 +169,23 @@ export function UsersPage() {
                         <Link to={`/admin/people/${user.id}/merge`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Merge an account in</Link>
                       )}
                       <Button variant="ghost" size="sm" onClick={() => setConfirm({
-                        title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
+                        title: `Revoke ${isolate(user.displayName ?? user.login)}'s tokens?`,
                         description: "Every personal access token they made stops working at once. Their scripts and apps need new ones.",
                         label: "Revoke tokens",
                         action: "revoke the tokens",
                         withReason: true,
-                        done: `${user.displayName ?? user.login}'s tokens are revoked.`,
+                        done: `${isolate(user.displayName ?? user.login)}'s tokens are revoked.`,
                         run: (reason) => revokeTokens.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                       })}>Revoke tokens</Button>
                       {user.twoFactorEnabled && user.role !== "ADMIN" && (
                         <Button variant="ghost" size="sm" onClick={() => setConfirm({
-                          title: `Reset ${user.displayName ?? user.login}'s second factor?`,
+                          title: `Reset ${isolate(user.displayName ?? user.login)}'s second factor?`,
                           description: "Their authenticator app and recovery codes stop working, and they log in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
                             + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
                           label: "Reset second factor",
                           action: "reset the second factor",
                           withReason: true,
-                          done: `${user.displayName ?? user.login}'s second factor is reset.`,
+                          done: `${isolate(user.displayName ?? user.login)}'s second factor is reset.`,
                           known: { ADMIN_ACCOUNT: `${firstName(user)} is an admin, so their two-factor can only be reset by Clubroom's owner.` },
                           run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                         })}>Reset second factor</Button>
@@ -373,7 +373,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
+          <DialogTitle>Prepare <bdi>{user.displayName}</bdi> for 42</DialogTitle>
           <DialogDescription>When they first log in with 42 as that login, they land in this account and it's linked. Leave it empty to stop waiting.</DialogDescription>
         </DialogHeader>
         <Field>
@@ -455,7 +455,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
       <DialogContent>
         <DialogHeader>
           {/* RA-1 (#496) */}
-          <DialogTitle>Reset {user.displayName}'s password?</DialogTitle>
+          <DialogTitle>Reset <bdi>{user.displayName}</bdi>'s password?</DialogTitle>
           <DialogDescription>
             They're logged out everywhere, and they log in with the temporary password you give them. {(user.displayName ?? user.login ?? "They").split(" ")[0]} gets an email.
           </DialogDescription>

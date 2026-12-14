@@ -176,7 +176,7 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
           <CrownIcon /> Step down as owner
         </Button>
       </CardContent>
-      <ConfirmDialog action="step down" open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${club.name}?`}
+      <ConfirmDialog action="step down" open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${isolate(club.name)}?`}
                      description="To become an owner again, another owner has to invite you."
                      confirmLabel="Step down" busyLabel="Stepping down…" onConfirm={confirm} />
     </Card>

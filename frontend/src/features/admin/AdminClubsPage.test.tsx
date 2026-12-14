@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { AdminClubsPage } from "./AdminClubsPage";
+import { wholeText } from "@/shared/ui/wholeText";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -56,7 +57,7 @@ describe("AdminClubsPage", () => {
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search the club's members" }), { target: { value: "ana" } });
     fireEvent.click(await within(dialog).findByRole("button", { name: /Ana Silva/ }));
-    expect(within(dialog).getByText("They get every power in the club. Ana and Chess Club's owners are told.")).toBeTruthy();
+    expect(within(dialog).getByText(wholeText("They get every power in the club. Ana and Chess Club's owners are told."))).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Make owner" }));
     expect(await within(dialog).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();

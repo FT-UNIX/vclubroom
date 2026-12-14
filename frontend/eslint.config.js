@@ -72,19 +72,67 @@ const BIDI = [{
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       },
 {
-        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       },
 {
-        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       },
 {
-        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       },
 {
-        selector: "JSXAttribute[name.name='aria-label'] TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > ConditionalExpression > TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > ConditionalExpression > TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > ConditionalExpression > TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "JSXAttribute:not([name.name=/^(to|key|id|href|src|className|htmlFor|aria-labelledby|aria-describedby|aria-controls|data-.+)$/]) > JSXExpressionContainer > ConditionalExpression > TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name=/^(message|action)$/] > TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name=/^(message|action)$/] > TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name=/^(message|action)$/] > TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name=/^(message|action)$/] > TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name='known'] > ObjectExpression > Property > TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name='known'] > ObjectExpression > Property > TemplateLiteral > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name='known'] > ObjectExpression > Property > TemplateLiteral > LogicalExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
+        message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "Property[key.name='known'] > ObjectExpression > Property > TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       }];
 
