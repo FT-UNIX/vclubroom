@@ -63,6 +63,10 @@ class FirstPartyClientIntegrationTests {
     }
 
     @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository sessions;   // #1188: proofs live in real sessions
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -89,7 +93,7 @@ class FirstPartyClientIntegrationTests {
             .andExpect(jsonPath("$.ownerName").value("Clubroom"))
             .andExpect(jsonPath("$.scopes").value(contains("uc-os:connect")));
 
-        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", "uc-os").param("state", query(consentPage, "state"))
+        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", "uc-os").param("state", query(consentPage, "state"))
                 .param("scope", "uc-os:connect").with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.redirectUri");
         assertThat(back).startsWith(CALLBACK + "?code=");

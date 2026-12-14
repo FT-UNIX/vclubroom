@@ -251,6 +251,10 @@
    "text": "Use 1,000 characters or fewer.",
    "spec": "failure-copy.md#Server"
   },
+  "COMMUNITY_THREAD_CLOSED": {
+   "text": "This post isn't available, so its thread takes no new replies.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "COMMUNITY_TOO_MANY_IMAGES": {
    "text": "A post can have up to {n} pictures.",
    "spec": "failure-copy.md#FC2-3",
@@ -882,6 +886,36 @@
    "text": "Your picture changed on another device.",
    "spec": "failure-copy.md#Java's"
   },
+  "POLICY_CHANGED_SINCE": {
+   "text": "Someone published a new version since you opened this. Copy your text, then reload.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "POLICY_CHANGE_WAITING": {
+   "text": "Version 4 is waiting to take effect. Cancel it first, or wait until {date}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "date"
+   ]
+  },
+  "POLICY_DATE_TOO_SOON": {
+   "text": "Changes to the privacy policy need 14 days' notice. Pick {date} or later.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "date"
+   ]
+  },
+  "POLICY_KIND_REQUIRED": {
+   "text": "Choose whether this is a small fix or a change people should know about.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "POLICY_SUMMARY_REQUIRED": {
+   "text": "Say what changed, so people know.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "POLICY_TOO_LONG": {
+   "text": "Use 20,000 characters or fewer. You're 120 over.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "POST_DELETED": {
    "text": "This comment was deleted.",
    "spec": "failure-copy.md#FC2-3"
@@ -923,6 +957,10 @@
   },
   "PUSH_UNAVAILABLE": {
    "text": "Phone notifications aren't available on Clubroom yet.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "QUIET_HOURS_INVALID": {
+   "text": "Pick a start and an end, like 23:00 and 08:00. They can't be the same time.",
    "spec": "failure-copy.md#FC2-3"
   },
   "RATE_LIMITED": {
@@ -1187,6 +1225,10 @@
    "vars": [
     "thing"
    ]
+  },
+  "TIME_ZONE_UNKNOWN": {
+   "text": "We don't know that time zone. Pick one from the list.",
+   "spec": "failure-copy.md#FC2-3"
   },
   "TOKEN": {
    "text": "isn't available",
@@ -1453,6 +1495,41 @@
    ],
    "vars": [
     "club"
+   ]
+  },
+  "audit.ACCOUNT_DISABLED": {
+   "text": "Account disabled",
+   "spec": "admin-console.md#AC-12",
+   "where": [
+    "frontend/src/features/admin/AuditLogPage.tsx"
+   ]
+  },
+  "audit.ACCOUNT_ENABLED": {
+   "text": "Account enabled",
+   "spec": "admin-console.md#AC-12",
+   "where": [
+    "frontend/src/features/admin/AuditLogPage.tsx"
+   ]
+  },
+  "audit.ADMIN_GRANTED": {
+   "text": "Made an admin",
+   "spec": "admin-console.md#AC-12",
+   "where": [
+    "frontend/src/features/admin/AuditLogPage.tsx"
+   ]
+  },
+  "audit.ADMIN_REMOVED": {
+   "text": "Admin rights removed",
+   "spec": "admin-console.md#AC-12",
+   "where": [
+    "frontend/src/features/admin/AuditLogPage.tsx"
+   ]
+  },
+  "audit.ADMIN_REMOVED.withDisable": {
+   "text": "Admin rights removed, account disabled",
+   "spec": "admin-console.md#AC-12",
+   "where": [
+    "frontend/src/features/admin/AuditLogPage.tsx"
    ]
   },
   "club.unavailable": {

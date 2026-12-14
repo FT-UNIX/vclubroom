@@ -58,6 +58,10 @@ class OAuthFlowIntegrationTests {
     private static final String CALLBACK = "https://app.example/callback";
 
     @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository sessions;   // #1188: proofs live in real sessions
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -190,7 +194,7 @@ class OAuthFlowIntegrationTests {
                 .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256").with(user(ada.id(), false)))
             .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
 
-        mvc.perform(post("/oauth2/authorize").param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
+        mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
                 .param("scope", "forum:read").with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.redirectUri").value(startsWith(callback + "?code=")));
@@ -203,7 +207,7 @@ class OAuthFlowIntegrationTests {
         String consentPage = mvc.perform(authorize(app.app().clientId(), "forum:read", verifier()).with(user(ada.id(), false)))
             .andReturn().getResponse().getRedirectedUrl();
 
-        mvc.perform(post("/oauth2/authorize").param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
+        mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
                 .with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))                // no scope: Cancel
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.redirectUri").value(startsWith(CALLBACK + "?error=access_denied")))
@@ -300,12 +304,43 @@ class OAuthFlowIntegrationTests {
     }
 
     /** Answers as the SPA's consent page does, asking for JSON; returns the code the app receives. */
+    /** #1188-1: allowing an app needs a proof from the last 10 minutes; refusing doesn't. */
+    @Test
+    void allowingAnAppNeedsAFreshProof() throws Exception {
+        User ada = account("Ada");
+        RegisteredApp app = apps.register(account("Owner").id(), new AppDetails("Fresh", null, null, List.of(CALLBACK)), false);
+        String clientId = app.app().clientId();
+        String consentPage = mvc.perform(authorize(clientId, "forum:read", verifier()).with(user(ada.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        var stale = post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))
+            .param("scope", "forum:read").with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON);
+        mvc.perform(stale).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))   // the review:
+                .param("scope", "forum:read").with(user(ada.id(), false)).accept(MediaType.TEXT_HTML))                  // any Accept
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(stale.cookie(pt.vclubroom.TestRequests.proven(sessions,
+                java.time.Instant.now().minus(java.time.Duration.ofMinutes(11)))))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(post(java.net.URI.create("/oauth2/%61uthorize"))                     // the code review: an encoded path
+                .param("client_id", clientId).param("state", query(consentPage, "state")).param("scope", "forum:read")
+                .with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))       // is checked as the real one
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        consent(clientId, query(consentPage, "state"), ada, "forum:read");                // confirmed just now: allowed
+
+        User bo = account("Bo");
+        String again = mvc.perform(authorize(clientId, "forum:read", verifier()).with(user(bo.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        mvc.perform(post("/oauth2/authorize").param("client_id", clientId).param("state", query(again, "state"))   // refusing
+                .with(user(bo.id(), false)).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk());
+    }
+
     private String consent(String clientId, String state, User who, String... scopes) throws Exception {
         return consent(clientId, state, user(who.id(), false), scopes);
     }
 
     private String consent(String clientId, String state, RequestPostProcessor who, String... scopes) throws Exception {
-        var request = post("/oauth2/authorize").param("client_id", clientId).param("state", state).with(who)
+        var request = post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", clientId).param("state", state).with(who)
             .accept(MediaType.APPLICATION_JSON);
         for (String scope : scopes) {
             request.param("scope", scope);
