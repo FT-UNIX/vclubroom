@@ -111,6 +111,10 @@ export function SupportPage() {
       <div className="max-w-3xl space-y-8">
         {/* HR-2: Your requests jumps above Common questions while one needs me */}
         {urgent ? <><YourRequests /><CommonQuestions /><AskUs /></> : <><CommonQuestions /><AskUs /><YourRequests /></>}
+        {/* #1593: the privacy page, from where people ask about their data */}
+        <p className="text-sm text-muted-foreground">
+          How Clubroom handles your data: <Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link>
+        </p>
       </div>
     </>
   );

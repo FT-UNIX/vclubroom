@@ -14,6 +14,7 @@ import { toastError } from "@/shared/ui/toastError";
 import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
+import { personName } from "@/shared/lib/bidi";
 
 /**
  * RQ-1 (#1448): someone else decided the report first, or it's about me. The server's words (approved with the ticket),
@@ -57,16 +58,16 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
             <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
             <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>
             <span className="text-muted-foreground">
-              by {r.targetAuthor?.displayName ?? "someone"}{r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
+              by <bdi>{personName(r.targetAuthor)}</bdi>{r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
             </span>
           </p>
           {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
-            <img src={r.pictureUrl} alt={`Reported picture of ${r.targetAuthor?.displayName ?? "someone"}`}
+            <img src={r.pictureUrl} alt={`Reported picture of ${personName(r.targetAuthor)}`}
                  className="size-24 rounded-full border object-cover" />
           )}
           {r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
-            : r.excerpt && <blockquote className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
-          {r.details && <p className="text-muted-foreground">“{r.details}”</p>}
+            : r.excerpt && <blockquote dir="auto" className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
+          {r.details && <p className="text-muted-foreground">“<bdi>{r.details}</bdi>”</p>}
           <div className="flex flex-wrap gap-2">
             {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}
             <Button size="sm" variant="outline" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", false); }}>Dismiss</Button>

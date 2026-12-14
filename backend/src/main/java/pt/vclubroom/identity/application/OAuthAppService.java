@@ -58,6 +58,7 @@ public class OAuthAppService {
     @Transactional
     public RegisteredApp register(UUID ownerId, AppDetails details, boolean confidential) {
         AppDetails valid = validate(details);
+        reserveName(valid.name(), false);                   // a new app isn't Verified yet
         Integer owned = jdbc.queryForObject("select count(*) from identity.oauth_apps where owner_id = ?", Integer.class, ownerId);
         if (owned != null && owned >= MAX_APPS) {
             throw new BusinessRuleException("APP_LIMIT_REACHED", "You already have " + MAX_APPS + " apps. Delete one to register another.");
@@ -107,6 +108,8 @@ public class OAuthAppService {
     public AppView update(UUID ownerId, String appId, AppDetails details) {
         AppDetails valid = validate(details);
         RegisteredClient client = owned(ownerId, appId);
+        reserveName(valid.name(), Boolean.TRUE.equals(jdbc.queryForObject(
+            "select trusted from identity.oauth_apps where id = ?", Boolean.class, appId)));
         clients.save(RegisteredClient.from(client)
             .clientName(valid.name())
             .redirectUris(uris -> {
@@ -183,10 +186,60 @@ public class OAuthAppService {
         return view(appId).orElseThrow();
     }
 
+    /** "42" as a token of its own or starting the name ("42 Intra", "42Intra"), on the name before digits are folded. */
+    private static final java.util.regex.Pattern RESERVED_42 = java.util.regex.Pattern.compile("^42|(?<![0-9\\p{L}])42(?![0-9])");
+
+    /** The code review on #581: letters that pass for Latin ones in a name (Cyrillic, digits), folded before the check. */
+    private static final java.util.Map<Integer, Character> LOOK_ALIKES = java.util.Map.ofEntries(
+        java.util.Map.entry((int) '0', 'o'), java.util.Map.entry((int) '1', 'l'), java.util.Map.entry((int) '|', 'l'),
+        java.util.Map.entry(0x430, 'a'), java.util.Map.entry(0x432, 'b'), java.util.Map.entry(0x441, 'c'),
+        java.util.Map.entry(0x501, 'd'), java.util.Map.entry(0x435, 'e'), java.util.Map.entry(0x43D, 'h'),
+        java.util.Map.entry(0x456, 'i'), java.util.Map.entry(0x458, 'j'), java.util.Map.entry(0x43A, 'k'),
+        java.util.Map.entry(0x4CF, 'l'), java.util.Map.entry(0x43C, 'm'), java.util.Map.entry(0x43E, 'o'),
+        java.util.Map.entry(0x440, 'p'), java.util.Map.entry(0x455, 's'), java.util.Map.entry(0x442, 't'),
+        java.util.Map.entry(0x443, 'y'), java.util.Map.entry(0x445, 'x'), java.util.Map.entry(0x3BF, 'o'),
+        java.util.Map.entry(0x3B9, 'i'), java.util.Map.entry(0x3BD, 'v'));
+
+    /** NFKC, without format and zero-width characters, lower case. */
+    static String plain(String name) {
+        return java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC)
+            .replaceAll("[\\p{Cf}\\p{Cc}\\x{200B}-\\x{200D}\\x{2060}\\x{FEFF}]", "").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** {@link #plain}, with look-alikes folded: what a reader would take the name for ("C1ubroom", "Сlubroom"). */
+    static String folded(String name) {
+        String n = plain(name);
+        StringBuilder out = new StringBuilder(n.length());
+        n.codePoints().forEach(c -> {
+            Character latin = LOOK_ALIKES.get(c);
+            if (latin != null) {
+                out.append(latin.charValue());
+            } else {
+                out.appendCodePoint(c);
+            }
+        });
+        return out.toString();
+    }
+
+    /**
+     * DV-37 (#1026): "Clubroom" and "42" in an app's name make it look first-party ("Clubroom Team", "42 Intra") on the
+     * consent page, so only apps Clubroom admins checked (Verified) may use them.
+     */
+    private static void reserveName(String name, boolean verified) {
+        if (!verified && (folded(name).contains("clubroom") || RESERVED_42.matcher(plain(name)).find())) {
+            throw new InvalidRequestException("APP_NAME_RESERVED",
+                "Only apps Clubroom admins have checked can use “Clubroom” or “42” in their name. Pick another name.");
+        }
+    }
+
     private static AppDetails validate(AppDetails d) {
         String name = d.name() == null ? "" : d.name().strip();
         if (name.isEmpty() || name.length() > 80) {
             throw new InvalidRequestException("APP_NAME_INVALID", "Give the app a name of up to 80 characters.");
+        }
+        if (name.codePoints().anyMatch(c -> Character.getType(c) == Character.CONTROL || Character.getType(c) == Character.FORMAT)) {
+            // the code review on #581: no bidi or zero-width characters to disguise a name (words for the design lead)
+            throw new InvalidRequestException("APP_NAME_INVALID", "An app's name can't have invisible or control characters.");
         }
         String description = d.description() == null || d.description().isBlank() ? null : d.description().strip();
         if (description != null && description.length() > 500) {

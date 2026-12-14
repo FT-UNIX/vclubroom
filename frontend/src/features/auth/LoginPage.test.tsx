@@ -86,6 +86,18 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("link", { name: "Can't log in?" })).toBeNull();
   });
 
+  it("says Clubroom was updated only to someone whose old login the cut ended (RD-2, AN-1)", () => {
+    renderLogin("/login?ended=update");
+    expect(screen.getByText("We've updated Clubroom. Log in again to carry on.")).toBeTruthy();
+    cleanup();
+    renderLogin("/login?ended=1");
+    expect(screen.getByText("Your session ended. Log in again to carry on.")).toBeTruthy();
+    expect(screen.queryByText(/We've updated Clubroom/)).toBeNull();
+    cleanup();
+    renderLogin("/login");
+    expect(screen.queryByText(/We've updated Clubroom|Your session ended/)).toBeNull();      // a normal visit says nothing
+  });
+
   it("shows only the Piscine notice, even with another reason in the address", () => {
     renderLogin("/login?failure=piscine&error=unavailable");
     expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);   // F408-3's stays empty

@@ -56,7 +56,7 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection();
   // The footer's version comes from the changelog (E43-S04): from the shared copy, so every page renders it on the
-  // server, and /changelog's own data is already in the browser's cache when its page hydrates
+  // server, and /whats-new's own data is already in the browser's cache when its page hydrates
   const [jar, me, changelog] = await Promise.all([cookies(), getMe(), publicData([[platformKeys.changelog, "/api/public/changelog"]])]);
   const dark = jar.get(THEME_COOKIE)?.value === "dark";
   const known = new QueryClient();

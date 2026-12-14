@@ -132,6 +132,8 @@ class WhoAmIIntegrationTests {
         mvc.perform(get("/api/auth/csrf").cookie(session)).andExpect(status().is2xxSuccessful());
         mvc.perform(get("/api/me/memberships").cookie(session))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
+        mvc.perform(get(java.net.URI.create("/%61pi/me/memberships")).cookie(session))   // #1188 (the code review): encoded
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
         mvc.perform(get("/api/me/memberships").with(bearer(raw)))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
         String xsrf = mvc.perform(get("/api/auth/csrf").cookie(session)).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
