@@ -17,7 +17,7 @@ function renderCards(me: object) {
   client.setQueryData(["me"], me);
   vi.mocked(api.GET).mockResolvedValue({ data: me } as never);
   vi.mocked(api.POST).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={client}><TestRouter><HomeCards /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><TestRouter><main id="main"><h1>Hey, Ana</h1><HomeCards /></main></TestRouter></QueryClientProvider>);
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -31,6 +31,16 @@ describe("Clubroom has been updated (AN-3, #1236 RD-5)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Clubroom has been updated" })).toBeNull());
     expect(api.POST).toHaveBeenCalledWith("/api/me/update-card/dismiss");
+    // P1236C-1: no other card, so Home's h1 takes focus, never the body
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Hey, Ana" })));
+  });
+
+  it("comes back with focus on its Dismiss when dismissing fails (P1236C-1)", async () => {
+    renderCards({ id: "u1", login: "ana", updateCardDue: true });
+    vi.mocked(api.POST).mockRejectedValue(new Error("offline"));
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dismiss" })));
+    expect(screen.getByRole("heading", { name: "Clubroom has been updated" })).toBeTruthy();
   });
 
   it("never shows to a newer account, or while the server doesn't say", () => {
