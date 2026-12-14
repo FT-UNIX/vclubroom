@@ -29,18 +29,56 @@ class AdminBootstrapTests {
     @Autowired
     Clock clock;
 
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** Runs as on a first start: no admin anywhere (other tests' admins are set aside, then rolled back). */
+    private void onAFreshSystem(Runnable then) {
+        tx.executeWithoutResult(status -> {
+            jdbc.update("update identity.users set platform_role = 'USER' where platform_role = 'ADMIN'");
+            then.run();
+            status.setRollbackOnly();
+        });
+    }
+
     @Test
     void createsTheLocalAdminOnceAndNeverResetsItsPassword() {
         String login = "bootstrap-" + UUID.randomUUID().toString().substring(0, 8);
+        onAFreshSystem(() -> {
+            bootstrap(login, "first-password");
+            User admin = users.findLocalByLogin(login).orElseThrow();
+            assertThat(admin.isAdmin()).isTrue();
+            assertThat(passwordEncoder.matches("first-password", admin.passwordHash())).isTrue();
 
-        bootstrap(login, "first-password");
-        User admin = users.findLocalByLogin(login).orElseThrow();
-        assertThat(admin.isAdmin()).isTrue();
-        assertThat(passwordEncoder.matches("first-password", admin.passwordHash())).isTrue();
+            bootstrap(login, "changed-in-env-later");   // next start with another password in .env
+            assertThat(passwordEncoder.matches("first-password",
+                users.findLocalByLogin(login).orElseThrow().passwordHash())).isTrue();
+        });
+    }
 
-        bootstrap(login, "changed-in-env-later");   // next start with another password in .env
-        assertThat(passwordEncoder.matches("first-password",
-            users.findLocalByLogin(login).orElseThrow().passwordHash())).isTrue();
+    /** #1338: the example password, or a short one, creates nothing, even on a fresh system. */
+    @Test
+    void refusesTheExampleOrAShortPassword() {
+        onAFreshSystem(() -> {
+            String login = "bootstrap-" + UUID.randomUUID().toString().substring(0, 8);
+            bootstrap(login, AdminBootstrap.EXAMPLE_PASSWORD);
+            bootstrap(login, "short");
+            assertThat(users.findLocalByLogin(login)).isEmpty();
+        });
+    }
+
+    /** #1338: an installed system (an admin exists, under any login) gets no new admin, whatever .env says. */
+    @Test
+    void anInstalledSystemGetsNoNewAdmin() {
+        String other = "already-" + UUID.randomUUID().toString().substring(0, 8);
+        users.save(User.createLocal(other, "Existing Admin", null, passwordEncoder.encode("an-existing-password"),
+            pt.vclubroom.identity.api.PlatformRole.ADMIN, clock.instant()));
+        String login = "bootstrap-" + UUID.randomUUID().toString().substring(0, 8);
+        bootstrap(login, "a-strong-password-1");
+        assertThat(users.findLocalByLogin(login)).isEmpty();
     }
 
     @Test

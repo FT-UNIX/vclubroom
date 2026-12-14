@@ -41,11 +41,12 @@ export function CodeField({ id, label, recoveryLabel = "Recovery code", value, o
     <Field data-invalid={!!error}>
       <FieldLabel htmlFor={id}>{recovery ? recoveryLabel : label}</FieldLabel>
       <Input id={id} key={recovery ? "recovery" : "code"} ref={inputRef} autoFocus={autoFocus} value={value}
-             onChange={(event) => onChange(event.target.value)}
+             // FM-5 (#1355): no maxLength on the code, so a pasted " 123 456 " isn't cut before its spaces go
+             onChange={(event) => onChange(recovery ? event.target.value : event.target.value.replace(/\s/g, ""))}
              aria-invalid={!!error || undefined} aria-describedby={error ? `${id}-error` : undefined}
              {...(recovery
                ? { inputMode: "text" as const, autoComplete: "off", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, maxLength: 32 }
-               : { inputMode: "numeric" as const, autoComplete: "one-time-code", maxLength: 7 })} />
+               : { inputMode: "numeric" as const, autoComplete: "one-time-code" })} />
       {error && <p id={`${id}-error`} role="alert" className="text-sm font-medium text-destructive-ink">{error}</p>}
       <div className="flex flex-wrap justify-between gap-x-4 text-sm">
         <Button type="button" variant="link" className="h-auto min-h-11 px-0" onClick={() => onRecovery(!recovery)}>
