@@ -49,8 +49,9 @@ export function BottomTabs() {
                       "relative flex h-full flex-col items-center justify-center gap-0.5 text-xs leading-4 font-semibold short:flex-row short:gap-1.5 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       isActive ? "text-foreground before:absolute before:inset-x-5 before:top-0 before:h-[3px] before:bg-primary" : "text-muted-foreground",
                     )}>
-                <Icon aria-hidden="true" className="size-6 short:size-5" strokeWidth={1.75} />
-                {label}
+                <Icon aria-hidden="true" className="size-6 short:size-5 large-text:size-7" strokeWidth={1.75} />
+                {/* UXM-177: labels never wrap; at 150% text they're hidden on screen and stay the links' names */}
+                <span className="whitespace-nowrap large-text:sr-only">{label}</span>
                 {/* E58-S06 (design review): the shared count badge, duck yellow like the list's; stops at 9+ (PM-1) */}
                 <CountBadge count={count} max={9} className="absolute top-1 left-[calc(50%+4px)] ring-2 ring-card" />
               </Link>
