@@ -1,7 +1,8 @@
 # Server logs: journald, 14 days
 
 Every Clubroom container logs to the host's journal (the `journald` logging driver in `compose.prod.yaml`), and the
-journal keeps 14 days, which is what /privacy promises (#1567, owner decision U-300 A).
+journal keeps them for up to 14 days, which is what /privacy promises (#1567, owner decision U-300 A): the size cap
+can drop the oldest entries sooner on a very busy fortnight, never keep them longer.
 
 ## Once, on the server (as root)
 
@@ -12,7 +13,16 @@ journalctl --disk-usage            # how much the journal holds now
 ```
 
 `MaxRetentionSec=14day` drops entries older than 14 days; `SystemMaxUse=2G` caps the journal's size so a noisy day
-can't fill the disk (the oldest entries go first).
+can't fill the disk (the oldest entries go first, even before 14 days). `RateLimitIntervalSec`/`RateLimitBurst` are
+raised because every container's lines come through docker.service and share its rate limit.
+
+**Who can read them.** Persistent journal files are readable by the `systemd-journal` and `adm` groups, and a stack
+trace can carry an email address or a login. Check who is in them, and keep the deploy user out unless they're meant
+to read the app's logs:
+
+```sh
+getent group systemd-journal adm
+```
 
 ## Which containers switch when
 
