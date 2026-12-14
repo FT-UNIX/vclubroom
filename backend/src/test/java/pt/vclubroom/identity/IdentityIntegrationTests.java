@@ -200,7 +200,11 @@ class IdentityIntegrationTests {
         login(handle, "wrong password").andExpect(status().isTooManyRequests());        // that name is paused
         login(real.login(), "wrong password").andExpect(status().isUnauthorized())     // the other isn't: no tell
             .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
-        redis.delete(java.util.List.of("password-paused:" + real.id(), nameKey(handle)));
+        for (int i = 0; i < 9; i++) {                                                  // the code review: ten via the login
+            login(real.login(), "wrong password").andExpect(status().isUnauthorized());
+        }
+        login(real.login(), "wrong password").andExpect(status().isTooManyRequests());   // pause it too: no endless guessing
+        redis.delete(java.util.List.of("password-paused:" + real.id(), nameKey(handle), nameKey(real.login())));
     }
 
     @Test

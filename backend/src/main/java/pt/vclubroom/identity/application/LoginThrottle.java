@@ -64,11 +64,11 @@ public class LoginThrottle {
      * too), and an account's owner is told.
      */
     public void wrong(Subject subject) {
-        boolean tenth = check.wrong(subject.counted());
-        if (tenth && subject.account() != null) {
-            check.pause(subject.name());
+        boolean reached = check.wrong(subject.counted());
+        if (reached && subject.account() != null) {
+            check.pause(subject.name());                                 // whichever name reached it, every time
         }
-        if (tenth && subject.account() != null) {
+        if (reached && subject.account() != null) {
             java.util.UUID owner = java.util.UUID.fromString(subject.account());
             LoginPaused paused = new LoginPaused(owner, twoFactor.isOn(owner), clock.instant());
             // the login runs outside any transaction, and module listeners hear only committed events (as FortyTwoAppCheck)

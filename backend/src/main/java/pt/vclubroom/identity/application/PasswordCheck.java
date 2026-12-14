@@ -76,7 +76,11 @@ public class PasswordCheck {
         }
     }
 
-    /** A wrong one counted; true when it's the tenth, which starts the pause. */
+    /**
+     * A wrong one counted; true when the tries reached {@link #TRIES} (the count starts again): this subject is paused
+     * then, if it wasn't already. The code review on #1165: true every time the count is reached, not only when this
+     * subject's pause is new, so a second name of a paused account gets its own pause too.
+     */
     boolean wrong(String subject) {
         Long tries = redis.opsForValue().increment(triesKey(subject));
         if (tries != null && tries == 1) {
@@ -84,7 +88,8 @@ public class PasswordCheck {
         }
         if (tries != null && tries >= TRIES) {
             redis.delete(triesKey(subject));
-            return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(pausedKey(subject), "1", PAUSE));
+            redis.opsForValue().setIfAbsent(pausedKey(subject), "1", PAUSE);
+            return true;
         }
         return false;
     }
