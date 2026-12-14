@@ -71,7 +71,10 @@ async fn assign(
     let reason = required_reason(body.reason.as_deref())?;
     let now = OffsetDateTime::now_utc();
     let mut tx = state.pool.begin().await?;
-    ownership::assign_owner(&mut tx, admin, club, user, &reason, now).await.map_err(problem)?;
+    if !ownership::assign_owner(&mut tx, admin, club, user, &reason, now).await.map_err(problem)? {
+        tx.commit().await?; // already an owner: nothing changed, nothing to audit
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let name = clubs::find(&mut *tx, club).await?.map(|c| c.name);
     let details = json!({ "userId": user.to_string(), "reason": reason });
     let entry = Entry {

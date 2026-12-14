@@ -129,8 +129,11 @@ async fn an_admin_rescue_admits_and_crowns_and_never_leaves_a_club_ownerless() {
     );
 
     // Not a member: admitted first (the shared admission), then made owner; a second time changes nothing
-    ownership::assign_owner(&mut c, admin, club, newcomer, "Rescue", now()).await.unwrap();
-    ownership::assign_owner(&mut c, admin, club, newcomer, "Rescue", now()).await.unwrap();
+    assert!(ownership::assign_owner(&mut c, admin, club, newcomer, "Rescue", now()).await.unwrap(), "changed");
+    assert!(
+        !ownership::assign_owner(&mut c, admin, club, newcomer, "Rescue", now()).await.unwrap(),
+        "nothing to audit"
+    );
     let mut expected = vec![ana, newcomer];
     expected.sort_unstable();
     assert_eq!(owners(&mut c, club).await, expected);
@@ -179,4 +182,59 @@ async fn an_admin_rescue_admits_and_crowns_and_never_leaves_a_club_ownerless() {
         refused(ownership::remove_owner(&mut c, admin, club, newcomer, "Cleanup", now()).await),
         Refusal::OwnerNotFound
     );
+}
+
+/// The code review: the answer is the gate. A withdrawn invitation can't be accepted after all, and two acceptances at
+/// once make one owner, never a 500.
+#[tokio::test]
+async fn a_withdrawn_invitation_stays_withdrawn_and_one_acceptance_wins() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let (ana, rui) = (Uuid::now_v7(), Uuid::now_v7());
+    let club = clubs::testing::club(&pool, ana, &[rui]).await;
+    let mut c = pool.acquire().await.unwrap();
+
+    // Withdrawn: accepting it after is refused, and leaves no Owner role
+    let first = ownership::invite(&mut c, me(ana), club, rui, false, now()).await.unwrap();
+    ownership::revoke(&mut c, me(ana), first, now()).await.unwrap();
+    assert_eq!(refused(ownership::accept(&mut c, me(rui), first, now()).await), Refusal::InvitationNotPending);
+    assert_eq!(owners(&mut c, club).await, [ana], "no Owner role for Rui");
+
+    // Two acceptances at once: one wins, the other is refused (not a 500), and Rui holds Owner once
+    let second = ownership::invite(&mut c, me(ana), club, rui, false, now()).await.unwrap();
+    let race = |pool: sqlx::PgPool| async move {
+        let mut tx = pool.begin().await.unwrap();
+        let r = ownership::accept(&mut tx, me(rui), second, now()).await;
+        if r.is_ok() {
+            tx.commit().await.unwrap();
+        }
+        r
+    };
+    let (a, b) = tokio::join!(tokio::spawn(race(pool.clone())), tokio::spawn(race(pool.clone())));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1, "{a:?} {b:?}");
+    let lost = if a.is_ok() { b } else { a };
+    assert!(
+        matches!(refused(lost), Refusal::InvitationNotPending | Refusal::AlreadyYourOwner(_)),
+        "the second is told it's done"
+    );
+    let mut expected = vec![ana, rui];
+    expected.sort_unstable();
+    assert_eq!(owners(&mut c, club).await, expected);
+}
+
+/// The code review: a disabled (or merged) account isn't made an owner.
+#[tokio::test]
+async fn an_admin_rescue_refuses_a_disabled_account() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let ana = Uuid::now_v7();
+    let club = clubs::testing::club(&pool, ana, &[]).await;
+    let gone = identity::test_person(&pool, "gone", None).await;
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = $1").bind(gone).execute(&pool).await.unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    let admin = Actor { user: Uuid::now_v7(), admin: true };
+    assert!(matches!(
+        refused(ownership::assign_owner(&mut c, admin, club, gone, "Rescue", now()).await),
+        Refusal::AccountDisabled(_)
+    ));
+    assert_eq!(owners(&mut c, club).await, [ana]);
 }

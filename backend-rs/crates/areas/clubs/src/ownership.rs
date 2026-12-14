@@ -52,6 +52,8 @@ pub enum Refusal {
     /// #1142: the club's name, or "this club".
     ClubBlocked(String),
     JoinBlocked,
+    /// The code review: an admin can't make a disabled or merged account an owner (their name, or @handle).
+    AccountDisabled(String),
 }
 
 impl Refusal {
@@ -90,6 +92,11 @@ impl Refusal {
                 ),
             ),
             Self::JoinBlocked => (403, "CLUB_BLOCKED", "You can't join this club.".into()),
+            Self::AccountDisabled(name) => (
+                422,
+                "ACCOUNT_DISABLED",
+                format!("{name}'s account is disabled. Enable it first, then make them an owner."),
+            ),
         };
         Problem::new(status, code, detail)
     }
@@ -460,18 +467,24 @@ async fn for_invitee(conn: &mut PgConnection, actor: Actor, id: Uuid) -> Result<
     invitation(conn, id).await?.filter(|i| i.invitee_id == actor.user).ok_or_else(|| Refusal::InvitationNotFound.into())
 }
 
+/// The answer, only to an invitation still pending: the update is the gate (the code review), so a withdrawal and an
+/// acceptance, or two acceptances, can't both win. Java's `@Version` gives it the same guarantee (as a 409).
 async fn respond(conn: &mut PgConnection, i: &Invitation, outcome: &str, now: OffsetDateTime) -> Result<(), Error> {
     if i.status != "PENDING" {
         return Err(Refusal::InvitationNotPending.into());
     }
-    sqlx::query!(
-        "UPDATE membership.ownership_invitations SET status = $2, responded_at = $3, version = version + 1 WHERE id = $1",
+    let done = sqlx::query!(
+        "UPDATE membership.ownership_invitations SET status = $2, responded_at = $3, version = version + 1
+          WHERE id = $1 AND status = 'PENDING'",
         i.id,
         outcome,
         micros(now)
     )
     .execute(&mut *conn)
     .await?;
+    if done.rows_affected() == 0 {
+        return Err(Refusal::InvitationNotPending.into());
+    }
     Ok(())
 }
 
@@ -566,10 +579,11 @@ pub async fn step_down(conn: &mut PgConnection, actor: Actor, club: Uuid, now: O
     Ok(())
 }
 
-/// D-22 rescue: an administrator makes someone an owner, admitting them first if they aren't a member. Idempotent.
+/// D-22 rescue: an administrator makes someone an owner, admitting them first if they aren't a member. Idempotent:
+/// whether it changed anything (an owner already is one; then nothing is audited).
 ///
 /// # Errors
-/// Java's, in its order; the database's.
+/// Java's, in its order, and `ACCOUNT_DISABLED` for a disabled or merged account; the database's.
 pub async fn assign_owner(
     conn: &mut PgConnection,
     actor: Actor,
@@ -577,7 +591,7 @@ pub async fn assign_owner(
     user: Uuid,
     reason: &str,
     now: OffsetDateTime,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     if !actor.admin {
         return Err(Refusal::AdminOnly.into());
     }
@@ -586,6 +600,13 @@ pub async fn assign_owner(
     let now = micros(now);
     if crate::is_blocked(&mut *conn, club, user).await? {
         return Err(Refusal::ClubBlocked(found.name.clone()).into());
+    }
+    let account = sqlx::query!("SELECT status, display_name, handle FROM identity.users WHERE id = $1", user)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if let Some(a) = account.filter(|a| a.status != "ACTIVE") {
+        let name = if a.display_name.trim().is_empty() { format!("@{}", a.handle) } else { a.display_name };
+        return Err(Refusal::AccountDisabled(name).into());
     }
     let theirs = match membership(conn, club, user).await? {
         Some(m) => m,
@@ -596,8 +617,9 @@ pub async fn assign_owner(
             .execute(&mut *conn)
             .await?;
         owner_added(conn, &found, user, &Cause::Admin { by: actor.user, reason }, now).await?;
+        return Ok(true);
     }
-    Ok(())
+    Ok(false)
 }
 
 /// D-22: an administrator removes an owner, never the last one.
