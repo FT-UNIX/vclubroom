@@ -126,4 +126,11 @@ describe("ChannelFeed", () => {
     renderFeed({ id: "ch1", canWrite: false, currentEra: 1 }, "/c/chess/s/general/posts?post=p3&comment=gone");
     await waitFor(() => expect(toast).toHaveBeenCalledWith("This comment isn't available."));
   });
+
+  it("says a post from a notification isn't available when it's gone (P981-1)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      Promise.resolve({ data: path === "/api/reactions" || path.includes("pinned") ? [] : { items: [post(2)], nextCursor: null } })) as never);
+    renderFeed({ id: "ch1", canWrite: false, currentEra: 1 }, "/c/chess/s/general/posts?post=gone");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("This post isn't available."));
+  });
 });

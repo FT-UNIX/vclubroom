@@ -1,6 +1,6 @@
 import { HistoryIcon, NewspaperIcon } from "lucide-react";
 import { toast } from "sonner";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -9,6 +9,7 @@ import { useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts } fro
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 /** What the forum needs from the channel the space module found (ChannelView). */
 export interface FeedChannel {
@@ -51,9 +52,17 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
     if (hasNextPage) void fetchNextPage();                  // older than what's loaded
     else {
       gaveUp.current = true;
-      toast("That post was deleted.");
+      toast("This post isn't available.");                // P981-1: removed and blocked posts aren't deleted
     }
   }, [targetPost, targetShown, isPending, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  // P981-2: reaching an older post can take a few pages; after about 1 s the feed says it's still loading
+  const seeking = !!targetPost && !targetShown && (isPending || isFetchingNextPage || hasNextPage);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!seeking) return;
+    const timer = window.setTimeout(() => setSlow(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [seeking]);
   const cardOf = (post: (typeof posts)[number]) => <PostCard post={post} target={post.id === targetPost ? target : undefined} />;
 
   // Infinite scroll: load the next page when the end of the list comes into view (the button works without it).
@@ -102,6 +111,9 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         </ul>
       )}
 
+      {seeking && slow && !isPending && (
+        <Loading label="Loading older posts…"><Skeleton className="h-24" /></Loading>
+      )}
       <div ref={end} />
       {hasNextPage && (
         <div className="flex justify-center">
