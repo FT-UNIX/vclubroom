@@ -1,6 +1,8 @@
 package pt.vclubroom.support.application;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import pt.vclubroom.identity.api.UserSummary;
@@ -41,7 +43,7 @@ final class IssueText {
         body.append("**").append(t.ref()).append("** · ").append(label(t)).append(" · sent from the app by ")
             .append(reporter == null ? "a deleted account" : "%s (`%s`)".formatted(escape(reporter.displayName()), reporter.login()))
             .append("\n\n");
-        if (t.pageUrl() != null) body.append("Page: ").append(publicUrl).append(urlSafe(t.pageUrl())).append("\n");
+        if (t.pageUrl() != null) body.append("Page: ").append(publicUrl).append(urlSafe(pageForReport(t.pageUrl()))).append("\n");
         if (t.userAgent() != null) body.append("Browser: `").append(t.userAgent().replace("`", "'").replaceAll("\\s+", " ")).append("`\n");
         body.append("Reporter ID: `").append(t.reporterId()).append("`\n\n");
         return body.append(verbatim(t.description())).append(TEAM_NOTE).toString();
@@ -49,6 +51,45 @@ final class IssueText {
 
     static String reply(UserSummary reporter, String text) {
         return (reporter == null ? "The reporter" : escape(reporter.displayName())) + " replied in the app:\n\n" + verbatim(text);
+    }
+
+    /** #1486 (SI-3): the query keys that say where on a page; every other one may be a key (token=, code=). */
+    private static final List<String> KEPT_KEYS = List.of("tab", "q");
+
+    /**
+     * #1486 (SI-3), as the app's pageForReport: the page without what makes its address a key. The path, an invite's
+     * token in it as "…", and only the tab and q query keys; nothing after a #. Also applied to pages stored before.
+     */
+    static String pageForReport(String page) {
+        String withoutFragment = page.split("#", 2)[0];
+        String[] parts = withoutFragment.split("\\?", 2);
+        String path = parts[0].replaceFirst("^/invite/[^/]+", "/invite/…");
+        // the code review: any other segment that looks like a key goes too (22+ URL-safe characters, not an id and not
+        // a word address: a UUID or a lower-case slug like robot-lab-and-friends stays)
+        path = java.util.Arrays.stream(path.split("/", -1)).map(s -> looksLikeAKey(s) ? "…" : s)
+            .collect(java.util.stream.Collectors.joining("/"));
+        if (parts.length < 2) {
+            return path;
+        }
+        List<String> kept = new ArrayList<>();
+        for (String key : KEPT_KEYS) {
+            for (String pair : parts[1].split("&")) {
+                String[] kv = pair.split("=", 2);
+                if (kv[0].equals(key)) {
+                    kept.add(pair);
+                }
+            }
+        }
+        return kept.isEmpty() ? path : path + "?" + String.join("&", kept);
+    }
+
+    private static final java.util.regex.Pattern URL_SAFE = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{22,}");
+    private static final java.util.regex.Pattern UUID_FORM =
+        java.util.regex.Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    private static final java.util.regex.Pattern SLUG = java.util.regex.Pattern.compile("[a-z0-9]+(-[a-z0-9]+)+");
+
+    static boolean looksLikeAKey(String segment) {
+        return URL_SAFE.matcher(segment).matches() && !UUID_FORM.matcher(segment).matches() && !SLUG.matcher(segment).matches();
     }
 
     /**

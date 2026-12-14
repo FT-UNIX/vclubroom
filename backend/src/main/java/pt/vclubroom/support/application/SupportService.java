@@ -173,7 +173,7 @@ public class SupportService {
         if (pageUrl == null || !pageUrl.startsWith("/") || pageUrl.startsWith("//")) {
             return null;
         }
-        return trim(pageUrl, 500);
+        return trim(IssueText.pageForReport(pageUrl), 500);   // #1486 (SI-3): never a token, whatever the client sent
     }
 
     private static String trim(String value, int max) {
