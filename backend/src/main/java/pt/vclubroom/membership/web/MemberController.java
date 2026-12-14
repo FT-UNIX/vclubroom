@@ -48,14 +48,45 @@ class MemberController {
             result.page(), result.size(), result.totalElements());
     }
 
+    /**
+     * #1185, #1142, #1519 (CM2-10, CF-2): what the moderator gave. moderation: for moderation or not (not said:
+     * moderation; a block always is); reason: why, up to 200 characters, required for moderation; note: free text to
+     * the person. Reason and note: "Rule 1: Be respectful", or their own.
+     */
+    record Removal(Boolean moderation, String reason, String note) { }
+
     @DeleteMapping("/api/clubs/{clubId}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void remove(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
-                @PathVariable("userId") UUID userId, @RequestBody(required = false) RemoveRequest body) {
-        members.remove(me.actor(), clubId, userId, body == null ? null : body.moderation(),  // #1519 (CM2-10, CF-2)
-            body == null ? null : body.reason());
+                @PathVariable("userId") UUID userId,
+                @org.springframework.web.bind.annotation.RequestBody(required = false) Removal removal) {
+        members.remove(me.actor(), clubId, userId, removal == null ? null : removal.moderation(),   // #1519 (CM2-10, CF-2)
+            removal == null ? null : removal.reason(), removal == null ? null : removal.note());
     }
 
-    /** #1519 (CM2-10): for moderation or not (not said: moderation), and why (moderation only, up to 200 characters). */
-    record RemoveRequest(Boolean moderation, String reason) { }
+    /** #1142: Remove and block (MEMBER_REMOVE): removed if a member, and kept from joining, asking or invite links. */
+    @org.springframework.web.bind.annotation.PostMapping("/api/clubs/{clubId}/members/{userId}/block")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void block(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
+               @PathVariable("userId") UUID userId,
+               @org.springframework.web.bind.annotation.RequestBody(required = false) Removal removal) {
+        members.removeAndBlock(me.actor(), clubId, userId, removal == null ? null : removal.reason(),
+            removal == null ? null : removal.note());
+    }
+
+    /** #1142: unblock; 404 NOT_BLOCKED. */
+    @DeleteMapping("/api/clubs/{clubId}/members/{userId}/block")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unblock(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
+                 @PathVariable("userId") UUID userId) {
+        members.unblock(me.actor(), clubId, userId);
+    }
+
+    /** #1142: Blocked from {club}, newest first (MEMBER_REMOVE). */
+    @GetMapping("/api/clubs/{clubId}/blocked-members")
+    java.util.List<pt.vclubroom.membership.application.BlockedMember> blocked(
+            @AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
+        return queries.blocked(clubId, me.actor());
+    }
+
 }

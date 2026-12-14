@@ -27,13 +27,15 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     private final ClubRoleRepository roles;
     private final ClubCatalog clubs;
     private final pt.vclubroom.identity.api.UserDirectory users;
+    private final ClubBlocks blocks;
 
     ClubAuthorizationService(MembershipRepository memberships, ClubRoleRepository roles, ClubCatalog clubs,
-                             pt.vclubroom.identity.api.UserDirectory users) {
+                             pt.vclubroom.identity.api.UserDirectory users, ClubBlocks blocks) {
         this.users = users;
         this.memberships = memberships;
         this.roles = roles;
         this.clubs = clubs;
+        this.blocks = blocks;
     }
 
     @Override
@@ -98,5 +100,22 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     @Override
     public boolean canManageSettings(UUID clubId, Actor actor) {
         return hasPermission(clubId, actor, ClubPermission.CLUB_SETTINGS_MANAGE);
+    }
+
+    @Override
+    public boolean isBlocked(UUID clubId, UUID userId) {
+        return blocks.isBlocked(clubId, userId);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean isBlockedLocked(UUID clubId, UUID userId) {
+        roles.findSystemRoleForUpdate(clubId, pt.vclubroom.membership.domain.SystemRole.OWNER);   // as blocking takes (BR-04)
+        return blocks.isBlocked(clubId, userId);
+    }
+
+    @Override
+    public java.util.Set<UUID> blockedAmong(UUID clubId, java.util.Collection<UUID> userIds) {
+        return blocks.among(clubId, userIds);
     }
 }

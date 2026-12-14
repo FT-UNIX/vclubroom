@@ -38,6 +38,39 @@ class ClubNotificationListener {
         this.dispatcher = dispatcher;
     }
 
+    /**
+     * #1142, #1185 (club-management "They're told"): someone was removed from a club. Never says who, never "block".
+     * A plain removal (no reason) can join again; one with a reason asks to join; a blocked one can't come back unless
+     * the club lets them back. What they lose (RSVPs, goals) follows with #985.
+     */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.membership.events.MemberRemoved e) {
+        var club = clubs.findById(e.clubId()).orElse(null);
+        if (club == null) {
+            return;
+        }
+        StringBuilder body = new StringBuilder();
+        if (e.reason() != null) {
+            body.append("Reason: ").append(e.reason()).append("\n");
+        }
+        if (e.note() != null) {
+            body.append(e.note()).append("\n");
+        }
+        if (e.blocked()) {
+            body.append("You can't join or ask to join ").append(club.name()).append(" again unless the club lets you back.");
+        } else if (e.reason() != null) {
+            body.append("To come back, ask to join from the club's page.");
+        } else {
+            body.append("You can join again from the club's page.");
+        }
+        if (e.blocked() || e.reason() != null) {
+            body.append("\n").append(Recourse.LINE);
+        }
+        dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_MEMBERSHIP_REMOVED, "You were removed from " + club.name() + ".",
+            body.toString(), AppLinks.clubPublicPage(club.slug()), Map.of("clubId", e.clubId()),
+            "CLUB_MEMBERSHIP_REMOVED:" + e.clubId() + ":" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
+    }
+
     @ApplicationModuleListener
     void on(ClubCreationRequested e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_CREATION_SUBMITTED, "New club request: " + e.name(),

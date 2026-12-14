@@ -42,9 +42,10 @@ public class SpaceQueryService {
     public List<SpaceView> spacesOf(UUID clubId, Actor actor, boolean askedForArchived) {
         ClubSnapshot club = clubs.require(clubId);
         boolean includeArchived = askedForArchived && access.seesArchived(clubId, actor);             // E47-S03
+        boolean blocked = access.blocked(clubId, actor);                                              // #1142: once
         return spaces.findByClubIdOrderByPositionAsc(clubId).stream()
             .filter(space -> includeArchived || !space.isArchived())
-            .map(space -> view(space, access.evaluate(space, actor, club), includeArchived))
+            .map(space -> view(space, access.evaluate(space, actor, club, blocked), includeArchived))
             .filter(view -> view != null)
             .toList();
     }

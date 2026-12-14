@@ -159,6 +159,14 @@ class AccountMergeIntegrationTests {
             values (gen_random_uuid(), ?, 'web', ?, 'k', 'a', now())""", dup.id(), "https://fcm.googleapis.com/fcm/send/" + dup.id());
         jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, false)", dup.id());
         jdbc.update("insert into notification.settings (user_id, show_message_text) values (?, true)", keep.id());
+        // #1142: dup's club blocks carry over (not from a club keep will own), and blocks dup gave are keep's.
+        UUID blockedFrom = club(cy, keep);                 // keep is in it: dup's block ends that, as a removal does
+        String clubBlock = "insert into membership.club_blocks (club_id, user_id, blocked_by, blocked_at) values (?, ?, ?, now())";
+        jdbc.update(clubBlock, blockedFrom, dup.id(), cy.id());
+        jdbc.update(clubBlock, owned, dup.id(), cy.id());
+        jdbc.update(clubBlock, both, eve.id(), dup.id());
+        UUID ownedBlocked = club(dup);                     // keep was blocked from a club dup owns: keep owns it now, unblocked
+        jdbc.update(clubBlock, ownedBlocked, keep.id(), dup.id());
 
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
             .andExpect(status().isOk())
@@ -166,8 +174,8 @@ class AccountMergeIntegrationTests {
             .andExpect(jsonPath("$.keep.login").value(keep.login()))
             .andExpect(jsonPath("$.mergeIn.fortyTwoLogin").value(dup.login()))
             .andExpect(jsonPath("$.moves[?(@.key == 'CLUBS_BOTH')].count", hasItem(2)))
-            .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(1)))
-            .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(2)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(2)))   // the removal and the block
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_JOINED')].count", hasItem(1)))
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_BETWEEN')].count", hasItem(1)))
             .andExpect(jsonPath("$.moves[?(@.key == 'SIGN_IN_42')].names[0]").value(dup.login()));
@@ -202,6 +210,15 @@ class AccountMergeIntegrationTests {
         assertThat(count("select count(*) from conversation.conversations where direct_key like ?", "%" + dup.id() + "%")).isZero();
         assertThat(count("select count(*) from identity.blocks where blocker_id = ? and blocked_id = ?", keep.id(), eve.id())).isEqualTo(1);
         assertThat(count("select count(*) from notification.push_subscriptions where user_id = ?", keep.id())).isEqualTo(1);
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), blockedFrom)).isEqualTo(1);
+        assertThat(activeMemberships(keep.id(), blockedFrom)).isZero();
+        assertThat(count("select count(*) from membership.memberships where user_id = ? and club_id = ? and status = 'REMOVED' and ended_by = ?",
+            keep.id(), blockedFrom, cy.id())).isEqualTo(1);
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), owned)).isZero();
+        assertThat(authorization.isOwner(ownedBlocked, keep.id())).isTrue();
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), ownedBlocked)).isZero();
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and blocked_by = ?", eve.id(), keep.id())).isEqualTo(1);
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? or blocked_by = ?", dup.id(), dup.id())).isZero();
         assertThat(jdbc.queryForObject("select show_message_text from notification.settings where user_id = ?", Boolean.class, keep.id())).isTrue();
         assertThat(count("select count(*) from notification.settings where user_id = ?", dup.id())).isZero();
         assertThat(jdbc.queryForObject("""

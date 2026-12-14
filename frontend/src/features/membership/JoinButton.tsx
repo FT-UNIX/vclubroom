@@ -47,6 +47,10 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   const joinable = club.status === "ACTIVE" && !!membership && !membership.member && !membership.pendingRequest;
   const wantsToJoin = params.get("intent") === "join";
 
+  // the arrival's wait and toast stop if the button goes away first (a test, or leaving the page meanwhile)
+  const arrival = useRef<(() => void) | null>(null);
+  useEffect(() => () => arrival.current?.(), []);
+
   useEffect(() => {
     if (!wantsToJoin || !membership || intentHandled.current) return;
     intentHandled.current = true;
@@ -54,7 +58,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     rest.delete("intent");
     setParams(rest, { replace: true });
     if (joinable) {
-      join.mutate(undefined, joinFeedback(club.name, true));          // errors: joinFeedback has onError
+      join.mutate(undefined, joinFeedback(club.name, (cancel) => { arrival.current = cancel; }));   // errors: joinFeedback has onError
     }
   }, [wantsToJoin, membership, params, setParams, joinable, join, club.name]);
 
@@ -111,13 +115,14 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 
 /**
  * The same toasts whether the join comes from a click or from ?intent=join. AX-8: "Joined Robot Lab." After arriving
- * by link (`arrived`), the club's name takes focus and the toast waits for the page title to be read (R7F-24).
+ * by link (`arrived`, which keeps the cancel), the club's name takes focus and the toast waits for the page title to
+ * be read (R7F-24).
  */
-function joinFeedback(clubName: string, arrived = false) {
+function joinFeedback(clubName: string, arrived?: (cancel: () => void) => void) {
   return {
     onSuccess: (outcome: { status?: string }) => {
       const line = outcome.status === "JOINED" ? joinedLine(clubName) : `Request sent. You'll be told when ${clubName} answers.`;
-      if (arrived) arriveThenSay(() => toast.success(line));   // F388-3: waits for the club's name, then speaks
+      if (arrived) arrived(arriveThenSay(() => toast.success(line)));   // F388-3: waits for the club's name, then speaks
       else toast.success(line);
     },
     onError: (error: Error) => toastError(error, `join ${clubName}`),

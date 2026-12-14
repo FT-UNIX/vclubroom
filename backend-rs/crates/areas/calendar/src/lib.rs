@@ -36,6 +36,8 @@ pub enum Refusal {
     Cancelled,
     RsvpClosed,
     InvalidRange,
+    /// #1142: blocked from the event's club.
+    ClubBlocked,
 }
 
 impl Refusal {
@@ -54,6 +56,7 @@ impl Refusal {
             Self::Cancelled => (422, "EVENT_CANCELLED", "This event was cancelled."),
             Self::RsvpClosed => (422, "RSVP_CLOSED", "This event is over or cancelled."),
             Self::InvalidRange => (400, "INVALID_RANGE", "Ask for at most 62 days, from before to."),
+            Self::ClubBlocked => (403, "CLUB_BLOCKED", "You can't answer this club's events."),
         };
         Problem::new(status, code, detail)
     }
