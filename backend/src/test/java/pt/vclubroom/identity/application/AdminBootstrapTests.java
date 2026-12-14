@@ -88,6 +88,19 @@ class AdminBootstrapTests {
         assertThat(users.count()).isEqualTo(before);
     }
 
+    /** #1338: an account that kept the example password is named in an error at every start; nothing changes. */
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void anAdminStillOnTheExamplePasswordIsAnnounced(org.springframework.boot.test.system.CapturedOutput output) {
+        String login = "kept-" + UUID.randomUUID().toString().substring(0, 8);
+        User kept = users.save(User.createLocal(login, "Old Admin", null, passwordEncoder.encode(AdminBootstrap.EXAMPLE_PASSWORD),
+            pt.vclubroom.identity.api.PlatformRole.ADMIN, clock.instant()));
+        String hash = kept.passwordHash();
+        bootstrap(login, "");
+        assertThat(output.getAll()).contains("The bootstrap admin (" + login + ") still uses the example password: change it now.");
+        assertThat(users.findLocalByLogin(login).orElseThrow().passwordHash()).isEqualTo(hash);
+    }
+
     private void bootstrap(String username, String password) {
         new AdminBootstrap(users, passwordEncoder, new IdentityProperties(null, username, password), clock).run(null);
     }
