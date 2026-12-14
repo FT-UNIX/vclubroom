@@ -229,7 +229,7 @@ class AccountMergeIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.person.login").value(keep.login()));     // old links lead on
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
             .andExpect(jsonPath("$.blockers[0]").value("ALREADY_MERGED"));
-        admin(patch("/api/admin/users/{id}", dup.id()), "{\"status\":\"ACTIVE\"}")
+        admin(patch("/api/admin/users/{id}", dup.id()), "{\"status\":\"ACTIVE\",\"reason\":\"Back\"}")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ACCOUNT_MERGED"));
         admin(get("/api/admin/users").param("query", dup.login()), "")
             .andExpect(jsonPath("$.items[0].mergedIntoHandle").value(keep.login()));
