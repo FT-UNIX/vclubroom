@@ -256,6 +256,17 @@
    "text": "Use a JPG, PNG, WebP or GIF.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "MEDIA_QUOTA_REACHED": {
+   "text": "You've uploaded a lot today. You can upload more after {time}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "time"
+   ]
+  },
+  "MEDIA_REJECTED": {
+   "text": "This file can't be used. Try a different one.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "MEDIA_TYPE_NOT_ALLOWED": {
    "text": "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
    "spec": "failure-copy.md#FC2-3"
@@ -277,6 +288,14 @@
    "vars": [
     "name"
    ]
+  },
+  "MERGE_INTO_ADMIN": {
+   "text": "Login methods can't move into an admin account. Close the duplicate account instead.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "MERGE_OWN_ACCOUNT": {
+   "text": "You can't merge an account into your own.",
+   "spec": "failure-copy.md#FC2-3"
   },
   "NAME_CHANGE_LIMIT": {
    "text": "You can change your name again on {date}.",
