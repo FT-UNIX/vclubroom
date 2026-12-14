@@ -56,7 +56,7 @@ types! {
     PasswordResetLink = (false, true),
     SignInLink = (false, true),
     AccessRestored = (true, true),
-    /// #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access.
+    // #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access.
     AccessRemoved = (true, true),
     AccountMerged = (true, true),
     ClubroomNameAssigned = (true, true),

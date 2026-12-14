@@ -156,7 +156,10 @@ public class PasswordResetService {
         java.util.Optional<UUID> used = token == null ? java.util.Optional.empty() : jdbc.queryForList("""
             update identity.password_resets set used_at = ? where token_hash = ? and used_at is null and expires_at > ? and purpose = 'SIGN_IN'
             returning user_id""", UUID.class, Timestamp.from(now), hash(token), Timestamp.from(now)).stream().findFirst();
-        used.ifPresent(userId -> revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.LOGIN_LINK));
+        used.ifPresent(userId -> {
+            sessions.revokeAll(userId);             // #411: every other session ends before the link's own one starts
+            revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.LOGIN_LINK);
+        });
         return used;
     }
 

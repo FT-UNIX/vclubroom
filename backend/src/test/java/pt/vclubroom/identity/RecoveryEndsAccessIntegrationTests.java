@@ -73,6 +73,9 @@ class RecoveryEndsAccessIntegrationTests {
     @Autowired
     pt.vclubroom.calendar.application.FeedTokenService feeds;
 
+    @Autowired
+    pt.vclubroom.identity.application.SessionRevocationService sessions;
+
     /** A token (returned) and Robot Planner's access to this account. */
     private String tokenAndApp(UUID userId) {
         String id = UUID.randomUUID().toString();
@@ -143,8 +146,15 @@ class RecoveryEndsAccessIntegrationTests {
             "select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'", String.class, ana.id()).isEmpty());
         String link = jdbc.queryForObject("select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'",
             String.class, ana.id());
-        mvc.perform(get("/api/public/sign-in-link").param("token", link.substring(link.indexOf("token=") + 6)));
+        jakarta.servlet.http.Cookie before = mvc.perform(post("/api/auth/login").with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"password\":\"old-password-1\"}".formatted(ana.login())))
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");   // a browser signed in meanwhile
+        assertThat(sessions.list(ana.id(), null)).hasSize(1);
+        mvc.perform(post("/api/public/sign-in-link").with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"token\":\"" + link.substring(link.indexOf("token=") + 6) + "\"}")).andExpect(status().isOk());
         mvc.perform(get("/api/me").with(bearer(second))).andExpect(status().isUnauthorized());
+        assertThat(sessions.list(ana.id(), null)).as("#411: only the link's own session is left").hasSize(1);
+        mvc.perform(get("/api/me").cookie(before)).andExpect(status().isUnauthorized());   // the earlier browser is out
         assertThat(removedNotices(ana.id(), 2)).containsExactly(
             "An admin restored your account, so we removed 1 personal token and Robot Planner's access. Make new tokens in Settings "
                 + "› Developer. Apps will ask you to allow them again the next time you use them. If this wasn't you, change your "
