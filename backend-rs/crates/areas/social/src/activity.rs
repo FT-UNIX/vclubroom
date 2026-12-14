@@ -64,7 +64,23 @@ pub async fn record(pool: &PgPool, a: Activity) -> Result<(), sqlx::Error> {
 /// # Errors
 /// The database's.
 pub async fn prune(pool: &PgPool, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
-    Ok(sqlx::query!("DELETE FROM social.activities WHERE at < $1", now - KEPT).execute(pool).await?.rows_affected())
+    let old =
+        sqlx::query!("DELETE FROM social.activities WHERE at < $1", now - KEPT).execute(pool).await?.rows_affected();
+    // #1246 (R9V-4), as Java's: rows whose post was deleted or removed, whose event was cancelled or whose join ended
+    // go too, so their old title and excerpt aren't kept (the feed already hides them). A membership ends for good:
+    // ACTIVE, LEFT and REMOVED are its only states, and a rejoin is a new membership with its own row.
+    let gone = sqlx::query!(
+        "DELETE FROM social.activities a WHERE
+              (a.kind = 'POSTED' AND NOT EXISTS (SELECT 1 FROM forum.posts p WHERE p.id = a.target_id AND p.status = 'PUBLISHED'))
+           OR (a.kind = 'SCHEDULED_EVENT'
+               AND NOT EXISTS (SELECT 1 FROM calendar.events e WHERE e.id = a.target_id AND e.status = 'SCHEDULED'))
+           OR (a.kind = 'JOINED_CLUB'
+               AND NOT EXISTS (SELECT 1 FROM membership.memberships m WHERE m.id = a.target_id AND m.status = 'ACTIVE'))"
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(old + gone)
 }
 
 /// The worker role's: [`prune`] daily until `stop`. Harmless on several instances, and next to Java's own while it runs.

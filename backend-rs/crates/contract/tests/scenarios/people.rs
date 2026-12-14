@@ -94,3 +94,69 @@ fn friends_follows_and_blocks_answer_the_same() {
         ana.browser.delete(&format!("/api/me/blocks/{}", rui.id)).await.status(204);
     });
 }
+
+/// #1246: the feed shows what is, on either backend: a join that ended leaves it, and a post's excerpt is its first
+/// 139 characters and "…" (PT-12), never half an emoji.
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_feed_drops_an_ended_join_and_cuts_on_characters() {
+    run(async {
+        let (owner, joiner) = (person("fdown").await, person("fdjoin").await);
+        let asked = owner.browser.post("/api/me/friend-requests", json!({"userId": joiner.id})).await;
+        let request = asked.body["requestId"].as_str().expect("an id").to_owned();
+        joiner.browser.post(&format!("/api/me/friend-requests/{request}/accept"), json!({})).await.status(204);
+        let club = crate::goals::club(&owner, &[&joiner]).await;
+        let joined_in_feed = |page: &serde_json::Value| {
+            page["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|i| i["kind"] == "JOINED_CLUB" && i["clubId"] == club.as_str())
+        };
+        let mut seen = false;
+        for _ in 0..50 {
+            // the join's row is written as the join commits, or by its handler a moment later
+            if joined_in_feed(&owner.browser.get("/api/me/feed").await.body) {
+                seen = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        assert!(seen, "a friend's join shows");
+        joiner.browser.delete(&format!("/api/clubs/{club}/members/me")).await.status(204);
+        assert!(!joined_in_feed(&owner.browser.get("/api/me/feed").await.body), "an ended join doesn't");
+
+        let spaces = owner.browser.get(&format!("/api/clubs/{club}/spaces")).await;
+        let forum = spaces
+            .body
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|s| s["channels"].as_array().into_iter().flatten())
+            .find(|c| c["type"] == "FORUM")
+            .and_then(|c| c["id"].as_str())
+            .expect("the club's forum")
+            .to_owned();
+        let body = "🤖".repeat(141);
+        let post =
+            owner.browser.post(&format!("/api/channels/{forum}/posts"), json!({"title": "Robots", "body": body})).await;
+        post.status(201);
+        let id = post.body["id"].as_str().expect("the post's id").to_owned();
+        joiner.browser.post(&format!("/api/clubs/{club}/join"), json!({})).await.status(201);
+        let mut excerpt = None;
+        for _ in 0..50 {
+            let page = joiner.browser.get("/api/me/feed").await;
+            excerpt = page.body["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|i| i["kind"] == "POSTED" && i["targetId"] == id.as_str())
+                .and_then(|i| i["excerpt"].as_str().map(str::to_owned));
+            if excerpt.is_some() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        assert_eq!(excerpt, Some(format!("{}…", "🤖".repeat(139))));
+    });
+}

@@ -88,6 +88,8 @@ pub async fn feed(
                WHERE a.at < $1 AND a.actor_id <> $2
                  AND (a.kind <> 'SCHEDULED_EVENT'
                       OR EXISTS (SELECT 1 FROM calendar.events e WHERE e.id = a.target_id AND e.status = 'SCHEDULED'))
+                 AND (a.kind <> 'JOINED_CLUB'
+                      OR EXISTS (SELECT 1 FROM membership.memberships m WHERE m.id = a.target_id AND m.status = 'ACTIVE'))
                  AND NOT (a.actor_id = ANY($3))
                  AND EXISTS (SELECT 1 FROM identity.users u
                              WHERE u.id = a.actor_id AND u.status = 'ACTIVE' AND u.merged_into IS NULL)
@@ -127,7 +129,7 @@ pub async fn feed(
             .fetch_all(&mut *conn)
             .await?
             .into_iter()
-            .map(|p| (p.id, Current { channel: p.channel_id, title: p.title, excerpt: excerpt(&p.body) }))
+            .map(|p| (p.id, Current { channel: p.channel_id, title: p.title, excerpt: domain::text::excerpt(&p.body) }))
             .collect()
         };
         let channels: Vec<Uuid> = current.values().map(|c| c.channel).collect::<HashSet<_>>().into_iter().collect();
@@ -192,12 +194,6 @@ struct Current {
     channel: Uuid,
     title: Option<String>,
     excerpt: String,
-}
-
-/// The forum's excerpt (`posts::excerpt`, which this crate can't call): up to 140 UTF-16 units, else 137 and "...".
-fn excerpt(text: &str) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    if units.len() <= 140 { text.to_owned() } else { format!("{}...", String::from_utf16_lossy(&units[..137])) }
 }
 
 /// My friends who share their activity (no row: they do, as decided).
