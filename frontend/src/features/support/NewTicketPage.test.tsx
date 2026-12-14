@@ -106,7 +106,11 @@ describe("NewTicketPage", () => {
     renderPage("/support/new");
 
     fireEvent.click(screen.getByRole("radio", { name: /Privacy or my data/ }));
-    expect(screen.getByText("We'll do it within 30 days.")).toBeTruthy();
+    // #1593: the privacy page, then what to ask here, and the 30-day promise
+    const line = screen.getByRole("link", { name: "privacy page" }).closest("p")!;
+    expect(line.getAttribute("class")).toContain("text-muted-foreground");
+    expect(line.textContent?.replace(/\s+/g, " ")).toBe("What we keep and why is on the privacy page. Ask here for a copy, a correction or deletion. We'll do it within 30 days.");
+    expect(screen.getByRole("link", { name: "privacy page" }).getAttribute("href")).toBe("/privacy");
     fill("Title", "A copy of my data");
     fill("Details", "Everything.");
     fireEvent.click(send());

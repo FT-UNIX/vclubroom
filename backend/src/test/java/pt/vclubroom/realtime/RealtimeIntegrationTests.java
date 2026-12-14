@@ -389,7 +389,8 @@ class RealtimeIntegrationTests {
         awaitSubscribed(tab, topic);
 
         revocation.revokeAll(founder.id());                                              // what disabling does (BR-24)
-        await().pollDelay(Duration.ofSeconds(1)).until(() -> true);                      // the session deletion reaches the sockets
+        // #1399: Spring Session closes the sockets of a deleted session (WebSocketRegistryListener), not only their pushes.
+        await().atMost(Duration.ofSeconds(10)).until(() -> !tab.session.isConnected());
         realtime.toTopic(topic, "post.created", Map.of("postId", "secret"));
 
         assertThat(tab.next()).isNull();

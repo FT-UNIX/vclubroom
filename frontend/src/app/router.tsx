@@ -34,6 +34,7 @@ export const routes: RouteObject[] = [
           { path: "status", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.StatusPage })) },
           { path: "changelog", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.ChangelogPage })) },
           { path: "rules", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.RulesPage })) },     // E42-S09
+          { path: "privacy", lazy: () => import("@/features/platform/pages").then((m) => ({ Component: m.PrivacyPage })) }, // #1593
           // #1368 (AD-17): the API reference, readable logged out; /developers leads to it until #643's docs home
           { path: "developers", element: <Navigate to="/developers/api" replace /> },
           { path: "developers/api", lazy: () => import("@/features/developer/pages").then((m) => ({ Component: m.ApiReferencePage })) },
