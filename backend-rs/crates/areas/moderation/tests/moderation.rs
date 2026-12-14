@@ -133,6 +133,7 @@ async fn admins_appoint_moderators_by_name_and_dismiss_them() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one removal story in order: the refusals, the notice, the reports, the audit
 async fn moderators_remove_posts_and_the_author_hears_why() {
     let Some(pool) = platform::testing::database().await else { return };
     let ana = identity::test_person(&pool, "rmana", None).await;
@@ -217,4 +218,88 @@ async fn moderators_remove_posts_and_the_author_hears_why() {
         .await
         .unwrap();
     tx.commit().await.unwrap();
+
+    // #1531: a post its author deleted: 409 ALREADY_DELETED naming them, no notice, its open reports decided
+    // (each reporter told), and a reply's root counted down once only.
+    let root = post(ana, "root").await;
+    let reply = post(ana, "a reply").await;
+    sqlx::query("UPDATE community.posts SET root_id = $1, reply_to_id = $1 WHERE id = $2")
+        .bind(root)
+        .bind(reply)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE community.posts SET reply_count = 0 WHERE id = $1").bind(root).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE community.posts SET deleted_at = now() WHERE id = $1")
+        .bind(reply)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO report.reports (id, reporter_id, target_type, target_id, target_author_id, reason, created_at)
+         VALUES (gen_random_uuid(), $1, 'COMMUNITY_POST', $2, $3, 'SPAM', now())",
+    )
+    .bind(boss)
+    .bind(reply.to_string())
+    .bind(ana)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let removal = removals::post(&mut tx, mia, reply, &why, now).await.unwrap();
+    tx.commit().await.unwrap();
+    let ana_name = identity::summaries(&pool, &[ana]).await.unwrap().remove(&ana).unwrap().display_name;
+    let problem = removal.problem().expect("409");
+    assert_eq!((problem.status, problem.code.as_str()), (409, "ALREADY_DELETED"));
+    assert_eq!(problem.detail, Some(format!("{ana_name} already deleted this, so there's nothing to remove.")));
+    let (status, by): (String, Option<Uuid>) = sqlx::query_as(
+        "SELECT status, decided_by FROM report.reports WHERE target_type = 'COMMUNITY_POST' AND target_id = $1",
+    )
+    .bind(reply.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((status.as_str(), by), ("ACTIONED", Some(mia.user)));
+    let handled: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE kind = 'notify.requested'
+           AND payload->'draft'->>'type' = 'REPORT_HANDLED' AND payload->'recipients' ? $1",
+    )
+    .bind(boss.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(handled >= 1, "the reporter is told");
+    let notices: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE kind = 'notify.requested' AND payload->'draft'->'data'->>'contentId' = $1",
+    )
+    .bind(reply.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(notices, 0, "the author hears nothing");
+    let hidden: bool = sqlx::query_scalar("SELECT hidden_at IS NOT NULL FROM community.posts WHERE id = $1")
+        .bind(reply)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!hidden, "nothing removed");
+
+    // A live reply removed: its root counts one fewer (the author deleting it afterwards: posts' community tests).
+    let live = post(ana, "another reply").await;
+    sqlx::query("UPDATE community.posts SET root_id = $1, reply_to_id = $1 WHERE id = $2")
+        .bind(root)
+        .bind(live)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE community.posts SET reply_count = 1 WHERE id = $1").bind(root).execute(&pool).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(removals::post(&mut tx, mia, live, &why, now).await.unwrap(), removals::Removal::Done);
+    tx.commit().await.unwrap();
+    let count: i32 = sqlx::query_scalar("SELECT reply_count FROM community.posts WHERE id = $1")
+        .bind(root)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
 }

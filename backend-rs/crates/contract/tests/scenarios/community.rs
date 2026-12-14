@@ -2,7 +2,8 @@
 //! `ModerationController`), moving in E61-S09c. Every person is new to the run, so their posts are the only ones
 //! they're asked about.
 
-use contract::{cast, person, run};
+use contract::{Mode, RUN, SETTINGS, cast, person, run};
+use reqwest::Method;
 use serde_json::json;
 
 #[test]
@@ -16,8 +17,9 @@ fn people_post_reply_react_repost_and_pin_in_the_community() {
         let general = topics.body.as_array().into_iter().flatten().find(|t| t["slug"] == "general").expect("General");
         let general = general["id"].as_str().expect("an id").to_owned();
 
+        let (browser, topic) = (&ana.browser, &general); // borrowed: both are used again below
         let posts = |p: &'static str| async move {
-            ana.browser.post("/api/community/posts", json!({"topicId": general, "body": p})).await
+            browser.post("/api/community/posts", json!({"topicId": topic, "body": p})).await
         };
         ana.browser
             .post("/api/community/posts", json!({"body": "no topic"}))
@@ -110,5 +112,87 @@ fn moderators_remove_posts_which_keep_their_place_as_removed() {
         let shown = &thread.body["replies"][0];
         assert_eq!((shown["deleted"].as_bool(), shown["hidden"].as_bool()), (Some(true), Some(true)));
         assert!(shown["body"].is_null() && shown["author"].is_null());
+    });
+}
+
+/// The refusals the app maps to words (the code review on S09c), in both runs; the archived topic's only where Rust
+/// serves it (Java refused only a new top-level post there: a deliberate difference, #1531).
+#[test]
+#[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+fn the_community_refuses_what_the_app_has_words_for() {
+    run(async {
+        let c = cast().await;
+        let ana = person("cmrana").await;
+        let rui = person("cmrrui").await;
+        let topics = ana.browser.get("/api/community/topics").await;
+        let general = topics.body.as_array().into_iter().flatten().find(|t| t["slug"] == "general").expect("General");
+        let general = general["id"].as_str().expect("an id").to_owned();
+
+        let long = "é".repeat(501);
+        ana.browser
+            .post("/api/community/posts", json!({"topicId": general, "body": long}))
+            .await
+            .problem(400, "COMMUNITY_POST_TOO_LONG");
+        let five: Vec<String> = (0..5).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        ana.browser
+            .post("/api/community/posts", json!({"topicId": general, "body": "five", "mediaIds": five}))
+            .await
+            .problem(400, "COMMUNITY_TOO_MANY_IMAGES");
+
+        let post = ana.browser.post("/api/community/posts", json!({"topicId": general, "body": "Refusals"})).await;
+        post.status(201);
+        let id = post.body["id"].as_str().expect("an id").to_owned();
+        let reply = rui.browser.post("/api/community/posts", json!({"replyTo": id, "body": "a reply"})).await;
+        reply.status(201);
+        let reply = reply.body["id"].as_str().expect("an id").to_owned();
+
+        rui.browser.delete(&format!("/api/community/posts/{id}")).await.problem(403, "COMMUNITY_NOT_YOURS");
+        rui.browser
+            .put("/api/me/pinned-community-post", json!({"postId": reply}))
+            .await
+            .problem(400, "COMMUNITY_CANNOT_PIN");
+        rui.browser
+            .post(&format!("/api/community/posts/{id}/remove"), json!({}))
+            .await
+            .problem(403, "NOT_A_COMMUNITY_MODERATOR");
+
+        // across a block, either way: the thread and a reply to it read as missing
+        ana.browser.send(Method::PUT, &format!("/api/me/blocks/{}", rui.id), None).await.status(204);
+        rui.browser.get(&format!("/api/community/posts/{id}")).await.problem(404, "COMMUNITY_POST_NOT_FOUND");
+        rui.browser
+            .post("/api/community/posts", json!({"replyTo": id, "body": "still?"}))
+            .await
+            .problem(404, "COMMUNITY_POST_NOT_FOUND");
+        ana.browser.send(Method::DELETE, &format!("/api/me/blocks/{}", rui.id), None).await.status(204);
+
+        // an archived topic takes no reply, reaction or repost (its own topic, so nobody else's posts are caught)
+        let made = c
+            .admin
+            .post("/api/admin/community/topics", json!({"name": format!("Archive {}", *RUN), "description": "a test"}))
+            .await;
+        assert!(made.status.is_success(), "a topic: {} {}", made.status, made.body);
+        let topic = made.body["id"].as_str().expect("an id").to_owned();
+        let old = ana.browser.post("/api/community/posts", json!({"topicId": topic, "body": "before"})).await;
+        old.status(201);
+        let old = old.body["id"].as_str().expect("an id").to_owned();
+        let archived = c
+            .admin
+            .send(Method::PATCH, &format!("/api/admin/community/topics/{topic}"), Some(json!({"archived": true})))
+            .await;
+        assert!(archived.status.is_success(), "archived: {} {}", archived.status, archived.body);
+        if SETTINGS.mode == Mode::Routed {
+            rui.browser
+                .post("/api/community/posts", json!({"replyTo": old, "body": "late"}))
+                .await
+                .problem(409, "COMMUNITY_TOPIC_ARCHIVED");
+            rui.browser
+                .put(&format!("/api/community/posts/{old}/reactions/🎉"), json!({}))
+                .await
+                .problem(409, "COMMUNITY_TOPIC_ARCHIVED");
+            rui.browser
+                .put(&format!("/api/community/posts/{old}/repost"), json!({}))
+                .await
+                .problem(409, "COMMUNITY_TOPIC_ARCHIVED");
+        }
     });
 }

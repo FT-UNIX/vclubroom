@@ -33,6 +33,8 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
   FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
   COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
+  COMMUNITY_REPLY: { label: "Someone replies to or quotes my Community post" },   // #1096 (CG-1, UXW-90)
+  COMMUNITY_REPOST: { label: "Someone reposts my Community post" },
   COMMUNITY_RULES_UPDATED: { label: "The Community rules change" },
   PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
   GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },

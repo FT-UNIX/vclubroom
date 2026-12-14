@@ -6,7 +6,7 @@
 //! Every list is built set-based: one query per kind of thing shown (topics, people, media, reactions, reposts and the
 //! posts reposts and quotes point at), whatever the number of posts.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::State;
@@ -39,13 +39,16 @@ pub enum Refusal {
     OneEmoji,
     CannotPin,
     NotYours,
+    TopicArchived,
+    /// #1096 (S09C-1): a reply under a first post that's deleted or removed.
+    ThreadClosed,
 }
 
 impl Refusal {
     #[must_use]
     pub fn problem(self) -> domain::problem::Problem {
         let (status, code, detail) = match self {
-            Self::NotFound => (404, "COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more."),
+            Self::NotFound => (404, "COMMUNITY_POST_NOT_FOUND", "This post isn't available."),
             Self::Empty => (400, "COMMUNITY_POST_EMPTY", "Write something or add an image."),
             Self::TooLong => (400, "COMMUNITY_POST_TOO_LONG", "A post can have up to 500 characters."),
             Self::TooManyImages => (400, "COMMUNITY_TOO_MANY_IMAGES", "A post can have up to 4 images."),
@@ -54,6 +57,12 @@ impl Refusal {
             Self::OneEmoji => (400, "UNKNOWN_REACTION", "A reaction is one emoji."),
             Self::CannotPin => (400, "COMMUNITY_CANNOT_PIN", "You can pin one of your own posts."),
             Self::NotYours => (403, "COMMUNITY_NOT_YOURS", "You can only delete your own posts."),
+            Self::TopicArchived => {
+                (409, "COMMUNITY_TOPIC_ARCHIVED", "This topic is archived, so it takes no new posts or reactions.")
+            }
+            Self::ThreadClosed => {
+                (409, "COMMUNITY_THREAD_CLOSED", "This post isn't available, so its thread takes no new replies.")
+            }
         };
         domain::problem::Problem::new(status, code, detail)
     }
@@ -131,6 +140,7 @@ pub struct Topic {
 /// (`deleted`; `hidden` when a moderator removed it). `repostOf` and `quoteOf` embed one level deep.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools)] // the API's shape, as Java's CommunityPostView answered it
 pub struct PostView {
     pub id: Uuid,
     pub topic: Option<Topic>,
@@ -146,7 +156,7 @@ pub struct PostView {
     pub mine: bool,
     pub hidden: bool,
     /// emoji → count, by emoji (a stable order; Java's was first use).
-    pub reaction_counts: BTreeMap<String, i64>,
+    pub reaction_counts: domain::counts::OrderedCounts,
     pub my_reactions: Vec<String>,
     pub repost_of: Option<Box<PostView>>,
     pub quote_of: Option<Box<PostView>>,
@@ -285,7 +295,10 @@ pub async fn thread(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uui
         root = find(conn, original).await?;
     }
     let blocked = identity::blocked_either_way(&mut *conn, me).await?;
-    if root.gone() || blocked.contains(&root.author_id) {
+    // #1096 (CO-3, PT-20, CG-1): a first post deleted by its author or removed by a moderator keeps its thread, "This
+    // post isn't available." in its place with the replies below (MO-14's moderator view of a removed one: #1080);
+    // across a block, the thread goes
+    if blocked.contains(&root.author_id) {
         return Err(Refusal::NotFound.into());
     }
     let replies = sqlx::query_as!(
@@ -298,6 +311,9 @@ pub async fn thread(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uui
     )
     .fetch_all(&mut *conn)
     .await?;
+    if root.gone() && replies.iter().all(Row::gone) {
+        return Err(Refusal::NotFound.into()); // with nothing left under it, a deleted post just goes
+    }
     let mut all = vec![root];
     all.extend(replies);
     let mut views = views(files, conn, me, all).await?.into_iter();
@@ -310,6 +326,7 @@ pub async fn thread(files: Files<'_>, conn: &mut PgConnection, me: Uuid, id: Uui
 ///
 /// # Errors
 /// The refusals in Java's order (quote, empty, length, images, parent or topic, image kinds); the database's.
+#[allow(clippy::too_many_lines, clippy::single_match_else)] // Java's checks in Java's order, a reply's or a post's
 pub async fn publish(
     files: Files<'_>,
     conn: &mut PgConnection,
@@ -324,7 +341,7 @@ pub async fn publish(
             if topic.is_none() && new.reply_to.is_none() {
                 topic = Some(original.topic_id);
             }
-            Some(original.id)
+            Some((original.id, original.author_id))
         }
         None => None,
     };
@@ -344,12 +361,33 @@ pub async fn publish(
     if images.len() > MAX_IMAGES {
         return Err(Refusal::TooManyImages.into());
     }
+    let mut parent_author = None;
     let (root, topic) = match new.reply_to {
         Some(parent) => {
             let parent = find(conn, parent).await?;
-            if parent.gone() || identity::blocked_either_way(&mut *conn, me).await?.contains(&parent.author_id) {
+            let blocked = identity::blocked_either_way(&mut *conn, me).await?;
+            if blocked.contains(&parent.author_id) {
                 return Err(Refusal::NotFound.into());
             }
+            // #1531: the thread's root too (across a block, the thread goes), and an open topic. #1096 (S09C-1): under
+            // a first post that's deleted or removed, the thread stays readable but closed
+            let root = match parent.root_id {
+                Some(root) => find(conn, root).await?,
+                None => parent.clone(),
+            };
+            if blocked.contains(&root.author_id) {
+                return Err(Refusal::NotFound.into());
+            }
+            if root.gone() {
+                return Err(Refusal::ThreadClosed.into());
+            }
+            if parent.gone() {
+                return Err(Refusal::NotFound.into());
+            }
+            if !topic_open(conn, parent.topic_id).await? {
+                return Err(Refusal::TopicArchived.into());
+            }
+            parent_author = Some((parent.id, parent.author_id));
             (Some(parent.root_id.unwrap_or(parent.id)), parent.topic_id)
         }
         None => {
@@ -391,7 +429,7 @@ pub async fn publish(
         &images,
         root,
         new.reply_to,
-        quoted,
+        quoted.map(|(original, _)| original),
         now
     )
     .execute(&mut *conn)
@@ -400,6 +438,15 @@ pub async fn publish(
         sqlx::query!("UPDATE community.posts SET reply_count = reply_count + 1 WHERE id = $1", root)
             .execute(&mut *conn)
             .await?;
+    }
+    if let Some((parent, author)) = parent_author {
+        tell(conn, me, Told::Reply, author, parent, id, topic, &text).await?;
+    }
+    if let Some((original, author)) = quoted {
+        // the code review's nit: a reply that also quotes the same person's post tells them once, as the reply
+        if parent_author.is_none_or(|(_, replied_to)| replied_to != author) {
+            tell(conn, me, Told::Quote, author, original, id, topic, &text).await?;
+        }
     }
     one(files, conn, me, id).await
 }
@@ -428,6 +475,9 @@ pub async fn react(
     let post = find(conn, id).await?;
     if post.gone() || identity::blocked_either_way(&mut *conn, me).await?.contains(&post.author_id) {
         return Err(Refusal::NotFound.into());
+    }
+    if add && !topic_open(conn, post.topic_id).await? {
+        return Err(Refusal::TopicArchived.into()); // #1531: taking one back still works
     }
     if add {
         sqlx::query!(
@@ -465,17 +515,22 @@ pub async fn repost(
     now: OffsetDateTime,
 ) -> Result<PostView, Error> {
     let original = shareable(conn, me, id).await?;
-    sqlx::query!(
+    let repost = Uuid::now_v7();
+    let added = sqlx::query!(
         "INSERT INTO community.posts (id, topic_id, author_id, body, repost_of, created_at) VALUES ($1, $2, $3, '', $4, $5)
          ON CONFLICT DO NOTHING",
-        Uuid::now_v7(),
+        repost,
         original.topic_id,
         me,
         original.id,
         now
     )
     .execute(&mut *conn)
-    .await?;
+    .await?
+    .rows_affected();
+    if added == 1 {
+        tell(conn, me, Told::Repost, original.author_id, original.id, repost, original.topic_id, "").await?;
+    }
     one(files, conn, me, original.id).await
 }
 
@@ -513,7 +568,94 @@ async fn shareable(conn: &mut PgConnection, me: Uuid, id: Uuid) -> Result<Row, E
     if original.gone() || identity::blocked_either_way(&mut *conn, me).await?.contains(&original.author_id) {
         return Err(Refusal::NotFound.into());
     }
+    if !topic_open(conn, original.topic_id).await? {
+        return Err(Refusal::TopicArchived.into()); // #1531: nor reposted or quoted out of a closed topic
+    }
     Ok(original)
+}
+
+/// #1096 (CO-2): what someone did with your post.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Told {
+    Reply,
+    Quote,
+    Repost,
+}
+
+/// #1096 (CO-2, CG-1): tells `author` that I replied to, quoted or reposted `theirs` with `mine`: "Ana replied to your
+/// post in Lounge" with the reply's first line (a quote's likewise; a repost says nothing more). Never myself; nobody
+/// across a block (the dispatcher drops whoever blocked me; replying and sharing across one is refused before this).
+/// Replies and quotes are one type (one switch: "Someone replies to or quotes my Community post"), reposts another.
+#[allow(clippy::too_many_arguments)]
+async fn tell(
+    conn: &mut PgConnection,
+    me: Uuid,
+    told: Told,
+    author: Uuid,
+    theirs: Uuid,
+    mine: Uuid,
+    topic: Uuid,
+    text: &str,
+) -> Result<(), Error> {
+    if author == me {
+        return Ok(());
+    }
+    // S09C-3: the people rule (the name, else @handle), isolated inside the sentence (#1233)
+    let Some(person) = identity::summaries(&mut *conn, &[me]).await?.remove(&me) else { return Ok(()) };
+    let name = if person.display_name.trim().is_empty() { format!("@{}", person.login) } else { person.display_name };
+    let name = domain::text::isolate(&name);
+    let topic =
+        sqlx::query_scalar!("SELECT name FROM community.topics WHERE id = $1", topic).fetch_one(&mut *conn).await?;
+    let (kind, verb, code) = match told {
+        Told::Reply => (notify::Type::CommunityReply, "replied to", "REPLY"),
+        Told::Quote => (notify::Type::CommunityReply, "quoted", "QUOTE"),
+        Told::Repost => (notify::Type::CommunityRepost, "reposted", "REPOST"),
+    };
+    let first_line = text.lines().map(str::trim).find(|l| !l.is_empty()).map(crate::excerpt);
+    let (body, link, dedup_key) = match told {
+        Told::Reply | Told::Quote => {
+            (first_line, format!("/community/posts/{mine}"), format!("COMMUNITY_{code}:{mine}"))
+        }
+        // once per person and post, however often it's taken back and reposted
+        Told::Repost => (None, format!("/community/posts/{theirs}"), format!("COMMUNITY_REPOST:{theirs}:{me}")),
+    };
+    let draft = notify::Draft {
+        kind,
+        title: format!("{name} {verb} your post in {}", domain::text::isolate(&topic)),
+        body,
+        link: Some(link),
+        // postId: theirs, so a device keeps one push per post of mine (PU-5's tag)
+        data: serde_json::json!({ "postId": theirs, "byPostId": mine, "kind": code }),
+        dedup_key,
+    };
+    let request = notify::Request { draft, recipients: vec![author], actor_id: Some(me), through_busy: false };
+    notify::request(conn, &request).await?;
+    Ok(())
+}
+
+/// What the reply or quote said leaves the notices about it once it's deleted or removed (the code review on S09c,
+/// as #1482 for forum posts): "This reply isn't available." in its place.
+///
+/// # Errors
+/// The database's.
+pub async fn unsay(conn: &mut PgConnection, post: Uuid) -> Result<(), sqlx::Error> {
+    for kind in ["REPLY", "QUOTE"] {
+        notify::withdrawn::neutral(&mut *conn, &format!("COMMUNITY_{kind}:{post}"), GONE).await?;
+    }
+    Ok(())
+}
+
+/// The neutral body of a notice about a reply or quote that's gone.
+pub const GONE: &str = "This reply isn't available.";
+
+/// #1531: whether a topic still takes posts, replies, reposts, quotes and reactions (not archived).
+async fn topic_open(conn: &mut PgConnection, topic: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM community.topics WHERE id = $1 AND archived_at IS NULL) AS "open!""#,
+        topic
+    )
+    .fetch_one(&mut *conn)
+    .await
 }
 
 /// Someone's pinned post (E32-S09), while it's there and they aren't across a block.
@@ -582,7 +724,9 @@ pub async fn delete(conn: &mut PgConnection, me: Uuid, id: Uuid, now: OffsetDate
         return Ok(());
     }
     sqlx::query!("UPDATE community.posts SET deleted_at = $1 WHERE id = $2", now, id).execute(&mut *conn).await?;
-    if let Some(root) = post.root_id {
+    unsay(conn, id).await?;
+    if let (Some(root), false) = (post.root_id, post.hidden) {
+        // #1531: a reply a moderator removed was already taken off its root's count
         sqlx::query!("UPDATE community.posts SET reply_count = greatest(reply_count - 1, 0) WHERE id = $1", root)
             .execute(&mut *conn)
             .await?;
@@ -624,6 +768,7 @@ async fn views(files: Files<'_>, conn: &mut PgConnection, me: Uuid, rows: Vec<Ro
 }
 
 /// One query per kind of thing shown, then the views.
+#[allow(clippy::too_many_lines)] // each kind of thing a post shows, batched
 async fn build(
     files: Files<'_>,
     conn: &mut PgConnection,
@@ -655,11 +800,11 @@ async fn build(
     let people = identity::summaries(&mut *conn, &authors).await?;
     let media_ids: Vec<Uuid> = shown.iter().flat_map(|r| r.media_ids.iter().copied()).collect();
     let files = media::views(&mut *conn, files.public, files.objects, &media_ids, OffsetDateTime::now_utc()).await?;
-    let mut counts: HashMap<Uuid, BTreeMap<String, i64>> = HashMap::new();
+    let mut counts: HashMap<Uuid, domain::counts::OrderedCounts> = HashMap::new();
     let mut mine: HashMap<Uuid, Vec<String>> = HashMap::new();
     for r in sqlx::query!(
         r#"SELECT post_id, emoji, count(*) AS "n!", bool_or(user_id = $2) AS "mine!" FROM community.reactions
-           WHERE post_id = ANY($1) GROUP BY post_id, emoji ORDER BY emoji"#,
+           WHERE post_id = ANY($1) GROUP BY post_id, emoji ORDER BY min(created_at), emoji"#,
         &ids,
         me
     )
@@ -669,7 +814,7 @@ async fn build(
         if r.mine {
             mine.entry(r.post_id).or_default().push(r.emoji.clone());
         }
-        counts.entry(r.post_id).or_default().insert(r.emoji, r.n);
+        counts.entry(r.post_id).or_default().add(r.emoji, r.n);
     }
     let reposts: HashMap<Uuid, (i64, bool)> = sqlx::query!(
         r#"SELECT repost_of AS "id!", count(*) AS "n!", bool_or(author_id = $2) AS "mine!" FROM community.posts
@@ -700,7 +845,7 @@ async fn build(
                     deleted: true,
                     mine: false,
                     hidden: r.hidden && !r.deleted,
-                    reaction_counts: BTreeMap::new(),
+                    reaction_counts: domain::counts::OrderedCounts::new(),
                     my_reactions: Vec::new(),
                     repost_of: None,
                     quote_of: None,

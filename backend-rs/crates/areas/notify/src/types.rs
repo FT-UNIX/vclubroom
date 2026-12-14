@@ -71,6 +71,9 @@ types! {
     DirectMessageMention = (true, false),
     CommunityContentRemoved = (true, false),
     CommunityRulesUpdated = (true, false),
+    // #1096 (CO-2, CG-1): someone replied to or quoted my Community post (one switch); someone reposted it (off)
+    CommunityReply = (true, false),
+    CommunityRepost = (false, false),
     GoalDueSoon = (true, false),
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
@@ -144,7 +147,11 @@ impl Type {
                 Group::Messages
             }
             Self::GoalDueSoon => Group::Goals,
-            Self::FriendRequestReceived | Self::FriendRequestAccepted | Self::CommunityRulesUpdated => Group::People,
+            Self::FriendRequestReceived
+            | Self::FriendRequestAccepted
+            | Self::CommunityRulesUpdated
+            | Self::CommunityReply
+            | Self::CommunityRepost => Group::People, // UXW-90: Community kinds sit under People
             // NS-1: what moderators did to my content is Moderation's.
             Self::ReportReceived | Self::ReportHandled | Self::CommunityContentRemoved => Group::Moderation,
             Self::SupportTicketReceived
@@ -284,6 +291,7 @@ impl Type {
                 | Self::GroupRemoved
                 | Self::NewComment
                 | Self::NewReply
+                | Self::CommunityReply
                 | Self::FriendRequestReceived
                 | Self::EventReminder
                 | Self::EventCancelled
@@ -329,7 +337,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 48);
+        assert_eq!(Type::ALL.len(), 50);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -384,7 +392,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (24, 5)); // #1142: a club removal, #1363: the 42 app notice: never pushed
+        assert_eq!((on, never.len()), (25, 5)); // #1142: a club removal, #1363: the 42 app notice: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

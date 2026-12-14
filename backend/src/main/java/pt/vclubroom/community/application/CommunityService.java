@@ -112,7 +112,7 @@ public class CommunityService {
             return thread(me, root.repostOf());                               // a repost opens the post it shares (E32-S08)
         }
         if (root.deleted() || root.hidden() || hidden.contains(root.authorId())) {
-            throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more.");
+            throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post isn't available.");
         }
         List<Row> replies = jdbc.query("select " + COLUMNS + " from community.posts where root_id = :root order by created_at, id",
             new MapSqlParameterSource("root", postId), (rs, n) -> row(rs)).stream()
@@ -156,7 +156,7 @@ public class CommunityService {
         if (replyTo != null) {
             Row parent = find(replyTo);
             if (parent.deleted() || parent.hidden() || blocks.eitherBlocked(me, parent.authorId())) {
-                throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more.");
+                throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post isn't available.");
             }
             root = parent.rootId() == null ? parent.id() : parent.rootId();
             topic = parent.topicId();
@@ -200,7 +200,7 @@ public class CommunityService {
         }
         Row row = find(postId);
         if (row.deleted() || row.hidden() || blocks.eitherBlocked(me, row.authorId())) {
-            throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more.");
+            throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post isn't available.");
         }
         var params = new MapSqlParameterSource("post", postId).addValue("me", me).addValue("emoji", emoji)
             .addValue("at", Timestamp.from(clock.instant()));
@@ -236,7 +236,7 @@ public class CommunityService {
         Row target = find(postId);
         Row original = target.repostOf() == null ? target : find(target.repostOf());
         if (original.deleted() || original.hidden() || blocks.eitherBlocked(me, original.authorId())) {
-            throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more.");
+            throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post isn't available.");
         }
         return original;
     }
@@ -289,7 +289,7 @@ public class CommunityService {
 
     private Row find(UUID id) {
         return jdbc.query("select " + COLUMNS + " from community.posts where id = :id", new MapSqlParameterSource("id", id), (rs, n) -> row(rs))
-            .stream().findFirst().orElseThrow(() -> new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more."));
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post isn't available."));
     }
 
     private Set<UUID> hiddenFrom(UUID me) {

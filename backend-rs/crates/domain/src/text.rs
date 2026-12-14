@@ -25,3 +25,24 @@ mod tests {
         assert_eq!(java_len("a😀"), 3);
     }
 }
+
+/// #1233 (PT-8): a name someone chose (a person's, a club's, a group's, an event's) inside one of our sentences,
+/// isolated with FIRST STRONG ISOLATE … POP DIRECTIONAL ISOLATE, so a right-to-left name keeps its own order and
+/// leaves the sentence's alone. Java's `Bidi.isolate` is the same; "" stays "".
+#[must_use]
+pub fn isolate(name: &str) -> String {
+    if name.is_empty() { String::new() } else { format!("\u{2068}{name}\u{2069}") }
+}
+
+#[cfg(test)]
+mod isolate_tests {
+    use super::isolate;
+
+    /// #1233: a right-to-left name keeps the sentence's order around it; "" stays "".
+    #[test]
+    fn names_are_isolated() {
+        assert_eq!(isolate("محمد علي"), "\u{2068}محمد علي\u{2069}");
+        assert_eq!(format!("Leave {}?", isolate("🤖🤖")), "Leave \u{2068}🤖🤖\u{2069}?");
+        assert_eq!(isolate(""), "");
+    }
+}

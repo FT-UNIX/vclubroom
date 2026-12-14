@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.media_objects o SET status = 'READY', attached_at = NULL, version = version + 1\n         WHERE o.id = ANY($1) AND o.status = 'ATTACHED'\n           AND NOT EXISTS (SELECT 1 FROM chat.messages m WHERE m.deleted_at IS NULL AND o.id = ANY(m.media_ids))\n           AND NOT EXISTS (SELECT 1 FROM conversation.messages m WHERE m.deleted_at IS NULL AND o.id = ANY(m.media_ids))\n           AND NOT EXISTS (SELECT 1 FROM community.posts p\n                           WHERE p.deleted_at IS NULL AND p.hidden_at IS NULL AND o.id = ANY(p.media_ids))\n           AND NOT EXISTS (SELECT 1 FROM community.room_messages m\n                           WHERE m.deleted_at IS NULL AND m.hidden_at IS NULL AND o.id = ANY(m.media_ids))\n           AND NOT EXISTS (SELECT 1 FROM forum.post_media pm WHERE pm.media_id = o.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2f765e25b21f70fdefdde6d8b5cd0af3ed2ffb662485f1a26a87c0ff7732f41"
+}

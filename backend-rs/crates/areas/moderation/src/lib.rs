@@ -41,6 +41,7 @@ impl Refusal {
     #[must_use]
     pub fn problem(self) -> Problem {
         let (status, code, detail) = match self {
+            Self::Why(too_long) => return too_long.problem(), // its own codes and words (notify::removal)
             Self::RulesNotFound => (404, "RULES_NOT_FOUND", "There are no rules yet."),
             Self::VersionNotFound => (404, "RULES_VERSION_NOT_FOUND", "There's no such version."),
             Self::RulesEmpty => (400, "RULES_EMPTY", "The rules can't be empty."),
@@ -53,7 +54,7 @@ impl Refusal {
             Self::RulesUnchanged => (400, "RULES_UNCHANGED", "Nothing changed: edit the rules first."),
             Self::UserNotFound => (404, "USER_NOT_FOUND", "Nobody has that login."),
             Self::NotAModerator => (403, "NOT_A_COMMUNITY_MODERATOR", "Only community moderators can remove this."),
-            Self::PostNotFound => (404, "COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more."),
+            Self::PostNotFound => (404, "COMMUNITY_POST_NOT_FOUND", "This post isn't available."),
             Self::AdminsContent => (
                 403,
                 "CANNOT_REMOVE_ADMIN_CONTENT",
@@ -202,7 +203,10 @@ async fn remove_post(
 ) -> Result<StatusCode, ApiProblem> {
     let why = why(&body)?;
     let mut tx = state.pool.begin().await?;
-    removals::post(&mut tx, actor, id, &why, OffsetDateTime::now_utc()).await?;
+    let removal = removals::post(&mut tx, actor, id, &why, OffsetDateTime::now_utc()).await?;
     tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    match removal.problem() {
+        Some(problem) => Err(problem.into()),
+        None => Ok(StatusCode::NO_CONTENT),
+    }
 }

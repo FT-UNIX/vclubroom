@@ -398,6 +398,18 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
             ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
             ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            // the Community (E61-S09c): the app's sessions only
+            ("GET", "/api/community/topics", session),
+            ("GET", "/api/community/posts", session),
+            ("POST", "/api/community/posts", session),
+            ("GET", "/api/community/posts/{postId}", session),
+            ("DELETE", "/api/community/posts/{postId}", session),
+            ("PUT", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("DELETE", "/api/community/posts/{postId}/reactions/{emoji}", session),
+            ("PUT", "/api/community/posts/{postId}/repost", session),
+            ("DELETE", "/api/community/posts/{postId}/repost", session),
+            ("PUT", "/api/me/pinned-community-post", session),
+            ("GET", "/api/users/{userId}/pinned-community-post", session),
             ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
             ("POST", "/api/conversations", session),
             ("GET", "/api/conversations/invites", session),
@@ -429,18 +441,6 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
             ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
-            // the Community (E61-S09c): the app's sessions only
-            ("GET", "/api/community/topics", session),
-            ("GET", "/api/community/posts", session),
-            ("POST", "/api/community/posts", session),
-            ("GET", "/api/community/posts/{postId}", session),
-            ("DELETE", "/api/community/posts/{postId}", session),
-            ("PUT", "/api/community/posts/{postId}/reactions/{emoji}", session),
-            ("DELETE", "/api/community/posts/{postId}/reactions/{emoji}", session),
-            ("PUT", "/api/community/posts/{postId}/repost", session),
-            ("DELETE", "/api/community/posts/{postId}/repost", session),
-            ("PUT", "/api/me/pinned-community-post", session),
-            ("GET", "/api/users/{userId}/pinned-community-post", session),
         ]
     );
 }
