@@ -1,14 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, failureLine } from "@/shared/api/errors";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { FieldError, MIN_PASSWORD, useNewPassword } from "./newPassword";
 
-const MIN = 10;
+/** TO REVIEW: a reset link that has run out, was used, or arrived cut short */
+const LINK_INVALID = "This link has expired or was already used.";
 
 function Frame({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return (
@@ -27,6 +29,8 @@ function Frame({ title, description, children }: { title: string; description: s
 /** /forgot-password (E37-S03): asks for a link by email; the answer is the same whatever the account. */
 export function ForgotPasswordPage() {
   const [value, setValue] = useState("");
+  const [empty, setEmpty] = useState(false);              // pressed with nothing typed
+  const who = useRef<HTMLInputElement>(null);
   const ask = useMutation({ mutationFn: async () => { await api.POST("/api/public/password-reset", { body: { loginOrEmail: value.trim() } }); } });
   if (ask.isSuccess) {
     return (
@@ -38,13 +42,21 @@ export function ForgotPasswordPage() {
   }
   return (
     <Frame title="Forgot your password?" description="Enter your Clubroom name or your email, and we'll email you a link to set a new password.">
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); ask.mutate(); }}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        // #479's rule: Send me a link stays enabled; with nothing typed it says so at the field
+        if (!value.trim()) { setEmpty(true); who.current?.focus(); return; }
+        ask.mutate();
+      }}>
         <Field>
           <FieldLabel htmlFor="reset-who">Name or email</FieldLabel>
-          <Input id="reset-who" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} />
+          <Input ref={who} id="reset-who" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={value}
+                 aria-invalid={empty || undefined} aria-describedby={empty ? "reset-who-error" : undefined}
+                 onChange={(e) => { setValue(e.target.value); setEmpty(false); }} />
+          {empty && <FieldError id="reset-who-error">Enter your Clubroom name or email.</FieldError>}
         </Field>
-        {ask.isError && <p role="alert" className="text-sm text-destructive">{ask.error.message}</p>}
-        <Button type="submit" className="w-full" disabled={!value.trim() || ask.isPending}>Send me a link</Button>
+        {ask.isError && <p role="alert" className="text-sm text-destructive-ink">{failureLine(ask.error, "send the link")}</p>}
+        <Button type="submit" className="w-full" busy={ask.isPending}>Send me a link</Button>
       </form>
       <p className="text-sm text-muted-foreground">
         You log in with 42 only? Then there's no password to reset. <Link to="/cant-log-in" className="text-link underline underline-offset-4">Can't log in?</Link>
@@ -57,10 +69,10 @@ export function ForgotPasswordPage() {
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
-  const [next, setNext] = useState("");
-  const [again, setAgain] = useState("");
+  const pw = useNewPassword({ next: "reset-new", again: "reset-again" });
+  const [noToken, setNoToken] = useState(false);
   const reset = useMutation({
-    mutationFn: async () => { await api.POST("/api/public/password-reset/confirm", { body: { token, newPassword: next } }); },
+    mutationFn: async () => { await api.POST("/api/public/password-reset/confirm", { body: { token, newPassword: pw.next } }); },
   });
   if (reset.isSuccess) {
     return (
@@ -69,25 +81,33 @@ export function ResetPasswordPage() {
       </Frame>
     );
   }
-  const invalid = reset.error instanceof ApiError && reset.error.code === "RESET_LINK_INVALID";
+  // LR-1: our words, never the server's; a used, expired or cut-short link leads to a new one
+  const invalid = noToken || (reset.error instanceof ApiError && reset.error.code === "RESET_LINK_INVALID");
+  const failure = noToken ? LINK_INVALID : reset.isError ? failureLine(reset.error, "set the password", { RESET_LINK_INVALID: LINK_INVALID }) : "";
   return (
-    <Frame title="Set a new password" description={`At least ${MIN} characters.`}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); reset.mutate(); }}>
+    <Frame title="Set a new password" description={`At least ${MIN_PASSWORD} characters.`}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        if (!pw.check()) return;
+        if (!token) { setNoToken(true); return; }
+        reset.mutate();
+      }}>
         <Field>
           <FieldLabel htmlFor="reset-new">New password</FieldLabel>
-          <Input id="reset-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <Input {...pw.nextInput} />
+          {pw.nextError}
         </Field>
         <Field>
-          <FieldLabel htmlFor="reset-again">New password again</FieldLabel>
-          <Input id="reset-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <FieldLabel htmlFor="reset-again">New password, again</FieldLabel>
+          <Input {...pw.againInput} />
+          {pw.againError}
         </Field>
-        {again.length > 0 && again !== next && <p className="text-xs text-destructive">The two passwords differ.</p>}
-        {reset.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {reset.error.message} {invalid && <Link to="/forgot-password" className="text-link underline underline-offset-4">Ask for a new link</Link>}
+        {failure && (
+          <p role="alert" className="text-sm text-destructive-ink">
+            {failure} {invalid && <Link to="/forgot-password" className="text-link underline underline-offset-4">Ask for a new link</Link>}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={!token || next.length < MIN || again !== next || reset.isPending}>Set password</Button>
+        <Button type="submit" className="w-full" busy={reset.isPending}>Set password</Button>
       </form>
     </Frame>
   );

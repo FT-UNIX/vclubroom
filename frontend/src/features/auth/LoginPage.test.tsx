@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { loadPage } from "@/shared/lib/loadPage";
+import { renderToStaticMarkup } from "react-dom/server";
 import { LoginPage } from "./LoginPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
@@ -32,7 +33,30 @@ function submit(username: string, password: string) {
   fireEvent.click(screen.getByRole("button", { name: "Log in with password" }));
 }
 
+describe("LoginPage before its code has loaded (#1564)", () => {
+  it("posts the password form, never a GET with the password in the address, and says what works without JavaScript", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["me"], null);
+    queryClient.setQueryData(["auth", "two-factor"], false);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}><TestRouter url="/login" path="/login"><LoginPage /></TestRouter></QueryClientProvider>,
+    );
+    const form = /<form[^>]*>/.exec(html)?.[0] ?? "";
+    expect(form).toContain('method="post"');
+    expect(form).not.toContain("action=");                              // the same address, ?returnTo= included
+    expect(html).toContain("Clubroom needs JavaScript to log in.");
+    expect(html).toContain('href="/oauth2/authorization/fortytwo"');
+  });
+});
+
 describe("LoginPage", () => {
+  it("after logging out of 42, says to log out of 42 intra too on someone else's device (SD-5, U-175 C)", async () => {
+    renderLogin("/login?loggedOut=42");
+    expect((await screen.findByText(/Logged in on someone else's device\? Also log out of/)).textContent)
+      .toBe("Logged in on someone else's device? Also log out of 42 intra.");
+    expect(screen.getByRole("link", { name: "42 intra" }).getAttribute("href")).toBe("https://intra.42.fr");
+  });
+
   it("says once that this tab followed a logout in another (F408-3)", async () => {
     sessionStorage.setItem("clubroom:logged-out-elsewhere", "1");
     renderLogin();

@@ -25,6 +25,31 @@ const csrfMiddleware: Middleware = {
   },
 };
 
+/**
+ * Whether a request is the app's own doing, not the person's (#1188): polls, refetches on focus, reconnects. The server
+ * doesn't count those as activity, so a tab left open on a shared iMac doesn't keep its session alive forever. A request
+ * within 5 s of a key, a tap, a click or a scroll is the person's; anything later is marked `X-Vc-Background: 1`.
+ */
+const ACTIVE_FOR = 5_000;
+let lastInput = 0;
+if (typeof window !== "undefined") {
+  const noteInput = () => { lastInput = Date.now(); };
+  for (const type of ["keydown", "pointerdown", "wheel", "touchstart", "scroll"]) {
+    window.addEventListener(type, noteInput, { capture: true, passive: true });
+  }
+}
+
+export function isBackground(now = Date.now()): boolean {
+  return now - lastInput > ACTIVE_FOR;
+}
+
+const backgroundMiddleware: Middleware = {
+  async onRequest({ request }) {
+    if (isBackground()) request.headers.set("X-Vc-Background", "1");
+    return request;
+  },
+};
+
 /** Turns RFC 9457 problem details into typed exceptions (TanStack Query surfaces them as `error`). Also used by web/'s server client. */
 export const errorMiddleware: Middleware = {
   async onResponse({ response }) {
@@ -74,7 +99,7 @@ const versionMiddleware: Middleware = {
 };
 
 export const api = createClient<paths>({ baseUrl: "", fetch: send }); // same origin: nginx (prod) / Vite proxy (dev)
-api.use(csrfMiddleware, versionMiddleware, errorMiddleware);
+api.use(csrfMiddleware, backgroundMiddleware, versionMiddleware, errorMiddleware);
 
 /** Call once at startup so the XSRF-TOKEN cookie exists before the first unsafe request. */
 export async function bootstrapCsrf(): Promise<void> {

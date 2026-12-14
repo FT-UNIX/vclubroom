@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { failureText } from "@/shared/api/errors";
 import { newNonce } from "@/shared/lib/nonce";
+import { onPersonLeft } from "@/shared/lib/signedInAs";
 
 /** A message I sent that the server hasn't confirmed yet, shown at once (E58-S02). */
 export type PendingSend<P> = {
@@ -100,13 +101,19 @@ function retryAll(place: string) {
 // PK-2: back online, every outbox sends again by itself, in order.
 if (typeof window !== "undefined") window.addEventListener("online", () => { for (const place of [...outboxes.keys()]) retryAll(place); });
 
-/** Tests only: every place's outbox empty again, as after a reload. */
-export function forgetOutboxes() {
+/** Every place's outbox empty again, as after a reload: for tests, and when the person leaves. */
+export function dropOutboxes() {
   generation++;
   outboxes.clear();
   sendOf.clear();
   sending.clear();
+  listeners.forEach((changed) => changed());
 }
+export const forgetOutboxes = dropOutboxes;
+
+// #1188 (shared computers): once this tab stops being A (a logout, or B logging in here), A's unsent messages never
+// go out as B, nor come back in B's composer
+onPersonLeft(dropOutboxes);
 
 /**
  * Optimistic sending (E58-S02, AUDIT P-3): a message shows at once, at 60% with a small clock, until the server's copy

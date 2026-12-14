@@ -29,7 +29,8 @@ export function CantLogInPage() {
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
   const [long, setLong] = useState(false);                 // FM-1: tried to send a proof over the limit
   // HS-2 (#1200): the answer's reference ("T-214") is what the person quotes, and what the confirmation email repeats
-  const send = useMutation({ mutationFn: async () => (await api.POST("/api/public/support/cant-log-in", { body: form })).data?.ticket });
+  // #1546: the answer carries no request number any more, so nothing is read from it
+  const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
   return (
     <div className="mx-auto max-w-md py-10">
       <Card>
@@ -40,7 +41,8 @@ export function CantLogInPage() {
         <CardContent>
           {send.isSuccess ? (
             <div className="space-y-3 text-sm">
-              <p role="status" className="font-semibold">{send.data ? `Request ${send.data} sent.` : "Request sent."} We'll email you at {form.email}.</p>
+              {/* #1546: no request number here, since someone who can't log in can't open it; the email links to it */}
+              <p role="status" className="font-semibold">Request sent. We'll email you at {form.email}.</p>
               <p className="text-muted-foreground">You don't need to send it again. The email has a link to answer on the request's page.</p>
               <Link to="/login" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Back to log in</Link>
             </div>
