@@ -277,6 +277,10 @@ class OAuthFlowIntegrationTests {
         mvc.perform(stale.cookie(pt.vclubroom.TestRequests.proven(sessions,
                 java.time.Instant.now().minus(java.time.Duration.ofMinutes(11)))))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(post(java.net.URI.create("/oauth2/%61uthorize"))                     // the code review: an encoded path
+                .param("client_id", clientId).param("state", query(consentPage, "state")).param("scope", "forum:read")
+                .with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))       // is checked as the real one
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
         consent(clientId, query(consentPage, "state"), ada, "forum:read");                // confirmed just now: allowed
 
         User bo = account("Bo");

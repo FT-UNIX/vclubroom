@@ -45,7 +45,7 @@ class SecurityConfig {
 
     /** API and WebSocket calls get a 401 instead of a redirect to the 42 login page. */
     private static final RequestMatcher API_OR_WS = request -> {
-        String uri = request.getRequestURI();
+        String uri = RequestPaths.of(request);                           // decoded (#1188, the code review)
         return uri.startsWith("/api/") || uri.equals("/ws") || uri.startsWith("/ws/");
     };
 
@@ -63,7 +63,7 @@ class SecurityConfig {
      * never sent by the browser on its own, so these need neither a session nor CSRF, and any origin may call.
      */
     private static final RequestMatcher TOKEN_API = request -> {
-        if (!request.getRequestURI().startsWith("/api/")) {
+        if (!RequestPaths.of(request).startsWith("/api/")) {
             return false;
         }
         if (request.getHeader(HttpHeaders.AUTHORIZATION) != null) {

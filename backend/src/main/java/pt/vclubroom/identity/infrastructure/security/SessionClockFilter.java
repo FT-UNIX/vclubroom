@@ -74,7 +74,7 @@ public final class SessionClockFilter extends OncePerRequestFilter {
             return false;
         }
         String method = request.getMethod();
-        String path = request.getRequestURI();
+        String path = RequestPaths.of(request);
         if (WhoAmIController.PATH.equals(path)) {
             method = request.getHeader("X-Vc-Original-Method");
             path = request.getHeader("X-Vc-Original-Uri");
@@ -82,7 +82,8 @@ public final class SessionClockFilter extends OncePerRequestFilter {
                 return false;                                            // not from nginx: nothing to count
             }
             int query = path.indexOf('?');
-            path = query < 0 ? path : path.substring(0, query);
+            path = org.springframework.web.util.UriUtils.decode(query < 0 ? path : path.substring(0, query),
+                java.nio.charset.StandardCharsets.UTF_8);                // as nginx forwarded it: still encoded
         }
         boolean heartbeat = "PUT".equalsIgnoreCase(method) && "/api/me/presence".equals(path);
         return !heartbeat && !"/ws".equals(path) && !path.startsWith("/ws/");

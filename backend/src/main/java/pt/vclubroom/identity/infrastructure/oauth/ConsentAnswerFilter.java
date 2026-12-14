@@ -33,7 +33,8 @@ final class ConsentAnswerFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !("POST".equals(request.getMethod()) && (request.getContextPath() + "/oauth2/authorize").equals(request.getRequestURI()));
+        return !("POST".equals(request.getMethod())                       // decoded: %61uthorize too (the code review)
+            && "/oauth2/authorize".equals(pt.vclubroom.identity.infrastructure.security.RequestPaths.of(request)));
     }
 
     /** The consent page's own fetch, which wants the redirect as JSON. */
