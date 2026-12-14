@@ -39,9 +39,11 @@ public class SpaceService {
     private final ClubAuthorization authorization;
     private final GroupCatalog groups;
     private final Clock clock;
+    private final pt.vclubroom.space.api.SpaceAccessPolicy access;
 
     SpaceService(SpaceRepository spaces, ChannelRepository channels, ClubAuthorization authorization, GroupCatalog groups,
-                 Clock clock) {
+                 Clock clock, pt.vclubroom.space.api.SpaceAccessPolicy access) {
+        this.access = access;
         this.spaces = spaces;
         this.channels = channels;
         this.authorization = authorization;
@@ -128,9 +130,17 @@ public class SpaceService {
         channel.archive(clock.instant());
     }
 
+    /**
+     * SPACE_MANAGE, and (#1519) reading the space under its current rule: a manager outside a group-only space can't
+     * open it to themselves by changing its rule or its channels. SPACE_ACCESS_ALL reads every space; an admin passes
+     * (break-glass, noted with SPACE_MANAGE).
+     */
     private Space manageable(Actor actor, UUID spaceId) {
         Space space = spaces.findById(spaceId).orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));
         authorization.require(space.clubId(), actor, ClubPermission.SPACE_MANAGE);    // CLUB_NOT_ACTIVE / PERMISSION_DENIED
+        if (!actor.admin()) {
+            access.forSpace(spaceId, actor).requireRead();                              // SPACE_READ_DENIED
+        }
         return space;
     }
 

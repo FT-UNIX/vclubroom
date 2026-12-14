@@ -272,7 +272,7 @@ public class ReportService {
             throw new ForbiddenException("PERMISSION_DENIED", "Only admins remove pictures.");
         }
         if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+            throw new InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
         }
         String why = reason.strip().length() > 300 ? reason.strip().substring(0, 300) : reason.strip();
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
