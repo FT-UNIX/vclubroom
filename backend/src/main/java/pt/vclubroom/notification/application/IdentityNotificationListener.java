@@ -268,6 +268,10 @@ class IdentityNotificationListener {
                 "Your Clubroom name changed to @" + e.handle(),
                 "@" + e.ftLogin() + " is a 42 student's login, so it went to them. Pick a new name for free.",
                 AppLinks.profileSettings(), Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
+            case "NAME_KEPT_FOR_STUDENT" -> new NotificationDraft(NotificationType.CLUBROOM_NAME_ASSIGNED,   // #1172 (a)
+                "Your Clubroom name changed to @" + e.handle(),
+                "@" + e.ftLogin() + " is a 42 student's login, so it's kept for them. Pick a new name for free.",
+                AppLinks.profileSettings(), Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
             case "SHOWN_AGAIN" -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_AGAIN, "Your 42 login shows on your profile again",
                 "Admins now show 42 logins for everyone, so your profile shows " + e.ftLogin() + " again. Your Clubroom name stays @"
                     + e.handle() + ".",

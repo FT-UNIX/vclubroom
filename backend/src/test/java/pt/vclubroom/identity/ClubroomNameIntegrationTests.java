@@ -139,9 +139,42 @@ class ClubroomNameIntegrationTests {
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
         signInMethods.completeLink(linker, new FortyTwoProfile(System.nanoTime(), login, null, "Lo Cal", null, 2024, "march",
             false, false, List.of("Lisboa"), List.of()));
-        assertThat(handleOf(early)).isNotEqualToIgnoringCase(login);
+        String now = handleOf(early);
+        assertThat(now).isNotEqualToIgnoringCase(login);
         assertThat(reclaims(early)).isEqualTo(1);
         assertThat(handleOf(linker)).isEqualTo(local);                    // it keeps the name it has
+        // the holder hears it's kept for the student (option a); the linker hears nothing
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and type = 'CLUBROOM_NAME_ASSIGNED'"
+                + " and title = ? and body = ?", Integer.class, early, "Your Clubroom name changed to @" + now,
+            "@" + login + " is a 42 student's login, so it's kept for them. Pick a new name for free.") == 1);
+        assertThat(notices(linker, "CLUBROOM_NAME_ASSIGNED")).isZero();
+        // kept for them while their 42 account stays linked: nobody else may take it; they may, at once
+        UUID other = student("other-" + letters(), "Other " + letters());
+        send(put("/api/me/clubroom-name"), other, false, "{\"handle\":\"" + login + "\"}")
+            .andExpect(jsonPath("$.code").value("HANDLE_IS_A_42_LOGIN"));
+        send(put("/api/me/password"), linker, false,
+            "{\"currentPassword\":\"temporary-pass-1\",\"newPassword\":\"own-pass-123\"}").andExpect(status().isNoContent());
+        // unlinking 42 frees it for others
+        signInMethods.unlinkFortyTwo(linker, "own-pass-123", java.time.Instant.now());
+        send(put("/api/me/clubroom-name"), other, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+    }
+
+    /** #1172 (a): the student may take the login kept for them at once (no wait). */
+    @Test
+    void theStudentTakesTheLoginKeptForThem() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "kpt" + letters();
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        UUID linker = UUID.fromString(com.jayway.jsonpath.JsonPath.read(send(post("/api/admin/users"), ADMIN, true,
+            "{\"username\":\"%s\",\"displayName\":\"Lo Cal\",\"temporaryPassword\":\"temporary-pass-1\"}".formatted("lo" + letters()))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        signInMethods.completeLink(linker, new FortyTwoProfile(System.nanoTime(), login, null, "Lo Cal", null, 2024, "march",
+            false, false, List.of("Lisboa"), List.of()));
+        send(put("/api/me/password"), linker, false,
+            "{\"currentPassword\":\"temporary-pass-1\",\"newPassword\":\"own-pass-123\"}").andExpect(status().isNoContent());
+        send(put("/api/me/clubroom-name"), linker, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        assertThat(handleOf(linker)).isEqualTo(login);
     }
 
     /** The design lead on #1172: a prepared account's first Login with 42 takes its login back the same way. */

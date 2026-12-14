@@ -182,7 +182,7 @@ public class ClubroomNameService {
         // The code review on #1172: only when the student will go by their login. While it's hidden they get a
         // made-up name, so taking it from its holder would rename them for nothing and tell them a student joined.
         if (user.ftLoginVisible(platformShows())) {
-            reclaim(user);
+            reclaim(user, false);
         }
         boolean hidden = !platformShows() && user.ftLogin() != null && user.handle().equalsIgnoreCase(user.ftLogin());
         if (hidden || !free(user.handle(), user.id())) {                // taken: someone chose this login as their name
@@ -200,7 +200,7 @@ public class ClubroomNameService {
         if (!user.ftLoginVisible(platformShows())) {
             return;
         }
-        reclaim(user);
+        reclaim(user, !prepared);                // a local account keeps its own name: the login is kept for it
         String login = user.ftLogin().toLowerCase(java.util.Locale.ROOT);
         if (prepared && user.handleAuto() && !login.equals(user.handle())) {
             user.takeOwnLogin(login, clock.instant());
@@ -212,7 +212,7 @@ public class ClubroomNameService {
      * may pick another at once, and is told; the name isn't kept for them, and a reservation of it (someone gave it up
      * lately) ends, since it's the student's now.
      */
-    private void reclaim(User student) {
+    private void reclaim(User student, boolean keptForThem) {
         String login = student.ftLogin();
         if (login == null) {
             return;
@@ -222,7 +222,10 @@ public class ClubroomNameService {
             String lost = holder.handle();
             holder.loseHandle(generate(holder.displayName(), holder.id(), login), now);
             users.saveAndFlush(holder);                                  // before the student's row takes the name
-            events.publishEvent(new ClubroomNameNotice(holder.id(), "NAME_RECLAIMED", holder.handle(), lost, now));
+            // the design lead (#1172, a): at a link the student keeps their own name, so it's "kept for them"; nobody else
+            // can take it while their 42 account stays linked (a linked account's 42 login is never free to others)
+            events.publishEvent(new ClubroomNameNotice(holder.id(), keptForThem ? "NAME_KEPT_FOR_STUDENT" : "NAME_RECLAIMED",
+                holder.handle(), lost, now));
             audit.record(student.id(), "CLUBROOM_NAME_RECLAIMED", "USER", holder.id().toString(), holder.login(),
                 java.util.Map.of("name", lost, "newName", holder.handle(), "studentId", student.id().toString()));
         });
@@ -258,7 +261,7 @@ public class ClubroomNameService {
             throw new ConflictException("HANDLE_RESERVED", "That name is reserved.");
         }
         if (users.existsOtherWithFtLogin(handle, self)) {
-            throw new ConflictException("HANDLE_IS_A_42_LOGIN", "That's someone's 42 login, so it can't be your Clubroom name.");
+            throw new ConflictException("HANDLE_IS_A_42_LOGIN", "That name belongs to a 42 student. Try another.");
         }
         if (!free(handle, self)) {
             throw new ConflictException("HANDLE_TAKEN", "That name is taken.");
