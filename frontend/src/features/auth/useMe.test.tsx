@@ -44,6 +44,7 @@ describe("who am I during a deploy (EF-1, #1136)", () => {
     vi.mocked(api.GET).mockRejectedValue(new ApiError(502, null));
     renderGate();
     expect(await screen.findByText("Clubroom is updating", {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See Clubroom's status" }).getAttribute("href")).toBe("/status");   // F432-3
     expect(screen.queryByText(/login page/)).toBeNull();
   });
 
