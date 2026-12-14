@@ -79,7 +79,9 @@ class IdentityConfirmationController {
      * devices": ending one listed session only takes access away, never gives any, and the browser it ends is signed
      * out at its next request (its pushes stop too, #541). Someone at an open browser could at most log its owner out
      * of another device, which the owner sees there at once; asking for proof would add a step to the one thing a
-     * person who finds a session they don't know should do quickly.
+     * person who finds a session they don't know should do quickly. The asymmetry with "Log out other devices", which
+     * is gated, is intended (#1188 security review): ending every other session at once is the sweeping action a
+     * stranger at an open browser could use against the owner; ending one, which the owner picks from the list, isn't.
      */
     @DeleteMapping("/api/me/sessions/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
