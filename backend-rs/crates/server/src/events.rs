@@ -109,10 +109,12 @@ impl Handlers {
             // Every notification, from Java's listeners and from Rust areas (E61-S08). Idempotent: the dedup key.
             notify::dispatch::REQUESTED => {
                 let request: notify::Request = payload(&delivery)?;
-                notify::dispatch::handle(&self.pool, &request, OffsetDateTime::now_utc())
-                    .await
-                    .map(|_| ())
-                    .map_err(retry)
+                notify::dispatch::handle(&self.pool, &request, OffsetDateTime::now_utc()).await.map_err(retry)?;
+                if request.draft.kind.carries_secret() {
+                    // #1543: a login or reset link's token doesn't wait in the outbox for its retention
+                    platform::outbox::forget(&self.pool, delivery.id).await.map_err(retry)?;
+                }
+                Ok(())
             }
             // Java's logout and session revocations (E46-S01): signed-out browsers stop getting pushes.
             notify::push::SIGNED_OUT => {

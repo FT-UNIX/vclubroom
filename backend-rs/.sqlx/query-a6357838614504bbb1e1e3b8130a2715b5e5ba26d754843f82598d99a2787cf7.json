@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.notifications\n                 SET email_sent_at = $2, email_last_error = NULL, email_claimed_until = NULL,\n                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a6357838614504bbb1e1e3b8130a2715b5e5ba26d754843f82598d99a2787cf7"
+}
