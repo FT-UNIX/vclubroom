@@ -15,6 +15,7 @@ mod hidden;
 pub mod inbox;
 pub mod preferences;
 pub mod push;
+pub mod titles;
 pub mod types;
 pub mod webpush;
 

@@ -11,8 +11,6 @@ use uuid::Uuid;
 
 use crate::excerpt;
 
-/// The `NEW_POST` notice's title when the post has none (Java's `ForumNotificationListener`).
-const UNTITLED: &str = "New post";
 /// A gone post's notice, when its club can't be named.
 const A_POST: &str = "A post";
 const POST_GONE: &str = "This post isn't available.";
@@ -26,7 +24,34 @@ pub(crate) async fn post_edited(
 ) -> Result<(), sqlx::Error> {
     let excerpt = excerpt(body);
     social::activity::post_edited(&mut *conn, post, title, &excerpt).await?;
-    notify::inbox::rewrite(conn, &format!("NEW_POST:{post}"), Some(title.unwrap_or(UNTITLED)), &excerpt).await?;
+    // The code review on #1482: the notices keep NT-1's forms (#1617): the post's T3, its comments' T1 quoting it
+    let Some(place) = sqlx::query!(
+        r#"SELECT coalesce(nullif(btrim(u.display_name), ''), u.handle, 'Someone') AS "who!", c.name AS "club?",
+                  ch.name AS "channel?"
+           FROM forum.posts p LEFT JOIN identity.users u ON u.id = p.author_id
+           LEFT JOIN club.clubs c ON c.id = p.club_id LEFT JOIN space.channels ch ON ch.id = p.channel_id
+           WHERE p.id = $1"#,
+        post
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let t3 = notify::titles::new_post(&place.who, title, place.club.as_deref(), place.channel.as_deref());
+    notify::inbox::rewrite(&mut *conn, &format!("NEW_POST:{post}"), Some(&t3), &excerpt).await?;
+    let commenters = sqlx::query!(
+        r#"SELECT m.id, coalesce(nullif(btrim(u.display_name), ''), u.handle, 'Someone') AS "who!"
+           FROM forum.comments m LEFT JOIN identity.users u ON u.id = m.author_id
+           WHERE m.post_id = $1 AND m.deleted_at IS NULL"#,
+        post
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for c in commenters {
+        let t1 = notify::titles::new_comment(&c.who, title, place.club.as_deref());
+        notify::inbox::retitle(&mut *conn, &format!("NEW_COMMENT:{}", c.id), &t1).await?;
+    }
     Ok(())
 }
 

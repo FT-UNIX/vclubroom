@@ -367,6 +367,14 @@ async fn deleted_posts_and_comments_and_cancelled_events_push_nothing() {
     .execute(&pool)
     .await
     .unwrap();
+    // Ana is a member, so the space is hers to read (the send-time check drops pushes about what she can't read)
+    sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+        .bind(Uuid::now_v7())
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, body, status, created_at, last_activity_at)
          VALUES ($1, $2, $3, $4, $5, 1, 'Hello', 'PUBLISHED', $6, $6)",
@@ -669,4 +677,40 @@ async fn push_choices_store_only_what_differs() {
     // A group's push.
     let views = preferences::save_group(&mut c, ana, Group::Events, None, None, Some(false)).await.unwrap();
     assert!(views.iter().filter(|v| v.group == Group::Events).all(|v| !v.push));
+}
+
+/// #1482 (the design lead): a reminder waiting to go for an event its person can no longer see is never sent.
+#[tokio::test]
+async fn a_reminder_for_an_event_no_longer_mine_is_dropped_at_send_time() {
+    let Some(pool) = db().await else { return };
+    let (owner, ana) = (someone(&pool, "rem-owner").await, someone(&pool, "rem-ana").await);
+    let club = clubs::testing::club(&pool, owner, &[ana]).await;
+    let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
+    let event = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at,
+                                      updated_at)
+         VALUES ($1, $2, $3, 1, $4, 'Party', now() + interval '1 day', now() + interval '2 days', 'SCHEDULED', now(), now())",
+    )
+    .bind(event)
+    .bind(club)
+    .bind(space)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (phone, _) = device(&pool, ana, None).await;
+    let mut request = tell(Type::EventReminder, &format!("EVENT_REMINDER:{event}:test"), &[ana]);
+    request.draft.data = json!({ "eventId": event });
+    request.through_busy = true;
+    assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 1);
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (sender, _) = Sender::memory();
+    let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
+    assert_eq!(outcomes, [Outcome::Dropped], "she left: the event isn't hers to see any more");
 }

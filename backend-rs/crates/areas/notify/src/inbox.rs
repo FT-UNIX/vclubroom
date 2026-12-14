@@ -44,6 +44,10 @@ pub struct Page {
     pub next_cursor: Option<String>,
 }
 
+/// NX-3: one wording for what's gone and what I can no longer read.
+pub const POST_GONE: &str = "This post isn't available.";
+pub const EVENT_GONE: &str = "This event isn't available.";
+
 /// Up to `limit` in-app notifications older than `after`, newest first.
 ///
 /// # Errors
@@ -59,7 +63,10 @@ pub async fn page(
     // read it: after leaving, being removed or losing access to the space, the notice keeps its place but not its words.
     let mut rows = sqlx::query!(
         r#"SELECT n.id, n.type AS kind, n.title, n.body, n.link, n.read_at, n.created_at,
-                  COALESCE(p.space_id, e.space_id) AS space, COALESCE(p.club_id, e.club_id) AS club
+                  COALESCE(p.space_id, e.space_id) AS space, COALESCE(p.club_id, e.club_id) AS club,
+                  (SELECT coalesce(nullif(btrim(u.display_name), ''), u.handle) FROM forum.comments m
+                   JOIN identity.users u ON u.id = m.author_id
+                   WHERE n.type = 'NEW_COMMENT' AND n.dedup_key = 'NEW_COMMENT:' || m.id::text) AS "commenter?"
            FROM notification.notifications n
            LEFT JOIN forum.posts p ON n.type IN ('NEW_POST', 'NEW_COMMENT', 'NEW_REPLY')
                                   AND p.id = CAST(n.data ->> 'postId' AS uuid)
@@ -92,14 +99,18 @@ pub async fn page(
             let hidden = r.space.is_some_and(|s| !readable.contains(&s));
             // NX-3: a post I can no longer read reads as one that's gone, so it never says it still exists (the
             // design lead, 2026-12-14): "A post in Chess Club", "This post isn't available."; never "New post…"
+            // The code review on #1482: every kind whose words come from a space, not only posts (the design lead's words)
+            let club = r.club.and_then(|c| names.get(&c)).map(|c| c.name.as_str());
+            let place = |what: &str| club.map_or_else(|| what.to_owned(), |c| format!("{what} in {c}"));
             let (title, body) = match (hidden, r.kind.as_str()) {
-                (true, "NEW_POST") => (
-                    r.club
-                        .and_then(|c| names.get(&c))
-                        .map_or_else(|| "A post".to_owned(), |c| format!("A post in {}", c.name)),
-                    Some("This post isn't available.".to_owned()),
+                (true, "NEW_POST") => (place("A post"), Some(POST_GONE.to_owned())),
+                (true, kind) if kind.starts_with("EVENT_") => (place("An event"), Some(EVENT_GONE.to_owned())),
+                // NT-1's T1 quotes the post's title: it goes; who commented stays (it's theirs to see)
+                (true, "NEW_COMMENT") => (
+                    format!("{} commented on {}", r.commenter.as_deref().unwrap_or("Someone"), place("a post")),
+                    Some(POST_GONE.to_owned()),
                 ),
-                (true, _) => (r.title.clone(), None),
+                (true, _) => (r.title.clone(), None), // a reply names no post
                 (false, _) => (r.title.clone(), r.body.clone()),
             };
             (r, title, body)
@@ -198,6 +209,18 @@ pub async fn read_conversation(
         platform::realtime::queue(&mut *conn, &push).await?;
     }
     Ok(ids)
+}
+
+/// #1482: the notices made from one source get a new title, their words unchanged (a comment's, when its post is
+/// renamed). Their unsent pushes stay: they carry the words, and a title alone isn't news.
+///
+/// # Errors
+/// The database's.
+pub async fn retitle(conn: &mut PgConnection, dedup_key: &str, title: &str) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query!("UPDATE notification.notifications SET title = $2 WHERE dedup_key = $1", dedup_key, title)
+        .execute(conn)
+        .await?
+        .rows_affected())
 }
 
 /// #1482: the stored notices made from one source (its dedup key, as `NEW_POST:<post>`) say what it says now: a new

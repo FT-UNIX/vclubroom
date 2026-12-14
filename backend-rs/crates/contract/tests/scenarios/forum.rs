@@ -182,6 +182,7 @@ async fn arrived(who: &Person, kind: &str) -> Vec<Value> {
 
 #[test]
 #[ignore = "needs a running stack (HARNESS_BASE_URL, HARNESS_ADMIN_PASSWORD)"]
+#[allow(clippy::too_many_lines)] // one scenario, start to end: the notices follow the comments through edit and delete
 fn comments_and_replies_have_one_level_and_tell_the_author() {
     run(async {
         let p = people().await;
@@ -265,14 +266,26 @@ fn comments_and_replies_have_one_level_and_tell_the_author() {
         let titles: Vec<String> =
             arrived(owner, "NEW_COMMENT").await.iter().filter_map(|n| n["title"].as_str().map(str::to_owned)).collect();
         assert!(titles.iter().any(|t| t.starts_with("A comment in ")), "a deleted comment's notice: {titles:?}");
+        let mine = |n: &&Value| n["link"] == link.as_str();
+        // NT-1 (#1617): the title Java's listener wrote (T3), and the one an edit writes, must be the same form
+        let before = arrived(member, "NEW_POST").await;
+        let written = before.iter().find(mine).and_then(|n| n["title"].as_str()).expect("the post's notice").to_owned();
+        assert!(written.contains(" posted \u{201c}Comment here\u{201d} in "), "{written}");
         patch(&owner.browser, &format!("/api/posts/{post}"), json!({"title": "Renamed", "body": "Went"}))
             .await
             .status(200);
         let renamed = arrived(member, "NEW_POST").await;
-        let mine = |n: &&Value| n["link"] == link.as_str();
         assert_eq!(
             renamed.iter().find(mine).map(|n| (n["title"].clone(), n["body"].clone())),
-            Some((json!("Renamed"), json!("Went")))
+            Some((json!(written.replace("\u{201c}Comment here\u{201d}", "\u{201c}Renamed\u{201d}")), json!("Went")))
+        );
+        // ...and the comments' T1 quote the new title
+        let quoting = arrived(owner, "NEW_COMMENT").await;
+        assert!(
+            quoting
+                .iter()
+                .any(|n| n["title"].as_str().is_some_and(|t| t.contains(" commented on \u{201c}Renamed\u{201d} in "))),
+            "{quoting:?}"
         );
         owner.browser.delete(&format!("/api/posts/{post}")).await.status(204);
         let gone = arrived(member, "NEW_POST").await;

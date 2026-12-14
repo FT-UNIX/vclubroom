@@ -550,6 +550,90 @@ async fn a_notice_loses_its_words_when_its_space_is_no_longer_mine() {
     assert_eq!(shown(&page.items), (format!("A post in {name}"), Some("This post isn't available.".to_owned())));
 }
 
+/// The code review on #1482: every kind whose words come from a space reads neutral once I can't read it: an event's,
+/// and a comment's (whose NT-1 title quotes the post); a reply's names no post, so its title stays.
+#[tokio::test]
+async fn events_and_comments_lose_their_words_too() {
+    let Some(pool) = db().await else { return };
+    let (owner, ana) = (someone(&pool, "inbox2-owner").await, someone(&pool, "inbox2-ana").await);
+    let club = clubs::testing::club(&pool, owner, &[ana]).await;
+    let space = clubs::testing::space(&pool, club, "CLUB_MEMBERS", &[]).await;
+    let (post, comment, event) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query(
+        "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, title, body, status, created_at,
+                                  last_activity_at)
+         VALUES ($1, $2, $3, $4, $5, 1, 'Board minutes', 'x', 'PUBLISHED', now(), now())",
+    )
+    .bind(post)
+    .bind(Uuid::now_v7())
+    .bind(space)
+    .bind(club)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO forum.comments (id, post_id, author_id, body, created_at) VALUES ($1, $2, $3, 'yes', now())",
+    )
+    .bind(comment)
+    .bind(post)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO calendar.events (id, club_id, space_id, era, created_by, title, starts_at, ends_at, status, created_at,
+                                      updated_at)
+         VALUES ($1, $2, $3, 1, $4, 'Secret party', now() + interval '1 day', now() + interval '2 days', 'SCHEDULED',
+                 now(), now())",
+    )
+    .bind(event)
+    .bind(club)
+    .bind(space)
+    .bind(owner)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (kind, key, data) in [
+        (Type::EventReminder, format!("EVENT_REMINDER:{event}"), json!({"eventId": event})),
+        (Type::NewComment, format!("NEW_COMMENT:{comment}"), json!({"postId": post})),
+        (Type::NewReply, format!("NEW_REPLY:{comment}"), json!({"postId": post})),
+    ] {
+        let mut notice = draft(kind, &key);
+        notice.title = "Quoting “Board minutes”".into();
+        notice.body = Some("secret".into());
+        notice.data = data;
+        dispatch::handle(
+            &pool,
+            &Request { draft: notice, recipients: vec![ana], actor_id: None, through_busy: false },
+            NOW,
+        )
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(club)
+        .bind(ana)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(club).fetch_one(&pool).await.unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    let page = inbox::page(&mut c, ana, false, Cursor::FIRST, 10).await.unwrap();
+    let of =
+        |kind: &str| page.items.iter().find(|i| i.kind == kind).map(|i| (i.title.clone(), i.body.clone())).expect(kind);
+    assert_eq!(of("EVENT_REMINDER"), (format!("An event in {name}"), Some("This event isn't available.".to_owned())));
+    let (title, body) = of("NEW_COMMENT");
+    assert!(title.ends_with(&format!(" commented on a post in {name}")) && !title.contains("Board"), "{title}");
+    assert_eq!(body.as_deref(), Some("This post isn't available."));
+    assert_eq!(
+        of("NEW_REPLY"),
+        ("Quoting “Board minutes”".to_owned(), None),
+        "a reply's title stays, without its words"
+    );
+}
+
 /// #1482: an email waiting to go is dropped when it no longer makes sense: its post was deleted, its notice was made
 /// neutral, or its person turned that email off meanwhile. One with none of that still goes.
 #[tokio::test]
