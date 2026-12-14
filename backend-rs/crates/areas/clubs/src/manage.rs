@@ -71,8 +71,14 @@ pub enum Error {
 }
 
 impl From<sqlx::Error> for Error {
+    /// The code review: two people creating (or renaming to) the same name at once both pass the check, and the second
+    /// insert meets the unique index; it answers as the check would have, never 500.
     fn from(e: sqlx::Error) -> Self {
-        Self::Db(e)
+        match e.as_database_error().and_then(|d| d.constraint()) {
+            Some("ux_spaces_club_slug") => Self::Refused(Refusal::SpaceNameTaken),
+            Some("ux_channels_space_slug") => Self::Refused(Refusal::ChannelNameTaken),
+            _ => Self::Db(e),
+        }
     }
 }
 

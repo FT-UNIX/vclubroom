@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.club_id, s.read_level, s.read_group_ids, s.write_level, s.write_group_ids,\n                  s.archived_at IS NOT NULL AS \"archived!\", c.status = 'ACTIVE' AS \"club_active!\", c.current_era\n           FROM space.spaces s JOIN club.clubs c ON c.id = s.club_id\n           WHERE s.id = ANY($1)",
+  "query": "SELECT s.id, s.club_id, s.read_level, s.read_group_ids, s.write_level, s.write_group_ids,\n                  s.archived_at IS NOT NULL AS \"archived!\", c.status = 'ACTIVE' AS \"club_active!\", c.current_era,\n                  c.status IN ('ACTIVE', 'ARCHIVED') AS \"club_public!\"\n           FROM space.spaces s JOIN club.clubs c ON c.id = s.club_id\n           WHERE s.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -91,6 +91,12 @@
             "name": "current_era"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "club_public!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -107,8 +113,9 @@
       false,
       null,
       null,
-      false
+      false,
+      null
     ]
   },
-  "hash": "54d8795d471722f611e679d706204b2d4d3af4769156eb6787d16cf9b1ae7eaf"
+  "hash": "12f29eec247dfa471b9a0f0bce390237e2345231a5536e083aaec832b8b68d70"
 }

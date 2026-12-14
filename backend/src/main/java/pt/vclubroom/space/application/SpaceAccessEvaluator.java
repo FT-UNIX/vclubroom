@@ -199,7 +199,11 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club, boolean blocked) {
         Set<ClubPermission> permissions = clubAuthorization.permissionsOf(club.id(), actor);
         boolean bypass = permissions.contains(ClubPermission.SPACE_ACCESS_ALL);    // D-29; admins hold every permission
-        boolean canRead = (bypass || passes(space.readRule(), actor, club))
+        // #1119's rule for every space (the code review's 1.5.0 Must): a club that isn't public (waiting, rejected,
+        // hidden) is known only to its members and admins; to anyone else its spaces can't be read, PUBLIC or not
+        boolean shown = actor.admin() || club.status() == pt.vclubroom.club.api.ClubStatus.ACTIVE
+            || club.status() == pt.vclubroom.club.api.ClubStatus.ARCHIVED || clubAuthorization.isActiveMember(club.id(), actor.userId());
+        boolean canRead = shown && (bypass || passes(space.readRule(), actor, club))
             && (!space.isArchived() || seesArchived(club.id(), actor));          // E47-S03
         boolean writable = club.isActive() && !space.isArchived();                // BR-02
         boolean canWrite = writable && !blocked                                   // #1142: not even in a PUBLIC space

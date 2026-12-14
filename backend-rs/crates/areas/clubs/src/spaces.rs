@@ -198,6 +198,8 @@ struct Space {
     write: (String, Vec<Uuid>),
     archived: bool,
     club_active: bool,
+    /// Active or archived: its existence isn't a secret (#1119).
+    club_public: bool,
     current_era: i32,
 }
 
@@ -239,7 +241,8 @@ async fn evaluate_all(
     }
     let spaces: Vec<Space> = sqlx::query!(
         r#"SELECT s.id, s.club_id, s.read_level, s.read_group_ids, s.write_level, s.write_group_ids,
-                  s.archived_at IS NOT NULL AS "archived!", c.status = 'ACTIVE' AS "club_active!", c.current_era
+                  s.archived_at IS NOT NULL AS "archived!", c.status = 'ACTIVE' AS "club_active!", c.current_era,
+                  c.status IN ('ACTIVE', 'ARCHIVED') AS "club_public!"
            FROM space.spaces s JOIN club.clubs c ON c.id = s.club_id
            WHERE s.id = ANY($1)"#,
         ids
@@ -254,6 +257,7 @@ async fn evaluate_all(
         write: (r.write_level, r.write_group_ids),
         archived: r.archived,
         club_active: r.club_active,
+        club_public: r.club_public,
         current_era: r.current_era,
     })
     .collect();
@@ -284,9 +288,12 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
         "GROUPS" => held.member && rule.groups.iter().any(|g| groups.contains(g)),
         _ => false,
     };
+    // #1119's rule for every space (the code review's 1.5.0 Must): a club that isn't public (waiting, rejected, hidden)
+    // is known only to its members and administrators; to anyone else its spaces read as no such space, PUBLIC or not
+    let shown = actor.admin || space.club_public || held.member;
     let bypass = held.has(actor, "SPACE_ACCESS_ALL");
     let sees_archived = actor.admin || held.owner || held.has(actor, "SPACE_MANAGE");
-    let passes_read_rule = bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 });
+    let passes_read_rule = shown && (bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 }));
     let can_read = passes_read_rule && (!space.archived || sees_archived);
     let writable = space.club_active && !space.archived && !held.blocked;
     let can_write =
@@ -367,6 +374,7 @@ mod tests {
             write: ("CLUB_MEMBERS".to_owned(), vec![]),
             archived,
             club_active: true,
+            club_public: true,
             current_era: 1,
         }
     }
@@ -394,6 +402,24 @@ mod tests {
         assert!(evaluate(&open, person(false), &Held::default(), &none).can_write, "public write: anyone logged in");
         let seen = evaluate(&open, person(false), &blocked, &none);
         assert!(seen.can_read && !seen.can_write, "blocked: reads, can't write");
+    }
+
+    /// #1119's rule for every space (the code review's 1.5.0 Must): a club waiting for approval, rejected or hidden is
+    /// known only to its members and administrators: its PUBLIC spaces are no one else's to read.
+    #[test]
+    fn a_club_that_isnt_public_keeps_even_its_public_spaces_to_members() {
+        let none = HashSet::new();
+        let mut waiting = space("PUBLIC", vec![], false);
+        waiting.club_active = false;
+        waiting.club_public = false;
+        let outsider = evaluate(&waiting, person(false), &Held::default(), &none);
+        assert!(!outsider.can_read && !outsider.passes_read_rule && !outsider.can_write, "{outsider:?}");
+        assert!(evaluate(&waiting, person(false), &member(&[]), &none).can_read, "its members read it");
+        assert!(evaluate(&waiting, person(true), &Held::default(), &none).can_read, "administrators do");
+        // an archived club is public: anyone reads its PUBLIC spaces
+        let mut archived = space("PUBLIC", vec![], false);
+        archived.club_active = false;
+        assert!(evaluate(&archived, person(false), &Held::default(), &none).can_read);
     }
 
     #[test]
