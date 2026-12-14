@@ -28,3 +28,11 @@ export async function forgetPushDevice(): Promise<void> {
   })().catch(() => undefined);
   await Promise.race([work, new Promise((resolve) => setTimeout(resolve, 2000))]);
 }
+
+/** LC-3 (#1188): whether this browser has a push subscription now (false when it can't tell within 1 s). */
+export async function hasPushHere(): Promise<boolean> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
+  const check = navigator.serviceWorker.getRegistration("/")
+    .then(async (registration) => !!(await registration?.pushManager?.getSubscription()), () => false);
+  return Promise.race([check, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000))]);
+}

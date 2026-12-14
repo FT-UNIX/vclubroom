@@ -113,6 +113,8 @@ class RevivalIntegrationTests {
     }
 
     /** An archived club: its founder (the owner), and carol, a member. */
+    private String inviteToken;
+
     @BeforeEach
     void anArchivedClub() throws Exception {
         admin = person("Alice Admin", PlatformRole.ADMIN);
@@ -127,6 +129,9 @@ class RevivalIntegrationTests {
         channelId = spaceAccess.readableForumChannels(clubId, new Actor(founder, false)).iterator().next();
         tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
         send(post("/api/clubs/{id}/join", clubId), carol, "{}").andExpect(status().isCreated());
+        String link = send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":720,\"maxUses\":null}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        inviteToken = com.jayway.jsonpath.JsonPath.<String>read(link, "$.path").substring("/invite/".length());
         clubs.archive(new Actor(admin, true), clubId, "The founders graduated");
     }
 
@@ -180,6 +185,8 @@ class RevivalIntegrationTests {
             .andExpect(jsonPath("$.items[?(@.type == 'REVIVED')].subject.displayName", contains("Carol Silva"))));
         send(post("/api/channels/{id}/posts", channelId), founder, "{\"title\":\"Still here\",\"body\":\"Happy to help\"}")
             .andExpect(status().isCreated());                                                // era 2 accepts writes again
+        mvc.perform(get("/api/public/invites/{token}", inviteToken))                          // #1206 (AR-3): the archive's
+            .andExpect(jsonPath("$.state").value("UNAVAILABLE"));                             // revoked links stay off
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             read("/api/notifications", admin).andExpect(jsonPath("$.items[*].type", hasItem("CLUB_REVIVAL_REQUESTED")));
