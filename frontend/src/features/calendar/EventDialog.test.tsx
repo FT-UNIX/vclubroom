@@ -83,6 +83,8 @@ describe("EventDialog", () => {
     expect(await screen.findByText("You can't schedule events in this space any more.")).toBeTruthy();
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Blitz night");
     expect(screen.getByRole("button", { name: "Schedule event" })).toBeTruthy();         // the dialog stays open
+    // P1585-2: the spaces are read again, so the picker offers where they still can schedule
+    await waitFor(() => expect((vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/clubs/{clubId}/spaces").length).toBeGreaterThan(1));
   }, SLOW);
 
   it("edits every field but the space", async () => {
