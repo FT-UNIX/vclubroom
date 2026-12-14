@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MISMATCH } from "./newPassword";
 import { type FormEvent, useState } from "react";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -63,7 +64,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
             ?? (field === "newPassword" ? ["newPassword", `Use at least ${MIN} characters.`]
               // F445-3: a field or code this form doesn't know is said at the form, in failureLine's words for a 400
               // (failureLine(error, "save your account") once #1222's helper is on main), never "Check this."
-              : ["form", "Couldn't save your account. Check the form and try again."]);
+              : ["form", "Couldn't save. Try again."]);
           found[at] ??= words;
         }
       }
@@ -83,7 +84,7 @@ export function AdminAccountSetup({ me }: { me: Me }) {
     if (!values.displayName.trim()) found.displayName = WORDS.NAME_BLANK![1];
     if (!looksLikeEmail(values.email.trim())) found.email = WORDS.EMAIL_INVALID![1];
     if (values.newPassword.length < MIN) found.newPassword = WORDS.PASSWORD_TOO_SHORT![1];
-    else if (values.again !== values.newPassword) found.again = "The two passwords differ.";
+    else if (values.again !== values.newPassword) found.again = MISMATCH;
     setErrors(found);
     if (Object.keys(found).length) { focusFirst(found); return; }
     save.mutate();

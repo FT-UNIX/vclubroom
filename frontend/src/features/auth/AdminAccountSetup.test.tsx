@@ -62,7 +62,7 @@ describe("the first admin's account step (#1338, FR-E1)", () => {
     renderSetup();
     fill();
     fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save your account. Check the form and try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't save. Try again.");
     expect(screen.queryByText("Check this.")).toBeNull();
   });
 });
