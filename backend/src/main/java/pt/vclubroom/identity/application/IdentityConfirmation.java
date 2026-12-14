@@ -58,30 +58,41 @@ public class IdentityConfirmation {
      * @param fortyTwoAt when this session logged in with 42, or null when it didn't
      */
     public void confirm(UUID userId, String password, String code, Instant fortyTwoAt) {
-        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
-        boolean hasPassword = user.passwordHash() != null;
         boolean twoFactorOn = twoFactor.isOn(userId);
-        boolean first;
-        if (hasPassword) {
-            if (password == null || password.isEmpty()) {
-                throw proofRequired(twoFactorOn ? "Enter your password and a two-factor code." : "Enter your password.");
-            }
-            passwords.check(user, password);               // #1331: counts toward the password throttle
-            first = true;
-        } else {
-            first = fortyTwoAt != null && !fortyTwoAt.isBefore(clock.instant().minus(FRESH));
-        }
-        if (!twoFactorOn || !first) {
-            if (first) {
-                return;
-            }
-            throw proofRequired(twoFactorOn
-                ? "Log in with 42 again, then enter a two-factor code." : "Log in with 42 again to confirm it's you.");
+        boolean hasPassword = confirmFirstFactor(userId, password, fortyTwoAt, twoFactorOn);
+        if (!twoFactorOn) {
+            return;
         }
         if (code == null || code.isBlank()) {
             throw proofRequired(hasPassword ? "Enter a two-factor code too." : "Enter a two-factor code.");
         }
         twoFactor.confirmIdentity(userId, code);                           // CODE_WRONG, counted like a login's
+    }
+
+    /**
+     * #1188 (SD-2b): a login's first half, for changes to two-factor login itself (turning it off, new recovery codes,
+     * finishing the setup), whose own code the two-factor service checks: the password, or for an account without one a
+     * 42 login from the last 10 minutes. A code alone never confirms.
+     */
+    public void confirmFirstFactor(UUID userId, String password, Instant fortyTwoAt) {
+        confirmFirstFactor(userId, password, fortyTwoAt, true);
+    }
+
+    /** Whether the account has a password; PROOF_REQUIRED (or the password check's refusal) when the proof falls short. */
+    private boolean confirmFirstFactor(UUID userId, String password, Instant fortyTwoAt, boolean codeToo) {
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        if (user.passwordHash() != null) {
+            if (password == null || password.isEmpty()) {
+                throw proofRequired(codeToo ? "Enter your password and a two-factor code." : "Enter your password.");
+            }
+            passwords.check(user, password);               // #1331: counts toward the password throttle
+            return true;
+        }
+        if (fortyTwoAt == null || fortyTwoAt.isBefore(clock.instant().minus(FRESH))) {
+            throw proofRequired(codeToo
+                ? "Log in with 42 again, then enter a two-factor code." : "Log in with 42 again to confirm it's you.");
+        }
+        return false;
     }
 
     private static InvalidRequestException proofRequired(String detail) {
