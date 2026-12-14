@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.title, e.starts_at, r.status, count(*) OVER () AS \"total!\"\n           FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id\n           WHERE r.user_id = $1 AND e.club_id = $2 AND e.status = 'SCHEDULED' AND e.starts_at > $3\n             AND r.status IN ('GOING', 'INTERESTED')\n           ORDER BY e.starts_at, e.id\n           LIMIT $4",
+  "query": "SELECT e.id, e.title, e.starts_at, r.status, e.created_by = $1 AS \"hosting!\", count(*) OVER () AS \"total!\"\n           FROM calendar.rsvps r JOIN calendar.events e ON e.id = r.event_id\n           WHERE r.user_id = $1 AND e.club_id = $2 AND e.status = 'SCHEDULED' AND e.starts_at > $3\n             AND r.status IN ('GOING', 'INTERESTED')\n           ORDER BY e.starts_at, e.id\n           LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,12 @@
       },
       {
         "ordinal": 4,
+        "name": "hosting!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
         "name": "total!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -67,8 +73,9 @@
       false,
       false,
       false,
+      null,
       null
     ]
   },
-  "hash": "db65bf6df98c5c46cf493c07777f2bbcd18abcb792433249b55a66a4ef489425"
+  "hash": "64e1cae504b739920eebebcd529e493fe60562d01ed580d6b741ea09003d53c1"
 }

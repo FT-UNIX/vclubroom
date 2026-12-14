@@ -75,6 +75,7 @@ types! {
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
+    FortyTwoAppRejected = (true, true),
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -160,7 +161,11 @@ impl Type {
             | Self::FtLoginHiddenByAdmin
             | Self::FtLoginShownByAdmin
             | Self::ProfilePictureRemoved => Group::Account,
-            Self::ClubCreationSubmitted | Self::ClubRevivalRequested | Self::TwoFactorLockouts => Group::Admin,
+            // #1363: the 42 app notice is about Clubroom itself, for its admins (and locked, so never in the form).
+            Self::ClubCreationSubmitted
+            | Self::ClubRevivalRequested
+            | Self::TwoFactorLockouts
+            | Self::FortyTwoAppRejected => Group::Admin,
         }
     }
 
@@ -192,7 +197,14 @@ impl Type {
                 | Self::FtLoginHiddenByAdmin
                 | Self::FtLoginShownByAdmin
                 | Self::ClubroomNameAssigned
-        )
+        ) || self.admin()
+    }
+
+    /// #1363: about Clubroom itself, for its admins (the `FORTY_TWO_APP_` family, #1361's expiry notices too): locked,
+    /// bell and email, never pushed, with an admin's email footer.
+    #[must_use]
+    pub fn admin(self) -> bool {
+        self.name().starts_with("FORTY_TWO_APP_")
     }
 
     /// Locked, so always in the bell and by email, but never pushed (#407): not urgent, and one admin switch would
@@ -219,7 +231,10 @@ impl Type {
     /// and the confirmation of a ticket you just sent).
     #[must_use]
     pub const fn pushable(self) -> bool {
-        !matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived)
+        !matches!(
+            self,
+            Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived | Self::FortyTwoAppRejected
+        )
     }
 
     /// Push when nobody chose otherwise (PU-3's "On by default"). Locked types push whatever was stored.
@@ -266,9 +281,19 @@ impl Type {
 mod tests {
     use super::*;
 
+    /// #1363: the admin family is locked (bell and email), in no form, and never pushes.
+    #[test]
+    fn the_42_app_notice_is_an_admins_locked_email_that_never_pushes() {
+        let t = Type::FortyTwoAppRejected;
+        assert_eq!(t.name(), "FORTY_TWO_APP_REJECTED");
+        assert!(t.admin() && t.locked() && !t.pushable() && !t.pushes_from_rows() && !t.push_default());
+        assert_eq!(t.group(), Group::Admin);
+        assert_eq!(Type::ALL.iter().filter(|t| t.admin()).count(), 1);
+    }
+
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 46);
+        assert_eq!(Type::ALL.len(), 47);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -323,7 +348,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (24, 3));
+        assert_eq!((on, never.len()), (24, 4)); // #1363: the 42 app notice never pushes
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

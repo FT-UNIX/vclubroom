@@ -28,7 +28,8 @@ class SignInMethodsController {
 
     record Proof(String password) { }
 
-    record PasswordChange(String currentPassword, String newPassword) { }
+    /** logOutOtherDevices (#1188, SD-1): a first password ends the other sessions too unless this is false. */
+    record PasswordChange(String currentPassword, String newPassword, Boolean logOutOtherDevices) { }
 
     record NewPassword(String newPassword) { }
 
@@ -36,8 +37,11 @@ class SignInMethodsController {
     private final pt.vclubroom.identity.application.AccessRestoreService restore;
     private final pt.vclubroom.identity.application.LocalAccountService accounts;
 
+    private final java.time.Clock clock;
+
     SignInMethodsController(SignInMethodsService methods, pt.vclubroom.identity.application.AccessRestoreService restore,
-                            pt.vclubroom.identity.application.LocalAccountService accounts) {
+                            pt.vclubroom.identity.application.LocalAccountService accounts, java.time.Clock clock) {
+        this.clock = clock;
         this.methods = methods;
         this.restore = restore;
         this.accounts = accounts;
@@ -60,7 +64,7 @@ class SignInMethodsController {
     Map<String, String> startLink(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody(required = false) Proof proof,
                                   HttpServletRequest http) {
         methods.checkCanLink(me.userId(), proof == null ? null : proof.password(), signedInAt(http));
-        FortyTwoLinkIntent.start(http.getSession(true), me.userId());
+        FortyTwoLinkIntent.start(http.getSession(true), me.userId(), clock.instant());
         return Map.of("redirect", "/oauth2/authorization/fortytwo");
     }
 
@@ -76,7 +80,7 @@ class SignInMethodsController {
                               HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         return methods.setPassword(me.userId(), change.currentPassword(), change.newPassword(), signedInAt(http),
-            session == null ? null : session.getId());
+            session == null ? null : session.getId(), !Boolean.FALSE.equals(change.logOutOtherDevices()));
     }
 
     @DeleteMapping("/password")

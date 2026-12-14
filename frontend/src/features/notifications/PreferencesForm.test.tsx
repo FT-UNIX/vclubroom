@@ -15,7 +15,7 @@ const DEFAULTS: [string, boolean][] = [
   ["OWNERSHIP_INVITATION_RECEIVED", true], ["OWNERSHIP_CHANGED", false], ["NEW_POST", false], ["NEW_COMMENT", false],
   ["NEW_REPLY", false], ["EVENT_SCHEDULED", false], ["EVENT_UPDATED", false], ["EVENT_CANCELLED", true], ["EVENT_REMINDER", true],
   ["NEW_DIRECT_MESSAGE", false], ["FRIEND_REQUEST_RECEIVED", false], ["FRIEND_REQUEST_ACCEPTED", false],
-  ["REPORT_RECEIVED", false], ["REPORT_HANDLED", false],
+  ["REPORT_RECEIVED", false], ["REPORT_HANDLED", false], ["ADMIN_RIGHTS_CHANGED", true],
 ];
 
 /** The backend's areas (NotificationType.group). */
@@ -23,6 +23,7 @@ function groupOf(type: string) {
   if (type.startsWith("EVENT_")) return "EVENTS";
   if (type === "NEW_DIRECT_MESSAGE") return "MESSAGES";
   if (type.startsWith("FRIEND_") || type.startsWith("COMMUNITY_")) return "PEOPLE";
+  if (type.startsWith("ADMIN_RIGHTS_")) return "ACCOUNT";
   return "CLUBS";
 }
 
@@ -110,7 +111,7 @@ describe("PreferencesForm", () => {
 
     const inApp = await toggle("Comments on my posts: in-app");
     fireEvent.click(inApp);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save your preferences. Try again.", expect.anything()));
     expect(inApp.getAttribute("aria-checked")).toBe("true");
   });
 
@@ -119,6 +120,7 @@ describe("PreferencesForm", () => {
     await expandAll();
 
     expect(await screen.findByText("Someone asks for a new club", {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText("An admin's rights change")).toBeTruthy();                                   // #1251
     expect((await toggle("A club I asked for isn't approved: email")).getAttribute("aria-checked")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Restore the defaults" }));
 

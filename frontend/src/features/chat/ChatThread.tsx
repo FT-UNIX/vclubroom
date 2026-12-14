@@ -3,11 +3,11 @@ import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { MediaGallery, type MediaItem } from "@/features/media";
-import { BlockedContent } from "@/features/profiles";
+import { BlockedContent, useBlockedIds } from "@/features/profiles";
 import { ReportDialog, type ReportTarget } from "@/features/reports";
 import {
   ChatMessages, ChatView, type Mentionable, MessageRow, MessageText, NewMessagesPill, OlderMessages, type PendingSend, placeMessages,
-  plainText, readDraft, readReply, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
+  plainText, readDraft, readReply, useChatAnnouncer, useChatScroll, usePendingSends, withTokens, writeReply, EditedMark, messageKeys,
 } from "@/shared/chat";
 import { TypingLine } from "@/shared/realtime/typing";
 import { Button } from "@/shared/ui/button";
@@ -77,7 +77,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  */
 export function ChatThread<M extends ThreadMessage>({
   label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty, onSeen,
-  hideTabsOnPhone, scrollProps, announce,
+  hideTabsOnPhone, scrollProps, announceWhere = "in this chat",
 }: {
   label: string;
   header?: ReactNode;
@@ -125,8 +125,11 @@ export function ChatThread<M extends ThreadMessage>({
   empty: ReactNode;
   hideTabsOnPhone?: boolean;
   scrollProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "children" | "onScroll">;
-  /** For screen readers, other people's new messages (a live region). */
-  announce?: string;
+  /**
+   * AO-3 (#1223): where screen readers hear others' new messages are, in a burst: "in the lounge channel"; false while nothing
+   * new arrives (an earlier era).
+   */
+  announceWhere?: string | false;
   /**
    * #1084 (LU-9): the newest message, each time it's actually seen: the reader is at the bottom of a visible tab (not
    * scrolled up behind the "new messages" pill). What marks a chat read.
@@ -141,13 +144,31 @@ export function ChatThread<M extends ThreadMessage>({
   const [removing, setRemoving] = useState<M | null>(null);
   const known = new Set(messages.map((m) => m.clientNonce).filter(Boolean));
   const writing = write && "send" in write ? write : undefined;
+  // what this thread sent: its echo is never announced, even before the author is known
+  const sentHere = useRef(new Set<string>());
   // #1168: the message being answered was deleted meanwhile: it goes as a plain message (same nonce: no second copy)
-  const outbox = usePendingSends<Outgoing>((item, nonce) => writing!.send(item, nonce).catch((error: unknown) =>
-    item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error)),
-  (nonce) => known.has(nonce), resetKey);
+  const outbox = usePendingSends<Outgoing>((item, nonce) => {
+    sentHere.current.add(nonce);
+    return writing!.send(item, nonce).catch((error: unknown) =>
+      item.replyTo && error instanceof ApiError && error.code === "REPLY_NOT_FOUND" ? writing!.send({ ...item, replyTo: undefined }, nonce) : Promise.reject(error));
+  }, (nonce) => known.has(nonce), resetKey);
   // WA-7: writing stopped under me (archived, access ended) with words of mine still here: kept, and said so
   const leftBehind = writing ? "" : readDraft(resetKey) || outbox.waiting.find((p) => p.error !== undefined)?.payload.body || "";
   const replyGone = !!replyingTo && messages.some((m) => m.id === replyingTo.id && (m.deleted || m.hidden));
+  // F375-1 (safety): someone I blocked is never read out, nor counted in a burst; their message stays collapsed
+  const blocked = useBlockedIds();
+  const said = useChatAnnouncer(messages.map((m) => {
+    const name = m.author?.displayName ?? m.author?.login ?? "Someone";
+    const text = plainText(m.body, m.mentions).trim();
+    const files = m.media?.length ?? 0;
+    return {
+      id: m.id, authorId: m.author?.id,
+      skip: m.deleted || m.hidden || sentHere.current.has(m.clientNonce ?? "") || !!system?.(m)
+        || !!(m as { fromBlocked?: boolean }).fromBlocked || blocked.has(m.author?.id ?? ""),
+      // F375-2: no text and no files (a sticker, a poll, something this app can't show) reads "Ana Silva sent a message"
+      line: text ? `${name}: ${text}` : files ? `${name}: ${files === 1 ? "1 attachment" : `${files} attachments`}` : `${name} sent a message`,
+    };
+  }), me?.id, resetKey, announceWhere);
 
   type Row = { kind: "message"; message: M } | { kind: "pending"; item: PendingSend<Outgoing> };
   const shown = messages.filter((m) => !m.deleted && !m.hidden && !undo.isHidden(String(m.id)));
@@ -181,10 +202,12 @@ export function ChatThread<M extends ThreadMessage>({
 
   const footer = writing ? (
     <>
+      {/* CK-2: one polite line for every failed send, not an alert per row; always there, so a change is read */}
+      <p role="status" className="sr-only">{outbox.failed === 0 ? "" : outbox.failed === 1 ? "Not sent." : `${outbox.failed} messages not sent.`}</p>
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
-        <p role="status" className="flex items-center gap-2 text-xs text-destructive-ink">
+        <p className="flex items-center gap-2 text-xs text-destructive-ink">
           {outbox.failed} messages not sent ·
-          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Retry all</button>
+          <button type="button" onClick={outbox.retryAll} className="font-semibold text-link underline-offset-4 hover:underline">Try all again</button>
         </p>
       )}
       <TypingLine names={typing?.names ?? []} />
@@ -222,13 +245,14 @@ export function ChatThread<M extends ThreadMessage>({
                   <ReportDialog targetType={report} targetId={String(reporting.id)} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
                 )}
                 {moderate && (
-                  <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
+                  <ConfirmDialog action="remove the message" open={!!removing} onClose={() => setRemoving(null)} title={`Remove ${removing ? nameOf(removing) : ""}'s message?`}
                                  confirmLabel="Remove message" busyLabel="Removing…"
                                  description="It disappears for everyone, including them."
                                  onConfirm={() => moderate.run(removing!)} />
                 )}
               </>}>
-      {announce !== undefined && <p aria-live="polite" className="sr-only">{announce}</p>}
+      {/* AO-3: one polite region per chat; a new node per announcement, so the same line twice is read twice */}
+      <p aria-live="polite" className="sr-only"><span key={said.seq}>{said.text}</span></p>
       <OlderMessages topRef={scroll.topRef} hasOlder={older.has} loading={older.loading} onLoad={() => void older.load()} />
       {loading ? (
         <Skeleton className="h-16" aria-hidden="true" />
@@ -263,10 +287,10 @@ export function ChatThread<M extends ThreadMessage>({
                             // #1176: straight to writing; in the tap itself, so a phone opens its keyboard
                             document.querySelector<HTMLElement>("[data-composer]")?.focus();
                           } : undefined}
-                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), {
+                          onDelete={remove?.can(message) ? () => undo.run(String(message.id), { action: "delete the message",
                             message: "Message deleted.", keepHidden: true, commit: () => remove.run(message),
                           }) : moderate?.can(message) ? () => setRemoving(message) : undefined}
-                          deleteLabel={remove?.can(message) ? "Delete" : "Remove as moderator"}
+                          deleteLabel={remove?.can(message) ? "Delete" : "Remove…"}
                           onReport={report && !mine ? () => setReporting(message) : undefined} />
             );
           }}
@@ -312,16 +336,34 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
   const busy = useRef(false);
   const text = message.body ? plainText(message.body, message.mentions) : undefined;
 
+  // CK-1: an edit that ends (Cancel, Escape, a confirmed Save) gives focus back to this message's Edit button, or to
+  // its row when the toolbar is hidden (phones, F1347-1: a button with no boxes can't take focus), never to the top
+  // #470 CI: chosen once the row has rendered without the editor and without saving (the toolbar is back), not on a
+  // timer that a slow machine can run first
+  const refocus = useRef(false);
+  function endEdit() {
+    refocus.current = true;
+    setDraft(null);
+  }
+  useEffect(() => {
+    if (!refocus.current || draft !== null || saving) return;
+    refocus.current = false;
+    const row = document.getElementById(`message-${message.id}`);
+    const editButton = row?.querySelector<HTMLElement>('[aria-label="Edit"]');
+    if (editButton && editButton.getClientRects().length > 0) { editButton.focus(); return; }
+    if (row) { row.tabIndex = -1; row.focus(); }
+  }, [draft, saving, message.id]);
+
   function commit() {
     const body = draft?.trim();
     if (!body || busy.current || !save) return;
     busy.current = true;
     setSaving(true);
     save(withTokens(body, message.mentions ?? []))
-      .then(() => setDraft(null), (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
+      .then(endEdit, (error: Error) => toast.error(unavailable(error, "Couldn't save your edit. Try again.")))
       .finally(() => { busy.current = false; setSaving(false); });
   }
-  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, "Couldn't add that reaction. Try again."))); });
+  const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, add ? "Couldn't add that reaction. Try again." : "Couldn't remove that reaction. Try again."))); });
 
   return (
     <BlockedContent authorId={message.author?.id} kind="message" listItem>
@@ -341,12 +383,13 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
               {/* E58-S04: the composer's keys; Enter saves, Shift+Enter is a new line, Esc cancels */}
               <Textarea {...emoji.fieldProps} aria-label="Edit your message" rows={2} autoFocus value={draft}
                         onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: () => setDraft(null) }); }} />
+                        onKeyDown={(event) => { if (!emoji.onKeyDown(event)) messageKeys(event, { onEnter: commit, onEscape: endEdit }); }} />
               {emoji.list}
             </div>
             <div className="flex gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>Cancel</Button>
-              <Button type="submit" size="sm" disabled={!draft.trim() || saving}>Save</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={endEdit}>Cancel</Button>
+              {/* CK-4 (FC2-5): aria-disabled while saving, so focus stays on Save; commit ignores presses meanwhile */}
+              <Button type="submit" size="sm" disabled={!draft.trim()} aria-disabled={saving || undefined}>Save</Button>
             </div>
           </form>
         ) : (

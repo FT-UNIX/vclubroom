@@ -26,7 +26,7 @@ export function StreakRow({ challenge }: { challenge: NonNullable<Goal["challeng
       <ol aria-label={`Recent: ${recent.map((d) => `${d.period} ${TEXT[d.mark ?? "MISSED"]}`).join(", ")}`} className="flex gap-1">
         {recent.map((d) => (
           <li key={d.period} data-mark={d.mark} title={`${d.period}: ${TEXT[d.mark ?? "MISSED"]}`}
-              className={cn("flex size-4 items-center justify-center rounded-[3px] font-mono text-[10px] leading-none",
+              className={cn("flex size-4 items-center justify-center rounded-[3px] font-mono text-xs leading-none",
                 d.mark === "DONE" && "text-accent-duck",
                 d.mark === "NAPPED" && "font-bold text-link",
                 d.mark === "MISSED" && "ring-1 ring-input ring-inset",

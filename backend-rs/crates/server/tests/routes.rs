@@ -124,6 +124,7 @@ async fn a_session_reaches_the_caller_probe() {
     let a = send(via_nginx("GET", "/api/v2-probe/caller", &session(true)).body(Body::empty()).unwrap()).await;
     assert_eq!(a.status, StatusCode::OK);
     assert_eq!(a.body, serde_json::json!({ "kind": "session", "userId": USER, "admin": true }));
+    assert_eq!(a.headers["cache-control"], "no-store", "#1188: a personal answer stays out of caches");
 }
 
 #[tokio::test]
@@ -149,10 +150,7 @@ async fn signed_out_pending_and_bad_tokens_get_the_apis_errors() {
     let anonymous =
         send(via_nginx("GET", "/api/v2-probe/caller", &[("x-vc-auth", "anonymous")]).body(Body::empty()).unwrap())
             .await;
-    assert_eq!(
-        (anonymous.status, anonymous.body["code"].as_str()),
-        (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED"))
-    );
+    assert_eq!((anonymous.status, anonymous.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED")));
     assert_eq!(anonymous.headers["content-type"], "application/problem+json");
 
     let pending = [("x-vc-auth", "second-factor-pending"), ("x-vc-user-id", USER)];
@@ -174,7 +172,7 @@ async fn without_the_secret_nobody_can_claim_to_be_someone() {
     let forged = Request::get("/api/v2-probe/caller").header("x-vc-proxy-secret", "guess-guess-guess-guess");
     let forged = session(true).into_iter().fold(forged, |r, (k, v)| r.header(k, v));
     let a = send(forged.body(Body::empty()).unwrap()).await;
-    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("UNAUTHENTICATED")));
+    assert_eq!((a.status, a.body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED")));
 
     let none = session(true).into_iter().fold(Request::get("/api/v2-probe/caller"), |r, (k, v)| r.header(k, v));
     let a = send(none.body(Body::empty()).unwrap()).await;
@@ -288,6 +286,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/v2-probe", Access::Public),
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
+            ("GET", "/api/public/login-status", Access::Public), // ops (#1363, FD-3)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
             ("GET", "/api/public/categories", Access::Public), // discovery (E61-S07)

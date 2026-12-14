@@ -1,6 +1,5 @@
 import { EllipsisIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import {
@@ -15,6 +14,8 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { Textarea } from "@/shared/ui/textarea";
 import { RemoveWithReasonDialog } from "@/features/reports";
 import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
+import { toastError } from "@/shared/ui/toastError";
+import { toast } from "sonner";
 
 /**
  * What the viewer may do with a post (E09-S04): the server says which actions apply (canEdit, canPin, canDelete),
@@ -44,7 +45,7 @@ export function PostActions({ post, onDeleteOwn }: {
         <DropdownMenuContent align="end">
           {post.canEdit && <DropdownMenuItem onClick={() => setEditing(true)}><PencilIcon /> Edit</DropdownMenuItem>}
           {post.canPin && (
-            <DropdownMenuItem onClick={() => pin.mutate({ postId, pinned: !post.pinned }, { onError: (error) => toast.error(error.message) })}>
+            <DropdownMenuItem onClick={() => pin.mutate({ postId, pinned: !post.pinned }, { onError: (error) => toastError(error, "pin the post") })}>
               {post.pinned ? <><PinOffIcon /> Unpin</> : <><PinIcon /> Pin</>}
             </DropdownMenuItem>
           )}
@@ -58,13 +59,13 @@ export function PostActions({ post, onDeleteOwn }: {
       </DropdownMenu>
       {editing && <EditPostDialog post={post} onClose={() => setEditing(false)} />}
       {mine ? (
-        <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
+        <ConfirmDialog action="delete the post" open={deleting} onClose={() => setDeleting(false)} confirmLabel="Delete post" busyLabel="Deleting…"
                        title="Delete your post?"
                        description={comments === 1 ? "Its comment stays." : `Its ${comments} comments stay.`}
                        onConfirm={() => remove.mutateAsync(postId)} />
       ) : (
         // OM-4, PT-20 (#1185): it disappears for members, no "removed by a moderator" line; the author is told why
-        <RemoveWithReasonDialog open={deleting} onClose={() => setDeleting(false)} confirmLabel="Remove post"
+        <RemoveWithReasonDialog action="remove the post" open={deleting} onClose={() => setDeleting(false)} confirmLabel="Remove post"
                                 title={`Remove ${post.author?.displayName ?? "this"}'s post?`}
                                 description="It disappears for members. They're told the reason and your note, never who removed it."
                                 onConfirm={(removal) => remove.mutateAsync({ postId, removal }).then(() => { toast.success("Post removed. The author is told."); })} />
@@ -84,7 +85,7 @@ function EditPostDialog({ post, onClose }: { post: Post; onClose: () => void }) 
   function onSave() {
     edit.mutate({ postId: post.id ?? "", title: title.trim() || undefined, body: body.trim() }, {
       onSuccess: onClose,
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "delete the post"),
     });
   }
 

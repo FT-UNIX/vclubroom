@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
@@ -15,6 +14,11 @@ import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
 import { EmojiText } from "@/shared/ui/customEmoji";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { cn } from "@/shared/lib/utils";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
+import { toastError } from "@/shared/ui/toastError";
+import { toast } from "sonner";
+import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -23,7 +27,8 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
  */
 export function Comments({ post }: { post: Post }) {
   const postId = post.id ?? "";
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useComments(postId);
+  const commentsQuery = useComments(postId);
+  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = commentsQuery;
   usePostLive(postId);                                      // other people's comments and reactions, live
   // One mutation for the thread: it stays mounted when the reply box closes, so the error toast still runs.
   const add = useAddComment(postId, post.channelId ?? "");
@@ -31,7 +36,7 @@ export function Comments({ post }: { post: Post }) {
   const remove = useDeleteComment(postId);
   const undo = useUndoable();              // E57-S03: your own comment without replies goes at once, with Undo
   const comments = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((c) => !undo.isHidden(c.id ?? ""));
-  const deleteOwn = (comment: Comment) => () => undo.run(comment.id ?? "", {
+  const deleteOwn = (comment: Comment) => () => undo.run(comment.id ?? "", { action: "delete the comment",
     message: "Comment deleted.", keepHidden: true, commit: () => remove.mutateAsync(comment.id ?? ""),
   });
   const topLevel = comments.filter((comment) => !comment.parentId);
@@ -43,7 +48,7 @@ export function Comments({ post }: { post: Post }) {
         clear();
         setReplyTo(null);
       },
-      onError: (error) => toast.error(error.message),          // e.g. HISTORY_READ_ONLY
+      onError: (error) => toastError(error, "post the comment"),          // e.g. HISTORY_READ_ONLY
     });
   }
 
@@ -51,7 +56,7 @@ export function Comments({ post }: { post: Post }) {
     <div className="space-y-3 border-t pt-3">
       {isPending ? (
         <Skeleton className="h-12" aria-hidden="true" />
-      ) : topLevel.length === 0 ? (
+      ) : failedLoad(commentsQuery, "the comments", { compact: true }) ?? (topLevel.length === 0 ? (
         <p className="text-sm text-muted-foreground">No comments yet.</p>
       ) : (
         <ul aria-label="Comments" className="space-y-3">
@@ -71,13 +76,13 @@ export function Comments({ post }: { post: Post }) {
                                 onSend={(body, clear) => send(body, comment.id, clear)} />
                   </div>
                 ) : (
-                  <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setReplyTo(comment.id ?? null)}>Reply</Button>
+                  <Button variant="link" size="sm" className={cn(HIT_AREA_44, "h-auto px-0")} onClick={() => setReplyTo(comment.id ?? null)}>Reply</Button>
                 ))}
               </li>
             );
           })}
         </ul>
-      )}
+      ))}
       {hasNextPage && (
         <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
           {isFetchingNextPage ? "Loading…" : "Load more comments"}
@@ -124,7 +129,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
                       onCancel={() => setEditing(false)}
                       onSend={(body) => edit.mutate({ commentId: comment.id ?? "", body }, {
                         onSuccess: () => setEditing(false),
-                        onError: (error) => toast.error(error.message),
+                        onError: (error) => toastError(error, "save the comment"),
                       })} />
         ) : (
           <>
@@ -140,11 +145,11 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
         )}
       </div>
       {comment.canEdit ? (
-        <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete your comment?" confirmLabel="Delete comment"
+        <ConfirmDialog action="delete the comment" open={deleting} onClose={() => setDeleting(false)} title="Delete your comment?" confirmLabel="Delete comment"
                        busyLabel="Deleting…" description="Its replies stay." onConfirm={() => remove.mutateAsync(comment.id ?? "")} />
       ) : (
         // #1185: someone else's, by a moderator: a reason, and the author is told
-        <RemoveWithReasonDialog open={deleting} onClose={() => setDeleting(false)} title={`Remove ${author}'s comment?`} confirmLabel="Remove comment"
+        <RemoveWithReasonDialog action="remove the comment" open={deleting} onClose={() => setDeleting(false)} title={`Remove ${author}'s comment?`} confirmLabel="Remove comment"
                                 description="It disappears for members. They're told the reason and your note, never who removed it."
                                 onConfirm={(removal) => remove.mutateAsync({ commentId: comment.id ?? "", removal }).then(() => { toast.success("Comment removed. The author is told."); })} />
       )}

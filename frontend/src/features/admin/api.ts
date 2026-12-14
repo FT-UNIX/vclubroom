@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import { refreshPublicPages } from "@/shared/lib/publicPages";
 import type { components } from "@/shared/api/schema";
+import { ApiError } from "@/shared/api/errors";
 
 export type AdminClub = components["schemas"]["ClubResponse"];
 export type RevivalRequest = components["schemas"]["RevivalRequestResponse"];
@@ -63,6 +64,66 @@ export function useApproveClub() {
 }
 
 /** Archiving changes the club page and the directory too, so their queries are refreshed with the console's. */
+/** CM2-7 (#1206): until when an archived club can be restored, 30 days after its last era ended; null when it can't. */
+export function restoreUntil(club: AdminClub, now = Date.now()): Date | null {
+  const ended = club.status === "ARCHIVED" ? club.eras?.at(-1)?.endedAt : undefined;
+  if (!ended) return null;
+  const until = new Date(Date.parse(ended) + 30 * 86_400_000);
+  return until.getTime() > now ? until : null;
+}
+
+/** CM2-7 (#1206): Restore, admins only: the club opens again as it was. */
+const REASON_WORDS: Record<string, string> = {
+  REASON_REQUIRED: "Add a reason. It goes in the audit log.",
+  REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
+};
+
+export function useRestoreClub() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ clubId, reason }: { clubId: string; reason: string }) => {
+      try {
+        return (await api.POST("/api/admin/clubs/{clubId}/restore", { params: { path: { clubId } }, body: { reason } })).data as AdminClub;
+      } catch (error) {
+        // failure-copy.md: the reason's two codes in our words (the confirm shows them under its field)
+        const words = error instanceof ApiError ? REASON_WORDS[error.code ?? ""] : undefined;
+        throw words ? new Error(words) : error;
+      }
+    },
+    onSuccess: () => {
+      refreshPublicPages();
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+        queryClient.invalidateQueries({ queryKey: ["club"] }),
+        queryClient.invalidateQueries({ queryKey: ["public"] }),
+      ]);
+    },
+  });
+}
+
+/** CM2-7 (#1206): what archiving would end or close, for the confirm. */
+export function useArchivePreview(clubId: string | undefined) {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "archive-preview", clubId],
+    queryFn: async () => (await api.GET("/api/admin/clubs/{clubId}/archive-preview", { params: { path: { clubId: clubId! } } })).data ?? {},
+    enabled: !!clubId,
+    staleTime: 0,
+  });
+}
+
+/** "Members are told. 3 upcoming events are cancelled and the people going are told." with the counts the server gave. */
+export function archiveConsequences(preview: components["schemas"]["ArchivePreview"] | undefined): string {
+  const n = (count: number | undefined, one: string, many: string) => `${count ?? 0} ${count === 1 ? one : many}`;
+  if (!preview) return "Members are told. Upcoming events are cancelled and the people going are told.";
+  const parts = [`${n(preview.members, "member is", "members are")} told.`];
+  if (preview.futureEvents) parts.push(`${n(preview.futureEvents, "upcoming event is", "upcoming events are")} cancelled and the people going are told.`);
+  if (preview.runningGoals) parts.push(`${n(preview.runningGoals, "running goal ends", "running goals end")}. Members keep their progress and badges.`);
+  const closed = (preview.pendingRequests ?? 0) + (preview.pendingInvitations ?? 0);
+  if (closed) parts.push(`${n(closed, "pending request or invitation is", "pending requests and invitations are")} closed, and each person is told.`);
+  if (preview.activeInviteLinks) parts.push(`${n(preview.activeInviteLinks, "invite link stops", "invite links stop")} working.`);
+  return parts.join(" ");
+}
+
 export function useArchiveClub() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -271,7 +332,7 @@ export function useSaveCampusGroup() {
 export function useDeleteCampusGroup() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (groupId: string) => {
+    mutationFn: async ({ groupId }: { groupId: string }) => {
       await api.DELETE("/api/admin/campus-groups/{groupId}", { params: { path: { groupId } } });
     },
     onSuccess: () => Promise.all([
@@ -445,6 +506,17 @@ export type HealthService = {
 export type PlatformHealth = { checkedAt: string; deploy: { since: string; version: string | null } | null; services: HealthService[] };
 
 /** Asked every 15 s unless paused (SP-3). */
+/** HE-3 (#1064): the rail's and Overview's own look at the services, every 30 s, apart from the Health page's (which pauses). */
+export function useServicesDown() {
+  const { data } = useQuery({
+    queryKey: ["admin", "platform-health", "frame"],
+    queryFn: async () => (await api.GET("/api/admin/platform/health" as never)).data as unknown as PlatformHealth,
+    refetchInterval: 30_000,
+    select: (health) => (health?.services ?? []).some((service) => service.status === "DOWN"),
+  });
+  return data === true;
+}
+
 export function usePlatformHealth(paused: boolean) {
   return useQuery({
     queryKey: ["admin", "platform-health"],

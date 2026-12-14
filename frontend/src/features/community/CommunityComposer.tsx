@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -7,6 +6,8 @@ import { Textarea } from "@/shared/ui/textarea";
 import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { toastError } from "@/shared/ui/toastError";
+import { Link } from "@/shared/navigation";
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
@@ -39,7 +40,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
         setPickerKey((k) => k + 1);
         onDone?.();
       },
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toastError(e, "post"),
     });
   }
 
@@ -52,7 +53,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
       {/* E57-S07: one row on phones too: the paperclip, the topic taking what's left, the count and Post */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES} compact
+          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" picturesOnly max={MAX_IMAGES} compact
                        onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
           {!replyTo && !topicId && !quoteOf && (
             <ChoiceSelect aria-label="Topic" placeholder="Choose a topic…" value={chosenTopic} onValueChange={setChosenTopic}
@@ -68,6 +69,12 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
           </Button>
         </div>
       </div>
+      {/* CO-2 / CF2-1 (#1209): the rules stay in reach after the first-post sheet; not under every reply */}
+      {!replyTo && (
+        <p className="text-xs text-muted-foreground">
+          By posting you agree to the <Link to="/rules" className="text-link underline underline-offset-4">Community rules</Link>
+        </p>
+      )}
     </div>
   );
 }
