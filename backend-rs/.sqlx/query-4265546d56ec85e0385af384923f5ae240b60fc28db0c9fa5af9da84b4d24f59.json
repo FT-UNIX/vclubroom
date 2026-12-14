@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH stale AS (\n                   SELECT n.id, n.type, c.name AS club FROM notification.notifications n\n                   JOIN forum.posts p ON n.type = 'NEW_POST' AND n.dedup_key = 'NEW_POST:' || p.id::text\n                   LEFT JOIN club.clubs c ON c.id = p.club_id\n                   WHERE p.deleted_at < $1 AND n.body IS DISTINCT FROM 'This post isn''t available.'\n                   UNION ALL\n                   SELECT n.id, n.type, NULL FROM notification.notifications n\n                   JOIN forum.comments m ON n.type IN ('NEW_COMMENT', 'NEW_REPLY')\n                                        AND n.dedup_key = n.type || ':' || m.id::text\n                   WHERE m.deleted_at < $1 AND n.body IS DISTINCT FROM 'This comment isn''t available.'\n                   UNION ALL\n                   -- the code review on S09c: a Community reply's or quote's notices, once it's deleted or removed\n                   SELECT n.id, 'COMMUNITY', NULL FROM notification.notifications n\n                   JOIN community.posts cp\n                     ON n.dedup_key IN ('COMMUNITY_REPLY:' || cp.id::text, 'COMMUNITY_QUOTE:' || cp.id::text)\n                   WHERE coalesce(cp.deleted_at, cp.hidden_at) < $1\n                     AND n.body IS DISTINCT FROM 'This reply isn''t available.'\n                   LIMIT $2),\n               cleared AS (\n                   UPDATE notification.notifications n\n                   SET title = CASE WHEN stale.type = 'NEW_POST'\n                                    THEN COALESCE('New post in ' || stale.club, 'New post') ELSE n.title END,\n                       body = CASE WHEN stale.type = 'NEW_POST' THEN 'This post isn''t available.'\n                                   WHEN stale.type = 'COMMUNITY' THEN 'This reply isn''t available.'\n                                   ELSE 'This comment isn''t available.' END\n                   FROM stale WHERE n.id = stale.id RETURNING n.id)\n               SELECT count(*) AS \"rows!\" FROM cleared",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rows!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4265546d56ec85e0385af384923f5ae240b60fc28db0c9fa5af9da84b4d24f59"
+}

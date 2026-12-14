@@ -1,6 +1,7 @@
 //! People to people (ARCHITECTURE.md §1): presence and status, the typing indicator setting, and link icons so far.
 //! Friends, follows, profile looks and the activity feed move here later.
 
+pub mod activities;
 pub mod http;
 pub mod icon_fetch;
 pub mod icon_images;

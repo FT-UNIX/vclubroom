@@ -16,7 +16,7 @@
 //!
 //! The same plain-text emails as Java's (E17-S03 for support's).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use platform::mail::{Email, Mailer, Outcome, Sender};
@@ -249,6 +249,62 @@ async fn addresses(pool: &PgPool, due: &[Due]) -> Result<HashMap<Uuid, (Option<S
     Ok(rows.into_iter().map(|r| (r.id, (r.email, r.status == "ACTIVE"))).collect())
 }
 
+/// #1482: rows that shouldn't go out any more, though they were due when written (a retry can come up to two hours
+/// later): the person has since turned this type's email off; the post or comment it's about was deleted or removed,
+/// or its notice was made neutral; or they can no longer read where it came from (left, removed, lost the space).
+async fn pointless(pool: &PgPool, due: &[Due]) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let mut stop = HashSet::new();
+    let mut conn = pool.acquire().await?;
+    let mut by_kind: HashMap<Type, Vec<&Due>> = HashMap::new();
+    for row in due {
+        if let Some(kind) = row.kind {
+            by_kind.entry(kind).or_default().push(row);
+        }
+    }
+    for (kind, rows) in by_kind {
+        let people: Vec<Uuid> = rows.iter().map(|r| r.recipient_id).collect();
+        let chosen = crate::preferences::effective(&mut conn, &people, kind).await?;
+        stop.extend(rows.iter().filter(|r| chosen.get(&r.recipient_id).is_some_and(|c| !c.email)).map(|r| r.id));
+    }
+    let ids: Vec<Uuid> = due.iter().map(|r| r.id).collect();
+    let sources = sqlx::query!(
+        r#"SELECT n.id AS "id!", n.recipient_id AS "recipient_id!", n.body,
+                  COALESCE(p.status <> 'PUBLISHED', false) OR m.deleted_at IS NOT NULL AS "gone!",
+                  COALESCE(p.space_id, e.space_id) AS space
+           FROM notification.notifications n
+           LEFT JOIN forum.posts p ON n.type = ANY(ARRAY['NEW_POST', 'NEW_COMMENT', 'NEW_REPLY'])
+                                  AND p.id = CAST(n.data ->> 'postId' AS uuid)
+           LEFT JOIN forum.comments m ON n.type = ANY(ARRAY['NEW_COMMENT', 'NEW_REPLY'])
+                                     AND n.dedup_key = n.type || ':' || m.id::text
+           LEFT JOIN calendar.events e ON n.type LIKE 'EVENT\_%' AND e.id = CAST(n.data ->> 'eventId' AS uuid)
+           WHERE n.id = ANY($1)"#,
+        &ids
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for s in &sources {
+        let neutral = s
+            .body
+            .as_deref()
+            .is_some_and(|b| b == "This post isn't available." || b == "This comment isn't available.");
+        if s.gone || neutral {
+            stop.insert(s.id);
+        }
+    }
+    let mut by_person: HashMap<Uuid, Vec<(Uuid, Uuid)>> = HashMap::new();
+    for s in &sources {
+        if let Some(space) = s.space {
+            by_person.entry(s.recipient_id).or_default().push((s.id, space));
+        }
+    }
+    for (person, rows) in by_person {
+        let spaces: Vec<Uuid> = rows.iter().map(|(_, space)| *space).collect();
+        let readable = clubs::spaces::readable(&mut conn, &spaces, clubs::Actor { user: person, admin: false }).await?;
+        stop.extend(rows.into_iter().filter(|(_, space)| !readable.contains(space)).map(|(id, _)| id));
+    }
+    Ok(stop)
+}
+
 /// The reminders among `due` that no longer have a point (#1019): their event has started or was cancelled. A
 /// reminder retried for two hours would otherwise arrive after the start. The event is the link's (`/events/{id}`).
 async fn past_reminders(pool: &PgPool, due: &[Due], now: OffsetDateTime) -> Result<Vec<Uuid>, sqlx::Error> {
@@ -381,13 +437,16 @@ pub async fn send_due(
     }
     let people = addresses(pool, &due).await?;
     let past = past_reminders(pool, &due, now).await?;
+    let pointless = pointless(pool, &due).await?;
     let mut session = mailer.session();
     let mut marks = Vec::with_capacity(due.len());
     for row in &due {
         let (address, active) = people.get(&row.recipient_id).cloned().unwrap_or((None, false));
         // E37-S04: the account merged into another is closed, and still told.
         let reachable = active || row.kind == Some(Type::AccountMerged);
-        let Some(address) = address.filter(|a| reachable && !a.trim().is_empty() && !past.contains(&row.id)) else {
+        let Some(address) = address
+            .filter(|a| reachable && !a.trim().is_empty() && !past.contains(&row.id) && !pointless.contains(&row.id))
+        else {
             stop(pool, row.id).await?;
             marks.push(Mark::Stopped);
             continue;

@@ -5,6 +5,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Serialize;
 use sqlx::PgConnection;
+use std::collections::HashMap;
 use time::OffsetDateTime;
 use time::macros::datetime;
 use uuid::Uuid;
@@ -54,11 +55,18 @@ pub async fn page(
     after: Cursor,
     limit: i64,
 ) -> Result<Page, sqlx::Error> {
+    // #1482 (iii): where a notice's words come from (a forum post's space, an event's), so they show only while I can
+    // read it: after leaving, being removed or losing access to the space, the notice keeps its place but not its words.
     let mut rows = sqlx::query!(
-        r#"SELECT id, type AS kind, title, body, link, read_at, created_at FROM notification.notifications
-           WHERE recipient_id = $1 AND in_app AND (NOT $2 OR read_at IS NULL)
-             AND (created_at < $3 OR (created_at = $3 AND id < $4))
-           ORDER BY created_at DESC, id DESC
+        r#"SELECT n.id, n.type AS kind, n.title, n.body, n.link, n.read_at, n.created_at,
+                  COALESCE(p.space_id, e.space_id) AS space, COALESCE(p.club_id, e.club_id) AS club
+           FROM notification.notifications n
+           LEFT JOIN forum.posts p ON n.type IN ('NEW_POST', 'NEW_COMMENT', 'NEW_REPLY')
+                                  AND p.id = CAST(n.data ->> 'postId' AS uuid)
+           LEFT JOIN calendar.events e ON n.type LIKE 'EVENT\_%' AND e.id = CAST(n.data ->> 'eventId' AS uuid)
+           WHERE n.recipient_id = $1 AND n.in_app AND (NOT $2 OR n.read_at IS NULL)
+             AND (n.created_at < $3 OR (n.created_at = $3 AND n.id < $4))
+           ORDER BY n.created_at DESC, n.id DESC
            LIMIT $5"#,
         me,
         unread_only,
@@ -66,18 +74,37 @@ pub async fn page(
         after.id,
         limit + 1
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let more = i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit;
     rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
     let next_cursor = more.then(|| rows.last().map(|r| Cursor { at: r.created_at, id: r.id }.encode())).flatten();
+    let mut spaces: Vec<Uuid> = rows.iter().filter_map(|r| r.space).collect();
+    spaces.sort_unstable();
+    spaces.dedup();
+    let readable = clubs::spaces::readable(&mut *conn, &spaces, clubs::Actor { user: me, admin: false }).await?;
+    let unreadable: Vec<Uuid> =
+        rows.iter().filter(|r| r.space.is_some_and(|s| !readable.contains(&s))).filter_map(|r| r.club).collect();
+    let names = if unreadable.is_empty() { HashMap::new() } else { clubs::find_many(&mut *conn, &unreadable).await? };
     let items = rows
         .into_iter()
-        .map(|r| View {
+        .map(|r| {
+            let hidden = r.space.is_some_and(|s| !readable.contains(&s));
+            let title = match (hidden, r.kind.as_str()) {
+                // the title of a post goes with its words (the design lead's "New post in Chess Club")
+                (true, "NEW_POST") => r
+                    .club
+                    .and_then(|c| names.get(&c))
+                    .map_or_else(|| "New post".to_owned(), |c| format!("New post in {}", c.name)),
+                _ => r.title.clone(),
+            };
+            (r, hidden, title)
+        })
+        .map(|(r, hidden, title)| View {
             id: r.id,
             kind: r.kind,
-            title: r.title,
-            body: r.body,
+            title,
+            body: if hidden { None } else { r.body },
             link: r.link,
             read: r.read_at.is_some(),
             created_at: r.created_at,
@@ -167,6 +194,38 @@ pub async fn read_conversation(
         platform::realtime::queue(&mut *conn, &push).await?;
     }
     Ok(ids)
+}
+
+/// #1482: the stored notices made from one source (its dedup key, as `NEW_POST:<post>`) say what it says now: a new
+/// title when given, and the excerpt. Their pushes not sent yet are dropped; queued emails check their source when
+/// they go (#541). The count rewritten.
+///
+/// # Errors
+/// The database's.
+pub async fn rewrite(
+    conn: &mut PgConnection,
+    dedup_key: &str,
+    title: Option<&str>,
+    excerpt: &str,
+) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query!(
+        "UPDATE notification.notifications SET title = COALESCE($2, title), body = $3 WHERE dedup_key = $1",
+        dedup_key,
+        title,
+        excerpt
+    )
+    .execute(&mut *conn)
+    .await?;
+    // The code review: a push not sent yet would still say the old words, and rewriting its payload could put the new
+    // ones on a lock screen that hides message text; it doesn't go (the bell keeps the notice, rewritten)
+    sqlx::query!(
+        "DELETE FROM notification.push_deliveries
+         WHERE sent_at IS NULL AND notification_id IN (SELECT id FROM notification.notifications WHERE dedup_key = $1)",
+        dedup_key
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 #[cfg(test)]

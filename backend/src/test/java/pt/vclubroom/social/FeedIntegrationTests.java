@@ -1,6 +1,7 @@
 package pt.vclubroom.social;
 
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -159,6 +160,27 @@ class FeedIntegrationTests {
         as(owner, post("/api/channels/{id}/archive", old), "").andExpect(status().isNoContent());
         feed(reader).andExpect(jsonPath("$.items[*].title", not(hasItem("Soon archived"))));
         feed(owner).andExpect(jsonPath("$.items[*].title", hasItem("Soon archived")));
+    }
+
+    /** #1482: the feed reads a post as it is now: an edit shows at once, and a deleted post leaves it. */
+    @Test
+    void aDeletedPostLeavesTheFeed() throws Exception {
+        User owner = person("Dora Owner");
+        User reader = person("Rui Reader");
+        String[] club = club(owner, "Delete club");
+        join(reader, club[0]);
+        String id = JsonPath.read(as(owner, post("/api/channels/{id}/posts", club[1]), "{\"title\":\"Soon gone\",\"body\":\"…\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(reader)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon gone"))));
+        as(owner, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/posts/{id}", id),
+            "{\"title\":\"Soon gone, edited\",\"body\":\"Now it says this\"}").andExpect(status().isOk());
+        feed(reader).andExpect(jsonPath("$.items[?(@.title == 'Soon gone, edited')].excerpt", contains("Now it says this")))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Soon gone"))));               // as it is now
+
+        as(owner, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/posts/{id}", id), "")
+            .andExpect(status().isNoContent());
+        feed(reader).andExpect(jsonPath("$.items[*].title", not(hasItem("Soon gone"))));
     }
 
     /** #1119 (CE-4): events show under their current title, and cancelled ones drop out. */

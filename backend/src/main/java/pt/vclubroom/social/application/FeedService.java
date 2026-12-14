@@ -42,13 +42,18 @@ public class FeedService {
      * table, read as the feed reads clubs' spaces).
      */
     private static final String CANDIDATES = """
-        select a.id, a.kind, a.actor_id, a.club_id, a.space_id, a.target_id, a.excerpt, a.at,
-               coalesce((select e.title from calendar.events e where a.kind = 'SCHEDULED_EVENT' and e.id = a.target_id), a.title) as title
+        select a.id, a.kind, a.actor_id, a.club_id, a.space_id, a.target_id, a.at,
+               case when a.kind = 'POSTED' then p.body else a.excerpt end as excerpt,
+               case when a.kind = 'POSTED' then p.title
+                    else coalesce((select e.title from calendar.events e where a.kind = 'SCHEDULED_EVENT' and e.id = a.target_id), a.title)
+               end as title
         from social.activities a
         left join social.settings s on s.user_id = a.actor_id
+        left join forum.posts p on a.kind = 'POSTED' and p.id = a.target_id
         where a.at < :before and a.actor_id <> :me
           and (a.kind <> 'SCHEDULED_EVENT'
                or exists (select 1 from calendar.events e where e.id = a.target_id and e.status = 'SCHEDULED'))
+          and (a.kind <> 'POSTED' or p.status = 'PUBLISHED')           -- #1482: read live, as the post is now
           and not (a.actor_id = any(cast(:hidden as uuid[])))
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
                or a.kind = 'NEW_CLUB'
@@ -81,6 +86,11 @@ public class FeedService {
         this.clock = clock;
     }
 
+    /** #1482: a post's excerpt as its PostPublished carried it (Post.excerpt), from what it says now. */
+    static String postExcerpt(String body) {
+        return body == null || body.length() <= 140 ? body : body.substring(0, 137) + "...";
+    }
+
     private record Row(UUID id, String kind, UUID actorId, UUID clubId, UUID spaceId, UUID targetId, String title,
                        String excerpt, Instant at) { }
 
@@ -102,7 +112,8 @@ public class FeedService {
                     .addValue("limit", PAGE * READ_AHEAD),
                 (rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getObject("actor_id", UUID.class),
                     rs.getObject("club_id", UUID.class), rs.getObject("space_id", UUID.class), rs.getObject("target_id", UUID.class),
-                    rs.getString("title"), rs.getString("excerpt"), rs.getTimestamp("at").toInstant()));
+                    rs.getString("title"), "POSTED".equals(rs.getString("kind")) ? postExcerpt(rs.getString("excerpt"))
+                        : rs.getString("excerpt"), rs.getTimestamp("at").toInstant()));
             more = rows.size() == PAGE * READ_AHEAD;
             if (rows.isEmpty()) {
                 break;
