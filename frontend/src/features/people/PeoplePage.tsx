@@ -25,6 +25,7 @@ import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { toastError } from "@/shared/ui/toastError";
 import { RelativeTime } from "@/shared/ui/RelativeTime";
+import { byName as byNameCollated } from "@/shared/lib/collate";
 
 type Person = NonNullable<Friend["person"]>;
 type Request = NonNullable<FriendRequests["received"]>[number];
@@ -122,7 +123,7 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   const q = query.trim().toLowerCase();
   const shown = q ? list.filter((p) => `${p.displayName ?? ""} ${p.login ?? ""}`.toLowerCase().includes(q)) : list;
   const online = (p: Person) => { const s = presence?.get(p.id!)?.state; return !!s && s !== "OFFLINE"; };
-  const byName = (a: Person, b: Person) => (a.displayName ?? a.login ?? "").localeCompare(b.displayName ?? b.login ?? "");
+  const byName = (a: Person, b: Person) => byNameCollated(a.displayName ?? a.login ?? "", b.displayName ?? b.login ?? "");
   const groups = [
     { title: "Online", people: shown.filter(online).sort(byName) },
     { title: "Offline", people: shown.filter((p) => !online(p)).sort(byName) },
