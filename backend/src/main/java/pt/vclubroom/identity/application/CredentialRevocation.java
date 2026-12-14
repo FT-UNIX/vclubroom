@@ -19,7 +19,7 @@ import pt.vclubroom.identity.events.AccessRemoved;
 public class CredentialRevocation {
 
     /** Why: the notice's first words. */
-    public enum Cause { RESET, RESTORED, LOGIN_LINK, CHANGED }
+    public enum Cause { RESET, RESTORED, LOGIN_LINK, CHANGED, ADMIN_RESET }   // ADMIN_RESET: an admin's temporary password
 
     private final AccessTokenService tokens;
     private final AuthorizedAppService apps;

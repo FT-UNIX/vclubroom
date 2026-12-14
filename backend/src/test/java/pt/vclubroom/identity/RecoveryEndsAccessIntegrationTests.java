@@ -212,8 +212,8 @@ class RecoveryEndsAccessIntegrationTests {
                 .jsonPath("$.error").value("invalid_grant"));
         mvc.perform(get("/ical/feeds/{token}.ics", feed)).andExpect(status().isNotFound());
         assertThat(removedNotices(eva.id(), 1)).containsExactly("You reset your password, so we removed Bot's access and your calendar "
-            + "link. Apps will ask you to allow them again the next time you use them. Calendar apps stop updating. Get a new link in "
-            + "Settings › Calendar and add it again. If this wasn't you, change your password and tell us.");
+            + "link. Apps will ask you to allow them again the next time you use them. Get a new calendar link in Settings › Calendar. "
+            + "If this wasn't you, change your password and tell us.");
         assertThat(com.jayway.jsonpath.JsonPath.<Boolean>read(jdbc.queryForObject(
             "select data::text from notification.notifications where recipient_id = ? and type = 'ACCESS_REMOVED'", String.class, eva.id()),
             "$.calendarLinkRemoved")).isTrue();
@@ -230,7 +230,8 @@ class RecoveryEndsAccessIntegrationTests {
             "select body from notification.notifications where recipient_id = ? and type = 'SIGN_IN_METHOD_CHANGED'", String.class,
             keeps.id()).isEmpty());
         assertThat(jdbc.queryForObject("select body from notification.notifications where recipient_id = ? and type = 'SIGN_IN_METHOD_CHANGED'",
-            String.class, keeps.id())).contains(". Your tokens and apps still work. Remove them in Settings › Developer if you need to. If");
+            String.class, keeps.id())).contains(". Your personal tokens and connected apps still work. Check them in Settings › Developer "
+                + "and Settings › Connected apps. If");
         assertThat(jdbc.queryForList(REMOVED, String.class, keeps.id())).isEmpty();
 
         User removes = local("drop");

@@ -227,7 +227,7 @@ public class LocalAccountService {
         }
         user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
-        revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESTORED);
+        revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.ADMIN_RESET);   // DE-1: its own opener
     }
 
     /**

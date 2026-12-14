@@ -81,23 +81,41 @@ class IdentityNotificationListener {
      * Without a calendar link, the line it always was.
      */
     static String keptLine(boolean tokens, boolean apps, boolean calendarLink) {
-        if (!calendarLink) {
-            return tokens || apps ? " Your tokens and apps still work. Remove them in Settings › Developer if you need to." : "";
-        }
-        if (!tokens && !apps) {
+        if (calendarLink && !tokens && !apps) {
             return " Your calendar link still works. To stop it, get a new link in Settings › Calendar.";
         }
-        // Each place named only for what's in it.
-        String developer = tokens && apps ? "tokens and apps" : tokens ? "tokens" : "apps";
-        String list = tokens && apps ? "tokens, apps and calendar link" : developer + " and calendar link";
-        return " Your " + list + " still work. You can remove " + developer + " in Settings › Developer, and get a new calendar link"
-            + " in Settings › Calendar.";
+        // the design review of #1399: each part, and its place, only when it exists; apps live in Connected apps
+        java.util.List<String> what = new java.util.ArrayList<>();
+        java.util.List<String> where = new java.util.ArrayList<>();
+        if (tokens) {
+            what.add("personal tokens");
+            where.add("Settings › Developer");
+        }
+        if (apps) {
+            what.add("connected apps");
+            where.add("Settings › Connected apps");
+        }
+        if (calendarLink) {
+            what.add("calendar link");
+            where.add("Settings › Calendar");
+        }
+        if (what.isEmpty()) {
+            return "";
+        }
+        return " Your " + and(what) + " still work. Check them in " + and(where) + ".";
+    }
+
+    /** "a", "a and b", "a, b and c". */
+    private static String and(java.util.List<String> parts) {
+        return parts.size() == 1 ? parts.getFirst()
+            : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
     }
 
     static String accessRemovedBody(String cause, int tokens, java.util.List<String> apps, boolean calendarLink) {
         String why = switch (cause) {
             case "RESET" -> "You reset your password";
             case "RESTORED" -> "An admin restored your account";
+            case "ADMIN_RESET" -> "A Clubroom admin reset your password";           // DE-1 (design lead): plain fact
             case "LOGIN_LINK" -> "You logged in with a one-time login link";
             default -> "You changed your password";
         };
@@ -121,7 +139,7 @@ class IdentityNotificationListener {
             body.append(" Apps will ask you to allow them again the next time you use them.");
         }
         if (calendarLink) {
-            body.append(" Calendar apps stop updating. Get a new link in Settings › Calendar and add it again.");
+            body.append(" Get a new calendar link in Settings › Calendar.");             // the design review of #1399
         }
         return body.append(" If this wasn't you, change your password and tell us.").toString();
     }
