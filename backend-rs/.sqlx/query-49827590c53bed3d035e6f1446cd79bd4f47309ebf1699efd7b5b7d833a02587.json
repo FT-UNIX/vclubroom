@@ -1,0 +1,134 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.kind, c.title, c.created_by, c.last_message_at, c.picture_id, c.description,\n                  p.last_read_message_id,\n                  last.id AS \"last_id?\",\n                  (SELECT count(*) FROM (\n                       SELECT 1 FROM conversation.messages m\n                       WHERE m.conversation_id = c.id AND m.author_id <> $1 AND m.deleted_at IS NULL AND NOT m.system\n                         AND m.id > coalesce(p.last_read_message_id, 0) AND NOT m.author_id = ANY($3)\n                         AND m.created_at >= p.joined_at\n                       LIMIT $4) u) AS \"unread!\"\n           FROM conversation.conversations c\n           JOIN conversation.participants p ON p.conversation_id = c.id AND p.user_id = $1 AND p.left_at IS NULL\n           LEFT JOIN LATERAL (\n               SELECT m.id FROM conversation.messages m\n               WHERE m.conversation_id = c.id AND m.created_at >= p.joined_at AND (m.system OR NOT m.author_id = ANY($3))\n               ORDER BY m.id DESC LIMIT 1) last ON true\n           WHERE c.id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.conversations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "conversation.conversations",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "conversation.conversations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.conversations",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_message_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "conversation.conversations",
+            "name": "last_message_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.conversations",
+            "name": "picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "description",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "conversation.conversations",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_read_message_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "conversation.participants",
+            "name": "last_read_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "last_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "conversation.messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "unread!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "49827590c53bed3d035e6f1446cd79bd4f47309ebf1699efd7b5b7d833a02587"
+}
