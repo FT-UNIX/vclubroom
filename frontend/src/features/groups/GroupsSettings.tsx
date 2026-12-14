@@ -30,6 +30,7 @@ export function GroupsSettings() {
   const groups = groupsQuery.data;
   const save = useSaveGroup(clubId);
   const [name, setName] = useState("");
+  const [noName, setNoName] = useState(false);
   const [deleting, setDeleting] = useState<ClubGroup | null>(null);
 
   // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
@@ -43,6 +44,12 @@ export function GroupsSettings() {
 
   function onCreate(event: React.FormEvent) {
     event.preventDefault();
+    if (save.isPending) return;
+    if (!name.trim()) {                                            // SR-2 (PT-30): say what's missing, at the field
+      setNoName(true);
+      document.getElementById("new-group-name")?.focus();
+      return;
+    }
     save.mutate({ name: name.trim() }, {
       onSuccess: (group) => {
         toast.success(`${isolate(group.name)} created.`);
@@ -58,9 +65,10 @@ export function GroupsSettings() {
         Groups open spaces to some members only (Settings › Spaces). They grant no permissions.
       </p>
       <form onSubmit={onCreate} className="flex flex-wrap gap-2">
-        <Input aria-label="New group name" placeholder="Board, Robotics team…" maxLength={80} className="max-w-xs"
-               value={name} onChange={(event) => setName(event.target.value)} />
-        <Button type="submit" disabled={!name.trim() || save.isPending}>Create group</Button>
+        <Input id="new-group-name" aria-label="New group name" placeholder="Board, Robotics team…" maxLength={80} className="max-w-xs"
+               value={name} onChange={(event) => { setName(event.target.value); setNoName(false); }} aria-invalid={noName || undefined} aria-describedby={noName ? "new-group-name-error" : undefined} />
+        <Button type="submit" aria-disabled={save.isPending || undefined}>Create group</Button>
+        {noName && <p id="new-group-name-error" className="basis-full text-xs font-medium text-destructive-ink">Give the group a name.</p>}
       </form>
       {groups.length === 0
         ? <EmptyState icon={UsersIcon} title="No groups yet" description="Create one, then add members to it." />

@@ -49,8 +49,16 @@ export function InviteLinksPage() {
   const maxUses = limit.trim() ? Number(limit) : undefined;
   const limitInvalid = maxUses !== undefined && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 1000);
 
+  const [tried, setTried] = useState(false);                     // SR-2 (PT-30): the limit's problem shows once pressed
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (create.isPending) return;
+    if (limitInvalid) {
+      setTried(true);
+      document.getElementById("invite-limit")?.focus();
+      return;
+    }
     create.mutate({ expiresInHours: hours, maxUses }, {
       onSuccess: (created) => { setMade(window.location.origin + (created.path ?? "")); setLimit(""); },
       onError: (error) => toastError(error, "make the link"),
@@ -71,10 +79,12 @@ export function InviteLinksPage() {
         </Field>
         <Field className="w-36">
           <FieldLabel htmlFor="invite-limit">Use limit (optional)</FieldLabel>
-          <Input id="invite-limit" inputMode="numeric" placeholder="No limit" value={limit} aria-invalid={limitInvalid}
+          <Input id="invite-limit" inputMode="numeric" placeholder="No limit" value={limit} aria-invalid={(tried && limitInvalid) || undefined}
+                 aria-describedby={tried && limitInvalid ? "invite-limit-error" : undefined}
                  onChange={(event) => setLimit(event.target.value)} />
+          {tried && limitInvalid && <p id="invite-limit-error" className="text-xs font-medium text-destructive-ink">Use a whole number from 1 to 1,000, or leave it empty.</p>}
         </Field>
-        <Button type="submit" disabled={limitInvalid || create.isPending}><LinkIcon aria-hidden="true" /> Make a link</Button>
+        <Button type="submit" aria-disabled={create.isPending || undefined}><LinkIcon aria-hidden="true" /> Make a link</Button>
       </form>
       {/* DV2-9 (R8B-8): a link posted in a channel gets opened for weeks */}
       <p className="-mt-3 text-xs text-muted-foreground">Posting it on Discord or WhatsApp? Choose 30 days.</p>

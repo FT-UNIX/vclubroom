@@ -41,8 +41,14 @@ describe("InviteLinksPage", () => {
 
   it("refuses a use limit outside 1-1000", async () => {
     renderPage();
-    fireEvent.change(await screen.findByLabelText("Use limit (optional)"), { target: { value: "0" } });
-    expect(screen.getByRole("button", { name: "Make a link" }).hasAttribute("disabled")).toBe(true);
+    const limit = await screen.findByLabelText("Use limit (optional)");
+    fireEvent.change(limit, { target: { value: "0" } });
+    const make = screen.getByRole("button", { name: "Make a link" });
+    expect(make.hasAttribute("disabled")).toBe(false);                               // SR-2 (PT-30): pressable, says why
+    fireEvent.click(make);
+    expect(screen.getByText("Use a whole number from 1 to 1,000, or leave it empty.")).toBeTruthy();
+    expect(document.activeElement).toBe(limit);
+    expect(api.POST).not.toHaveBeenCalled();
   });
 
   it("lists the links with their uses, and revokes a working one after confirming", async () => {
