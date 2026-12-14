@@ -6,6 +6,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Release, useChangelog } from "./api";
 import { appVersion } from "./appVersion";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { isolate } from "@/shared/lib/bidi";
 
 /** "linked work on the ticket page" → "Linked work on the ticket page". */
 const sentence = (text = "") => text.charAt(0).toUpperCase() + text.slice(1);
@@ -23,7 +24,7 @@ function ReleaseBlock({ release, open }: { release: Release; open: boolean }) {
       </summary>
       <div className="mt-3 space-y-4">
         {release.sections?.map((section) => (
-          <section key={section.title} aria-label={`${title}: ${section.title}`}>
+          <section key={section.title} aria-label={`${title}: ${isolate(section.title)}`}>
             <h3 className="mb-1 text-sm font-medium">{section.title}</h3>
             <ul className="space-y-1 text-sm">
               {section.changes?.map((change, i) => (

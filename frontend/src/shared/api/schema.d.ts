@@ -5837,6 +5837,8 @@ export interface components {
             /** Format: date-time */
             lastLoginAt?: string;
             twoFactorEnabled?: boolean;
+            /** @description #1251 (hand-written until the backend's snapshot): disabled while an admin, so Enable says their rights don't come back */
+            disabledAsAdmin?: boolean;
         };
         PasswordRequest: {
             temporaryPassword: string;
@@ -12877,6 +12879,8 @@ export interface operations {
                 roleId?: string;
                 page?: number;
                 size?: number;
+                /** #1212: leave out anyone with a block with me, either way (pickers). */
+                excludeBlocked?: boolean;
             };
             header?: never;
             path: {

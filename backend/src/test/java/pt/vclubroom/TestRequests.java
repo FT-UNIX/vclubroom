@@ -65,4 +65,17 @@ public final class TestRequests {
     public static String suffix() {
         return UUID.randomUUID().toString().substring(0, 6);
     }
+
+    /**
+     * #1188: a real session whose latest proof (a sign-in confirmation) is at {@code at}, as its SESSION cookie. Spring
+     * Session replaces MockMvc's own sessions, so a {@code sessionAttr} never reaches the filters that read the proof.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static jakarta.servlet.http.Cookie proven(org.springframework.session.SessionRepository sessions, java.time.Instant at) {
+        org.springframework.session.Session session = (org.springframework.session.Session) sessions.createSession();
+        session.setAttribute(pt.vclubroom.identity.infrastructure.security.SecondFactorSessions.CONFIRMED_AT, at);
+        sessions.save(session);
+        return new jakarta.servlet.http.Cookie("SESSION", java.util.Base64.getEncoder()
+            .encodeToString(session.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
 }

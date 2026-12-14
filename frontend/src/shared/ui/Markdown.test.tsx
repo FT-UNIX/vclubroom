@@ -3,10 +3,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TestRouter } from "@/shared/navigation/testing";
 import { isPlainText, Markdown, MarkdownWords } from "./Markdown";
 import { ownPage } from "./MarkdownRenderer";
+import { Textarea } from "./textarea";
+import { Input } from "./input";
 
 afterEach(cleanup);
 
 describe("Markdown", () => {
+  it("lets what people write, and what they type, keep its own direction (PT-8, #1233)", () => {
+    const { container } = render(<Markdown>{"مرحبا بالجميع"}</Markdown>);
+    expect(container.firstElementChild?.getAttribute("dir")).toBe("auto");      // an Arabic post reads right to left
+    cleanup();
+    render(<><Textarea aria-label="Message" /><Input aria-label="Name" /><Input aria-label="Email" type="email" /></>);
+    expect(screen.getByLabelText("Message").getAttribute("dir")).toBe("auto");
+    expect(screen.getByLabelText("Name").getAttribute("dir")).toBe("auto");
+    expect(screen.getByLabelText("Email").getAttribute("dir")).toBeNull();      // addresses stay as they are
+  });
+
   it("renders formatting and opens links safely in a new tab", async () => {
     render(<TestRouter><Markdown>{"**Blitz** night, details on [our site](https://example.com)."}</Markdown></TestRouter>);
 

@@ -36,7 +36,8 @@ final class ReauthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !("GET".equals(request.getMethod()) && (request.getContextPath() + "/oauth2/authorize").equals(request.getRequestURI())
+        return !("GET".equals(request.getMethod())                        // decoded, as the authorization server matches it
+            && "/oauth2/authorize".equals(pt.vclubroom.identity.infrastructure.security.RequestPaths.of(request))
             && (request.getParameter("prompt") != null || request.getParameter("max_age") != null));
     }
 

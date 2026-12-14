@@ -55,23 +55,23 @@ public class LocalAccountService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final SessionRevocationService sessions;
-    private final AccessTokenService tokens;
-    private final AuthorizedAppService authorizedApps;
+    private final CredentialRevocation revocation;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
+    private final PasswordCheck passwordCheck;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
-                        AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
-                        Clock clock,
-                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
+                        CredentialRevocation revocation, TwoFactorRepository twoFactors, Clock clock,
+                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names,
+                        PasswordCheck passwordCheck) {
+        this.passwordCheck = passwordCheck;
         this.names = names;
         this.events = events;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
-        this.tokens = tokens;
-        this.authorizedApps = authorizedApps;
+        this.revocation = revocation;
         this.twoFactors = twoFactors;
         this.clock = clock;
     }
@@ -186,6 +186,9 @@ public class LocalAccountService {
             java.time.Instant now = clock.instant();
             if (status == UserStatus.DISABLED) {
                 user.disable(now);
+                if (user.isAdmin()) {                       // U-242 A: a disable ends admin rights; Enable brings back a member
+                    user.changeRole(PlatformRole.USER, now);
+                }
                 events.publishEvent(new pt.vclubroom.identity.events.AccountDisabled(userId, admin.userId(), now, since(removePosts, now)));
             } else {
                 user.enable(now);
@@ -196,10 +199,8 @@ public class LocalAccountService {
         if (changed) {
             sessions.revokeAll(userId);                     // the session holds the old role: log in again (BR-24)
         }
-        if (status == UserStatus.DISABLED) {
-            tokens.revokeAll(userId);                       // and their scripts stop too (E20-S02)
-            authorizedApps.revokeAll(userId);               // and the apps they let in (E20-S05)
-        }
+        // U-243 A: personal tokens and the apps they allowed are paused, not revoked: both are refused while the account
+        // isn't active (AccessTokenService, OAuthAccessTokens, and a refresh in OAuthServerConfig) and work again on Enable
         return view(user);
     }
 
@@ -216,7 +217,10 @@ public class LocalAccountService {
         };
     }
 
-    /** A new temporary password for a local account, which they change after logging in (#1267); its sessions end. */
+    /**
+     * A new temporary password for a local account, which they change after logging in (#1267); its sessions, tokens
+     * and app access end, as with Restore access (#1399).
+     */
     @Transactional
     public void resetPassword(Actor admin, UUID userId, String temporaryPassword) {
         if (admin.userId().equals(userId)) {                                    // #1525: your own goes through Settings
@@ -229,6 +233,7 @@ public class LocalAccountService {
         }
         user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
+        revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.ADMIN_RESET);   // DE-1: its own opener
     }
 
     /**
@@ -244,19 +249,30 @@ public class LocalAccountService {
         }
     }
 
-    /** The owner of a local account; their other browsers are logged out, this one stays. */
+    /**
+     * The owner of a local account; their other browsers are logged out, this one stays. With {@code removeAccess}
+     * (#1399, DE-1b) their tokens and app access end too.
+     */
     @Transactional
-    public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId) {
+    public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId,
+                                  boolean removeAccess) {
         User user = load(userId);
         if (user.passwordHash() == null) {
             throw new BusinessRuleException("NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.");
         }
-        if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.passwordHash())) {
-            throw new BusinessRuleException("WRONG_PASSWORD", "Your current password is not right.");
+        try {
+            passwordCheck.check(user, currentPassword);     // #1331: counts toward the pause, as every password check does
+        } catch (pt.vclubroom.shared.error.InvalidRequestException wrong) {
+            throw new BusinessRuleException("WRONG_PASSWORD", "Your current password is not right.");   // its field's own code
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
-        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant()));   // E37-S01
+        CredentialRevocation.Kept kept = removeAccess ? CredentialRevocation.Kept.NOTHING : revocation.kept(userId);
+        if (removeAccess) {
+            revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.CHANGED);
+        }
+        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(),
+            clock.instant(), kept.tokens(), kept.apps(), kept.calendarLink()));                                 // E37-S01
     }
 
     private User load(UUID userId) {

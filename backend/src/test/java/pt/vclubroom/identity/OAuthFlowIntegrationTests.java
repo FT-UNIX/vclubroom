@@ -58,6 +58,10 @@ class OAuthFlowIntegrationTests {
     private static final String CALLBACK = "https://app.example/callback";
 
     @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository sessions;   // #1188: proofs live in real sessions
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -188,7 +192,7 @@ class OAuthFlowIntegrationTests {
                 .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256").with(user(ada.id(), false)))
             .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
 
-        mvc.perform(post("/oauth2/authorize").param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
+        mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
                 .param("scope", "forum:read").with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.redirectUri").value(startsWith(callback + "?code=")));
@@ -201,7 +205,7 @@ class OAuthFlowIntegrationTests {
         String consentPage = mvc.perform(authorize(app.app().clientId(), "forum:read", verifier()).with(user(ada.id(), false)))
             .andReturn().getResponse().getRedirectedUrl();
 
-        mvc.perform(post("/oauth2/authorize").param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
+        mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", app.app().clientId()).param("state", query(consentPage, "state"))
                 .with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))                // no scope: Cancel
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.redirectUri").value(startsWith(CALLBACK + "?error=access_denied")))
@@ -227,25 +231,67 @@ class OAuthFlowIntegrationTests {
         assertThat(login).contains("/login?returnTo=%2Foauth2%2Fauthorize%3Fresponse_type%3Dcode");
     }
 
+    /** U-243 A (the code review): a code issued before a disable can't be exchanged while the account is disabled. */
     @Test
-    void disablingAnAccountEndsItsAppsAccess() throws Exception {
+    void aCodeIsNotExchangedWhileTheAccountIsDisabled() throws Exception {
+        User admin = account("Admin");
+        User bea = account("Bea");
+        RegisteredApp app = apps.register(account("Owner").id(), new AppDetails("Later", null, null, List.of(CALLBACK)), true);
+        String clientId = app.app().clientId();
+        String basic = "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + app.clientSecret()).getBytes(StandardCharsets.UTF_8));
+        String verifier = verifier();
+        String consentPage = mvc.perform(authorize(clientId, "forum:read", verifier).with(user(bea.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        String code = consent(clientId, query(consentPage, "state"), bea, "forum:read");
+        mvc.perform(patch("/api/admin/users/" + bea.id()).with(user(admin.id(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic).param("grant_type", "authorization_code")
+                .param("code", code).param("redirect_uri", CALLBACK).param("code_verifier", verifier))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_grant"));
+    }
+
+    /** U-243 A: disabling an account pauses its apps (no access, no refresh); Enable lets them back in. */
+    @Test
+    void disablingAnAccountPausesItsAppsUntilItsEnabled() throws Exception {
         User admin = account("Admin");
         users.save(admin);
         User ada = account("Ada");
-        RegisteredApp app = apps.register(account("Owner").id(), new AppDetails("Stats", null, null, List.of(CALLBACK)), false);
+        RegisteredApp app = apps.register(account("Owner").id(), new AppDetails("Stats", null, null, List.of(CALLBACK)), true);
+        String clientId = app.app().clientId();
+        String basic = "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + app.clientSecret()).getBytes(StandardCharsets.UTF_8));
         String verifier = verifier();
-        String consentPage = mvc.perform(authorize(app.app().clientId(), "forum:read", verifier).with(user(ada.id(), false)))
+        String consentPage = mvc.perform(authorize(clientId, "forum:read", verifier).with(user(ada.id(), false)))
             .andReturn().getResponse().getRedirectedUrl();
-        String code = consent(app.app().clientId(), query(consentPage, "state"), ada, "forum:read");
-        String access = JsonPath.read(mvc.perform(post("/oauth2/token").param("grant_type", "authorization_code").param("code", code)
-                .param("redirect_uri", CALLBACK).param("client_id", app.app().clientId()).param("code_verifier", verifier))
-            .andReturn().getResponse().getContentAsString(), "$.access_token");
+        String code = consent(clientId, query(consentPage, "state"), ada, "forum:read");
+        String tokens = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic).param("grant_type", "authorization_code")
+                .param("code", code).param("redirect_uri", CALLBACK).param("code_verifier", verifier))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String access = JsonPath.read(tokens, "$.access_token");
+        String refresh = JsonPath.read(tokens, "$.refresh_token");
+        mvc.perform(post("/oauth2/introspect").header(HttpHeaders.AUTHORIZATION, basic).param("token", access))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
 
         mvc.perform(patch("/api/admin/users/" + ada.id()).with(user(admin.id(), true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
             .andExpect(status().isOk());
-
         mvc.perform(get("/api/reactions").with(bearer(access))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/oauth2/introspect").header(HttpHeaders.AUTHORIZATION, basic).param("token", access))   // the review
+            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
+                .param("grant_type", "refresh_token").param("refresh_token", refresh))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_grant"));
+
+        mvc.perform(patch("/api/admin/users/" + ada.id()).with(user(admin.id(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/reactions").with(bearer(access))).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/users").with(bearer(access))).andExpect(status().isForbidden());   // never admin paths
+        mvc.perform(post("/oauth2/introspect").header(HttpHeaders.AUTHORIZATION, basic).param("token", access))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
+                .param("grant_type", "refresh_token").param("refresh_token", refresh))
+            .andExpect(status().isOk());
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder authorize(String clientId, String scope, String verifier)
@@ -256,12 +302,43 @@ class OAuthFlowIntegrationTests {
     }
 
     /** Answers as the SPA's consent page does, asking for JSON; returns the code the app receives. */
+    /** #1188-1: allowing an app needs a proof from the last 10 minutes; refusing doesn't. */
+    @Test
+    void allowingAnAppNeedsAFreshProof() throws Exception {
+        User ada = account("Ada");
+        RegisteredApp app = apps.register(account("Owner").id(), new AppDetails("Fresh", null, null, List.of(CALLBACK)), false);
+        String clientId = app.app().clientId();
+        String consentPage = mvc.perform(authorize(clientId, "forum:read", verifier()).with(user(ada.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        var stale = post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))
+            .param("scope", "forum:read").with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON);
+        mvc.perform(stale).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))   // the review:
+                .param("scope", "forum:read").with(user(ada.id(), false)).accept(MediaType.TEXT_HTML))                  // any Accept
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(stale.cookie(pt.vclubroom.TestRequests.proven(sessions,
+                java.time.Instant.now().minus(java.time.Duration.ofMinutes(11)))))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(post(java.net.URI.create("/oauth2/%61uthorize"))                     // the code review: an encoded path
+                .param("client_id", clientId).param("state", query(consentPage, "state")).param("scope", "forum:read")
+                .with(user(ada.id(), false)).accept(MediaType.APPLICATION_JSON))       // is checked as the real one
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        consent(clientId, query(consentPage, "state"), ada, "forum:read");                // confirmed just now: allowed
+
+        User bo = account("Bo");
+        String again = mvc.perform(authorize(clientId, "forum:read", verifier()).with(user(bo.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        mvc.perform(post("/oauth2/authorize").param("client_id", clientId).param("state", query(again, "state"))   // refusing
+                .with(user(bo.id(), false)).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk());
+    }
+
     private String consent(String clientId, String state, User who, String... scopes) throws Exception {
         return consent(clientId, state, user(who.id(), false), scopes);
     }
 
     private String consent(String clientId, String state, RequestPostProcessor who, String... scopes) throws Exception {
-        var request = post("/oauth2/authorize").param("client_id", clientId).param("state", state).with(who)
+        var request = post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", clientId).param("state", state).with(who)
             .accept(MediaType.APPLICATION_JSON);
         for (String scope : scopes) {
             request.param("scope", scope);

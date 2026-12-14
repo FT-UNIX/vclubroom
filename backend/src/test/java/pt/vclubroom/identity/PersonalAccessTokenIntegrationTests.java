@@ -142,7 +142,7 @@ class PersonalAccessTokenIntegrationTests {
     }
 
     @Test
-    void anAdminRevokesSomeonesTokensAndDisablingAnAccountDoesToo() throws Exception {
+    void anAdminRevokesSomeonesTokensAndDisablingAnAccountPausesThem() throws Exception {
         User admin = account(PlatformRole.ADMIN);
         User ada = account(PlatformRole.USER);
         User bob = account(PlatformRole.USER);
@@ -156,7 +156,29 @@ class PersonalAccessTokenIntegrationTests {
         mvc.perform(patch("/api/admin/users/" + bob.id()).with(user(admin.id(), true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
             .andExpect(status().isOk());
-        assertThat(tokens.findByTokenHash(PersonalAccessToken.hash(bobs)).orElseThrow().revokedAt()).isNotNull();
+        mvc.perform(get("/api/me").with(bearer(bobs))).andExpect(status().isUnauthorized());   // U-243 A: paused,
+        assertThat(tokens.findByTokenHash(PersonalAccessToken.hash(bobs)).orElseThrow().revokedAt()).isNull();   // not revoked
+        mvc.perform(patch("/api/admin/users/" + bob.id()).with(user(admin.id(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/me").with(bearer(bobs))).andExpect(status().isOk());
+    }
+
+    /** #1251 (the code review): an admin's token, paused by Disable and back after Enable, never reaches admin paths. */
+    @Test
+    void anAdminsTokenNeverReachesAdminPathsBeforeOrAfterADisable() throws Exception {
+        User admin = account(PlatformRole.ADMIN);
+        User rui = account(PlatformRole.ADMIN);
+        String ruis = JsonPath.read(create(rui, "{\"name\":\"r\",\"scopes\":[\"profile:read\"]}").andReturn().getResponse().getContentAsString(), "$.token");
+        mvc.perform(get("/api/admin/users").with(bearer(ruis))).andExpect(status().isForbidden());
+        for (String status : new String[] {"DISABLED", "ACTIVE"}) {
+            mvc.perform(patch("/api/admin/users/" + rui.id()).with(user(admin.id(), true)).with(xsrf(mvc))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"" + status + "\",\"reason\":\"Checking\"}"))
+                .andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/me").with(bearer(ruis))).andExpect(status().isOk());                   // back after Enable
+        mvc.perform(get("/api/admin/users").with(bearer(ruis))).andExpect(status().isForbidden())   // but never admin paths
+            .andExpect(jsonPath("$.code").value("TOKEN_NOT_ALLOWED"));
     }
 
     @Test

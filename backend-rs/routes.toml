@@ -38,6 +38,7 @@ route = [
   { method = "GET", path = "/api/admin/community/topics",                                served = "java", crate = "messages", role = "api", java = "community/TopicAdminController" },
   { method = "POST", path = "/api/admin/community/topics",                               served = "java", crate = "messages", role = "api", java = "community/TopicAdminController" },
   { method = "PATCH", path = "/api/admin/community/topics/{topicId}",                    served = "java", crate = "messages", role = "api", java = "community/TopicAdminController" },
+  { method = "GET", path = "/api/admin/needs-you",                                       served = "java", crate = "admin", role = "api", java = "ops/NeedsYouController" },
   { method = "GET", path = "/api/admin/ops",                                             served = "java", crate = "ops", role = "api", java = "ops/OpsController" },
   { method = "GET", path = "/api/admin/reports",                                         served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
   { method = "GET", path = "/api/admin/reports/club-content",                            served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
@@ -306,6 +307,7 @@ route = [
   { method = "POST", path = "/api/public/sign-in-link",                                  served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
   { method = "GET", path = "/api/public/sign-in-link/preview",                           served = "java", crate = "identity", role = "api", java = "identity/SignInLinkController" },
   { method = "GET", path = "/api/public/status",                                         served = "rust", crate = "ops", role = "public", java = "ops/PublicStatusController", note = "Rust since S14: per-row health; the entries app, database, sessions, storage and email are deprecated (group null), and removing them needs the owner" },
+  # A Rust port must set support.tickets.cant_log_in_reason (#1251, AR-2's lockedOut count reads it, never the text).
   { method = "POST", path = "/api/public/support/cant-log-in",                           served = "java", crate = "admin", role = "api", java = "support/CantLogInController" },
   { method = "GET", path = "/api/reactions",                                             served = "rust", crate = "posts", role = "api", java = "forum/ReactionController" },
   { method = "POST", path = "/api/reports",                                              served = "java", crate = "moderation", role = "api", java = "report/ReportController" },
