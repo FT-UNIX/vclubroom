@@ -32,6 +32,20 @@ function subscribe(changed: () => void) {
   return () => { listeners.delete(changed); };
 }
 
+/**
+ * UP-1 (U-142 A): before a reload for an update, each place's messages that weren't sent (failed) go back into its
+ * draft (the composer's text, kept in sessionStorage), oldest first above what was being written, so no text is lost.
+ * Not those still sending: the server may already have them, and a draft would send them twice (code review, #1359).
+ * Attachments can't be kept that way; their text is.
+ */
+export function keepUnsentAsDrafts(readDraft: (place: string) => string, writeDraft: (place: string, body: string) => void) {
+  for (const [place, list] of outboxes) {
+    const bodies = list.filter((p) => p.error !== undefined).map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
+    if (!bodies.length) continue;
+    writeDraft(place, [...bodies, readDraft(place)].filter((b) => b.trim()).join("\n\n"));
+  }
+}
+
 /** PK-2: a send with no answer by then shows "Not sent", with Retry (the same nonce: never a second copy). */
 export const SEND_TIMEOUT_MS = 15_000;
 /** Places with a message on its way: one at a time each, in order (PK-2). */
@@ -128,7 +142,7 @@ export function usePendingSends<P>(send: (payload: P, nonce: string) => Promise<
     /** The messages still sending, for useChatScroll's pendingKey: "" once each has been sent or has failed. */
     settlingKey: waiting.filter((p) => p.error === undefined).map((p) => p.nonce).join(" "),
     send: (payload: P) => deliver({ nonce: newNonce(), payload, createdAt: new Date().toISOString() }),
-    /** "3 messages not sent · Try all again" (PK-2). */
+    /** "3 messages not sent · Try all again" (PK-2, XC-6). */
     failed: waiting.filter((p) => p.error !== undefined).length,
     retryAll: () => retryAll(at),
     retry: (nonce: string) => {

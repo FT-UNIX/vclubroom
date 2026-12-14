@@ -3,6 +3,7 @@ import { useChatAttachments } from "@/features/media";
 import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, type Mentionable, MentionOptions, messageKeys, readDraft, useMentionPicker, writeDraft } from "@/shared/chat";
 import { Textarea } from "@/shared/ui/textarea";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
 
 /** Up to 4 attachments per message (the backend allows 10), like a post. */
 const MAX_ATTACHMENTS = 4;
@@ -33,6 +34,7 @@ export function MessageComposer({ onSend, onTyping, placeholder = "Write a messa
     requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
   };
   const [mediaIds, setMediaIds] = useState<string[]>([]);
+  useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
   const [uploading, setUploading] = useState(false);
   const files = useChatAttachments({ max: MAX_ATTACHMENTS, onChange: (ids, busy) => { setMediaIds(ids); setUploading(busy); } });
   const ready = (!!body.trim() || mediaIds.length > 0) && !uploading;

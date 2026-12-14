@@ -26,7 +26,7 @@ import { failureLine } from "@/shared/api/errors";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
- * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
+ * Settings › Account and security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
  * browser: the secret never goes to another site) and the key to type, then needs one code from the app. The recovery
  * codes are shown once, right after.
  */
@@ -131,8 +131,9 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
         <li>
           <Field className="max-w-48">
             <FieldLabel htmlFor="two-factor-code">Enter the 6-digit code it shows</FieldLabel>
-            <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code}
-                   onChange={(event) => setCode(event.target.value)} />
+            {/* FM-5 (#1355): no maxLength, so a pasted " 123 456 " isn't cut before its spaces go */}
+            <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" value={code}
+                   onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} />
           </Field>
         </li>
       </ol>
