@@ -5339,6 +5339,8 @@ export interface components {
         };
         TwoFactorCodeRequest: {
             code: string;
+            /** @description #1188 (hand-written until the backend's snapshot): the account's password, the proof with the code */
+            password?: string;
         };
         RecoveryCodes: {
             recoveryCodes?: string[];
