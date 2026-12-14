@@ -10,6 +10,7 @@ import { type TicketType, useSubmitTicket } from "./api";
 import { TICKET_TYPES } from "./ticketTypes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { Radio, RadioFieldset } from "@/shared/ui/radio-group";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
 import { ApiError } from "@/shared/api/errors";
 import { XIcon } from "lucide-react";
@@ -78,12 +79,14 @@ export function NewTicketPage() {
   const [type, setType] = useState<TicketType | null>(initialType);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to send details over the limit
   const [includePage, setIncludePage] = useState(true);
   const chosen = TICKET_TYPES.find((t) => t.type === type);
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!type || submit.isPending) return;                   // F399-9: aria-disabled while it sends
+    if (textLength(description) > 5000) { setLong(true); document.getElementById("ticket-description")?.focus(); return; }   // FM-1
     // what happened goes at the end of the details: the request has no fields for the time and the error ID
     const context = reported ? [
       kept.time && at && `Time: ${at.toISOString()}`,
@@ -133,7 +136,10 @@ export function NewTicketPage() {
         </Field>
         <Field>
           <FieldLabel htmlFor="ticket-description">Details</FieldLabel>
-          <Textarea id="ticket-description" rows={7} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Textarea id="ticket-description" rows={7} value={description} onChange={(e) => setDescription(e.target.value)}
+                    aria-invalid={(long && textLength(description) > 5000) || undefined} aria-describedby={long && textLength(description) > 5000 ? "ticket-description-count ticket-description-error" : "ticket-description-count"} />
+          <CharacterCount id="ticket-description-count" length={textLength(description)} limit={5000} />
+          {long && textLength(description) > 5000 && <span id="ticket-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 5000)}</span>}
           <FieldDescription>
             {type === "BUG" ? "What you did, what you expected, and what happened instead." : "Everything the team should know."}
           </FieldDescription>

@@ -8,6 +8,7 @@ import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { ApiError } from "@/shared/api/errors";
 
 const WHAT = [
@@ -26,6 +27,7 @@ export function CantLogInPage() {
   const chosen = WHAT.find(([value]) => value === params.get("what"))?.[0] ?? "LOST_42";
   const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: chosen as string, proof: "" });
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+  const [long, setLong] = useState(false);                 // FM-1: tried to send a proof over the limit
   // HS-2 (#1200): the answer's reference ("T-214") is what the person quotes, and what the confirmation email repeats
   const send = useMutation({ mutationFn: async () => (await api.POST("/api/public/support/cant-log-in", { body: form })).data?.ticket });
   return (
@@ -43,10 +45,17 @@ export function CantLogInPage() {
               <Link to="/login" className="inline-flex items-center text-link underline underline-offset-4 pointer-coarse:min-h-11">Back to log in</Link>
             </div>
           ) : (
-            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
+            <form className="space-y-3" onSubmit={(e) => {
+              e.preventDefault();
+              if (textLength(form.proof) > 2000) { setLong(true); document.getElementById("cli-proof")?.focus(); return; }   // FM-1
+              send.mutate();
+            }}>
               <Field>
                 <FieldLabel htmlFor="cli-42">Your 42 login (if you have one)</FieldLabel>
-                <Input id="cli-42" value={form.fortyTwoLogin} onChange={set("fortyTwoLogin")} maxLength={64} />
+                {/* FM-2: a login, never capitalised or corrected by a phone, and always lower case like the intra's */}
+                {/* off: a password manager would fill in the Clubroom name, not the 42 login (review NIT) */}
+                <Input id="cli-42" value={form.fortyTwoLogin} maxLength={64} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                       onChange={(e) => setForm({ ...form, fortyTwoLogin: e.target.value.toLowerCase() })} />
                 <p className="text-xs text-muted-foreground">The name you use on the intra, like alogin.</p>
               </Field>
               <Field>
@@ -55,7 +64,7 @@ export function CantLogInPage() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
-                <Input id="cli-email" type="email" required value={form.email} onChange={set("email")} maxLength={320} />
+                <Input id="cli-email" type="email" required autoComplete="email" value={form.email} onChange={set("email")} maxLength={320} />
                 <p className="text-xs text-muted-foreground">We only use it to answer this request.</p>
               </Field>
               <RadioFieldset legend="What happened" value={form.what} onValueChange={(what) => setForm({ ...form, what: what as string })}>
@@ -63,7 +72,10 @@ export function CantLogInPage() {
               </RadioFieldset>
               <Field>
                 <FieldLabel htmlFor="cli-proof">Anything that helps us check it's you</FieldLabel>
-                <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")} maxLength={2000} />
+                <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")}
+                          aria-invalid={(long && textLength(form.proof) > 2000) || undefined} aria-describedby={long && textLength(form.proof) > 2000 ? "cli-proof-count cli-proof-error" : "cli-proof-count"} />
+                <CharacterCount id="cli-proof-count" length={textLength(form.proof)} limit={2000} />
+                {long && textLength(form.proof) > 2000 && <span id="cli-proof-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(form.proof), 2000)}</span>}
                 <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
               </Field>
               {send.isError && (

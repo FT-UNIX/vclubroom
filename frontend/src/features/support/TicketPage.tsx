@@ -16,6 +16,7 @@ import { isClosed, requestStatus } from "./requestStatus";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
 import { ApiError } from "@/shared/api/errors";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -41,18 +42,24 @@ function ReplyForm({ label, send, pending, focus, onSent }: {
   label: string; send: (body: string, done: () => void) => void; pending: boolean; focus?: boolean; onSent?: () => void;
 }) {
   const [body, setBody] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to send over the limit
   const field = useRef<HTMLTextAreaElement>(null);
+  const over = long && textLength(body) > 5000;
   // Waiting for you or Reopen: straight to the box, on a laptop only (a phone's keyboard would cover the answer)
   useEffect(() => { if (focus && window.matchMedia?.("(pointer: fine)").matches) field.current?.focus(); }, [focus]);
   return (
     <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
       if (pending) return;                                   // F399-9: aria-disabled while it sends
+      if (textLength(body) > 5000) { setLong(true); field.current?.focus(); return; }   // FM-1
       send(body, () => { setBody(""); onSent?.(); });
     }}>
       <Field>
         <FieldLabel htmlFor="reply">{label}</FieldLabel>
-        <Textarea ref={field} id="reply" rows={4} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
+        <Textarea ref={field} id="reply" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
+                  aria-invalid={over || undefined} aria-describedby={over ? "reply-count reply-error" : "reply-count"} />
+        <CharacterCount id="reply-count" length={textLength(body)} limit={5000} />
+        {over && <span id="reply-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(body), 5000)}</span>}
       </Field>
       <Button type="submit" disabled={!body.trim()} aria-disabled={pending || undefined}>{pending ? "Sending…" : "Send reply"}</Button>
     </form>

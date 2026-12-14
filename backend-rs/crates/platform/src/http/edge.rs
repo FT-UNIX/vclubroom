@@ -71,6 +71,9 @@ pub struct RequestContext {
     /// The credential is an `Authorization: Bearer` header: exempt from CSRF, and CORS applies.
     pub bearer: bool,
     pub limiter: RateLimiter,
+    /// #1188 (SD-2): when this session last proved it's its person (signed in, or confirmed it), from Java's
+    /// `X-Vc-Last-Proof` (epoch seconds); `None` for anything else.
+    pub last_proof: Option<time::OffsetDateTime>,
 }
 
 /// The middleware: `router.layer(axum::middleware::from_fn_with_state(edge, platform::http::edge::layer))`, after
@@ -79,6 +82,15 @@ pub async fn layer(State(edge): State<Edge>, mut request: Request, next: Next) -
     let headers = request.headers();
     let peer = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
     let trusted = headers.get(SECRET_HEADER).is_some_and(|v| edge.secret.matches(v.as_bytes()));
+    let last_proof = if trusted {
+        headers
+            .get("x-vc-last-proof")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<i64>().ok())
+            .and_then(|s| time::OffsetDateTime::from_unix_timestamp(s).ok())
+    } else {
+        None
+    };
     let (caller, client_ip) = if trusted {
         (Caller::from_trusted_headers(headers), forwarded_for(headers).or(peer))
     } else {
@@ -106,6 +118,7 @@ pub async fn layer(State(edge): State<Edge>, mut request: Request, next: Next) -
         client_ip: client_ip.unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
         bearer,
         limiter: edge.limiter,
+        last_proof,
     });
     let mut response = next.run(request).await;
     if bearer && let Some(origin) = origin {

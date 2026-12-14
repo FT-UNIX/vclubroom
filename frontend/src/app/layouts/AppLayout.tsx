@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/na
 import { PostLoginRedirect, SessionEndedBanner, UserMenu, useMe } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
-import { NotificationBell } from "@/features/notifications";
+import { NotificationBell, PushBridge } from "@/features/notifications";
 import { PeopleNavLink } from "@/features/people";
 import { MyStatusLive, PresenceHeartbeat } from "@/features/presence";
 import { SiteFooter } from "@/features/platform";
@@ -16,6 +16,7 @@ import { NavigationProgress } from "@/shared/ui/NavigationProgress";
 import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 import { recordPath } from "@/shared/lib/previousPath";
+import { UpdateBar } from "@/shared/ui/UpdateBar";
 
 /**
  * Top bar, page area and footer for every route; logged-in users also get the live connection. While a chat is on screen
@@ -45,7 +46,7 @@ export function AppLayout() {
           Skip to content
         </a>
         <PostLoginRedirect />
-        {me && <><PresenceHeartbeat /><MyStatusLive /></>}
+        {me && <><PresenceHeartbeat /><MyStatusLive /><PushBridge /></>}
         {/* SA-2: the bar grows under the notch, its content stays below it and inside the sides */}
         {/* TL-03/04 (#1089): on a short screen it scrolls away instead of keeping a third of the height */}
         <header className="sticky top-0 z-40 shrink-0 border-b bg-background/90 pt-[var(--sa-top)] backdrop-blur short:static">
@@ -86,6 +87,7 @@ export function AppLayout() {
           </div>
           <NavigationProgress />
         </header>
+        <UpdateBar />
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
         <main id="main" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>

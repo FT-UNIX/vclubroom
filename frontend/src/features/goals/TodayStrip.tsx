@@ -4,6 +4,8 @@ import { formatDate } from "@/shared/lib/dates";
 import { useGoalsToday } from "./api";
 import { StreakCount } from "./StreakCount";
 import { CheckInButton } from "./CheckInButton";
+import { cn } from "@/shared/lib/utils";
+import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 
 /**
  * My Today across my clubs (E36-S02): challenges to check in to and what's due soon. Hidden when there's nothing; at
@@ -30,7 +32,7 @@ export function TodayStrip() {
         ))}
       </ul>
       {entries.length > 3 && !all && (
-        <button type="button" onClick={() => setAll(true)} className="text-xs text-muted-foreground underline">See all ({entries.length})</button>
+        <button type="button" onClick={() => setAll(true)} className={cn(HIT_AREA_44, "text-xs text-muted-foreground underline")}>See all ({entries.length})</button>
       )}
     </section>
   );
