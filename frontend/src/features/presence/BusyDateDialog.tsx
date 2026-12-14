@@ -3,9 +3,9 @@ import { Button } from "@/shared/ui/button";
 import { toastError } from "@/shared/ui/toastError";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Field, FieldLabel } from "@/shared/ui/field";
-import { Input } from "@/shared/ui/input";
 import { useMyStatus, useSaveStatus } from "./api";
 import { formatDayLabel, lisbonDay as lisbonDayOf, toLisbonInput } from "@/shared/lib/dates";
+import { DateField } from "@/shared/ui/DateField";
 
 const DAY = 86_400_000;
 
@@ -56,7 +56,7 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field>
             <FieldLabel htmlFor="busy-until">Last busy day</FieldLabel>
-            <Input id="busy-until" type="date" min={min} max={max} value={day} aria-invalid={(tried && !valid) || undefined} onChange={(e) => setDay(e.target.value)} />
+            <DateField id="busy-until" min={min} max={max} value={day} invalid={tried && !valid} onChange={setDay} />
           </Field>
           {/* PH-1: PT-28's date, "Sun 27 Dec" */}
           {tried && !valid && <p role="alert" className="text-sm text-destructive-ink">Pick a day from today to {formatDayLabel(`${max}T12:00:00Z`, now)}.</p>}

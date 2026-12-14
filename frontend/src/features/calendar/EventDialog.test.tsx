@@ -1,11 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import type { ClubEvent } from "./api";
 import { EventDialog } from "./EventDialog";
 import { ApiError } from "@/shared/api/errors";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 let router: TestRouterHandle;
 
@@ -26,7 +30,16 @@ function renderDialog(event?: ClubEvent) {
   return router;
 }
 
-const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const type = (label: string, value: string) => {
+  // R8C-7: Starts and Ends are a day-first date field and a 24-hour time field
+  if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    const [day, time] = value.split("T") as [string, string];
+    fireEvent.change(screen.getByLabelText(label), { target: { value: day.split("-").reverse().join("/") } });
+    fireEvent.change(screen.getByLabelText(`${label}, time`), { target: { value: time } });
+    return;
+  }
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
 
 afterEach(() => {
   cleanup();
@@ -95,7 +108,9 @@ describe("EventDialog", () => {
 
     expect(await screen.findByText("Only club members can see this event.", {}, { timeout: 3000 })).toBeTruthy();
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Blitz night");
-    expect((screen.getByLabelText("Starts") as HTMLInputElement).value).toBe("2026-10-23T18:00");
+    expect((screen.getByLabelText("Starts") as HTMLInputElement).value).toBe("23/10/2026");
+    expect((screen.getByLabelText("Starts, time") as HTMLInputElement).value).toBe("18:00");
+    expect(screen.getByText("Fri 23 Oct, 18:00")).toBeTruthy();                            // said back in words
     expect(screen.queryByText("cover picker")).toBeNull();
     type("Title", "Blitz night (moved)");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));

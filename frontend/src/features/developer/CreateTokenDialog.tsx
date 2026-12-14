@@ -11,6 +11,7 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { toastError } from "@/shared/ui/toastError";
 import { dateNow, lisbonDayAfter } from "@/shared/lib/dates";
+import { DateField } from "@/shared/ui/DateField";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
 /** What the form holds, kept across the 42 round trip of "Confirm it's you" (SD-2b). */
@@ -101,8 +102,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
               {EXPIRY_CHOICES.map((choice) => <RadioOption key={choice.id} value={choice.id} label={choice.label} />)}
             </RadioFieldset>
             {expiry === "date" && (
-              <Input type="date" aria-label="Expiry date" min={tomorrow} value={date} className="w-auto"
-                     onChange={(e) => setDate(e.target.value)} />
+              <DateField aria-label="Expiry date" min={tomorrow} outOfRange="Pick a date from tomorrow on." value={date} className="w-56" onChange={setDate} />
             )}
             {expiry === "never" && (
               <p role="note" className="text-sm text-amber-700 dark:text-amber-400">

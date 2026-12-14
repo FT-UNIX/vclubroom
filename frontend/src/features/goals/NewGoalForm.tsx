@@ -9,6 +9,7 @@ import { TemplatePicker } from "./TemplatePicker";
 import { RadioGroup, RadioOption } from "@/shared/ui/radio-group";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
+import { DateField } from "@/shared/ui/DateField";
 
 /**
  * Managers start a goal (E36-S01): milestones (with due dates), a checklist or a challenge, personal or shared progress;
@@ -74,8 +75,8 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
           <div key={i} className="flex flex-wrap gap-2 sm:flex-nowrap">
             <Input aria-label={`Item ${i + 1}`} className="max-sm:basis-full" placeholder={kind === "MILESTONES" ? "Chapters 1-5" : "Book the room"} maxLength={160}
                    value={item.title} onChange={(e) => setItems((list) => list.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-            <Input type="date" aria-label={`Item ${i + 1} due`} className="min-w-0 flex-1 sm:w-40 sm:flex-none" value={item.dueOn}
-                   onChange={(e) => setItems((list) => list.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
+            <DateField aria-label={`Item ${i + 1} due`} className="min-w-0 flex-1 sm:w-48 sm:flex-none" value={item.dueOn}
+                       onChange={(day) => setItems((list) => list.map((x, j) => (j === i ? { ...x, dueOn: day } : x)))} />
             {items.length > 1 && (
               <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1}`}
                       onClick={() => setItems((list) => list.filter((_, j) => j !== i))}><XIcon aria-hidden="true" /></Button>

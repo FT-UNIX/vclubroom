@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  campusDayEnd, formatDate, formatDateTime, formatDayMonth, formatDayMonthYear, formatMonthTitle, formatRelative, formatTime, fromLisbonInput,
+  campusDayEnd, dayInputText, formatDate, parseDayInput, parseTimeInput, formatDateTime, formatDayMonth, formatDayMonthYear, formatMonthTitle, formatRelative, formatTime, fromLisbonInput,
   isLisbonToday, isLisbonTomorrow, lisbonDayEnd, lisbonDayStart, setDateClock, toLisbonInput,
 } from "./dates";
 
@@ -68,5 +68,32 @@ describe("formatListTime (E58-S06)", () => {
     expect(formatListTime("2026-12-05T09:00:00Z", now)).toBe("Sat");
     expect(formatListTime("2026-12-01T09:00:00Z", now)).toBe("1 Dec");
     expect(formatListTime("2025-12-01T09:00:00Z", now)).toBe("1 Dec 2025");
+  });
+});
+
+describe("typed dates and times (R8C-7)", () => {
+  const now = new Date("2026-12-14T12:00:00Z");
+  it("reads a date day first, in the ways people type it", () => {
+    for (const typed of ["19/10", "19-10", "19-10-2026", "19.10.26", "19 Oct", "19 october 2026", "Mon 19 Oct", "2026-10-19", "19 out", "19 de outubro"]) {
+      expect(parseDayInput(typed, now), typed).toBe("2026-10-19");
+    }
+    expect(parseDayInput("3/9", now)).toBe("2026-09-03");
+    expect(parseDayInput("19 Oct 2027", now)).toBe("2027-10-19");
+    expect(parseDayInput("5 mar", now)).toBe("2026-03-05");                       // "mar" is March in both                        // 3 September, never 9 March
+    expect(parseDayInput("31/02", now)).toBeNull();
+    expect(parseDayInput("19 Octember", now)).toBeNull();
+    expect(parseDayInput("tomorrow", now)).toBeNull();
+    expect(dayInputText("2026-10-19")).toBe("19/10/2026");
+  });
+
+  it("reads a time on the 24-hour clock", () => {
+    expect(parseTimeInput("18:00")).toBe("18:00");
+    expect(parseTimeInput("1800")).toBe("18:00");
+    expect(parseTimeInput("18h")).toBe("18:00");
+    expect(parseTimeInput("9.30")).toBe("09:30");
+    expect(parseTimeInput("18")).toBe("18:00");
+    expect(parseTimeInput("18.00")).toBe("18:00");
+    expect(parseTimeInput("24:00")).toBeNull();
+    expect(parseTimeInput("6pm")).toBeNull();
   });
 });

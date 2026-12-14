@@ -17,6 +17,7 @@ import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
 import { showServerErrors } from "@/shared/api/formErrors";
 import { ApiError } from "@/shared/api/errors";
+import { DateTimeField } from "@/shared/ui/DateField";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -131,12 +132,16 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={!!errors.startsAt}>
             <FieldLabel htmlFor="event-starts">Starts</FieldLabel>
-            <Input id="event-starts" type="datetime-local" {...form.register("startsAt")} />
+            <Controller control={form.control} name="startsAt" render={({ field }) => (
+              <DateTimeField id="event-starts" timeLabel="Starts, time" calendarLabel="Choose the start date on a calendar" invalid={!!errors.startsAt} value={field.value ?? ""} onChange={field.onChange} />
+            )} />
             <FieldError errors={[errors.startsAt]} />
           </Field>
           <Field data-invalid={!!errors.endsAt}>
             <FieldLabel htmlFor="event-ends">Ends</FieldLabel>
-            <Input id="event-ends" type="datetime-local" {...form.register("endsAt")} />
+            <Controller control={form.control} name="endsAt" render={({ field }) => (
+              <DateTimeField id="event-ends" timeLabel="Ends, time" calendarLabel="Choose the end date on a calendar" invalid={!!errors.endsAt} value={field.value ?? ""} onChange={field.onChange} />
+            )} />
             <FieldError errors={[errors.endsAt]} />
           </Field>
         </div>

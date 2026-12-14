@@ -1,0 +1,180 @@
+import { CalendarIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { cn } from "cn";
+import {
+  dayInputText, formatDate, formatDateTime, fromLisbonInput, lisbonNoon, parseDayInput, parseTimeInput,
+} from "@/shared/lib/dates";
+import { useLisbonNote } from "@/shared/lib/useLisbonNote";
+import { Button } from "./button";
+import { Input } from "./input";
+
+/**
+ * R8C-7 (PT-28, #1233): Clubroom's own date and time fields. The browser's would follow its own locale: "12/14/2026"
+ * and an AM/PM clock in a US browser, where 03/04 is ambiguous. These read what people type day first and on the
+ * 24-hour clock ("19/10", "19 Oct", "19 out", "18:00", "1800"), and say the date back in words under the field, so a
+ * misread date shows before saving. The calendar button opens the browser's month grid, which shows month names (never
+ * ambiguous) and writes back here in Clubroom's form. Values are the native inputs' ("2026-10-19", "18:00",
+ * "2026-10-19T18:00"), so a field swaps in where a native date input was.
+ */
+
+export const DATE_WORDS_WRONG = "Write the date with the day first, like 19/10 or 19 Oct.";
+export const TIME_WORDS_WRONG = "Write the time as 18:00.";
+
+type Shared = {
+  id?: string;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+  invalid?: boolean;
+  className?: string;
+  disabled?: boolean;
+};
+
+/** Keeps the typed text while it's being written; takes the value again when it changes from outside. */
+function useTyped(value: string, show: (value: string) => string) {
+  const [text, setText] = useState(() => show(value));
+  const [emitted, setEmitted] = useState(value);
+  if (value !== emitted) {                                     // changed from outside (a reset, a template)
+    setEmitted(value);
+    setText(show(value));
+  }
+  return { text, setText, emit: setEmitted };
+}
+
+const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
+
+export function DateField({ value, onChange, min, max, outOfRange, words = true, calendarLabel, ...shared }: Shared & {
+  value: string; onChange: (day: string) => void;
+  /** The first and last days allowed (day keys), and what to say under the field for a typed day outside them. */
+  min?: string; max?: string; outOfRange?: string;
+  /** The date said back in words under the field ("Mon 19 Oct"; "Mon 19 Oct 2027" another year). */
+  words?: boolean;
+  /** The calendar button's name ("Choose the start date on a calendar"). */
+  calendarLabel?: string;
+}) {
+  const typed = useTyped(value, dayInputText);
+  const field = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const parsed = parseDayInput(typed.text);
+  const wrong = typed.text.trim() !== "" && !parsed;
+  // only with words to say why: a field whose form says it on submit (Busy, F378-3) stays valid until then
+  const outside = !!outOfRange && !!parsed && ((!!min && parsed < min) || (!!max && parsed > max));
+  const id = shared.id ?? shared["aria-label"]?.toLowerCase().replace(/\W+/g, "-");
+  const wordsId = id ? `${id}-words` : undefined;
+  const problem = wrong ? DATE_WORDS_WRONG : outside ? outOfRange ?? null : null;
+  const line = problem ?? (words && parsed ? formatDate(lisbonNoon(parsed)) : "");
+
+  function set(day: string) {
+    typed.emit(day);
+    onChange(day);
+  }
+
+  return (
+    <div className={cn("space-y-1", shared.className)}>
+      <div className="flex gap-2">
+        <Input ref={field} id={shared.id} inputMode="text" autoComplete="off" placeholder="dd/mm/yyyy" disabled={shared.disabled}
+               aria-label={shared["aria-label"]} aria-invalid={shared.invalid || wrong || outside || undefined}
+               aria-describedby={describedBy(shared["aria-describedby"], (words || problem !== null) && wordsId)}
+               value={typed.text}
+               onChange={(event) => { typed.setText(event.target.value); set(parseDayInput(event.target.value) ?? ""); }}
+               onBlur={() => { if (parsed) typed.setText(dayInputText(parsed)); }} />
+        <Button type="button" variant="outline" size="icon" disabled={shared.disabled}
+                aria-label={calendarLabel ?? (shared["aria-label"] ? `Choose ${shared["aria-label"].toLowerCase()} on a calendar` : "Choose a date on a calendar")}
+                onClick={() => {
+                  // older Safari has no showPicker: typing is the way there
+                  if (picker.current?.showPicker) picker.current.showPicker(); else field.current?.focus();
+                }}>
+          <CalendarIcon aria-hidden="true" />
+        </Button>
+        {/* the browser's month grid only: never typed into or read out */}
+        <input ref={picker} type="date" tabIndex={-1} aria-hidden="true" className="sr-only" min={min} max={max} value={parsed ?? ""}
+               onChange={(event) => { typed.setText(dayInputText(event.target.value)); set(event.target.value); }} />
+      </div>
+      {(words || problem !== null) && (
+        <p id={wordsId} className={cn("text-xs", problem ? "text-destructive-ink" : "text-muted-foreground")}>{line}</p>
+      )}
+    </div>
+  );
+}
+
+export function TimeField({ value, onChange, onTyped, words = true, ...shared }: Shared & {
+  value: string; onChange: (time: string) => void;
+  /** Every keystroke's text, right or not (DateTimeField says a wrong time under both fields). */
+  onTyped?: (text: string) => void;
+  /** Its own wrong-input line under it; DateTimeField says it under both fields instead. */
+  words?: boolean;
+}) {
+  const typed = useTyped(value, (v) => v);
+  const parsed = parseTimeInput(typed.text);
+  const wrong = typed.text.trim() !== "" && !parsed;
+  const errorId = shared.id ? `${shared.id}-wrong` : undefined;
+  const input = (
+    <Input id={shared.id} inputMode="numeric" autoComplete="off" placeholder="18:00" disabled={shared.disabled}
+           aria-label={shared["aria-label"]} aria-describedby={describedBy(shared["aria-describedby"], words && wrong && errorId)}
+           aria-invalid={shared.invalid || wrong || undefined} className={words ? undefined : shared.className} value={typed.text}
+           onChange={(event) => {
+             typed.setText(event.target.value);
+             onTyped?.(event.target.value);
+             const time = parseTimeInput(event.target.value) ?? "";
+             typed.emit(time);
+             onChange(time);
+           }}
+           onBlur={() => { if (parsed) typed.setText(parsed); }} />
+  );
+  if (!words) return input;
+  return (
+    <div className={cn("space-y-1", shared.className)}>
+      {input}
+      {wrong && <p id={errorId} className="text-xs text-destructive-ink">{TIME_WORDS_WRONG}</p>}
+    </div>
+  );
+}
+
+/**
+ * A date and a time in Lisbon ("2026-10-19T18:00", the datetime-local form, or "" until both are right), said back
+ * in words under the fields: "Mon 19 Oct, 18:00", with "(Lisbon time)" once per screen off Lisbon's clock.
+ */
+export function DateTimeField({ value, onChange, timeLabel, calendarLabel, ...shared }: Shared & {
+  value: string; onChange: (value: string) => void;
+  /** The time field's own name for screen readers ("Starts, time"). */
+  timeLabel: string;
+  calendarLabel?: string;
+}) {
+  const [day, setDay] = useState(value.slice(0, 10));
+  const [time, setTime] = useState(value.slice(11, 16));
+  const [typedTime, setTypedTime] = useState(value.slice(11, 16));
+  const [emitted, setEmitted] = useState(value);
+  if (value !== emitted) {
+    setEmitted(value);
+    setDay(value.slice(0, 10));
+    setTime(value.slice(11, 16));
+    setTypedTime(value.slice(11, 16));
+  }
+  const lisbon = useLisbonNote();
+  const wordsId = shared.id ? `${shared.id}-when` : undefined;
+  const timeWrong = typedTime.trim() !== "" && !parseTimeInput(typedTime);
+
+  function set(nextDay: string, nextTime: string) {
+    setDay(nextDay);
+    setTime(nextTime);
+    const next = nextDay && nextTime ? `${nextDay}T${nextTime}` : "";
+    setEmitted(next);
+    onChange(next);
+  }
+
+  return (
+    <div className={cn("space-y-1", shared.className)}>
+      <div className="flex gap-2">
+        <DateField {...shared} className="min-w-0 flex-1" words={false} value={day} calendarLabel={calendarLabel}
+                   aria-describedby={describedBy(shared["aria-describedby"], wordsId)}
+                   onChange={(next) => set(next, time)} />
+        <TimeField aria-label={timeLabel} invalid={shared.invalid} disabled={shared.disabled} className="w-20 shrink-0" words={false}
+                   aria-describedby={wordsId} value={time} onTyped={setTypedTime}
+                   onChange={(next) => set(day, next)} />
+      </div>
+      <p id={wordsId} className={cn("text-xs", timeWrong ? "text-destructive-ink" : "text-muted-foreground")}>
+        {timeWrong ? TIME_WORDS_WRONG : day && time ? `${formatDateTime(fromLisbonInput(`${day}T${time}`))}${lisbon}` : ""}
+      </p>
+    </div>
+  );
+}
+

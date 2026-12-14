@@ -4,7 +4,6 @@ import { Link } from "@/shared/navigation";
 import { formatDateTime, fromLisbonInput, lisbonDay } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useSearchParams } from "@/shared/navigation";
@@ -12,6 +11,7 @@ import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, us
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { Loading } from "@/shared/ui/Loading";
+import { DateField } from "@/shared/ui/DateField";
 
 /**
  * AU-6 (#1064): actions whose enum doesn't read as words get their own. Anything else, "CLUB_APPROVED" → "Club
@@ -109,14 +109,11 @@ export function AuditLogPage() {
         <ChoiceSelect aria-label="Admin" value={filters.actor ?? ""} onValueChange={(actor) => set({ actor: actor || undefined })}
                       options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: id === SETUP_ACTOR ? SETUP_LABEL : names?.get(id) ?? id }))]} />
         {/* AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
-        <label className="flex items-center gap-1">From
-          <Input type="date" aria-label="From" className="h-8 w-36" value={filters.from ? lisbonDay(filters.from) : ""}
-                 onChange={(e) => set({ from: e.target.value ? dayStart(e.target.value) : undefined })} />
-        </label>
-        <label className="flex items-center gap-1">To
-          <Input type="date" aria-label="To" className="h-8 w-36" value={filters.to ? lisbonDay(filters.to) : ""}
-                 onChange={(e) => set({ to: e.target.value ? dayEnd(e.target.value) : undefined })} />
-        </label>
+        {/* R8C-7: day first and Lisbon's, whatever the browser's locale */}
+        <DateField aria-label="From" words={false} className="w-48" value={filters.from ? lisbonDay(filters.from) : ""}
+                   onChange={(day) => set({ from: day ? dayStart(day) : undefined })} />
+        <DateField aria-label="To" words={false} className="w-48" value={filters.to ? lisbonDay(filters.to) : ""}
+                   onChange={(day) => set({ to: day ? dayEnd(day) : undefined })} />
       </div>
       {isPending ? <Loading label="Loading the audit log…"><Skeleton className="h-40" /></Loading> : isError && !data ? (
         <ErrorState what="the audit log" onRetry={refetch} retrying={isRefetching} />

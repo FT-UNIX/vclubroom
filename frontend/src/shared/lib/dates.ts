@@ -214,3 +214,49 @@ export function deviceOnLisbonTime(now: Date = dateNow()): boolean {
     return -new Date(at).getTimezoneOffset() === lisbon;
   });
 }
+
+const FULL_MONTHS_EN = "january february march april may june july august september october november december".split(" ");
+const FULL_MONTHS_PT = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split(" ");
+
+/**
+ * R8C-7: a date as people type it, day first (Clubroom's order, whatever the browser's): "19/10", "19-10-2026",
+ * "19.10.26", "19 Oct", "19 October 2026", or ISO "2026-10-19". The year defaults to this year in Lisbon. A day
+ * key ("2026-10-19") or null when it isn't a real date.
+ */
+export function parseDayInput(text: string, now: Date = dateNow()): string | null {
+  const t = text.trim().toLowerCase().replace(/,/g, " ").replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s+/, "");
+  let day: number, month: number, year: number | undefined;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (m) [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else if ((m = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2}|\d{4}))?$/.exec(t))) {
+    [day, month] = [Number(m[1]), Number(m[2])];
+    if (m[3]) year = Number(m[3].length === 2 ? `20${m[3]}` : m[3]);
+  } else if ((m = /^(\d{1,2})\s*(?:de\s+)?([a-zç]{3,9})\.?(?:\s+(?:de\s+)?(\d{4}))?$/.exec(t))) {
+    // English or Portuguese month names, whole or shortened to three letters or more ("oct", "out", "outubro")
+    const index = [FULL_MONTHS_EN, FULL_MONTHS_PT].reduce((found, names) => (found >= 0 ? found
+      : names.findIndex((name) => name.startsWith(m![2]!) && m![2]!.length >= 3)), -1);
+    if (index < 0) return null;
+    [day, month] = [Number(m[1]), index + 1];
+    if (m[3]) year = Number(m[3]);
+  } else return null;
+  year ??= Number(lisbonDay(now).slice(0, 4));
+  const key = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const check = new Date(`${key}T12:00:00Z`);
+  return Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== key ? null : key;
+}
+
+/** R8C-7: a time as people type it, 24-hour: "18:00", "18.00", "18h", "1800", "9:5" is not one; "HH:MM" or null. */
+export function parseTimeInput(text: string): string | null {
+  const t = text.trim().toLowerCase().replace(/\s+/g, "");
+  const m = /^(\d{1,2})(?:[:.h](\d{2})?|(\d{2}))?$/.exec(t);
+  if (!m) return null;
+  const hour = Number(m[1]), minute = Number(m[2] ?? m[3] ?? 0);
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** A day key as Clubroom's typed form: "19/10/2026". */
+export function dayInputText(day: string): string {
+  const [y, m, d] = day.slice(0, 10).split("-");
+  return y && m && d ? `${d}/${m}/${y}` : "";
+}

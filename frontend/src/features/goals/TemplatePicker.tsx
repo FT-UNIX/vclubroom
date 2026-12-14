@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { eventPrep, gameJam, readingPlan, type TemplateFill, thirtyDays } from "./templates";
+import { DateField } from "@/shared/ui/DateField";
 
 type Open = null | "reading" | "event";
 
@@ -28,14 +29,14 @@ export function TemplatePicker({ onFill }: { onFill: (fill: TemplateFill) => voi
           <Input aria-label="Book" placeholder="Book" value={book} onChange={(e) => setBook(e.target.value)} className="w-40" />
           <Input aria-label="Chapters" type="number" min={1} max={500} placeholder="Chapters" value={chapters}
                  onChange={(e) => setChapters(e.target.value)} className="w-28" />
-          <Input aria-label="Finish by" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
+          <DateField aria-label="Finish by" value={date} onChange={setDate} className="w-48" />
           <Button type="button" size="sm" disabled={!book.trim() || !(Number(chapters) > 0) || !date}
                   onClick={() => { onFill(readingPlan(book, Number(chapters), date)); setOpen(null); }}>Spread the chapters</Button>
         </div>
       )}
       {open === "event" && (
         <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 p-2">
-          <Input aria-label="Event date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
+          <DateField aria-label="Event date" value={date} onChange={setDate} className="w-48" />
           <Button type="button" size="sm" disabled={!date} onClick={() => { onFill(eventPrep(date)); setOpen(null); }}>Plan the steps</Button>
         </div>
       )}
