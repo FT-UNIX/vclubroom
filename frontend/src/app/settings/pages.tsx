@@ -8,3 +8,4 @@ export { SecuritySettings } from "./SecuritySettings";
 export { CalendarSettings } from "./CalendarSettings";
 export { ConnectedAppsSettings } from "./ConnectedAppsSettings";
 export { DeveloperSettings } from "./DeveloperSettings";
+export { AboutSettings } from "./AboutSettings";

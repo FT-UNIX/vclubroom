@@ -1,8 +1,8 @@
 import {
-  BellIcon, CalendarDaysIcon, CodeXmlIcon, LockIcon, type LucideIcon, PlugIcon, ShieldIcon, SunMoonIcon, UserIcon,
+  BellIcon, CalendarDaysIcon, CodeXmlIcon, InfoIcon, LockIcon, type LucideIcon, PlugIcon, ShieldIcon, SunMoonIcon, UserIcon,
 } from "lucide-react";
 
-/** The eight Settings pages (E34-S05, U-09), grouped as the index shows them. */
+/** The Settings pages (E34-S05, U-09), grouped as the index shows them. */
 export const SECTIONS: { group: string; items: { path: string; title: string; about: string; icon: LucideIcon }[] }[] = [
   {
     group: "You",
@@ -25,6 +25,13 @@ export const SECTIONS: { group: string; items: { path: string; title: string; ab
       { path: "calendar", title: "Calendar", about: "Your events in your calendar app", icon: CalendarDaysIcon },
       { path: "apps", title: "Connected apps", about: "Apps that can use your account", icon: PlugIcon },
       { path: "developer", title: "Developer", about: "Tokens and your own apps", icon: CodeXmlIcon },
+    ],
+  },
+  {
+    group: "Clubroom",
+    items: [
+      // #1127 (SM-1): last in the menu
+      { path: "about", title: "About", about: "Version, status, what's new, rules, help", icon: InfoIcon },
     ],
   },
 ];

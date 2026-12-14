@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
-import { DeveloperSettings, PrivacySettings, SecuritySettings, SettingsIndex } from ".";
+import { AboutSettings, DeveloperSettings, PrivacySettings, SecuritySettings, SettingsIndex } from ".";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 
@@ -30,10 +30,10 @@ afterEach(() => {
 });
 
 describe("Settings (E34-S05)", () => {
-  it("lists the eight pages, saying how things stand", async () => {
+  it("lists the pages, saying how things stand", async () => {
     renderAt("/settings");
     for (const title of ["Profile", "Privacy", "Notifications", "Appearance", "Account and security",
-      "Calendar", "Connected apps", "Developer"]) {
+      "Calendar", "Connected apps", "Developer", "About"]) {
       expect(screen.getByRole("link", { name: new RegExp(`^${title}`) }).getAttribute("href")).toMatch(/^\/settings\//);
     }
     expect(screen.getByText("Follows your device")).toBeTruthy();
@@ -74,5 +74,15 @@ describe("Settings (E34-S05)", () => {
     expect(await screen.findByRole("heading", { name: "Two-factor login" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole("heading", { name: "Change password" })).toBeNull();
+  });
+
+  it("About gives the version, the pages about Clubroom and Reload Clubroom (#1127)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { current: "v1.5.0", releases: [] } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/settings/about"><AboutSettings /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByText("Clubroom App 1.5.0")).toBeTruthy();
+    for (const [name, href] of [["Status", "/status"], ["What's new", "/changelog"], ["Community rules", "/rules"], ["Help & feedback", "/support"]]) {
+      expect(screen.getByRole("link", { name: new RegExp(`^${name}`) }).getAttribute("href")).toBe(href);
+    }
+    expect(screen.getByRole("button", { name: "Reload Clubroom" })).toBeTruthy();
   });
 });
