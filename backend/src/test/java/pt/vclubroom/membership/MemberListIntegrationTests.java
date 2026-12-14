@@ -193,7 +193,7 @@ class MemberListIntegrationTests {
 
         // She's told she was removed, with the reason, never that she's blocked, never by whom.
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
-            "select body from notification.notifications where recipient_id = ? and type = 'MEMBER_REMOVED'", String.class, carol))
+            "select body from notification.notifications where recipient_id = ? and type = 'CLUB_MEMBERSHIP_REMOVED'", String.class, carol))
             .singleElement().satisfies(body -> assertThat(body)
                 .startsWith("Reason: Rule 9: No spam, scams or piracy\nPlease stop.\n")
                 .contains("You can't join or ask to join ").contains(" again unless the club lets you back.")
@@ -330,7 +330,7 @@ class MemberListIntegrationTests {
     void aRemovalTellsThePersonWhatItMeans() throws Exception {
         remove(founder, bob).andExpect(status().isNoContent());
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
-            "select body from notification.notifications where recipient_id = ? and type = 'MEMBER_REMOVED'", String.class, bob))
+            "select body from notification.notifications where recipient_id = ? and type = 'CLUB_MEMBERSHIP_REMOVED'", String.class, bob))
             .singleElement().isEqualTo("You can join again from the club's page."));
     }
 }

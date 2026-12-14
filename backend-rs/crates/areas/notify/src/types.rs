@@ -75,7 +75,7 @@ types! {
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
-    MemberRemoved = (true, true),
+    ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
 }
 
@@ -134,7 +134,7 @@ impl Type {
             | Self::ClubRejected
             | Self::ClubArchived
             | Self::ClubRevived
-            | Self::MemberRemoved => Group::Clubs,
+            | Self::ClubMembershipRemoved => Group::Clubs,
             Self::EventScheduled
             | Self::EventUpdated
             | Self::EventCancelled
@@ -201,7 +201,7 @@ impl Type {
                 | Self::FtLoginHiddenByAdmin
                 | Self::FtLoginShownByAdmin
                 | Self::ClubroomNameAssigned
-                | Self::MemberRemoved
+                | Self::ClubMembershipRemoved
         ) || self.admin()
     }
 
@@ -249,7 +249,7 @@ impl Type {
             Self::PasswordResetLink
                 | Self::SignInLink
                 | Self::SupportTicketReceived
-                | Self::MemberRemoved
+                | Self::ClubMembershipRemoved
                 | Self::FortyTwoAppRejected
         )
     }

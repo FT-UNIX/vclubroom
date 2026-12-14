@@ -87,7 +87,7 @@ class EmailDispatchJob {
     /** #1142: a club removal's subject is its title without the full stop, as Rust's mail role writes it. */
     private static String subject(Notification n) {
         String title = n.title();
-        return n.type() == pt.vclubroom.notification.domain.NotificationType.MEMBER_REMOVED && title.endsWith(".") ? title.substring(0, title.length() - 1) : title;
+        return n.type() == pt.vclubroom.notification.domain.NotificationType.CLUB_MEMBERSHIP_REMOVED && title.endsWith(".") ? title.substring(0, title.length() - 1) : title;
     }
 
     private String supportText(Notification n) {

@@ -170,7 +170,11 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         subject: format!(
             "{} {}",
             if support { "[Clubroom Support]" } else { "[Clubroom]" },
-            if due.kind == Some(Type::MemberRemoved) { due.title.trim_end_matches('.') } else { due.title.as_str() }
+            if due.kind == Some(Type::ClubMembershipRemoved) {
+                due.title.trim_end_matches('.')
+            } else {
+                due.title.as_str()
+            }
         ),
         text,
         unsubscribe: (!locked).then(|| links.settings()),
