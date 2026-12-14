@@ -5622,6 +5622,8 @@ export interface components {
             author?: components["schemas"]["UserSummary"];
             body?: string;
             deleted?: boolean;
+            /** @description #1405: the reply answers a message from before I joined; author and body are then null. Hand-typed until the snapshot has it. */
+            beforeYouJoined?: boolean;
         };
         AddPersonRequest: {
             /** Format: uuid */
