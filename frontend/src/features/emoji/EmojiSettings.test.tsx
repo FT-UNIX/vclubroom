@@ -72,7 +72,7 @@ describe("EmojiSettings (E39-S01)", () => {
 
   it("counts in the heading, and at the limit says so instead of offering the form (EMJ-1)", async () => {
     renderSet(true, Array.from({ length: 50 }, (_, i) => ({ ...parrot, id: `e${i}`, name: `e${i}` })));
-    expect((await screen.findByRole("heading", { name: /Emoji/ })).textContent).toBe("Emoji50 of 50");
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Emoji/ }).textContent).toBe("Emoji50 of 50"));
     expect(screen.getByText("This club has 50 emoji, the most a club can have. Remove one to add another.")).toBeTruthy();
     expect(screen.queryByLabelText("Emoji image")).toBeNull();
   });

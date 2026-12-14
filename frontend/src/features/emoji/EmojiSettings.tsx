@@ -18,6 +18,7 @@ import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { emojiToken } from "@/shared/ui/customEmoji";
+import { isolate } from "@/shared/lib/bidi";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -53,7 +54,7 @@ export function EmojiSettings({ clubId, setName = "This club" }: { clubId: strin
           {clubId ? "Members can use these in the club's reactions, chat and posts." : "Everyone can use these in the Community."} Up to {max}.
         </p>
       </div>
-      {data?.canManage && emoji.length < max && <AddEmojiForm clubId={clubId} setName={setName} />}
+      {data?.canManage && emoji.length < max && <AddEmojiForm clubId={clubId} owner={setName} />}
       {/* EMJ-1: at the limit the form isn't offered, so no picture is uploaded for nothing */}
       {data?.canManage && emoji.length >= max && (
         <p className="text-sm text-muted-foreground">
@@ -96,7 +97,7 @@ export function EmojiSettings({ clubId, setName = "This club" }: { clubId: strin
 
 const NAME_LINE = "Names use 2 to 32 of a-z, 0-9 and _.";
 
-function AddEmojiForm({ clubId, setName }: { clubId: string | null; setName: string }) {
+function AddEmojiForm({ clubId, owner }: { clubId: string | null; owner: string }) {
   const add = useAddEmoji(clubId);
   const client = useQueryClient();
   const [nameProblem, setNameProblem] = useState<string | null>(null);
@@ -149,7 +150,7 @@ function AddEmojiForm({ clubId, setName }: { clubId: string | null; setName: str
       setFileKey((k) => k + 1);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
-      if (code === "EMOJI_NAME_TAKEN") setNameProblem(`${setName} already has :${name}:.`);
+      if (code === "EMOJI_NAME_TAKEN") setNameProblem(`${isolate(owner)} already has :${name}:.`);
       else if (code === "EMOJI_NAME_INVALID") setNameProblem(NAME_LINE);
       // a full set (another admin added the last one): the refreshed set replaces this form with the limit line
       else toastError(e, "add the emoji", { refresh: { client, keys: [emojiKeys.set(clubId)] } });
