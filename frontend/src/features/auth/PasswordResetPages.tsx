@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
@@ -28,6 +30,7 @@ function Frame({ title, description, children }: { title: string; description: s
 
 /** /forgot-password (E37-S03): asks for a link by email; the answer is the same whatever the account. */
 export function ForgotPasswordPage() {
+  usePageTitle(PAGE_TITLES.forgotPassword);                              // PW-1 (#1613): the same title in both apps
   const [value, setValue] = useState("");
   const [empty, setEmpty] = useState(false);              // pressed with nothing typed
   const who = useRef<HTMLInputElement>(null);
@@ -67,6 +70,7 @@ export function ForgotPasswordPage() {
 
 /** /reset-password?token=… (E37-S03): the link from the email sets a new password, once. */
 export function ResetPasswordPage() {
+  usePageTitle(PAGE_TITLES.setPassword);                              // PW-1 (#1613): the same title in both apps
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
   const pw = useNewPassword({ next: "reset-new", again: "reset-again" });
@@ -85,7 +89,7 @@ export function ResetPasswordPage() {
   const invalid = noToken || (reset.error instanceof ApiError && reset.error.code === "RESET_LINK_INVALID");
   const failure = noToken ? LINK_INVALID : reset.isError ? failureLine(reset.error, "set the password", { RESET_LINK_INVALID: LINK_INVALID }) : "";
   return (
-    <Frame title="Set a new password" description={`At least ${MIN_PASSWORD} characters.`}>
+    <Frame title="Set a new password" description={`Use at least ${MIN_PASSWORD} characters.`}>
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
         if (!pw.check()) return;

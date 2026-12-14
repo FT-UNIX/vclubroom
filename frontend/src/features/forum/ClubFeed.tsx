@@ -55,7 +55,7 @@ export function ClubFeed({ clubId, era, channelLabel, empty }: {
       <div ref={end} />
       {hasNextPage && (
         <div className="flex justify-center">
-          <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          <Button variant="outline" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
             {isFetchingNextPage ? "Loading…" : "Load older posts"}
           </Button>
         </div>
