@@ -271,6 +271,20 @@ class AdminUserIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"));
     }
 
+    /** #1331: wrong current passwords on a change count toward the same pause as logins and confirmations. */
+    @Test
+    void wrongCurrentPasswordsPauseThePasswordChange() throws Exception {
+        String login = "paula-" + TestRequests.suffix();
+        account(login, "temporary-123");
+        Cookie laptop = session(login, "temporary-123");
+        for (int i = 0; i < 10; i++) {
+            changeOwnPassword(laptop, "wrong-password-" + i, "my-own-secret").andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("WRONG_PASSWORD"));
+        }
+        changeOwnPassword(laptop, "temporary-123", "my-own-secret").andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"));
+    }
+
     @Test
     void localUsersChangeTheirPasswordAndAdminsResetIt() throws Exception {
         String login = "petra-" + TestRequests.suffix();
