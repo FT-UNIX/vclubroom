@@ -9,10 +9,17 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["json"] }
+base64.workspace = true
+bcrypt.workspace = true
 domain = { workspace = true, features = ["serde"] }
 media.workspace = true
 platform.workspace = true
+jiff.workspace = true
+redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+ring.workspace = true
 serde.workspace = true
+sha2.workspace = true
+subtle.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "macros", "uuid", "time"] }
 time = { workspace = true, features = ["macros"] }

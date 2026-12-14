@@ -25,7 +25,8 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
  * <ul>
  *   <li>{@code anonymous}: no session and no token.</li>
  *   <li>{@code session}: a signed-in session. X-Vc-Admin is false for an administrator held back until their second
- *       factor is set up (AdminSecondFactorFilter), and X-Vc-Admin-Held-Back says so.</li>
+ *       factor is set up (AdminSecondFactorFilter), and X-Vc-Admin-Held-Back says so. X-Vc-Last-Proof, X-Vc-Auth-Time
+ *       (epoch seconds), X-Vc-Amr and X-Vc-Session-Id tell the session's sign-in and id (#597 B1).</li>
  *   <li>{@code second-factor-pending}: a session waiting for its second factor (SecondFactorPending).</li>
  *   <li>{@code token}: a valid personal access token or app token, with X-Vc-Token-Id and X-Vc-Scopes.</li>
  *   <li>{@code invalid-token}: an Authorization: Bearer header that isn't a valid token now.</li>
@@ -79,9 +80,17 @@ class WhoAmIController {
             return passwordChangeRequired(user.userId());
         }
         boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;
-        java.time.Instant proof = SecondFactorSessions.lastProof(request.getSession(false));     // #1188 (SD-2)
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        java.time.Instant proof = SecondFactorSessions.lastProof(session);     // #1188 (SD-2)
+        // #597 B1: the sign-in alone (a confirmation isn't one), how it was made, and which session this is, for the
+        // routes that keep this browser signed in while ending the others
+        java.time.Instant signedIn = session != null && session.getAttribute(SecondFactorSessions.AUTH_TIME) instanceof java.time.Instant at ? at : null;
+        String amr = session != null && session.getAttribute(SecondFactorSessions.AMR) instanceof String a ? a : "";
         return answer("session").header("X-Vc-User-Id", user.userId().toString())
             .header("X-Vc-Last-Proof", proof == null ? "" : Long.toString(proof.getEpochSecond()))
+            .header("X-Vc-Auth-Time", signedIn == null ? "" : Long.toString(signedIn.getEpochSecond()))
+            .header("X-Vc-Amr", amr)
+            .header("X-Vc-Session-Id", session == null ? "" : session.getId())
             .header("X-Vc-Admin", Boolean.toString(user.admin()))
             .header("X-Vc-Admin-Held-Back", Boolean.toString(heldBack))
             .build();

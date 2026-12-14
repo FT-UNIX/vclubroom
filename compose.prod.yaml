@@ -176,6 +176,8 @@ services:
     command: ["serve", "--role", "api"]
     environment:
       <<: [*backend-rs-env, *storage-keys, *push]
+      # #597 B1: the second factor's key, Java's (deploy/deploy.sh makes it); empty: two-factor sign-in unavailable
+      APP_TWO_FACTOR_KEY: ${APP_TWO_FACTOR_KEY:-}
     deploy:
       resources:
         limits:

@@ -74,6 +74,8 @@ async fn run(roles: Roles) -> Result<(), String> {
     let redis_config = platform::kv::RedisConfig::from_vars(var).map_err(|e| e.to_string())?;
     let secret = platform::http::ProxySecret::from_vars(var).map_err(|e| e.to_string())?;
     let outbox = platform::outbox::OutboxConfig::from_vars(var).map_err(|e| e.to_string())?;
+    // #597 B1: the second factor's key (APP_TWO_FACTOR_KEY, Java's); a malformed one stops the start, as in Java
+    identity::two_factor::configure(var)?;
     // Pushes wait longer for Redis than a request's rate limit may.
     let realtime_redis = platform::kv::connect_lazy(&redis_config, Duration::from_secs(3))
         .map_err(|e| format!("bad Redis settings: {e}"))?;
