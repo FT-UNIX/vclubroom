@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, content_type, bucket, storage_key FROM media.media_objects\n             WHERE kind = 'IMAGE' AND status IN ('READY', 'ATTACHED') AND metadata_stripped_at IS NULL\n             ORDER BY created_at, id LIMIT $1",
+  "query": "SELECT id, content_type, bucket, storage_key, created_at FROM media.media_objects\n             WHERE kind = 'IMAGE' AND status IN ('READY', 'ATTACHED') AND metadata_stripped_at IS NULL\n               AND ($2::timestamptz IS NULL OR (created_at, id) > ($2::timestamptz, $3::uuid))\n             ORDER BY created_at, id LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -46,19 +46,33 @@
             "name": "storage_key"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "media.media_objects",
+            "name": "created_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Int8",
+        "Timestamptz",
+        "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "6ec3f0c58f924bffcd0d54be7390b5e7e89821435b0f0ba1bdc5c47d600d2f8d"
+  "hash": "ef677f6a2c8067f874f67977a7d6dd38138253fff139593da0a1b06129e435ad"
 }

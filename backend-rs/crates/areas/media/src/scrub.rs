@@ -112,7 +112,19 @@ fn jpeg(file: &[u8]) -> Result<Vec<u8>, Unreadable> {
         let segment = take(file, at, 2 + len)?;
         let body = &segment[4..];
         let keep = match marker {
-            0xE0 => body.starts_with(b"JFIF\0") || body.starts_with(b"JFXX\0"),
+            0xE0 => {
+                // The code review: JFIF's fixed 14 bytes alone, its thumbnail (a second picture) gone; JFXX (only
+                // ever a thumbnail) goes
+                if body.starts_with(b"JFIF\0") && body.len() >= 14 {
+                    let mut jfif = body[..14].to_vec();
+                    jfif[12] = 0; // no thumbnail: 0 × 0
+                    jfif[13] = 0;
+                    out.extend_from_slice(&[0xFF, 0xE0]);
+                    out.extend_from_slice(&16u16.to_be_bytes());
+                    out.extend_from_slice(&jfif);
+                }
+                false
+            }
             0xE2 => body.starts_with(b"ICC_PROFILE\0"),
             0xEE => body.starts_with(b"Adobe"),
             0xE1 => {
@@ -153,7 +165,8 @@ fn jpeg(file: &[u8]) -> Result<Vec<u8>, Unreadable> {
     }
 }
 
-/// PNG: text, EXIF and time chunks go; everything after the end chunk goes.
+/// PNG: only the chunks that draw the picture (the code review's allow-list: a chunk nobody listed, such as caBX's
+/// content credentials, may say where and who); everything after the end chunk goes.
 fn png(file: &[u8]) -> Result<Vec<u8>, Unreadable> {
     const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
     if !file.starts_with(SIGNATURE) {
@@ -166,7 +179,7 @@ fn png(file: &[u8]) -> Result<Vec<u8>, Unreadable> {
         let len = usize::try_from(len).map_err(|_| Unreadable("a PNG chunk is too long"))?;
         let chunk = take(file, at, 12 + len)?; // length, type, data, CRC
         let kind = &chunk[4..8];
-        if !matches!(kind, b"eXIf" | b"tEXt" | b"zTXt" | b"iTXt" | b"tIME") {
+        if PNG_KEPT.contains(&kind) {
             out.extend_from_slice(chunk);
         }
         at += 12 + len;
@@ -176,7 +189,17 @@ fn png(file: &[u8]) -> Result<Vec<u8>, Unreadable> {
     }
 }
 
-/// WebP: the EXIF and XMP chunks go (the extended header stops announcing them); the way up stays, alone.
+/// The PNG chunks that draw the picture, its colour and its animation (APNG).
+const PNG_KEPT: [&[u8]; 18] = [
+    b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"sBIT", b"bKGD", b"pHYs",
+    b"cICP", b"mDCv", b"cLLi", b"acTL", b"fcTL", b"fdAT",
+];
+
+/// The WebP chunks that draw the picture, its alpha, its animation and its colour.
+const WEBP_KEPT: [&[u8]; 7] = [b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP"];
+
+/// WebP: only the chunks that draw the picture (the code review's allow-list: a C2PA chunk may carry GPS, device
+/// and creator); EXIF's way up stays, alone, and the extended header stops announcing XMP and the rest.
 fn webp(file: &[u8]) -> Result<Vec<u8>, Unreadable> {
     if take(file, 0, 4)? != b"RIFF" || take(file, 8, 4)? != b"WEBP" {
         return Err(Unreadable("not a WebP"));
@@ -197,8 +220,8 @@ fn webp(file: &[u8]) -> Result<Vec<u8>, Unreadable> {
                 // Some writers start it like JPEG's
                 way_up = orientation(data.strip_prefix(b"Exif\0\0").unwrap_or(&data));
             }
-            b"XMP " => {}
-            _ => chunks.push((kind, data)),
+            k if WEBP_KEPT.contains(&k) => chunks.push((kind, data)),
+            _ => {}
         }
     }
     if at != end {
@@ -388,6 +411,26 @@ mod tests {
         assert_eq!(strip("video/mp4", b"anything").unwrap(), b"anything", "not a picture: as it is");
     }
 
+    /// The code review: JFIF keeps its fixed 14 bytes with no thumbnail (a second, unstripped picture); JFXX goes.
+    #[test]
+    fn a_jpeg_loses_its_thumbnails() {
+        let plain = encoded(image::ImageFormat::Jpeg);
+        let mut jfif = b"JFIF\0\x01\x02\x00\x00\x01\x00\x01".to_vec();
+        jfif.extend_from_slice(&[1, 1, 0xAB, 0xCD, 0xEF]); // a 1 × 1 thumbnail
+        let mut tagged = plain[..2].to_vec();
+        tagged.extend(segment(0xE0, &jfif));
+        tagged.extend(segment(0xE0, b"JFXX\0\x10secret thumbnail"));
+        tagged.extend_from_slice(&plain[2..]);
+        let clean = strip("image/jpeg", &tagged).unwrap();
+        assert!(!clean.windows(4).any(|w| w == b"JFXX") && !says_where(&clean), "no JFXX, no thumbnail");
+        assert!(!clean.windows(3).any(|w| w == [0xAB, 0xCD, 0xEF]), "the thumbnail's pixels are gone");
+        assert_eq!(&clean[2..20], &[&[0xFF, 0xE0, 0, 16][..], &jfif[..12], &[0, 0]].concat()[..], "JFIF, 0 × 0");
+        assert_eq!(
+            image::load_from_memory(&clean).unwrap().to_rgb8(),
+            image::load_from_memory(&plain).unwrap().to_rgb8()
+        );
+    }
+
     #[test]
     fn a_png_loses_its_text_and_exif() {
         let plain = encoded(image::ImageFormat::Png);
@@ -404,6 +447,8 @@ mod tests {
             (b"tEXt", b"Author\0secret".as_slice()),
             (b"eXIf", &camera_tiff(6, false)),
             (b"tIME", b"\x07\xea\x0c\x0d\x15\x00\x00"),
+            (b"caBX", b"GPS secret content credentials"), // the code review: not on the list, so it goes
+            (b"zzZz", b"secret"),                         // nor does anything nobody has named yet
         ] {
             tagged.extend(chunk(kind, data));
         }
@@ -439,6 +484,7 @@ mod tests {
             pixels.clone(),
             chunk(b"EXIF", &camera_tiff(3, true)),
             chunk(b"XMP ", b"<x:xmpmeta>secret</x:xmpmeta>"),
+            chunk(b"C2PA", b"GPS secret content credentials"), // the code review: not on the list, so it goes
         ]);
         let clean = strip("image/webp", &tagged).unwrap();
         assert_eq!(

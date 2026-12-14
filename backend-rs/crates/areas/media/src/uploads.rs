@@ -319,7 +319,16 @@ pub async fn complete(pool: &PgPool, objects: &ObjectStore, owner: Uuid, id: Uui
         let purpose = UploadPurpose::parse(&file.purpose).unwrap_or(UploadPurpose::PostAttachment);
         let clean = match checked_picture(purpose, &file.content_type, &original).await {
             Ok(clean) => clean,
-            Err(why) => return reject(tx, objects, id, &file.bucket, &file.storage_key, None, why).await,
+            Err(Unkept::Rejected(why)) => {
+                return reject(tx, objects, id, &file.bucket, &file.storage_key, None, why).await;
+            }
+            Err(Unkept::TooManyPixels(budget)) => {
+                // the upload goes as any refused one; the answer is the budget's (a storage error stays one)
+                return match reject(tx, objects, id, &file.bucket, &file.storage_key, None, "too many pixels").await {
+                    Ok(_) | Err(Error::Refused(_)) => Err(too_many_pixels(budget)),
+                    Err(other) => Err(other),
+                };
+            }
         };
         let size = i64::try_from(clean.len()).unwrap_or(i64::MAX);
         objects.put(&file.bucket, &key, &file.content_type, clean).await?;
@@ -399,9 +408,37 @@ pub const fn pixel_budget(purpose: UploadPurpose) -> (u64, u32) {
     }
 }
 
+/// Why a picture can't be kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unkept {
+    /// Not the picture its type says, or unreadable: answered as any refused upload (`MEDIA_REJECTED`).
+    Rejected(&'static str),
+    /// Over its purpose's pixel budget: its own code, with the budget (#1512).
+    TooManyPixels(u64),
+}
+
+/// The budget in megapixels as the app shows it, never above the real one: "50", "16.7", "0.26".
+fn megapixels(pixels: u64) -> String {
+    #[allow(clippy::cast_precision_loss)] // a picture's pixel count
+    let mp = pixels as f64 / 1_000_000.0;
+    let shown = if mp >= 1.0 { (mp * 10.0).floor() / 10.0 } else { (mp * 100.0).floor() / 100.0 };
+    let text = format!("{shown}");
+    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
+}
+
+/// 422 `MEDIA_TOO_MANY_PIXELS` (#1512): the limit in megapixels first in the detail, for the app's LIMITS, and in
+/// `limit`; the person's words are the app's ("This picture is too big to use. Choose one under {n} megapixels.").
+fn too_many_pixels(budget: u64) -> Error {
+    let mp = megapixels(budget);
+    Error::Refused(Box::new(
+        Problem::new(422, "MEDIA_TOO_MANY_PIXELS", format!("{mp} megapixels at most for this picture."))
+            .with("limit", mp),
+    ))
+}
+
 /// The picture to keep: without its metadata, the type it says, and within its purpose's pixel budget; or why not.
-async fn checked_picture(purpose: UploadPurpose, content_type: &str, original: &[u8]) -> Result<Vec<u8>, &'static str> {
-    let mismatch = "The uploaded file does not match the declared type or size.";
+async fn checked_picture(purpose: UploadPurpose, content_type: &str, original: &[u8]) -> Result<Vec<u8>, Unkept> {
+    let mismatch = Unkept::Rejected("The uploaded file does not match the declared type or size.");
     if !crate::magic::matches(content_type, original) {
         return Err(mismatch);
     }
@@ -416,7 +453,7 @@ async fn checked_picture(purpose: UploadPurpose, content_type: &str, original: &
     let Ok(Some(size)) = crate::dimensions::measure(content_type, len, read).await else { return Err(mismatch) };
     let (most, longest) = pixel_budget(purpose);
     if u64::from(size.width) * u64::from(size.height) > most || size.width.max(size.height) > longest {
-        return Err("This picture has too many pixels to show. Make it smaller and upload it again.");
+        return Err(Unkept::TooManyPixels(most));
     }
     Ok(clean)
 }
@@ -440,18 +477,24 @@ pub struct Stripped {
 /// The database's or storage's.
 pub async fn strip_existing(pool: &PgPool, objects: &ObjectStore, batch: i64) -> Result<Stripped, Error> {
     let mut done = Stripped::default();
+    // The code review: keyset paging, not a fresh scan of the whole table per batch
+    let mut after: Option<(OffsetDateTime, Uuid)> = None;
     loop {
         let files = sqlx::query!(
-            "SELECT id, content_type, bucket, storage_key FROM media.media_objects
+            "SELECT id, content_type, bucket, storage_key, created_at FROM media.media_objects
              WHERE kind = 'IMAGE' AND status IN ('READY', 'ATTACHED') AND metadata_stripped_at IS NULL
+               AND ($2::timestamptz IS NULL OR (created_at, id) > ($2::timestamptz, $3::uuid))
              ORDER BY created_at, id LIMIT $1",
-            batch
+            batch,
+            after.map(|a| a.0),
+            after.map(|a| a.1)
         )
         .fetch_all(pool)
         .await?;
         if files.is_empty() {
             return Ok(done);
         }
+        after = files.last().map(|f| (f.created_at, f.id));
         for file in files {
             let found = objects.head(&file.bucket, &file.storage_key).await?;
             let original = match found {
@@ -467,9 +510,25 @@ pub async fn strip_existing(pool: &PgPool, objects: &ObjectStore, batch: i64) ->
             };
             let mut size = None;
             match original.as_deref().map(|o| (o, crate::scrub::strip(&file.content_type, o))) {
+                Some((o, Ok(clean))) if clean != o && !decodes_alike(o, &clean) => {
+                    // the code review: the original stays rather than be replaced by something that doesn't draw
+                    tracing::warn!(id = %file.id, "a rewrite that doesn't decode like its original: left as it is");
+                    done.skipped += 1;
+                }
                 Some((o, Ok(clean))) if clean != o => {
                     size = Some(i64::try_from(clean.len()).unwrap_or(i64::MAX));
                     objects.put(&file.bucket, &file.storage_key, &file.content_type, clean).await?;
+                    // the code review: the row may have gone while we wrote; then so does the file
+                    let still = sqlx::query_scalar!(
+                        r#"SELECT EXISTS (SELECT 1 FROM media.media_objects WHERE id = $1 AND status <> 'DELETED') AS "still!""#,
+                        file.id
+                    )
+                    .fetch_one(pool)
+                    .await?;
+                    if !still {
+                        objects.delete(&file.bucket, &file.storage_key).await?;
+                        continue;
+                    }
                     done.cleaned += 1;
                 }
                 Some((_, Ok(_))) => done.already_clean += 1,
@@ -480,7 +539,8 @@ pub async fn strip_existing(pool: &PgPool, objects: &ObjectStore, batch: i64) ->
                 None => done.skipped += 1,
             }
             sqlx::query!(
-                "UPDATE media.media_objects SET metadata_stripped_at = now(), size_bytes = COALESCE($2, size_bytes)
+                "UPDATE media.media_objects SET metadata_stripped_at = now(), size_bytes = COALESCE($2, size_bytes),
+                        version = version + 1
                  WHERE id = $1",
                 file.id,
                 size
@@ -489,6 +549,14 @@ pub async fn strip_existing(pool: &PgPool, objects: &ObjectStore, batch: i64) ->
             .await?;
         }
     }
+}
+
+/// The code review on #1468: a rewrite replaces an original only if it decodes, to the same size.
+fn decodes_alike(original: &[u8], clean: &[u8]) -> bool {
+    let reader =
+        |bytes: &[u8]| image::ImageReader::new(std::io::Cursor::new(bytes.to_vec())).with_guessed_format().ok();
+    let Some(before) = reader(original).and_then(|r| r.into_dimensions().ok()) else { return false };
+    reader(clean).and_then(|r| r.decode().ok()).is_some_and(|picture| (picture.width(), picture.height()) == before)
 }
 
 /// Uploads never completed (PENDING) or never used (READY) for [`ORPHAN_TTL`], at most this many a run.
@@ -615,6 +683,19 @@ pub async fn report_storage_periodically(
 
 #[cfg(test)]
 mod tests {
+
+    /// #1512: the budget's own code, its limit in megapixels first in the detail and in `limit`, never above the
+    /// real one.
+    #[test]
+    fn too_many_pixels_says_the_limit_first() {
+        assert_eq!(megapixels(50_000_000), "50");
+        assert_eq!(megapixels(4096 * 4096), "16.7");
+        assert_eq!(megapixels(512 * 512), "0.26");
+        let Error::Refused(problem) = too_many_pixels(4096 * 4096) else { panic!("a refusal") };
+        assert_eq!((problem.status, problem.code.as_str()), (422, "MEDIA_TOO_MANY_PIXELS"));
+        assert!(problem.detail.as_deref().unwrap_or("").starts_with("16.7 megapixels"));
+        assert_eq!(problem.extensions.get("limit").map(String::as_str), Some("16.7"));
+    }
     use super::*;
 
     /// A PNG with this header and nothing in it: enough for the checks, which never decode pixels.
@@ -640,7 +721,11 @@ mod tests {
         assert!(checked_picture(UploadPurpose::ClubBanner, "image/png", &photo).await.is_err());
         assert!(checked_picture(UploadPurpose::ClubBanner, "image/png", &png_of(4096, 4096)).await.is_ok());
         assert!(checked_picture(UploadPurpose::Emoji, "image/png", &png_of(512, 512)).await.is_ok());
-        assert!(checked_picture(UploadPurpose::Emoji, "image/png", &png_of(513, 100)).await.is_err());
+        assert_eq!(
+            checked_picture(UploadPurpose::Emoji, "image/png", &png_of(513, 100)).await.err(),
+            Some(Unkept::TooManyPixels(512 * 512)),
+            "the budget, for MEDIA_TOO_MANY_PIXELS"
+        );
         // Past dimensions::MAX_SIDE its size can't be told, so it's refused too
         assert!(checked_picture(UploadPurpose::PostAttachment, "image/png", &png_of(40_000, 10)).await.is_err());
     }
