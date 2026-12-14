@@ -31,6 +31,13 @@
     "name"
    ]
   },
+  "ALREADY_OWNER": {
+   "text": "You're already an owner of {club}.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club"
+   ]
+  },
   "BLOCK_OUTRANKED": {
    "text": "Carol Silva blocked them, so only Carol or someone with a higher role can unblock them.",
    "spec": "failure-copy.md#FC2-3"
