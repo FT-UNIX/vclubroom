@@ -48,6 +48,20 @@ class OAuthAccessTokens implements BearerTokens {
      * expired nor revoked), and the person who let the app in is still an active account. Used for /api and, through
      * the authorization server's introspector, for /userinfo (#603).
      */
+    /** #1251 (U-243): whether the person behind any of an authorization's tokens is an active account. */
+    boolean ownerActive(String rawToken) {
+        OAuth2Authorization authorization = authorizations.findByToken(rawToken, null);
+        if (authorization == null) {
+            return false;
+        }
+        try {
+            UUID userId = UUID.fromString(authorization.getPrincipalName());
+            return users.findById(userId).map(u -> u.status() == UserStatus.ACTIVE).orElse(false);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     Optional<OAuth2Authorization> usableAuthorization(String rawToken) {
         OAuth2Authorization authorization = authorizations.findByToken(rawToken, OAuth2TokenType.ACCESS_TOKEN);
         if (authorization == null) {
