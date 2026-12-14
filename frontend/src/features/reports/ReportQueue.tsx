@@ -58,7 +58,7 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
             <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
             <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>
             <span className="text-muted-foreground">
-              by <bdi>{personName(r.targetAuthor)}</bdi>{r.createdAt && <> · reported <RelativeTime value={r.createdAt} /></>}
+              by <bdi translate="no">{personName(r.targetAuthor)}</bdi>{r.createdAt && <> · reported <RelativeTime value={r.createdAt} /></>}
             </span>
           </p>
           {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
@@ -67,7 +67,7 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
           )}
           {r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
             : r.excerpt && <blockquote dir="auto" className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
-          {r.details && <p className="text-muted-foreground">“<bdi>{r.details}</bdi>”</p>}
+          {r.details && <p className="text-muted-foreground">“<bdi translate="no">{r.details}</bdi>”</p>}
           <div className="flex flex-wrap gap-2">
             {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}
             <Button size="sm" variant="outline" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", false); }}>Dismiss</Button>

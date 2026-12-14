@@ -47,7 +47,7 @@ export function RevivalDialog({ club }: { club: Club }) {
         <DialogContent>
           <form onSubmit={onSubmit} className="space-y-4">
             <DialogHeader>
-              <DialogTitle>Revive <bdi>{club.name}</bdi>?</DialogTitle>
+              <DialogTitle>Revive <bdi translate="no">{club.name}</bdi>?</DialogTitle>
               <DialogDescription>
                 If an admin agrees, the club starts era {(club.currentEra ?? 1) + 1} with you as its owner. Everything from
                 earlier eras stays readable, as history.

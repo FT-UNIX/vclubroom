@@ -334,7 +334,7 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
   const text = (
     <>
       <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
-      <bdi className="font-medium">{you ? "You" : personName(reply.author)}</bdi>
+      <bdi translate="no" className="font-medium">{you ? "You" : personName(reply.author)}</bdi>
       {": "}{plainText(reply.body, undefined)}
     </>
   );

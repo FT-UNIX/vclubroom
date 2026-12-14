@@ -103,7 +103,7 @@ export function InviteLinksPage() {
                     <span>{link.uses ?? 0}{link.maxUses ? ` of ${link.maxUses}` : ""} {(link.uses ?? 0) === 1 && !link.maxUses ? "use" : "uses"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    By <bdi>{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
+                    By <bdi translate="no">{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (

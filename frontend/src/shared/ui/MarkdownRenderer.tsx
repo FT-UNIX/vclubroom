@@ -73,6 +73,8 @@ const components: Components & { "emoji-text"?: (props: { children?: React.React
   img: ({ src, alt }) => <PostImage src={src} alt={alt} />,
   // PH-2 (#1360): wide code and tables scroll sideways; a keyboard (Safari) can only scroll what takes focus
   pre: ({ children }) => <Scrollable as="pre" label="Code">{children}</Scrollable>,
+  // PT-28: code is never translated
+  code: ({ children, className }) => <code translate="no" className={className}>{children}</code>,
   table: ({ children }) => <Scrollable as="div" label="Table" className="max-w-full overflow-x-auto rounded"><table>{children}</table></Scrollable>,
 };
 

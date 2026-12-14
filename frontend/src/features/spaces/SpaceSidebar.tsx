@@ -71,7 +71,7 @@ export function SpaceSidebar({ clubId, clubSlug, empty = null }: { clubId: strin
                   {({ isActive }) => (
                     <>
                       <ChannelIcon type={channel.type} />
-                      <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+                      <span translate="no" className="min-w-0 flex-1 truncate">{channel.name}</span>
                       {!isActive && <UnreadBadge count={unread.get(channel.id) ?? 0} />}
                       {!isActive && channel.id && <LiveUnread channelId={channel.id} type={channel.type} clubId={clubId} />}
                     </>

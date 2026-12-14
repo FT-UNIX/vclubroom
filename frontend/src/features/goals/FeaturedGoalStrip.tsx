@@ -52,7 +52,7 @@ export function FeaturedGoalStrip({ clubId, slug, readOnly }: {
       {next && !goal.ended && !readOnly && (goal.progress === "PERSONAL" || goal.joined || goal.canManage) && (
         <button type="button" onClick={() => tick(next.id ?? "", true, next.title)}
                 className={buttonVariants({ variant: "primary", className: "ml-auto" })}>
-          I'm done: <bdi>{next.title}</bdi>
+          I'm done: <bdi translate="no">{next.title}</bdi>
         </button>
       )}
     </section>

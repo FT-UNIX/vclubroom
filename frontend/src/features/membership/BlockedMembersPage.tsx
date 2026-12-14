@@ -74,7 +74,7 @@ export function BlockedMembersPage() {
                   {/* CB-3: by whom, with their role; once the blocker left the club, just when */}
                   <p className="text-xs text-muted-foreground">
                     @{person.login}{person.blockedAt && <> · Blocked <time suppressHydrationWarning dateTime={person.blockedAt} title={formatDateTime(person.blockedAt)}>{formatRelative(person.blockedAt)}</time></>}
-                    {person.blockedBy?.name && <> by <bdi>{person.blockedBy.name}</bdi>{person.blockedBy.role && ` (${person.blockedBy.role})`}</>}
+                    {person.blockedBy?.name && <> by <bdi translate="no">{person.blockedBy.name}</bdi>{person.blockedBy.role && ` (${person.blockedBy.role})`}</>}
                   </p>
                   {person.reason && <p className="text-xs break-words text-muted-foreground">Reason: <span dir="auto">{person.reason}</span></p>}
                   {person.canUnblock === false && person.blockedBy?.name && (

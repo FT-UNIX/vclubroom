@@ -74,7 +74,7 @@ export function RolesEditor() {
                   </span>
                 </CardTitle>
                 {atMyLevel(role) ? (
-                  <p className="text-sm text-muted-foreground"><bdi>{role.name}</bdi> has every power you have, so only an owner can change it.</p>
+                  <p className="text-sm text-muted-foreground"><bdi translate="no">{role.name}</bdi> has every power you have, so only an owner can change it.</p>
                 ) : !role.owner && (
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>

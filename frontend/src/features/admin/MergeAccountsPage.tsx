@@ -140,7 +140,7 @@ export function MergeAccountsPage() {
                 </p>
                 <div className="grid gap-1 text-sm">
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
-                  <textarea id="merge-reason" rows={2} placeholder="A Help request number, say T-214" value={reason}
+                  <textarea id="merge-reason" dir="auto" rows={2} placeholder="A Help request number, say T-214" value={reason}
                             onChange={(e) => setReason(e.target.value)}
                             aria-invalid={(long && textLength(reason.trim()) > 300) || undefined}
                             aria-describedby={[counterShown(textLength(reason.trim()), 300) && "merge-reason-count", long && textLength(reason.trim()) > 300 && "merge-reason-error", "merge-reason-hint"].filter(Boolean).join(" ")}

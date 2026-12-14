@@ -382,7 +382,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Prepare <bdi>{user.displayName}</bdi> for 42</DialogTitle>
+          <DialogTitle>Prepare <bdi translate="no">{user.displayName}</bdi> for 42</DialogTitle>
           <DialogDescription>When they first log in with 42 as that login, they land in this account and it's linked. Leave it empty to stop waiting.</DialogDescription>
         </DialogHeader>
         <Field>
@@ -464,7 +464,7 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
       <DialogContent>
         <DialogHeader>
           {/* RA-1 (#496) */}
-          <DialogTitle>Reset <bdi>{user.displayName}</bdi>'s password?</DialogTitle>
+          <DialogTitle>Reset <bdi translate="no">{user.displayName}</bdi>'s password?</DialogTitle>
           <DialogDescription>
             They're logged out everywhere, and they log in with the temporary password you give them. {(user.displayName ?? user.login ?? "They").split(" ")[0]} gets an email.
           </DialogDescription>

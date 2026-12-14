@@ -273,7 +273,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Roles of <bdi>{member.displayName}</bdi></DialogTitle>
+          <DialogTitle>Roles of <bdi translate="no">{member.displayName}</bdi></DialogTitle>
           <DialogDescription>Everyone is a Member; owners are made in Settings › Ownership.</DialogDescription>
         </DialogHeader>
         {custom.length === 0
