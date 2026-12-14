@@ -77,15 +77,16 @@ describe("queryClient", () => {
   it("lets nothing of theirs back in after the end: a late answer's write is dropped, and pending sends go (#1436 review)", async () => {
     const client = createQueryClient();
     client.setQueryData(["me"], student);
-    let answer: (value: string) => void = () => {};
+    let answer: ((value: string) => void) | undefined;
     const sending = client.getMutationCache().build(client, {
       mutationFn: () => new Promise<string>((resolve) => { answer = resolve; }),
       onSuccess: (message: string) => { client.setQueryData(["conversations", "c1", "messages"], [message]); },
     });
     const done = sending.execute(undefined);
+    await vi.waitFor(() => expect(answer).toBeDefined());              // the send has started: an answer is on its way
     markSessionEnded();
     expect(client.getMutationCache().getAll()).toEqual([]);            // what they were sending goes with the rest
-    answer("A private message");
+    answer!("A private message");
     await done;
     expect(client.getQueryData(["conversations", "c1", "messages"])).toBeUndefined();
     expect(client.setQueriesData({ queryKey: ["conversations"] }, () => ["x"])).toEqual([]);
@@ -130,7 +131,7 @@ describe("queryClient", () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
     renderPage(401, "SESSION_ENDED_BY_UPDATE");
-    fireEvent.click(await screen.findByRole("button", { name: "Log in" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Log in" }))[0]!);              // the banner's
     expect(assign).toHaveBeenCalledWith("/login?ended=update&returnTo=%2Fclubs%2Fnew%3Fdraft%3D1");
   });
 
@@ -138,7 +139,7 @@ describe("queryClient", () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
     renderPage(401);
-    const line = (await screen.findByText(/^Your session ended\. Log in again to carry on\./, { selector: "main p, div > p" })).parentElement!;
+    const line = (await screen.findAllByText("Your session ended. Log in again to carry on.")).find((p) => p.tabIndex === -1)!.parentElement!;
     fireEvent.click(within(line).getByRole("button", { name: "Log in" }));
     expect(assign).toHaveBeenCalledWith("/login?ended=1&returnTo=%2Fclubs%2Fnew%3Fdraft%3D1");
     vi.unstubAllGlobals();
