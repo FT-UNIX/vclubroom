@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
+import { toastError } from "@/shared/ui/toastError";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -40,10 +40,10 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
   function submit(event: React.FormEvent) {
     event.preventDefault();
     setTried(true);
-    if (!valid || save.isPending) return;
+    if (!valid) return;
     save.mutate({ mode: "BUSY", text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, busyUntil: endOfBusyDay(day) }, {
       onSuccess: onClose,
-      onError: (e) => toast.error(e.message),
+      onError: (e) => toastError(e, "turn on Busy"),             // MG-1: in our words, never the server's
     });
   }
 
@@ -63,7 +63,7 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
           {tried && !valid && <p role="alert" className="text-sm text-destructive">Pick a day up to {formatDayLabel(`${max}T12:00:00Z`, now)}.</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" aria-disabled={save.isPending || undefined}>Be Busy</Button>
+            <Button type="submit" busy={save.isPending}>Be Busy</Button>
           </DialogFooter>
         </form>
       </DialogContent>

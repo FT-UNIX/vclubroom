@@ -18,7 +18,7 @@ export function BusyBanner({ admin = false }: { admin?: boolean }) {
       <p><span className="font-semibold">You're Busy {busyUntilText(status)}.</span> Notifications aren't emailed or pushed.
         A few things still come through: security alerts, changes and reminders for events you're going to, things waiting
         on your decision{admin ? ", health alerts" : ""}, and Help &amp; feedback replies.</p>
-      <Button variant="outline" size="sm" disabled={save.isPending}
+      <Button variant="outline" size="sm" busy={save.isPending}
               onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toastError(e, "change your status") })}>
         Turn off Busy
       </Button>
@@ -75,8 +75,8 @@ export function BusyHomeCard({ now = Date.now() }: { now?: number }) {
         <p><span className="font-semibold">You've been Busy since {sinceDay(status.modeSince!, now)}.</span> Notifications wait until you turn it off.</p>
       )}
       {kind === "invisibleSince" && <p><span className="font-semibold">You've looked offline since {sinceDay(status.modeSince!, now)}.</span></p>}
-      <Button variant="outline" size="sm" aria-disabled={save.isPending || undefined}
-              onClick={() => { if (!save.isPending) save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toast.error(e.message) }); }}>
+      <Button variant="outline" size="sm" busy={save.isPending}
+              onClick={() => save.mutate({ mode: "AUTO", text: status.text, emoji: status.emoji, expiresAt: status.expiresAt }, { onError: (e) => toastError(e, kind === "invisibleSince" ? "be online" : "end Busy") })}>
         {kind === "invisibleSince" ? "Be online" : "End now"}
       </Button>
     </section>

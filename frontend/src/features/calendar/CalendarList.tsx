@@ -46,7 +46,7 @@ export function CalendarList({ items, deadlines, month, showClub, now = new Date
       ) : shown.map(([day, rows]) => (
         <section key={day} aria-labelledby={`day-${day}`}>
           {/* Sticky under the top bar (h-14 plus the notch), so the day stays named while its events scroll by */}
-          <h3 id={`day-${day}`} className="sticky top-[calc(3.5rem+var(--sa-top,0px))] z-10 bg-background py-1.5 text-[13px] font-semibold text-muted-foreground">
+          <h3 id={`day-${day}`} className="sticky top-[var(--header-offset)] z-10 bg-background py-1.5 text-[13px] font-semibold text-muted-foreground">
             {day === today ? `Today · ${dayLabel(day)}` : dayLabel(day)}
           </h3>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
