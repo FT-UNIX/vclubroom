@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE calendar.events ev SET created_by = o.user_id, updated_at = $2, version = ev.version + 1\n         FROM (SELECT DISTINCT ON (m.club_id) m.club_id, m.user_id\n               FROM membership.memberships m\n               JOIN membership.membership_roles mr ON mr.membership_id = m.id\n               JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'\n               WHERE m.status = 'ACTIVE' AND m.user_id <> $1\n                 AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts)\n               ORDER BY m.club_id, m.joined_at, m.user_id) o\n         WHERE ev.club_id = o.club_id AND ev.created_by = $1 AND ev.status = 'SCHEDULED' AND ev.starts_at > $2\n         RETURNING ev.id, ev.club_id, ev.title, ev.starts_at, o.user_id AS \"host!\"",
+  "query": "UPDATE calendar.events ev SET created_by = o.user_id, updated_at = $2, version = ev.version + 1\n         FROM (SELECT DISTINCT ON (m.club_id) m.club_id, m.user_id\n               FROM membership.memberships m\n               JOIN membership.membership_roles mr ON mr.membership_id = m.id\n               JOIN membership.club_roles r ON r.id = mr.role_id AND r.system_role = 'OWNER'\n               WHERE m.status = 'ACTIVE' AND m.user_id <> $1\n                 AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts)\n               ORDER BY m.club_id, m.joined_at, m.user_id) o\n         WHERE ev.club_id = o.club_id AND ev.created_by = $1 AND ev.status = 'SCHEDULED' AND ev.starts_at > $2\n           AND ($3::uuid IS NULL OR ev.club_id = $3)\n         RETURNING ev.id, ev.club_id, ev.title, ev.starts_at, o.user_id AS \"host!\"",
   "describe": {
     "columns": [
       {
@@ -62,7 +62,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Timestamptz"
+        "Timestamptz",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -73,5 +74,5 @@
       false
     ]
   },
-  "hash": "81414227b3730a475b949d613a5ceee310ed39d96b40c5d01734dbdfd2febf97"
+  "hash": "3c5bd9dcd98b47f93468df74579b84cadb8e39c6f72d8407180e0168cfda9d0b"
 }
