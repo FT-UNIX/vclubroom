@@ -28,7 +28,11 @@ fn update_refused<T: std::fmt::Debug>(r: Result<T, UpdateError>) -> Refusal {
 
 async fn admin(pool: &PgPool) -> Uuid {
     let id = identity::test_person(pool, "adm", None).await;
-    sqlx::query("UPDATE identity.users SET role = 'ADMIN' WHERE id = $1").bind(id).execute(pool).await.unwrap();
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
     id
 }
 
