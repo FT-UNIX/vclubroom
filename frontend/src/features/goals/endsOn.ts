@@ -22,15 +22,6 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-/** GO-2 (#1375): "Ends Fri 15 Jan · 12 days left", "Ends today", "Ended on Fri 15 Jan"; nothing without an end date. */
-export function endsLine(endsOn: string | null | undefined, today: string = clubToday()): string | null {
-  if (!endsOn) return null;
-  const left = daysBetween(today, endsOn);
-  if (left < 0) return `Ended on ${formatClubDay(endsOn, today)}`;
-  if (left === 0) return "Ends today";
-  return `Ends ${formatClubDay(endsOn, today)} · ${left === 1 ? "1 day left" : `${left} days left`}`;
-}
-
 /** The club day `days` after today, for a challenge's length (counted from its start, today). */
 export function clubDayAfter(days: number, today: string = clubToday()): string {
   return new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);

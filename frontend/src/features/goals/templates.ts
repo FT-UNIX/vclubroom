@@ -9,8 +9,6 @@ export type TemplateFill = {
   progress: "PERSONAL" | "SHARED";
   cadence?: "DAILY" | "WEEKLY";
   items: { title: string; dueOn: string }[];
-  /** #1375 (GO-2): a challenge's length in days, counted from its start. */
-  lengthDays?: 7 | 30 | 100;
 };
 
 function iso(d: Date) {
@@ -53,7 +51,7 @@ export function gameJam(today = new Date()): TemplateFill {
 
 export function thirtyDays(): TemplateFill {
   return { title: "30-day challenge", description: "Check in every day for 30 days. A missed day now and then is a duck nap.",
-    kind: "CHALLENGE", progress: "PERSONAL", cadence: "DAILY", items: [], lengthDays: 30 };
+    kind: "CHALLENGE", progress: "PERSONAL", cadence: "DAILY", items: [] };
 }
 
 export function eventPrep(eventDate: string, today = new Date()): TemplateFill {

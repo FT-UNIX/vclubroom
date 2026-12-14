@@ -22,8 +22,7 @@ import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
 import { UNDO_MS, useUndoable } from "@/shared/ui/useUndoable";
 import { Switch } from "@/shared/ui/switch";
-import { EndDateEditor } from "./EndDateEditor";
-import { endsLine, reopenDay, reopenLine } from "./endsOn";
+import { reopenDay, reopenLine } from "./endsOn";
 import { goalKeys } from "./keys";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
@@ -48,7 +47,6 @@ export function GoalPage() {
   const announceMine = useAnnounceMyFinishes(goalId);
   const share = useShareFinish(goalId);
   const undo = useUndoable();
-  const [editingEnd, setEditingEnd] = useState(false);
   const change = useChangeGoal(goalId);
   const remove = useDeleteGoal(goalId);
   const tick = useTickWithUndo();
@@ -86,7 +84,7 @@ export function GoalPage() {
     },
     onSuccess: () => {
       reopenedToast.current = toast.success(`${isolate(goal.title)} is open again.`, { duration: UNDO_MS, action: {
-        // GL-1: undoing ends it again, and nobody is told twice (the server sends GOAL_ENDED once), so no Undo of that
+        // GL-1: undoing ends it again, with no Undo of its own; nobody is told twice (with #1391's GOAL_ENDED, sent once)
         label: "Undo", onClick: (event) => {
           // GL-1 review: read now, not from the render that made the toast, so a change still out can't race; the
           // toast stays, so Undo can be pressed again once it's saved
@@ -114,10 +112,8 @@ export function GoalPage() {
         <h2 dir="auto" className="text-2xl font-semibold">{goal.title}</h2>
         <p className="text-sm text-muted-foreground">
           {goal.kind === "MILESTONES" ? "Milestones" : goal.kind === "CHALLENGE" ? (goal.cadence === "WEEKLY" ? "Weekly challenge" : "Daily challenge") : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
-          {goal.ended && !goal.endsOn && " · Ended"}
+          {goal.ended && " · Ended"}
         </p>
-        {/* GO-2 (#1375): "Ends Fri 15 Jan · 12 days left", "Ends today", "Ended on Fri 15 Jan" */}
-        {endsLine(goal.endsOn) && <p className="text-sm">{endsLine(goal.endsOn)}</p>}
         {/* GL-1: managers see how long Reopen lasts; after that, neither the line nor Reopen */}
         {goal.canManage && goal.archived && reopenUntil && <p className="text-sm text-muted-foreground">{reopenLine(reopenUntil)}</p>}
         {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
@@ -201,9 +197,6 @@ export function GoalPage() {
                          onChange={(on) => change.mutate({ announceFinish: on }, { onError })} />
             </div>
           )}
-          {writable && !goal.ended && (editingEnd
-            ? <EndDateEditor goal={goal} onClose={() => setEditingEnd(false)} />
-            : <Button variant="outline" size="sm" onClick={() => setEditingEnd(true)}>Change end date</Button>)}
           {writable && (
             <Button variant="outline" size="sm" onClick={() => change.mutate({ featured: !goal.featured }, { onError })}>
               {goal.featured ? "Stop featuring" : "Feature on the club page"}

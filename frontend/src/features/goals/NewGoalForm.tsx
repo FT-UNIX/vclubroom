@@ -1,27 +1,22 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/shared/ui/field";
+import { Field, FieldError, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreateGoal } from "./api";
 import { clubToday } from "./endsOn";
 import { TemplatePicker } from "./TemplatePicker";
-import { failureLine } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
-import { END_DATE_KNOWN } from "./failures";
-
-type Ends = "NONE" | "7" | "30" | "100" | "DATE";
-type Errors = { title?: string; description?: string; items?: string; endsOn?: string };
+type Errors = { title?: string; description?: string; items?: string };
 
 /**
  * Managers start a goal (E36-S01): milestones (with due dates), a checklist or a challenge, personal or shared progress;
  * or start from a template that fills the form (E36-S03). OJ-2 (#1392): visible labels and legends, focus follows added
- * and removed items, and Start goal is never disabled: what's missing is said under its field. GO-2 (#1375): when it ends.
+ * and removed items, and Start goal is never disabled: what's missing is said under its field.
  */
 export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => void }) {
   const create = useCreateGoal(clubId);
@@ -32,8 +27,6 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   const [cadence, setCadence] = useState<"DAILY" | "WEEKLY">("DAILY");
   const [progress, setProgress] = useState<"PERSONAL" | "SHARED">("PERSONAL");
   const [items, setItems] = useState([{ key: 0, title: "", dueOn: "" }]);
-  const [ends, setEnds] = useState<Ends>("NONE");
-  const [endsOn, setEndsOn] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const nextKey = useRef(1);
   const [focusItem, setFocusItem] = useState<number | "add" | null>(null);
@@ -50,15 +43,11 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
     setFocusItem(null);
   }, [focusItem, id]);
 
-  // a length is for challenges; another kind keeps "No end date" or "On a date"
-  useEffect(() => { if (!challenge && ends !== "NONE" && ends !== "DATE") setEnds("NONE"); }, [challenge, ends]);
-
   const check = (): Errors => {
     const found: Errors = {};
     if (!title.trim()) found.title = "Give it a title.";
     if (textLength(description) > 1000) found.description = overLimitError(textLength(description), 1000) ?? undefined;   // FM-1
     if (!challenge && !items.some((i) => i.title.trim())) found.items = `Add at least one ${itemWord}.`;
-    if (ends === "DATE" && (!endsOn || endsOn < today)) found.endsOn = "Pick an end date from today on.";
     return found;
   };
 
@@ -66,23 +55,14 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
     e.preventDefault();
     const found = check();
     setErrors(found);
-    const first = found.title ? `${id}-title` : found.description ? `${id}-description` : found.items ? `${id}-item-${items[0]?.key}` : found.endsOn ? `${id}-ends-on` : null;
+    const first = found.title ? `${id}-title` : found.description ? `${id}-description` : found.items ? `${id}-item-${items[0]?.key}` : null;
     if (first) { document.getElementById(first)?.focus(); return; }
     create.mutate({
       title, description, kind, progress: challenge ? "PERSONAL" : progress, ...(challenge ? { cadence } : {}),
       items: challenge ? [] : items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })),
-      ...(ends === "DATE" ? { endsOn } : ends !== "NONE" ? { lengthDays: Number(ends) } : {}),
     }, {
       onSuccess: () => { toast.success("Goal started."); onDone(); },
-      onError: (err) => {
-        const code = err instanceof ApiError ? err.problem?.code : undefined;
-        if (code === "GOAL_END_DATE" || code === "GOAL_LENGTH_INVALID") {            // under the field (GO-2)
-          setErrors({ endsOn: failureLine(err, "start the goal", END_DATE_KNOWN) });
-          const target = ends === "DATE" ? document.getElementById(`${id}-ends-on`)
-            : document.getElementById(`${id}-ends`)?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
-          target?.focus();
-        } else toastError(err, "start the goal");                                         // GF-3
-      },
+      onError: (err) => toastError(err, "start the goal"),                              // GF-3
     });
   };
 
@@ -101,7 +81,6 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         setProgress(fill.progress);
         if (fill.cadence) setCadence(fill.cadence);
         setItems((fill.items.length ? fill.items : [{ title: "", dueOn: "" }]).map((i) => ({ ...i, key: nextKey.current++ })));
-        setEnds(fill.lengthDays ? String(fill.lengthDays) as Ends : "NONE");
         setErrors({});
       }} />
       <Field data-invalid={!!errors.title}>
@@ -181,9 +160,6 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
           </Button>
         </fieldset>
       )}
-      <EndsFields id={id} challenge={challenge} ends={ends} endsOn={endsOn} today={today} error={errors.endsOn}
-                  onEnds={(v) => { setEnds(v); setErrors((x) => ({ ...x, endsOn: undefined })); }}
-                  onEndsOn={(v) => { setEndsOn(v); setErrors((x) => ({ ...x, endsOn: undefined })); }} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
         <Button type="submit" aria-disabled={create.isPending || undefined}>{create.isPending ? "Starting…" : "Start goal"}</Button>
@@ -191,27 +167,3 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
     </form>
   );
 }
-
-/** GO-2 (#1375): "When it ends", the same group on a new goal and when a running goal's end changes. */
-export function EndsFields({ id, challenge, ends, endsOn, today, error, onEnds, onEndsOn }: {
-  id: string; challenge: boolean; ends: Ends; endsOn: string; today: string; error?: string;
-  onEnds: (ends: Ends) => void; onEndsOn: (day: string) => void;
-}) {
-  return (
-    <Field data-invalid={!!error}>
-      <RadioFieldset id={`${id}-ends`} legend="When it ends" groupClassName="grid gap-0" value={ends} onValueChange={(v) => onEnds(v as Ends)}>
-        <RadioOption value="NONE" label="No end date" />
-        {challenge && (["7", "30", "100"] as const).map((d) => <RadioOption key={d} value={d} label={`After ${d} days`} />)}
-        <RadioOption value="DATE" label="On a date" />
-      </RadioFieldset>
-      {ends === "DATE" && (
-        <Input type="date" id={`${id}-ends-on`} aria-label="End date" className="w-44" min={today} value={endsOn} aria-invalid={!!error}
-               aria-describedby={`${id}-ends-hint`} onChange={(e) => onEndsOn(e.target.value)} />
-      )}
-      <FieldDescription id={`${id}-ends-hint`}>It ends at the end of that day. Nobody can check in after it.</FieldDescription>
-      <FieldError errors={[error ? { message: error } : undefined]} />
-    </Field>
-  );
-}
-
-export type { Ends };
