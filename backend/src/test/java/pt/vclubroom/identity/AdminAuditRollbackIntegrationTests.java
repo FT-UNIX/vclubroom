@@ -55,9 +55,11 @@ class AdminAuditRollbackIntegrationTests {
 
         doThrow(new IllegalStateException("audit log unavailable"))
             .when(audit).record(any(), eq("USER_UPDATED"), any(), any(), any(), any());
-        mvc.perform(patch("/api/admin/users/{id}", id).with(user(ADMIN, true)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
-            .andExpect(status().is5xxServerError());
+        // MockMvc has no servlet error page: the failure comes out as the exception itself (a real server answers 500)
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> mvc.perform(patch("/api/admin/users/{id}", id)
+                .with(user(ADMIN, true)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}")))
+            .rootCause().isInstanceOf(IllegalStateException.class).hasMessage("audit log unavailable");
         assertThat(jdbc.queryForObject("select status from identity.users where id = ?", String.class, id)).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("select count(*) from audit.entries where target_id = ? and action = 'USER_UPDATED'",
             Long.class, id.toString())).isZero();
