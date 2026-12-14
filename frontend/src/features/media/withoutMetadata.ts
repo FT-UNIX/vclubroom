@@ -1,20 +1,39 @@
 /**
  * #1468 (privacy): a photo's file carries where and with what it was taken (EXIF GPS, camera, XMP, IPTC). Before an
- * upload, JPEG, PNG and WebP go through a canvas, which draws the picture the right way up (the EXIF orientation applied
+ * upload, JPEG and PNG go through a canvas, which draws the picture the right way up (the EXIF orientation applied
  * first) and writes a new file with none of that. Then the bytes are checked anyway: whatever a browser's encoder wrote,
- * no metadata segment of JPEG or PNG survives. GIF (animation) and video are left as they are; the server strips too.
+ * no metadata segment survives.
+ *
+ * Everything else goes as it is, and the server strips it (#1468's backend half), keeping orientation and animation:
+ * WebP (F1468-1: a canvas would flatten an animated one), GIF and video; a picture the browser can't draw (F1468-2:
+ * the file unchanged, never one with its orientation dropped); and a redraw bigger than the original (F1468-3: it
+ * could pass the size limit the original fits). The canvas writes sRGB, so a wide-colour (P3) photo's colours are
+ * converted on the way.
  */
-const REENCODED = new Set(["image/jpeg", "image/png", "image/webp"]);
+const REENCODED = new Set(["image/jpeg", "image/png"]);
 
-export async function withoutMetadata(file: File): Promise<File> {
+export async function withoutMetadata(file: File, signal?: AbortSignal): Promise<File> {
   if (!REENCODED.has(file.type)) return file;
-  const drawn = await redraw(file).catch(() => null);
-  // A picture the browser can't decode goes as it is: the server strips it as well (#1468's backend half)
-  const blob = drawn ?? file;
-  const type = blob.type || file.type;
-  const bytes = dropMetadata(await bytesOf(blob), type);
-  if (!drawn && bytes.length === file.size) return file;            // nothing to take out
-  return new File([bytes], renamed(file.name, type), { type, lastModified: file.lastModified });
+  const drawn = await untilAborted(redraw(file), signal).catch((error: unknown) => {
+    if (signal?.aborted) throw error;                               // cancelled while drawing: stop here
+    return null;
+  });
+  if (!drawn) return file;
+  const type = drawn.type || file.type;
+  const bytes = dropMetadata(await bytesOf(drawn), type);
+  if (bytes.length > file.size) return file;
+  return new File([bytes as Uint8Array<ArrayBuffer>], renamed(file.name, type), { type, lastModified: file.lastModified });   // concat's own buffer
+}
+
+/** The work, or an AbortError as soon as the signal fires (Remove while a big photo is still being drawn). */
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  if (signal.aborted) return Promise.reject(new DOMException("The upload was cancelled.", "AbortError"));
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(new DOMException("The upload was cancelled.", "AbortError"));
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
 }
 
 async function bytesOf(blob: Blob): Promise<Uint8Array> {

@@ -32,6 +32,7 @@ const slot = { mediaId: "m1", uploadUrl: "http://localhost:5173/media-private/po
   method: "PUT", headers: { host: ["localhost:5173"], "content-type": ["image/png"] } };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   FakeXhr.status = 200;
@@ -61,7 +62,13 @@ describe("uploadMedia", () => {
     const exif = [0xff, 0xe1, 0x00, 0x10, ...Array.from("Exif\0\0GPS 38N", (c) => c.charCodeAt(0))];
     const photo = new File([new Uint8Array([0xff, 0xd8, ...exif, 0xff, 0xda, 0x00, 0x02, 0x55, 0xff, 0xd9])], "beach.jpg", { type: "image/jpeg" });
     vi.mocked(api.POST).mockResolvedValue({ data: slot } as never);
-    await uploadMedia(photo, "POST_ATTACHMENT");
+    // the browser draws it (jsdom can't): the canvas writes the picture back with the encoder's own EXIF, which is dropped
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 2, height: 2, close: vi.fn() }));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (done) { done(new Blob([photo], { type: "image/jpeg" })); });
+    const preparing = vi.fn();
+    await uploadMedia(photo, "POST_ATTACHMENT", undefined, undefined, preparing);
+    expect(preparing.mock.calls).toEqual([[true], [false]]);                            // "Preparing…", then the upload
     const sent = FakeXhr.last.body as File;
     const bytes = await new Promise<string>((resolve) => {
       const reader = new FileReader();

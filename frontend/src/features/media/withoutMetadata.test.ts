@@ -26,14 +26,45 @@ async function read(file: File): Promise<Uint8Array> {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("photos lose where and with what they were taken (#1468)", () => {
-  it("a JPEG with GPS comes out with none, its picture data whole", async () => {
-    const out = await withoutMetadata(new File([photo], "IMG_1234.jpg", { type: "image/jpeg" }));
-    const bytes = await read(out);
+  it("a JPEG's GPS, camera and IPTC segments are dropped, its picture data whole", async () => {
+    const bytes = dropMetadata(photo, "image/jpeg");
     expect(text(bytes)).not.toMatch(/Exif|GPS|IPTC|Pixel|comment/);
     expect(text(bytes)).toContain("JFIF");                                  // how to show it stays
     expect(Array.from(bytes.slice(-11))).toEqual([0xff, 0xda, 0x00, 0x04, 0x01, 0x02, 0x11, 0x22, 0x33, 0xff, 0xd9]);
-    expect(out.name).toBe("IMG_1234.jpg");
-    expect(out.type).toBe("image/jpeg");
+  });
+
+  it("sends a picture the browser can't draw unchanged, so its orientation stays (F1468-2: the server strips)", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("can't decode")));
+    const file = new File([photo], "IMG_1234.jpg", { type: "image/jpeg" });
+    expect(await withoutMetadata(file)).toBe(file);
+  });
+
+  it("leaves WebP to the server, never drawing it, so an animated one keeps moving (F1468-1)", async () => {
+    const decode = vi.fn();
+    vi.stubGlobal("createImageBitmap", decode);
+    const webp = new File(["RIFF....WEBPVP8X....ANIM"], "dance.webp", { type: "image/webp" });
+    expect(await withoutMetadata(webp)).toBe(webp);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("sends the original when the redraw comes out bigger (F1468-3: it could pass the size limit)", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 4, height: 3, close: vi.fn() }));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
+    const big = new Uint8Array(photo.length * 4).fill(0x20);
+    big.set([0xff, 0xd8], 0);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (done) { done(new Blob([big], { type: "image/jpeg" })); });
+    const file = new File([photo], "IMG_1234.jpg", { type: "image/jpeg" });
+    expect(await withoutMetadata(file)).toBe(file);
+  });
+
+  it("stops at once when the upload is cancelled while the photo is being drawn", async () => {
+    let finish: (value: unknown) => void = () => {};
+    vi.stubGlobal("createImageBitmap", vi.fn(() => new Promise((resolve) => { finish = resolve; })));
+    const controller = new AbortController();
+    const pending = withoutMetadata(new File([photo], "IMG_1234.jpg", { type: "image/jpeg" }), controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    finish({ width: 1, height: 1, close: vi.fn() });
   });
 
   it("draws it upright first, and drops what an encoder still wrote", async () => {
