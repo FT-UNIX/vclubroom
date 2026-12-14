@@ -22,7 +22,7 @@ users() { fj admin user list | awk 'NR > 1 { print $2 }'; }
 api() {
   local out
   export TOKEN=$token
-  # $3: the curl arguments after the header; "-" when the body is on stdin
+  # Forgejo tokens are 40 hex characters, so the token can't break the config file's "…" quoting.
   local run='umask 077; f=$(mktemp); printf "header = \"Authorization: token %s\"\n" "$TOKEN" > "$f"
     m=$1; shift; curl -s -K "$f" -w "\n%{http_code}" -X "$m" "$@"; rc=$?; rm -f "$f"; exit $rc'
   if [ $# -ge 3 ]; then
