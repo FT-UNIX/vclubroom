@@ -39,4 +39,5 @@
 /rules
 /settings/security
 /settings/developer
+/settings/apps
 /settings/calendar

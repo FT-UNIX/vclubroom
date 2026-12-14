@@ -8,5 +8,6 @@ import java.util.UUID;
  */
 public record MeResponse(UUID id, String login, String displayName, String email,
                          String avatarUrl, String provider, boolean admin, boolean twoFactorSetupRequired,
-                         boolean welcomePending, String fortyTwoLogin, boolean passwordChangeRequired) {
+                         boolean welcomePending, String fortyTwoLogin, boolean passwordChangeRequired,
+                         boolean updateCardDue) {   // #1236 RD-5 (AN-3): made before the 1.5.0 cut-over, not dismissed
 }
