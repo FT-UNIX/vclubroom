@@ -119,7 +119,7 @@ class AdminSetupIntegrationTests {
         String handle = users.findById(admin.id()).orElseThrow().handle();
         for (int i = 0; i < 2; i++) {
             mvc.perform(get("/api/public/email-confirmation").param("token", token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value(address.substring(0, address.indexOf('@')) + "@…"))
+                .andExpect(jsonPath("$.email").value("a•••@example.test"))   // AE's mask: first letter, •••, the domain
                 .andExpect(jsonPath("$.handle").value(handle));
         }
         mvc.perform(get("/api/public/email-confirmation").param("token", "not-a-token"))

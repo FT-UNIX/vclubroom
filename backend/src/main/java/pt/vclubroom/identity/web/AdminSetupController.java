@@ -53,8 +53,8 @@ class AdminSetupController {
     }
 
     /**
-     * #1338 (comment 14026): what /confirm-email?token=… would confirm, for the page to ask "Confirm alice@… for
-     * @rui?" before its button. Never uses the link: 404 EMAIL_CONFIRMATION_NOT_FOUND or 410 (USED, REPLACED, EXPIRED)
+     * #1338 (comment 14026): what /confirm-email?token=… would confirm, for the page to ask "Confirm a•••@gmail.com
+     * for @rui?" before its button. Never uses the link: 404 EMAIL_CONFIRMATION_NOT_FOUND or 410 (USED, REPLACED, EXPIRED)
      * as confirming would answer.
      */
     @GetMapping("/api/public/email-confirmation")

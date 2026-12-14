@@ -146,10 +146,17 @@ public class EmailConfirmationService {
         return new Preview(masked(link.email()), user.handle());
     }
 
-    /** "alice@…": the name part, never the domain (the page says whose address it is without giving it away whole). */
+    /**
+     * Clubroom's email mask (the design lead's account-emails.md, AE): the first letter, "•••", then the full domain,
+     * "a•••@student.42lisboa.com". An address without an @ shows only its first letter and the dots.
+     */
     static String masked(String email) {
         int at = email.lastIndexOf('@');
-        return (at < 0 ? email : email.substring(0, at)) + "@…";
+        if (email.isEmpty()) {
+            return "•••";
+        }
+        String first = new String(Character.toChars(email.codePointAt(0)));
+        return first + "•••" + (at < 0 ? "" : email.substring(at));
     }
 
     /** Follows a link: the address it confirmed. Used, replaced or expired links are 410, unknown ones 404. */
