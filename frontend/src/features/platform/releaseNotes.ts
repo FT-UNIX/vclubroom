@@ -83,7 +83,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**A privacy page.** /privacy says what Clubroom keeps, why, for how long, and how to ask for a copy or for deletion.", needs: ["#1593"] },
         { md: "**Archived and private places stay private.** Posts and unread counts from archived channels, and spaces you can't enter, no longer show." },
         { md: "**Nothing from before you joined.** A reply to an older message in a group you just joined says \"Original message from before you joined\", without showing it.", needs: ["#1405"] },
-        { md: "**Profiles you can't see say so plainly.** A profile that's gone, merged or hidden from you reads \"This profile isn't available.\", the same in every case.", needs: ["#1630"] },
+        { md: "**Profiles that are gone say so plainly.** A profile that was deleted or merged reads 'This profile isn't available.', never 'User not found'.", needs: ["#1630"] },
         { md: "**One message bar at a time.** When you're offline and an update is waiting, you see the most important one first, and the next when it clears.", needs: ["#1628"] },
         { md: "**Typing survives a login ending.** If your login ends while you're writing an event or a help request, you log in again and what you typed is still there.", needs: ["#1582"] },
         { md: "**Notifications clear themselves.** Reading a message, post or event removes its notifications from your phone, and Mark all as read clears them all.", needs: ["#1378"] },
