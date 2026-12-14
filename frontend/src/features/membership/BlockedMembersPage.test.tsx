@@ -50,10 +50,14 @@ describe("Blocked from {club} (#1185)", () => {
       { userId: "u3", login: "ana", displayName: "Ana Neves", blockedAt: "2026-12-12T10:00:00Z", canUnblock: true, blockedBy: null },
     ]);
     renderPage();
-    expect(await screen.findByText(/@rui · Blocked .* by Carol Silva \(Moderator\)/)).toBeTruthy();
-    expect(screen.getByText("Reason: Spam in three spaces")).toBeTruthy();
-    const left = screen.getByText(/@ana · Blocked/);                    // the blocker left the club: just when
-    expect(left.textContent).not.toContain(" by ");
+    // NX-W3: the when is a <time> of its own, so match each line's whole text
+    const line = (start: string) => screen.getAllByText((_, el) => el?.tagName === "P" && !!el.textContent?.startsWith(start))[0]!;
+    await screen.findByText("Rui Costa");
+    expect(line("@rui · Blocked").textContent).toMatch(/^@rui · Blocked .+ by Carol Silva \(Moderator\)$/);
+    expect(line("@rui · Blocked").querySelector("time")?.getAttribute("dateTime")).toBe("2026-12-12T10:00:00Z");
+    expect(line("Reason:").textContent).toBe("Reason: Spam in three spaces");
+    expect(line("Reason:").querySelector("[dir=auto]")?.textContent).toBe("Spam in three spaces");
+    expect(line("@ana · Blocked").textContent).not.toContain(" by ");          // the blocker left the club: just when
     expect(screen.getByRole("button", { name: "Unblock Ana Neves" })).toBeTruthy();
   });
 

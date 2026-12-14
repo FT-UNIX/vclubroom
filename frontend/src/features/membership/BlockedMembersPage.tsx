@@ -1,5 +1,5 @@
 import { BanIcon, LockIcon } from "lucide-react";
-import { formatRelative } from "@/shared/lib/dates";
+import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { useOutletContext } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -72,10 +72,10 @@ export function BlockedMembersPage() {
                   <p className="truncate text-sm font-medium">{person.displayName}</p>
                   {/* CB-3: by whom, with their role; once the blocker left the club, just when */}
                   <p className="text-xs text-muted-foreground">
-                    @{person.login}{person.blockedAt && <> · Blocked {formatRelative(person.blockedAt)}</>}
+                    @{person.login}{person.blockedAt && <> · Blocked <time suppressHydrationWarning dateTime={person.blockedAt} title={formatDateTime(person.blockedAt)}>{formatRelative(person.blockedAt)}</time></>}
                     {person.blockedBy?.name && <> by {person.blockedBy.name}{person.blockedBy.role && ` (${person.blockedBy.role})`}</>}
                   </p>
-                  {person.reason && <p className="text-xs break-words text-muted-foreground">Reason: {person.reason}</p>}
+                  {person.reason && <p className="text-xs break-words text-muted-foreground">Reason: <span dir="auto">{person.reason}</span></p>}
                   {person.canUnblock === false && person.blockedBy?.name && (
                     <p className="text-xs text-muted-foreground">{firstName(person.blockedBy.name)} or someone with a higher role can unblock them.</p>
                   )}
