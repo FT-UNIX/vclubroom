@@ -74,6 +74,9 @@ export function ProfilePage() {
   const name = person.displayName ?? person.login ?? "";
   const isMe = !!me?.id && me.id === person.id;
   const isBlocked = !!person.id && blocked.has(person.id);
+  // PP-2 (U-152 A): across a block either way the profile shows as usual, without ways to connect; the server says so
+  // for the side I can't see (they blocked me), never saying why
+  const connect = !isBlocked && profile.canConnect !== false;
   const presence = presenceMap?.get(person.id ?? "");
   // PR-a (PS-B, #1713): someone I blocked shows name, picture and @login, then "You blocked …" with Unblock; nothing else
   const shown = person.active && !isBlocked;
@@ -113,9 +116,9 @@ export function ProfilePage() {
         {/* Actions get their own line on phones, so the name keeps its width. */}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
-          {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
-          {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
-          {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} name={name} explain />}
+          {!isMe && person.id && person.active && connect && <FollowButton userId={person.id} name={name} />}
+          {!isMe && person.id && person.active && connect && <FriendButton userId={person.id} name={name} />}
+          {!isMe && person.id && person.active && connect && <MessageButton userId={person.id} name={name} explain />}
           {/* Block is rare and destructive: it lives in the … menu, confirmed there, so the row fits one line on phones. */}
           {!isMe && person.id && (person.active || !isBlocked) && (
             <DropdownMenu>

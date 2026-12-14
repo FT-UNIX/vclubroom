@@ -6265,6 +6265,8 @@ export interface components {
         Profile: {
             person?: components["schemas"]["UserProfile"];
             clubs?: components["schemas"]["ProfileClub"][];
+            /** @description #1630 (hand-written until the backend's snapshot): false across a block either way (PP-2) */
+            canConnect?: boolean;
         };
         ProfileClub: {
             /** Format: uuid */
