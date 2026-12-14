@@ -51,7 +51,8 @@ describe("Admin > Health (E61-S14)", () => {
     ] } } as never);
     render(<QueryClientProvider client={new QueryClient()}><HealthPage /></QueryClientProvider>);
     const section = await screen.findByRole("region", { name: "Notifications and email" });
-    expect(section.textContent).toContain("Pushes accepted84%");
+    expect(section.textContent).toContain("Pushes accepted (last hour)84%");
+    expect(within(section).getByText("84%").querySelector("svg")).toBeTruthy();         // never colour alone
   });
 
   it("words uptime shortly", () => {

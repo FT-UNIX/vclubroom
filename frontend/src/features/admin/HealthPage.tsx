@@ -81,7 +81,10 @@ function ServiceTable({ service, now }: { service: HealthService; now: number })
           {signals.map(([label, value, warn]) => (
             <div key={label} className="flex gap-1.5">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className={cn("font-mono text-xs leading-5 tabular-nums", warn && "text-amber-700 dark:text-amber-400")}>{value}</dd>
+              {/* G-6/G-8: a value that needs a look has an icon too, never colour alone */}
+              <dd className={cn("flex items-center gap-1 font-mono text-xs leading-5 tabular-nums", warn && "text-amber-700 dark:text-amber-400")}>
+                {warn && <TriangleAlertIcon aria-hidden="true" className="size-3.5" />}{value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -180,7 +183,7 @@ function signalLines(service: HealthService): [string, string, boolean][] {
       out.push(["Failed in the last hour", n("failedLastHour")?.toString() ?? null, (n("failedLastHour") ?? 0) > 0]);
       out.push(["Emails given up", n("emailsGivenUp")?.toString() ?? null, (n("emailsGivenUp") ?? 0) > 0]);
       // G-6 (#1612, status-page.md:79): the share of pushes the push services took in the last hour; under 90% needs a look
-      out.push(["Pushes accepted", n("pushesAcceptedShare") == null ? null : `${Math.round(n("pushesAcceptedShare")! * 100)}%`,
+      out.push(["Pushes accepted (last hour)", n("pushesAcceptedShare") == null ? null : `${Math.round(n("pushesAcceptedShare")! * 100)}%`,
         (n("pushesAcceptedShare") ?? 1) < 0.9]);
       break;
     case "pictures":
