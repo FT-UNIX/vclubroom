@@ -1,7 +1,7 @@
 import { InboxIcon, LockIcon } from "lucide-react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatDate, formatRelative } from "@/shared/lib/dates";
+import {formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -13,6 +13,7 @@ import { can } from "./can";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
@@ -91,7 +92,7 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
             <span className="font-medium">{name}</span>
             {request.requester?.login && <span className="text-muted-foreground"> @{request.requester.login}</span>}
           </p>
-          {request.createdAt && <p className="text-xs text-muted-foreground">Asked <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></p>}
+          {request.createdAt && <p className="text-xs text-muted-foreground">Asked <RelativeTime value={request.createdAt} /></p>}
           {/* #1519 (CM2-10, JR-1): removed before, with why for approvers who moderate: "Removed on 3 Dec: broke the club's rules" */}
           {request.removedAt && (
             <p className="text-xs text-muted-foreground">

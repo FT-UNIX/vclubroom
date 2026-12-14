@@ -9,7 +9,6 @@ import { MessageButton } from "@/features/conversations";
 import { type Friend, type FriendRequests, useFollowStats, useFriendAction, useFriendRequests, useFriends } from "@/features/friends";
 import { type Presence, PresenceAvatar, presenceLine, usePresence } from "@/features/presence";
 import { FollowList, useBlock, useProfile } from "@/features/profiles";
-import { formatRelative } from "@/shared/lib/dates";
 import { previousPath } from "@/shared/lib/previousPath";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
@@ -25,6 +24,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { toastError } from "@/shared/ui/toastError";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 type Person = NonNullable<Friend["person"]>;
 type Request = NonNullable<FriendRequests["received"]>[number];
@@ -267,7 +267,7 @@ function RequestsTab({ requests, received, undo }: { requests: ReturnType<typeof
           <ul className="divide-y rounded-xl border bg-card">
             {sent.map((r) => (
               <PersonRow key={r.id} avatar={<PersonAvatar person={r.person} />} name={r.person?.displayName ?? r.person?.login ?? "Someone"} login={r.person?.login}
-                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <span suppressHydrationWarning>{formatRelative(r.sentAt)}</span></> : "Sent"} actions={<>
+                         tags={<AccountLabel label={r.person?.label} className="ml-0" />} line={r.sentAt ? <>Sent <RelativeTime value={r.sentAt} /></> : "Sent"} actions={<>
                 <Button variant="outline" size="sm" disabled={act.isPending} className="pointer-coarse:h-11"
                         onClick={() => act.mutate({ kind: "cancel", requestId: r.id ?? "" },
                                                   { onSuccess: () => toast.success("Friend request cancelled."), onError: (e) => toastError(e, "cancel the request") })}>

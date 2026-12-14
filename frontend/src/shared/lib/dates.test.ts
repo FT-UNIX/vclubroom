@@ -37,9 +37,12 @@ describe("dates (Europe/Lisbon)", () => {
   it("formats relative times", () => {
     const now = new Date("2026-10-19T12:00:00Z");
     expect(formatRelative("2026-10-19T11:59:50Z", now)).toBe("now");
-    expect(formatRelative("2026-10-19T11:55:00Z", now)).toBe("5 minutes ago");
+    expect(formatRelative("2026-10-19T11:55:00Z", now)).toBe("5 min ago");
+    expect(formatRelative("2026-10-19T09:30:00Z", now)).toBe("2 h ago");
     expect(formatRelative("2026-10-18T12:00:00Z", now)).toBe("yesterday");
-    expect(formatRelative("2026-10-19T14:00:00Z", now)).toBe("in 2 hours");
+    expect(formatRelative("2026-10-16T12:00:00Z", now)).toBe("3 days ago");
+    expect(formatRelative("2026-10-12T12:00:00Z", now)).toBe("Mon 12 Oct");            // 7 days on: the date (PT-28)
+    expect(formatRelative("2026-10-19T14:00:00Z", now)).toBe("Mon 19 Oct, 15:00");     // the future: absolute
   });
 
   it("reads and writes datetime inputs in Lisbon time, whatever the browser's zone", () => {

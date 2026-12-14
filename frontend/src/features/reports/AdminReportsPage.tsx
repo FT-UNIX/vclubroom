@@ -1,7 +1,6 @@
 import { ExternalLinkIcon } from "lucide-react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -11,6 +10,7 @@ import { useAdminClubContentReports, useAdminReports, useCommunityReports, useDe
 import { ReportQueue } from "./ReportQueue";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * /admin/reports (E34-S06, U-10): one place for every open report. Club content from every club first (its moderators
@@ -84,7 +84,7 @@ function ClubContentQueue() {
                   <Link to={`/c/${row.clubSlug}`} className="hover:underline">{row.clubName}</Link>
                   {" · "}{(r.targetType ?? "").toLowerCase().replaceAll("_", " ")}
                   {" · "}{row.reporters ?? 1} {(row.reporters ?? 1) === 1 ? "report" : "reports"}
-                  {row.firstReportedAt && <> · first reported <span suppressHydrationWarning>{formatRelative(row.firstReportedAt)}</span></>}
+                  {row.firstReportedAt && <> · first reported <RelativeTime value={row.firstReportedAt} /></>}
                 </p>
                 <p className="font-semibold">{r.reason}</p>
                 {r.excerpt && <p className="line-clamp-3 text-sm break-words text-muted-foreground">{r.excerpt}</p>}

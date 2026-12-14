@@ -3,7 +3,6 @@ const TIME_ZONE = "Europe/Lisbon";
 const LOCALE = "en-GB";
 
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const relativeFormat = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
 
 export type DateInput = string | number | Date;
 
@@ -86,21 +85,23 @@ export function formatTime(value: DateInput): string {
   return timeFormat.format(toDate(value));
 }
 
-const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 31_536_000], ["month", 2_592_000], ["week", 604_800], ["day", 86_400], ["hour", 3_600], ["minute", 60],
-];
-
 /**
- * "5 minutes ago", "yesterday", "in 2 hours"; under a minute: "now". It depends on the clock, so the server's HTML and
- * the browser's first render can differ by a step: put it in an element of its own (a <time> or <span>) with
- * suppressHydrationWarning, never on a wrapper with other text, which it would hide too (E43-S06).
+ * PT-28, relative or absolute: relative only for the recent past, under 7 days, where how long ago is the point: "now",
+ * "5 min ago", "2 h ago", "yesterday", "3 days ago". From 7 days on it's the date ("Mon 19 Oct"), and the future is
+ * always absolute with a weekday and time ("Mon 19 Oct, 18:00"). Show the absolute one in a title too (RelativeTime).
+ * It depends on the clock, so the server's HTML and the browser's first render can differ by a step: put it in an
+ * element of its own (a <time> or <span>) with suppressHydrationWarning, never on a wrapper with other text (E43-S06).
  */
 export function formatRelative(value: DateInput, now: Date = dateNow()): string {
-  const seconds = Math.round((toDate(value).getTime() - now.getTime()) / 1000);
-  for (const [unit, size] of UNITS) {
-    if (Math.abs(seconds) >= size) return relativeFormat.format(Math.round(seconds / size), unit);
-  }
-  return relativeFormat.format(0, "second");
+  const seconds = Math.round((now.getTime() - toDate(value).getTime()) / 1000);
+  if (seconds < -30) return formatDateTime(value, now);
+  if (seconds < 60) return "now";
+  if (seconds < 3_600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86_400 && isLisbonToday(value, now)) return `${Math.floor(seconds / 3_600)} h ago`;
+  const days = Math.round((Date.parse(lisbonDay(now)) - Date.parse(lisbonDay(value))) / 86_400_000);
+  if (days <= 1) return seconds < 86_400 ? `${Math.floor(seconds / 3_600)} h ago` : "yesterday";
+  if (days < 7) return `${days} days ago`;
+  return formatDate(value, now);
 }
 
 const inputParts = new Intl.DateTimeFormat("en-CA", {

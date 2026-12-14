@@ -2,7 +2,6 @@ import { HistoryIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
@@ -13,6 +12,7 @@ import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalReq
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
 import { isolate } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * /admin/revivals (E14-S02-T3): students asking to bring an archived club back, oldest first. Approving one starts
@@ -61,7 +61,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
             <CardTitle><Link to={`/c/${request.clubSlug}`} className="hover:underline">{request.clubName}</Link></CardTitle>
             <CardDescription>
               {request.requesterName ?? "A student"} wants to revive it
-              {request.createdAt && <> · <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></>}
+              {request.createdAt && <> · <RelativeTime value={request.createdAt} /></>}
             </CardDescription>
           </div>
           <div className="flex gap-2">

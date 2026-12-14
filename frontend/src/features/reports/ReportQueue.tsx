@@ -1,7 +1,6 @@
 import { FlagIcon } from "lucide-react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatRelative } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -15,6 +14,7 @@ import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/shared/api/errors";
 import { personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * RQ-1 (#1448): someone else decided the report first, or it's about me. The server's words (approved with the ticket),
@@ -58,7 +58,7 @@ export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] |
             <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
             <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>
             <span className="text-muted-foreground">
-              by <bdi>{personName(r.targetAuthor)}</bdi>{r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
+              by <bdi>{personName(r.targetAuthor)}</bdi>{r.createdAt && <> · reported <RelativeTime value={r.createdAt} /></>}
             </span>
           </p>
           {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
