@@ -174,15 +174,19 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
                 _ => format!("An event{club} starts soon"),
             })
         }
+        // NT-T6 (the design lead): #1422's quiet pattern, the club only, sent on the day
         Type::GoalDueSoon => match id("goalId") {
-            Some(goal) => match sqlx::query_scalar!("SELECT title FROM goals.goals WHERE id = $1", goal)
-                .fetch_optional(&mut *conn)
-                .await?
+            Some(goal) => match sqlx::query_scalar!(
+                "SELECT c.name FROM goals.goals g JOIN club.clubs c ON c.id = g.club_id WHERE g.id = $1",
+                goal
+            )
+            .fetch_optional(&mut *conn)
+            .await?
             {
-                Some(g) => Said::Title(format!("Something in {g} is due tomorrow")),
+                Some(club) => Said::Title(format!("A goal item in {club} is due today")),
                 None => Said::Gone,
             },
-            None => Said::Title("Something is due tomorrow".to_owned()),
+            None => Said::Title("A goal item is due today".to_owned()),
         },
         Type::SupportTicketReplied => {
             let ticket = draft.data.get("ticket").and_then(Value::as_str);
