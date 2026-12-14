@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { OfflineBanner } from "@/shared/ui/OfflineBanner";
 import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
 import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndBanner, SessionEndedBanner, SessionWatch, SettleKeptForms, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
@@ -86,12 +87,14 @@ export function AppLayout() {
             </div>
           </div>
           <NavigationProgress />
-          <TroubleBar />
         </header>
+        {/* HP-1 (#1628, LY-8): the app banners share one slot under the top bar; only the highest shows (AppBanner) */}
+        <OfflineBanner />
         <LogoutFailedBanner />
-        <UpdateBar />
+        <TroubleBar />
         {/* AN-1 (#1236): the day before carried-over logins end */}
         <SessionEndBanner />
+        <UpdateBar />
         {/* A single-page app doesn't load pages: screen readers hear the new page's title instead (WCAG 4.1.3). */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
         <main id="main" tabIndex={-1} className={cn("outline-hidden", "mx-auto w-full max-w-6xl flex-1 pl-[max(1rem,var(--sa-left))] pr-[max(1rem,var(--sa-right))]", chat ? "flex min-h-0 flex-col sm:py-3" : "py-8")}>
