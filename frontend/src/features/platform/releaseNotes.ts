@@ -134,6 +134,11 @@ export function notesFor(version: string | undefined, shipped: readonly string[]
   return { ...notes, sections: notes.sections.map((s) => ({ ...s, lines: s.lines.filter(shows) })) };
 }
 
+/** SWW-4 (#1611): the session end, from the server's public changelog when it says, else the constant set at the tag. */
+export function sessionsEndAt(changelog?: { sessionsEndAt?: string | null } | null): string | null {
+  return changelog?.sessionsEndAt ?? LOGGED_OUT_ONCE_FROM;
+}
+
 /** JS-3: whether "Logged out once?" shows now: from the session end, for 14 days. */
 export function loggedOutOnceShows(now = Date.now(), from = LOGGED_OUT_ONCE_FROM): boolean {
   if (!from) return false;
