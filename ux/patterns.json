@@ -85,9 +85,9 @@
   "baseline_at": "7bd98e9c"
  },
  {
-  "id": "TYPE-13",
-  "regex": "text-\\[(?:[0-9]|1[0-2])(?:\\.\\d+)?px\\]",
-  "message": "No text below 13 px.",
+  "id": "TYPE-REM",
+  "regex": "text-\\[\\d+(?:\\.\\d+)?px\\]",
+  "message": "Font sizes in rem (text-xs and up, or text-[Nrem]), never px, so text follows the person's text size and layouts hold at 200 % (phone-web.md PW-A 3, WCAG 1.4.4; UXM-180). Nothing under 12 px (text-xs).",
   "level": "error",
   "paths": [
    "frontend/src/**",
@@ -98,7 +98,7 @@
    "**/*testing*",
    "**/*.d.ts"
   ],
-  "baseline_main": 2,
-  "baseline_at": "7bd98e9c"
+  "baseline_main": 28,
+  "baseline_at": "70b4f801"
  }
 ]

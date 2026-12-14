@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id FROM notification.push_subscriptions WHERE user_id = ANY($1) AND platform = 'web'",
+  "query": "SELECT conversation_id, user_id FROM conversation.group_invites\n         WHERE conversation_id = ANY($1) AND decided_at IS NULL ORDER BY invited_at",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "conversation_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "notification.push_subscriptions",
-            "name": "id"
+            "table": "conversation.group_invites",
+            "name": "conversation_id"
           }
         }
       },
@@ -20,7 +20,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "notification.push_subscriptions",
+            "table": "conversation.group_invites",
             "name": "user_id"
           }
         }
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "89588dd7feeac13e063110be51cf4facc5cced6f8bad6c9bfade7f7990f2ea27"
+  "hash": "687cb414fd5d9ffe8c0b1f618160ec63822b141056e8b4718a486a05818cb249"
 }

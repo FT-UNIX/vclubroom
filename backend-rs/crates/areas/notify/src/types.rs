@@ -223,6 +223,13 @@ impl Type {
         n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_")
     }
 
+    /// #1543: its link holds a secret (a login or reset token): cleared once the email went or stopped, and its
+    /// outbox row isn't kept.
+    #[must_use]
+    pub const fn carries_secret(self) -> bool {
+        matches!(self, Self::PasswordResetLink | Self::SignInLink)
+    }
+
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).
     #[must_use]
     pub fn support(self) -> bool {

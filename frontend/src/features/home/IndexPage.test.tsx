@@ -28,7 +28,7 @@ describe("IndexPage's gates (#1075)", () => {
 
   it("shows an administrator without a second factor only its setup", async () => {
     renderIndex({ ...student, admin: true, twoFactorSetupRequired: true });
-    expect(await screen.findByText("Set up two-factor sign-in", {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText("Set up two-factor login", {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText("member home")).toBeNull();
   });
 
