@@ -116,6 +116,65 @@ class AdminUserIntegrationTests {
         change(rui.toString(), "{\"platformRole\":\"USER\",\"reason\":\"Done\"}").andExpect(status().isOk());   // others exist again
     }
 
+    /** B1251-1: an admin with no display name is named by their login, never "null". */
+    @org.junit.jupiter.api.Test
+    void anAdminWithoutADisplayNameIsNamedByLogin() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String actorLogin = "nameless-" + TestRequests.suffix();
+        UUID actor = UUID.fromString(account(actorLogin, "temporary-123"));
+        jdbc.update("update identity.users set display_name = '' where id = ?", actor);            // blank: no name to show
+        String target = account("named-" + TestRequests.suffix(), "temporary-123");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/users/{id}", target)
+                .with(user(actor, true)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"platformRole\":\"ADMIN\",\"reason\":\"Runs events\"}"))
+            .andExpect(status().isOk());
+        String handle = jdbc.queryForObject("select handle from identity.users where id = ?", String.class, actor);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+                String.class, UUID.fromString(watcher)))
+            .anyMatch(t -> t.startsWith("@" + handle + " made ")));
+    }
+
+    /** R9A-10/11 (#1251): the other admins hear of an admin change, with the reason; the one it's about doesn't. */
+    @org.junit.jupiter.api.Test
+    void otherAdminsAreToldOfAdminChanges() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String target = account("target-" + TestRequests.suffix(), "temporary-123");
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"Runs events\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"USER\",\"reason\":\"Stepped down\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"Back for the fair\"}").andExpect(status().isOk());
+        change(target, "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isOk());
+        change(target, "{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}").andExpect(status().isOk());   // AF-10: an enable isn't told
+        change(target, "{\"platformRole\":\"ADMIN\",\"status\":\"DISABLED\",\"reason\":\"Both\"}")   // the code review
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"For the fair again\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"USER\",\"status\":\"DISABLED\",\"reason\":\"Left for good\"}")
+            .andExpect(status().isOk());                                         // one notice, not REMOVED then DISABLED
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title || '|' || body || '|' || link from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED' order by created_at",
+                String.class, UUID.fromString(watcher)))
+            .containsExactly(
+                "An admin made Nina Partner an admin|Reason: “Runs events”|/admin/audit?person=" + target,
+                "An admin removed Nina Partner's admin rights|Reason: “Stepped down”|/admin/audit?person=" + target,
+                "An admin made Nina Partner an admin|Reason: “Back for the fair”|/admin/audit?person=" + target,
+                "An admin disabled Nina Partner's account|Reason: “Left the school”|/admin/audit?person=" + target,
+                "An admin made Nina Partner an admin|Reason: “For the fair again”|/admin/audit?person=" + target,
+                "An admin disabled Nina Partner's account|Reason: “Left for good”|/admin/audit?person=" + target));
+        assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+            Long.class, UUID.fromString(target))).isZero();
+        // U-242 A: the disable removed admin rights too, so Enable gave back a member; Make admin… again is needed
+        assertThat(jdbc.queryForObject("select platform_role || '|' || status from identity.users where id = ?", String.class,
+            UUID.fromString(target))).isEqualTo("USER|DISABLED");
+        assertThat(jdbc.queryForList("""
+                select action || '|' || coalesce(details ->> 'withDisable', '-') from audit.entries
+                where target_id = ? and action in ('ADMIN_GRANTED', 'ADMIN_REMOVED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED')""",
+                String.class, target))
+            .containsExactlyInAnyOrder("ADMIN_GRANTED|-", "ADMIN_REMOVED|-", "ADMIN_GRANTED|-", "ACCOUNT_DISABLED|-",
+                "ADMIN_REMOVED|true", "ACCOUNT_ENABLED|-", "ADMIN_GRANTED|-", "ADMIN_REMOVED|-", "ACCOUNT_DISABLED|-");
+    }
+
     private String xsrfToken() throws Exception {
         return mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
     }

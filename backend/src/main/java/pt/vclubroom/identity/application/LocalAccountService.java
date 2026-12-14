@@ -182,6 +182,9 @@ public class LocalAccountService {
             java.time.Instant now = clock.instant();
             if (status == UserStatus.DISABLED) {
                 user.disable(now);
+                if (user.isAdmin()) {                       // U-242 A: a disable ends admin rights; Enable brings back a member
+                    user.changeRole(PlatformRole.USER, now);
+                }
                 events.publishEvent(new pt.vclubroom.identity.events.AccountDisabled(userId, admin.userId(), now, since(removePosts, now)));
             } else {
                 user.enable(now);
