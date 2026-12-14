@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { answerConsent, useConsentRequest } from "./api";
 import { ConsentLine, consentLine, NO_DIRECT_MESSAGES } from "./scopes";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -50,10 +50,9 @@ export function ConsentPage() {
   if (error || !request) return <Notice>{consentFailure(error)}</Notice>;
 
   const scopes = request.scopes ?? [];
-  // #1026: never ask for less than is granted. A scope with no line here (a newer backend's) stops the page.
-  if (scopes.some((scope) => !consentLine(scope, request.fortyTwoLogin))) {
-    return <Notice>This app asks for access this page can't describe, so it can't be allowed here. Reload the page, or try again later.</Notice>;
-  }
+  // #1026 (DE-10): never allow less than is shown. A scope with no line here is listed as "Unknown access: {scope}",
+  // and Allow can't go through; Cancel still answers
+  const unknown = scopes.filter((scope) => !consentLine(scope, request.fortyTwoLogin));
 
   const granted = new Set(request.granted ?? []);
   const newScopes = scopes.filter((scope) => !granted.has(scope));
@@ -67,7 +66,7 @@ export function ConsentPage() {
     try {
       loadPage(await answerConsent(clientId, state, chosen));
     } catch (error) {
-      setFailure((error as Error).message);
+      if (!(error instanceof ConfirmCancelled)) setFailure((error as Error).message);   // #1188-1: cancelled, nothing to say
       setBusy(false);
     }
   }
@@ -114,7 +113,7 @@ export function ConsentPage() {
                   <CheckIcon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", granted.has(scope) ? "text-muted-foreground" : "text-primary")} />
                   <span>
                     {allowedBefore.length > 0 && !granted.has(scope) && <strong className="mr-1">New:</strong>}
-                    <ConsentLine scope={scope} fortyTwoLogin={request.fortyTwoLogin} />
+                    {unknown.includes(scope) ? <>Unknown access: <code>{scope}</code></> : <ConsentLine scope={scope} fortyTwoLogin={request.fortyTwoLogin} />}
                     {granted.has(scope) && <span className="text-muted-foreground"> (already allowed)</span>}
                   </span>
                 </li>
@@ -126,20 +125,30 @@ export function ConsentPage() {
           {/* DV-39: where answering sends you, so a lookalike app shows its own address */}
           {returnHosts.length === 1 && <p>You'll go back to <strong className="wrap-anywhere">{returnHosts[0]}</strong>.</p>}
           {returnHosts.length > 1 && <p>You'll go back to one of: <strong className="wrap-anywhere">{returnHosts.join(", ")}</strong>.</p>}
-          <p className="text-muted-foreground">You can remove its access any time in Settings › Connected apps.</p>
+          <p className="text-muted-foreground">It keeps this access until you remove it, even when you're not using it. Remove it any time in Settings › Connected apps.</p>
           {!request.verified && (
             <p className="text-muted-foreground">Clubroom admins haven't checked this app. Allow only apps you trust.</p>
           )}
-          {failure && <p role="alert" className="text-destructive">{failure}</p>}
+          {failure && <p role="alert" className="text-destructive-ink">{failure}</p>}
         </CardContent>
         <CardFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           <Button variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => void answer([])}>Cancel</Button>
           {/* F1026-1 (FC2-5): Allow stays pressable; nothing to allow says so at the list, and working reads Allowing… */}
-          <Button className="w-full sm:w-auto" aria-disabled={busy || undefined}
-                  onClick={() => { if (scopes.length === 0) { setNothing(true); return; } void answer(scopes); }}>
+          <Button className="w-full sm:w-auto" aria-disabled={busy || unknown.length > 0 || undefined}
+                  aria-describedby={unknown.length > 0 ? "consent-unknown" : undefined}
+                  onClick={() => {
+                    if (unknown.length > 0) return;                          // DE-10: never allow what isn't shown
+                    if (scopes.length === 0) { setNothing(true); return; }
+                    void answer(scopes);                                    // exactly the scopes listed
+                  }}>
             {busy ? "Allowing…" : "Allow"}
           </Button>
         </CardFooter>
+        {unknown.length > 0 && (
+          <p id="consent-unknown" className="px-6 pb-6 text-sm text-destructive-ink">
+            This app asks for access Clubroom doesn't know, so you can't allow it. Tell the app's developer.
+          </p>
+        )}
       </Card>
     </div>
   );

@@ -23,9 +23,9 @@ describe("AuthorizedAppsPanel", () => {
 
     const item = (await screen.findByRole("link", { name: "Club stats" }, { timeout: 3000 })).closest("li") as HTMLElement;
     expect(within(item).getByRole("link", { name: "Club stats" })).toBeTruthy();
-    expect(item.textContent).toContain("See your name, picture, 42 login and status");      // #1026: what it really allows
+    expect(item.textContent).toContain("Profile: see your profile and other people's profiles");      // #1026: what it really allows
     expect(item.textContent).toContain("Includes other people's messages");
-    expect(item.textContent).toContain("Post and comment as you");
+    expect(item.textContent).toContain("Forum: post and comment as you");
 
     fireEvent.click(within(item).getByRole("button", { name: "Remove access" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove access" }));

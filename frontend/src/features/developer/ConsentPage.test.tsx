@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { loadPage } from "@/shared/lib/loadPage";
 import { ApiError } from "@/shared/api/errors";
+import { answerConfirm, confirmAsked } from "@/shared/lib/confirmIdentity";
 import { ConsentPage } from "./ConsentPage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
@@ -20,6 +21,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (confirmAsked()) answerConfirm(false);
   cleanup();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -51,14 +53,14 @@ describe("ConsentPage", () => {
     expect(screen.getByText(/Logged in as @ada.lopes/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "stats.example" }).getAttribute("href")).toBe("https://stats.example/about");
     expect(api.GET).toHaveBeenCalledWith("/api/oauth/consent", { params: { query: { client_id: "vcr_app_stats", scope: "profile:read forum:read" } } });
-    expect(screen.getByText("See your name, picture, 42 login and status")).toBeTruthy();       // #1026, MD-4's words
-    expect(screen.getByText(/Read posts and comments in clubs and Community you can see, including other people's/)).toBeTruthy();
+    expect(screen.getByText("Profile: see your profile and other people's profiles")).toBeTruthy();       // DE-10's words
+    expect(screen.getByText(/^Forum: read posts and comments in clubs and Community you can see, including other people's/)).toBeTruthy();
     expect(screen.getByText("Includes other people's messages")).toBeTruthy();
     expect(screen.getByText("Apps can never read your direct messages.")).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();                                   // all or nothing
     expect(screen.queryByText("Verified")).toBeNull();
     expect(screen.getByText("Clubroom admins haven't checked this app. Allow only apps you trust.")).toBeTruthy();
-    expect(screen.getByText("You can remove its access any time in Settings › Connected apps.")).toBeTruthy();
+    expect(screen.getByText("It keeps this access until you remove it, even when you're not using it. Remove it any time in Settings › Connected apps.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
@@ -105,8 +107,8 @@ describe("ConsentPage", () => {
     expect(await screen.findByText("Club stats now also wants to:", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText(/Made by Omar Owner \(@omar\)/)).toBeTruthy();
     const lines = screen.getAllByRole("listitem").map((item) => item.textContent);
-    expect(lines[0]).toMatch(/^New:.*Read posts/);
-    expect(lines[1]).toMatch(/See your name.*\(already allowed\)$/);
+    expect(lines[0]).toMatch(/^New:.*Forum: read posts/);
+    expect(lines[1]).toMatch(/Profile: see your profile.*\(already allowed\)$/);
     expect(screen.getByText(/You'll go back to/).textContent).toBe("You'll go back to stats.example.");
   });
 
@@ -117,16 +119,54 @@ describe("ConsentPage", () => {
     expect(api.GET).not.toHaveBeenCalledWith("/api/oauth/consent", expect.anything());
   });
 
-  it("refuses, rather than hides, a scope it can't describe (#1026)", async () => {
+  it("lists a scope it can't describe as unknown access, and Allow can't go through; Cancel still answers (#1026, DE-10)", async () => {
     renderConsent({ ...stats, scopes: ["profile:read", "polls:read"] });
-    expect(await screen.findByText(/asks for access this page can't describe/, {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    const line = await screen.findByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Unknown access: polls:read", {}, { timeout: 3000 });
+    expect(line.querySelector("code")?.textContent).toBe("polls:read");
+    const allow = screen.getByRole("button", { name: "Allow" });
+    expect(allow.getAttribute("aria-disabled")).toBe("true");
+    const why = document.getElementById(allow.getAttribute("aria-describedby") ?? "");
+    expect(why?.textContent).toBe("This app asks for access Clubroom doesn't know, so you can't allow it. Tell the app's developer.");
+    fireEvent.click(allow);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(sent().getAll("scope")).toEqual([]);                                          // refusing sends nothing
+  });
+
+  it.each([
+    [400, "This request has expired: go back to the app and log in again."],
+    [404, "This request has expired: go back to the app and log in again."],
+    [502, "Couldn't answer. Try again."],
+  ])("says an answer's failure apart: %s (E1026-2)", async (status, text) => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status }));
+    renderConsent();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
+    expect((await screen.findByRole("alert")).textContent).toBe(text);
+  });
+
+  it("says Couldn't answer when the connection drops (E1026-2)", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderConsent();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't answer. Try again.");
+  });
+
+  it("asks \"Confirm it's you\" when the last proof is old, then sends the answer again (#1188-1)", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ status: 403, code: "SIGN_IN_AGAIN" }), { status: 403 }));
+    renderConsent();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
+    await waitFor(() => expect(confirmAsked()).not.toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();                                      // never "This request has expired"
+    answerConfirm(true);
+    await waitFor(() => expect(loadPage).toHaveBeenCalledWith("https://stats.example/cb?code=c0de&state=s"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it.each([
     [new ApiError(404, { status: 404, code: "APP_NOT_FOUND" }), "This app doesn't exist any more."],
     [new ApiError(400, { status: 400, code: "UNKNOWN_SCOPE" }), /asks for access Clubroom doesn't have/],
-    [new ApiError(500, { status: 500 }), /Something went wrong on our side/],
+    [new ApiError(500, { status: 500 }), /Couldn't load/],                             // EO-25: with Try again
   ])("tells its failures apart (#1026): %s", async (error, text) => {
     vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me" ? Promise.resolve({ data: { login: "ada.lopes" } })
       : Promise.reject(error)) as never);

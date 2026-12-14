@@ -125,7 +125,9 @@ function otherLine(scope: string): string | null {
   const [id, kind] = scope.split(":");
   const area = AREAS.find((a) => a.id === id);
   if (!area || (kind !== "read" && kind !== "write")) return null;
-  return area[kind];
+  // DE-10: one line per scope, "{Area}: {what the app can do}" ("Profile: see your profile and other people's profiles")
+  const what = area[kind];
+  return `${area.label}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
 }
 
 /** "forum:write" → its area and what it allows, for the consent page and authorized apps (E20-S05). */
