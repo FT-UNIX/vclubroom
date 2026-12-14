@@ -57,10 +57,10 @@ export function BusyDateDialog({ open, onClose, now = new Date() }: { open: bool
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field>
             <FieldLabel htmlFor="busy-until">Last busy day</FieldLabel>
-            <Input id="busy-until" type="date" min={min} max={max} value={day} aria-invalid={!valid} onChange={(e) => setDay(e.target.value)} />
+            <Input id="busy-until" type="date" min={min} max={max} value={day} aria-invalid={(tried && !valid) || undefined} onChange={(e) => setDay(e.target.value)} />
           </Field>
           {/* PH-1: PT-28's date, "Sun 27 Dec" */}
-          {tried && !valid && <p role="alert" className="text-sm text-destructive-ink">Pick a day up to {formatDayLabel(`${max}T12:00:00Z`, now)}.</p>}
+          {tried && !valid && <p role="alert" className="text-sm text-destructive-ink">Pick a day from today to {formatDayLabel(`${max}T12:00:00Z`, now)}.</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" busy={save.isPending}>Be Busy</Button>

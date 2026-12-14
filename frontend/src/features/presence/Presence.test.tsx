@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
@@ -63,6 +63,18 @@ describe("StatusMenuItems", () => {
 
     fireEvent.click(screen.getByRole("menuitem", { name: /Set a custom status/ }));
     expect(onEdit).toHaveBeenCalled();
+  });
+
+  it("offers Choose a date… before Until I turn it off (F378-2)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY" } } as never);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <DropdownMenu open><DropdownMenuTrigger>menu</DropdownMenuTrigger><DropdownMenuContent>
+        <StatusMenuItems onEditCustomStatus={() => {}} onChooseBusyDate={() => {}} />
+      </DropdownMenuContent></DropdownMenu>
+    </QueryClientProvider>);
+    const group = await screen.findByRole("group", { name: "Busy for how long" });
+    const names = within(group).getAllByRole("menuitem").map((item) => item.textContent);
+    expect(names.slice(-2)).toEqual(["Choose a date…", "Until I turn it off"]);
   });
 
   it("saves a custom status that clears later", async () => {

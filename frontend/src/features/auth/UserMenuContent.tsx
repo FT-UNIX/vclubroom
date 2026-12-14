@@ -88,7 +88,11 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
       </DropdownMenuContent>
     </DropdownMenu>
     <CustomStatusDialog open={editingStatus} onClose={() => setEditingStatus(false)} />
-    {choosingBusyDate && <BusyDateDialog open onClose={() => setChoosingBusyDate(false)} />}
+    {/* F378-5: the menu item that opened it is gone, so focus goes back to the account menu's button */}
+    {choosingBusyDate && <BusyDateDialog open onClose={() => {
+      setChoosingBusyDate(false);
+      window.setTimeout(() => document.querySelector<HTMLElement>("[data-account-menu]")?.focus(), 0);
+    }} />}
     </>
   );
 }

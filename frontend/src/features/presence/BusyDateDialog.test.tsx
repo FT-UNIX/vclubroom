@@ -23,10 +23,12 @@ describe("Busy until a date (FC-2, #1190)", () => {
     const field = await screen.findByLabelText("Last busy day");
     fireEvent.change(field, { target: { value: "2026-12-30" } });
     expect(screen.queryByRole("alert")).toBeNull();                              // PH-2: said once Be Busy is pressed
+    expect(field.getAttribute("aria-invalid")).toBeNull();                       // F378-3: not invalid before a try
     const beBusy = screen.getByRole("button", { name: "Be Busy" });
     expect(beBusy.getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(beBusy);
-    expect(screen.getByRole("alert").textContent).toBe("Pick a day up to Sun 27 Dec.");   // PH-1
+    expect(screen.getByRole("alert").textContent).toBe("Pick a day from today to Sun 27 Dec.");   // PH-1, F378-4
+    expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(api.PUT).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: "2026-12-19" } });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
