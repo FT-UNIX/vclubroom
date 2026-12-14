@@ -53,6 +53,9 @@ public final class AppLinks {
 
     public static String invite(String token) { return "/invite/" + token; }
 
+    /** #1486 (SI-3): a page address with an invite's token replaced by "…", for what's stored with a help request. */
+    public static String withoutInviteToken(String path) { return path.replaceFirst("^/invite/[^/]+", "/invite/…"); }
+
     /** A person's profile, by their Clubroom name (U-15). */
     public static String profile(String handle) { return "/u/" + handle; }
 
