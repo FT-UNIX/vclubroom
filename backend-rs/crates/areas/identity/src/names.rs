@@ -477,7 +477,7 @@ pub async fn override_forty_two_login(
             let key = format!("FT_LOGIN_SHOWN_BY_ADMIN:{user}:{millis}");
             // the design lead (B1a)
             let body = "A Clubroom admin made it visible again.".to_owned();
-            let link = format!("/u/{}", p.handle);
+            let link = format!("/u/id/{user}"); // #1641: a stored link names the person by id
             let title = "Your 42 login shows on your profile again".to_owned();
             tell(conn, "FT_LOGIN_SHOWN_BY_ADMIN", user, title, body, link, json!({}), key).await?;
         } else {
