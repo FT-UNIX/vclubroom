@@ -11,6 +11,7 @@ export function SiteFooter() {
         <span>{appVersion(data?.current, "v")}</span>
         <nav aria-label="Platform" className="flex flex-wrap gap-x-4 [&>a]:pointer-coarse:inline-flex [&>a]:pointer-coarse:min-h-11 [&>a]:pointer-coarse:items-center">
           <Link to="/rules" className="hover:text-foreground">Community rules</Link>
+          <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
           {/* F271-2 (#1368): the app's own API reference, no full page load */}
           <Link to="/developers/api" className="hover:text-foreground">API docs</Link>
           <Link to="/status" className="hover:text-foreground">Status</Link>
