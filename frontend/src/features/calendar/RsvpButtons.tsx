@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { useOnline } from "@/shared/lib/useOnline";
+import { PushOffer } from "@/features/notifications";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { type ClubEvent, type RsvpStatus, useRsvp } from "./api";
@@ -35,6 +36,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
   // EA-3, Q393-1: while offline the buttons say so and do nothing, following the connection as it comes and goes
   const offline = !useOnline();
   const rsvp = useRsvp(event.id ?? "");
+  const [wentGoing, setWentGoing] = useState(false);              // PU-1: the reminder offer, right after "Going"
   const saving = rsvp.isPending;
   const meaningId = useId();
   // #1176: the answer shows at once, and the counts move with it while it saves
@@ -68,6 +70,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
         // EA-1: only the generic failure can be tried again; a closed, refused or deleted event can't
         setFailure({ line, retry: error instanceof ApiError && (error.code === "RSVP_CLOSED" || error.status === 403 || error.status === 404) ? undefined : { target, button } });
       },
+      onSuccess: () => { if (target === "GOING") setWentGoing(true); },    // PU-1: the reminder offer, after Going
       onSettled: () => setTapped(null),
     });
   }
@@ -125,6 +128,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
         )}
       </>}
     </div>
+    {wentGoing && event.myRsvp === "GOING" && <PushOffer moment="events" text="Want a reminder on this device the day before?" />}
     </div>
   );
 }

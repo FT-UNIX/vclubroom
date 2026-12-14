@@ -7,9 +7,9 @@ type Errors = Partial<Record<Name | "root", { message?: string }>>;
 
 /**
  * Club settings › Profile's form state, without react-hook-form (size budget): that library is 13.7 KB of the route's
- * first visit, more than the headroom every shell change needs. The same behaviour the form had with it: checked
- * when a field is left, then as it's typed in (mode "onTouched"); everything checked on Save, the first field in
- * error focused; the club's values taken again when they change (a save, another manager's). The checks (zod) still
+ * first visit, more than the headroom every shell change needs. The same behaviour the form had with it: nothing
+ * checked until Save (FM-4, #1355: mode "onSubmit"), which checks everything and focuses the first field in error,
+ * then each change is checked as it's typed; the club's values taken again when they change (a save, another manager's). The checks (zod) still
  * load the first time they run (#744). `setError` takes react-hook-form's arguments, so showServerErrors works with it.
  */
 export function useClubProfileForm(initial: ClubFormValues) {
@@ -45,11 +45,7 @@ export function useClubProfileForm(initial: ClubFormValues) {
         setValues(next);
         if (touched.has(name)) void check(next, touched);
       },
-      onBlur: () => {
-        const now = new Set(touched).add(name);
-        setTouched(now);
-        void check(values, now);
-      },
+      onBlur: () => {},                                          // FM-4 (#1355): nothing is checked before Save
     };
   }
 

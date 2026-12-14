@@ -37,7 +37,7 @@ const JOIN_STEP = 2;
 export function CreateClubWizard() {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<Club | null>(null);
-  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onTouched" });
+  const form = useForm({ resolver: clubFormResolver, defaultValues: emptyClubForm, mode: "onSubmit" });
   const requestClub = useRequestClub();
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("APPROVAL");      // D-10: Ask to join unless chosen
   // OJ-1 (#1392): a step change moves focus to the new step's heading, so it's heard ("Step 2 of 4, Description and

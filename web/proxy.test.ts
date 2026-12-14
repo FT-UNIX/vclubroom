@@ -27,7 +27,7 @@ describe("proxy", () => {
 
   it("leaves the built assets and public files alone", () => {
     for (const path of ["/_next/static/chunks/a.js", "/_next/image", "/healthz", "/favicon.svg", "/icons/icon-192.png",
-      "/logo.svg", "/duck/happy.svg", "/duck-no-border.svg", "/theme-init.js", "/manifest.webmanifest"]) {
+      "/logo.svg", "/duck/happy.svg", "/theme-init.js", "/manifest.webmanifest"]) {
       expect(matched(path), path).toBe(false);
     }
   });

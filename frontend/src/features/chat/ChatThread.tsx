@@ -77,7 +77,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty, onSeen,
+  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
   hideTabsOnPhone, scrollProps, announceWhere = "in this chat",
 }: {
   label: string;
@@ -119,6 +119,8 @@ export function ChatThread<M extends ThreadMessage>({
   moderate?: { can: (message: M) => boolean; run: (message: M) => Promise<unknown> };
   report?: ReportTarget;
   typing?: { names: string[] };
+  /** Above the composer: an offer (push PU-1). Hidden on touch screens while typing, so it never pushes the composer up. */
+  aboveComposer?: ReactNode;
   /**
    * Why writing stopped, when it stops while I have a draft or an unsent message (WA-7, #1168): "This channel was
    * archived." The composer becomes that line, with "Your draft is kept." and Copy; failed messages lose Retry.
@@ -204,7 +206,8 @@ export function ChatThread<M extends ThreadMessage>({
   );
 
   const footer = failed ? null : writing ? (
-    <>
+    <div data-chat-footer="" className="space-y-1">
+      {aboveComposer && <div className="pointer-coarse:[[data-chat-footer]:has(textarea:focus)_&]:hidden">{aboveComposer}</div>}
       {/* CK-2: one polite line for every failed send, not an alert per row; always there, so a change is read */}
       <p role="status" className="sr-only">{outbox.failed === 0 ? "" : outbox.failed === 1 ? "Not sent." : `${outbox.failed} messages not sent.`}</p>
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
@@ -232,7 +235,7 @@ export function ChatThread<M extends ThreadMessage>({
                          outbox.send({ body, mediaIds, replyTo: replyGone ? undefined : replyingTo ?? undefined });
                          setReplyingTo(null);
                        }} />
-    </>
+    </div>
   ) : leftBehind ? (
     <ClosedComposer reason={closed ?? (write && "note" in write ? undefined : "You can't write here any more.")} note={write && "note" in write ? write.note : undefined} draft={leftBehind} />
   ) : write && "note" in write ? (
