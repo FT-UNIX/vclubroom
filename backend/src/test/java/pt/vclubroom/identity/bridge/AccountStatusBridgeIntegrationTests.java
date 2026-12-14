@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pt.vclubroom.TestRequests;
 import pt.vclubroom.TestcontainersConfiguration;
-import pt.vclubroom.identity.domain.PlatformRole;
+import pt.vclubroom.identity.api.PlatformRole;
 import pt.vclubroom.identity.domain.User;
 import pt.vclubroom.identity.persistence.UserRepository;
 

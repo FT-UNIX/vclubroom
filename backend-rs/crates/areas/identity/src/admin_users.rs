@@ -238,6 +238,7 @@ pub struct Page {
     pub total_elements: i64,
 }
 
+#[allow(clippy::struct_excessive_bools)] // the view's facts, column for column
 struct Row {
     id: Uuid,
     login: String,
@@ -304,15 +305,15 @@ async fn rows(
 ) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as!(
         Row,
-        r#"SELECT u.id, u.login, u.display_name, u.email, u.auth_provider AS provider, u.role, u.status, u.created_at,
+        r#"SELECT u.id, u.login, u.display_name, u.email, u.auth_provider AS provider, u.platform_role AS role, u.status, u.created_at,
                   u.last_login_at,
                   EXISTS (SELECT 1 FROM identity.two_factor t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
                     AS "two_factor!",
                   u.ft_login, u.expected_ft_login, u.label_override, u.ft_id IS NOT NULL AS "linked!", u.ft_staff,
                   u.ft_alumni, coalesce(u.local_label, 'GUEST') AS "local_label!", u.handle, u.ft_login_override,
                   (SELECT m.handle FROM identity.users m WHERE m.id = u.merged_into) AS merged_into_handle,
-                  (u.role = 'ADMIN' AND u.status = 'ACTIVE'
-                   AND (SELECT count(*) FROM identity.users a WHERE a.role = 'ADMIN' AND a.status = 'ACTIVE') = 1)
+                  (u.platform_role = 'ADMIN' AND u.status = 'ACTIVE'
+                   AND (SELECT count(*) FROM identity.users a WHERE a.platform_role = 'ADMIN' AND a.status = 'ACTIVE') = 1)
                     AS "only_admin!",
                   (u.status = 'DISABLED' AND u.disabled_as_admin) AS "disabled_as_admin!"
              FROM identity.users u
@@ -415,7 +416,7 @@ pub async fn create(
     let id = Uuid::new_v4();
     let role = if new.admin { "ADMIN" } else { "USER" };
     sqlx::query!(
-        "INSERT INTO identity.users (id, auth_provider, login, handle, display_name, email, role, status, password_hash,
+        "INSERT INTO identity.users (id, auth_provider, login, handle, display_name, email, platform_role, status, password_hash,
                                      password_must_change, expected_ft_login, local_label, created_at, updated_at)
          VALUES ($1, 'LOCAL', $2, $2, $3, $4, $5, 'ACTIVE', $6, true, $7, $8, $9, $9)",
         id,
@@ -499,7 +500,7 @@ struct Account {
 
 async fn load(conn: &mut PgConnection, user: Uuid) -> Result<Account, Error> {
     let a = sqlx::query!(
-        r#"SELECT role, status, display_name, handle, login, merged_into IS NOT NULL AS "merged!",
+        r#"SELECT platform_role AS role, status, display_name, handle, login, merged_into IS NOT NULL AS "merged!",
                   ft_id IS NOT NULL AS "linked!"
              FROM identity.users WHERE id = $1 FOR UPDATE"#,
         user
@@ -535,13 +536,13 @@ impl Account {
 ///
 /// # Errors
 /// `REASON_REQUIRED`, `REASON_TOO_LONG`.
-pub fn required_reason(raw: Option<&str>) -> Result<String, Problem> {
+pub fn required_reason(raw: Option<&str>) -> Result<String, platform::http::ApiProblem> {
     let reason = raw.map(domain::text::java_strip).unwrap_or_default();
     if reason.is_empty() {
-        return Err(Problem::new(400, "REASON_REQUIRED", "Add a reason. It goes in the audit log."));
+        return Err(Problem::new(400, "REASON_REQUIRED", "Add a reason. It goes in the audit log.").into());
     }
     if domain::text::java_len(reason) > 500 {
-        return Err(Problem::new(400, "REASON_TOO_LONG", "Use 500 characters or fewer for the reason."));
+        return Err(Problem::new(400, "REASON_TOO_LONG", "Use 500 characters or fewer for the reason.").into());
     }
     Ok(reason.to_owned())
 }
@@ -588,7 +589,7 @@ pub async fn update(
     let demotes = u.role.is_some_and(|r| r != "ADMIN") && before.admin();
     if demotes || (disables && before.admin()) {
         let admins: Vec<Uuid> = sqlx::query_scalar!(
-            "SELECT id FROM identity.users WHERE role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id FOR UPDATE"
+            "SELECT id FROM identity.users WHERE platform_role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id FOR UPDATE"
         )
         .fetch_all(&mut *conn)
         .await?;
@@ -598,7 +599,7 @@ pub async fn update(
     }
     let mut changed = false;
     if let Some(role) = u.role.filter(|r| *r != before.role) {
-        sqlx::query!("UPDATE identity.users SET role = $2, updated_at = $3 WHERE id = $1", user, role, now)
+        sqlx::query!("UPDATE identity.users SET platform_role = $2, updated_at = $3 WHERE id = $1", user, role, now)
             .execute(&mut *conn)
             .await?;
         changed = true;
@@ -607,8 +608,8 @@ pub async fn update(
         if status == "DISABLED" {
             let since = remove_posts_since(u.remove_posts, now)?;
             sqlx::query!(
-                "UPDATE identity.users SET disabled_as_admin = (role = 'ADMIN'), status = 'DISABLED',
-                        role = 'USER', updated_at = $2 WHERE id = $1",
+                "UPDATE identity.users SET disabled_as_admin = (platform_role = 'ADMIN'), status = 'DISABLED',
+                        platform_role = 'USER', updated_at = $2 WHERE id = $1",
                 user,
                 now
             )
@@ -699,7 +700,7 @@ pub async fn update(
 #[derive(Debug)]
 pub enum UpdateError {
     Error(Error),
-    Reason(Problem),
+    Reason(platform::http::ApiProblem),
 }
 
 impl<E: Into<Error>> From<E> for UpdateError {
@@ -789,7 +790,7 @@ async fn admin_rights_changed(
         _ => format!("{by} disabled {person}'s account"),
     };
     let admins: Vec<Uuid> = sqlx::query_scalar!(
-        "SELECT id FROM identity.users WHERE role = 'ADMIN' AND status = 'ACTIVE' AND id <> $1 AND id <> $2",
+        "SELECT id FROM identity.users WHERE platform_role = 'ADMIN' AND status = 'ACTIVE' AND id <> $1 AND id <> $2",
         actor,
         user
     )
@@ -837,6 +838,9 @@ fn random_from(alphabet: &[u8], len: usize) -> String {
 ///
 /// # Errors
 /// As Java's `AccessRestoreService.restore`; the database's, Redis's.
+///
+/// # Panics
+/// When the system has no random numbers to give.
 pub async fn restore(
     conn: &mut PgConnection,
     redis: &ConnectionManager,
@@ -847,7 +851,7 @@ pub async fn restore(
 ) -> Result<(Restored, AuditLine), Error> {
     let now = micros(now);
     let a = sqlx::query!(
-        r#"SELECT role, email, password_hash, merged_into IS NOT NULL AS "merged!" FROM identity.users WHERE id = $1 FOR UPDATE"#,
+        r#"SELECT platform_role AS role, email, password_hash, merged_into IS NOT NULL AS "merged!" FROM identity.users WHERE id = $1 FOR UPDATE"#,
         user
     )
     .fetch_optional(&mut *conn)
@@ -1045,7 +1049,7 @@ pub async fn reset_two_factor(
     if user == actor {
         return Err(Refusal::CannotResetOwnTwoFactor.into());
     }
-    let a = sqlx::query!("SELECT role, display_name, handle FROM identity.users WHERE id = $1", user)
+    let a = sqlx::query!("SELECT platform_role AS role, display_name, handle FROM identity.users WHERE id = $1", user)
         .fetch_optional(&mut *conn)
         .await?;
     if let Some(a) = a.as_ref().filter(|a| a.role == "ADMIN") {

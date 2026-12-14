@@ -179,8 +179,8 @@ async fn access_is_restored_with_a_temporary_password_and_never_for_an_admin() {
         (line.action, line.label.clone(), line.details["ticket"].as_str()),
         ("ACCESS_RESTORED", None, Some("T-1"))
     );
-    let link = admin_users::restore(&mut c, &redis, them, Some("SIGN_IN_LINK"), None, now()).await.unwrap().0;
-    assert!(link.sent_to.is_some(), "the test person has an email");
+    let by_email = admin_users::restore(&mut c, &redis, them, Some("SIGN_IN_LINK"), None, now()).await.unwrap().0;
+    assert!(by_email.sent_to.is_some(), "the test person has an email");
     let links: i64 =
         sqlx::query_scalar("SELECT count(*) FROM identity.password_resets WHERE user_id = $1 AND purpose = 'SIGN_IN'")
             .bind(them)

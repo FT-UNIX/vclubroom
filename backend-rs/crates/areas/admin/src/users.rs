@@ -110,7 +110,7 @@ fn int(raw: Option<&str>, default: i64, name: &str) -> Result<i64, ApiProblem> {
             .trim()
             .parse::<i32>()
             .map(i64::from)
-            .map_err(|_| bad_parameter(&format!("Invalid value for parameter '{name}'."))),
+            .map_err(|_| bad_parameter(format!("Invalid value for parameter '{name}'."))),
     }
 }
 
@@ -245,7 +245,7 @@ async fn update(
     let mut tx = state.pool.begin().await?;
     let (view, lines) = admin_users::update(&mut tx, &state.redis, me.0, user, &u, now).await.map_err(|e| match e {
         UpdateError::Error(e) => problem(e),
-        UpdateError::Reason(p) => p.into(),
+        UpdateError::Reason(p) => p,
     })?;
     for line in lines {
         write(&mut tx, me.0, line, now).await?;
@@ -319,7 +319,7 @@ struct ReasonParams {
 }
 
 /// #1251: the body's reason, else `?reason=` (for one release more).
-fn reason_of(body: Option<ReasonBody>, params: ReasonParams) -> Result<String, Problem> {
+fn reason_of(body: Option<ReasonBody>, params: ReasonParams) -> Result<String, ApiProblem> {
     let from_body = body.and_then(|b| b.reason).filter(|r| !r.trim().is_empty());
     admin_users::required_reason(from_body.or(params.reason).as_deref())
 }
