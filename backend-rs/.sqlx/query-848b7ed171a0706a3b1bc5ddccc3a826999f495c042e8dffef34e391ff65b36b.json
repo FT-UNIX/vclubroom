@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id FROM notification.push_subscriptions WHERE user_id = ANY($1) AND platform = 'web'",
+  "query": "SELECT id, user_id FROM notification.push_subscriptions\n         WHERE user_id = ANY($1) AND platform = 'web' AND seen_at >= $2",
   "describe": {
     "columns": [
       {
@@ -28,7 +28,8 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "UuidArray",
+        "Timestamptz"
       ]
     },
     "nullable": [
@@ -36,5 +37,5 @@
       false
     ]
   },
-  "hash": "89588dd7feeac13e063110be51cf4facc5cced6f8bad6c9bfade7f7990f2ea27"
+  "hash": "848b7ed171a0706a3b1bc5ddccc3a826999f495c042e8dffef34e391ff65b36b"
 }
