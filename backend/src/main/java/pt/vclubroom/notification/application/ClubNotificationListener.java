@@ -48,7 +48,7 @@ class ClubNotificationListener {
     @ApplicationModuleListener
     void on(ClubApproved e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_APPROVED, e.name() + " is approved",
-            "Your club is open: invite your friends!", AppLinks.club(e.slug()), Map.of("clubId", e.clubId()),
+            "Invite people, then say hi in Lounge.", AppLinks.clubInviteLinks(e.slug()), Map.of("clubId", e.clubId()),
             "CLUB_APPROVED:" + e.clubId()), Set.of(e.founderId()));
     }
 
