@@ -80,7 +80,7 @@ test("without JavaScript the public pages read fully, and joining is a link to l
 
   await page.goto(`/clubs?q=${suffix}`);
   await expect(page.getByRole("link", { name: new RegExp(club.name) })).toBeVisible();
-  for (const [path, heading] of [["/rules", "Community rules"], ["/changelog", "Changelog"], ["/status", "Status"], ["/developers/api", "Clubroom App API v1"]]) {
+  for (const [path, heading] of [["/rules", "Community rules"], ["/privacy", "Privacy at Clubroom"], ["/changelog", "Changelog"], ["/status", "Status"], ["/developers/api", "Clubroom App API v1"]]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }

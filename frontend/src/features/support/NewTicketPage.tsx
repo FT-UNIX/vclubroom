@@ -128,7 +128,12 @@ export function NewTicketPage() {
             ))}
         </RadioFieldset>
         {/* U-273 A: the approved 30-day promise for privacy requests; HQ-3: no account-deletion link in 1.5.0 */}
-        {type === "PRIVACY" && <p className="text-sm text-muted-foreground">We'll do it within 30 days.</p>}
+        {type === "PRIVACY" && (
+          <p className="text-sm text-muted-foreground">
+            What we keep and why is on the <Link to="/privacy" className="text-link underline underline-offset-4">privacy page</Link>. Ask
+            here for a copy, a correction or deletion. We'll do it within 30 days.
+          </p>
+        )}
         <Field>
           <FieldLabel htmlFor="ticket-title">Title</FieldLabel>
           <Input id="ticket-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />

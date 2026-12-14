@@ -10,10 +10,12 @@ vi.mock("@/features/discovery", () => ({ LandingPage: () => <p>landing page</p> 
 
 afterEach(cleanup);
 
-function renderIndex(me: Me | null) {
+function renderIndex(me: Me | null, url = "/") {
   const queryClient = new QueryClient();
   queryClient.setQueryData(["me"], me);
-  render(<QueryClientProvider client={queryClient}><TestRouter url="/"><IndexPage /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}>
+    <TestRouter url={url} routes={{ "/login": <p>login page</p> }}><IndexPage /></TestRouter>
+  </QueryClientProvider>);
 }
 
 const student: Me = { id: "u1", login: "jdoe", displayName: "John Doe", provider: "FORTY_TWO", admin: false };
@@ -44,5 +46,11 @@ describe("IndexPage's gates (#1075)", () => {
     cleanup();
     renderIndex(null);
     expect(screen.getByText("landing page")).toBeTruthy();
+  });
+
+  it("opens the installed app on Log in when its session has ended, never the landing page (RD-3, #1236)", async () => {
+    renderIndex(null, "/?source=app");
+    expect(await screen.findByText("login page")).toBeTruthy();
+    expect(screen.queryByText("landing page")).toBeNull();
   });
 });

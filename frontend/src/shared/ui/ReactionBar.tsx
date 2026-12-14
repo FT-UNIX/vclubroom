@@ -3,7 +3,7 @@ import { lazy, type RefObject, Suspense, useEffect, useRef, useState } from "rea
 import { cn } from "@/shared/lib/utils";
 import { ClubAvatar } from "./ClubAvatar";
 import { HIT_AREA_44 } from "./hitArea";
-import { type CustomEmojiItem, type CustomEmojiSet, EmojiGlyph, isEmojiToken, recentEmoji, rememberEmoji, useCustomEmoji } from "./customEmoji";
+import { type CustomEmojiItem, type CustomEmojiSet, EmojiGlyph, isEmojiToken, recentEmoji, rememberEmoji, useCustomEmoji, emojiToken } from "./customEmoji";
 import { announce, reactionLine } from "@/shared/lib/announce";
 
 /** The full picker is big: it loads the first time someone opens it. */
@@ -30,7 +30,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
   const toggle = (emoji: string, add: boolean) => { onToggle(emoji, add); announce(reactionLine(emoji, add)); };   // R7F-5
   const used = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
   const set = useCustomEmoji();                                        // E39-S02: the place's own emoji
-  const itemFor = (emoji: string) => (isEmojiToken(emoji) ? set?.items.find((e) => `:${e.name}:` === emoji) : undefined);
+  const itemFor = (emoji: string) => (isEmojiToken(emoji) ? set?.items.find((e) => emojiToken(e.name) === emoji) : undefined);
 
   if ((readOnly || !addButton) && used.length === 0) return null;
   return (
@@ -163,10 +163,10 @@ function CustomEmojiPanel({ set, onPick, verb }: { set: CustomEmojiSet; onPick: 
   const recent = recentEmoji(set.key);
   const recentItems = q ? [] : recent.slice(0, 8);
   const matches = set.items.filter((e) => !q || e.name.includes(q));
-  const itemFor = (emoji: string) => set.items.find((e) => `:${e.name}:` === emoji);
+  const itemFor = (emoji: string) => set.items.find((e) => emojiToken(e.name) === emoji);
   const cell = "flex size-9 items-center justify-center rounded-md outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
   const glyph = (item: CustomEmojiItem) => (
-    <button key={item.id} type="button" aria-label={`${verb} :${item.name}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
+    <button key={item.id} type="button" aria-label={`${verb} ${emojiToken(item.name)}`} onClick={() => onPick(emojiToken(item.name))} className={cell}>
       <EmojiGlyph item={item} className="size-6" />
     </button>
   );

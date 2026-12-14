@@ -10,6 +10,9 @@ import { LeaveDialog, preloadLeaveDialog, useLeaveDialogLoading } from "./LazyLe
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { toastError } from "@/shared/ui/toastError";
 import { ApiError, failureLine } from "@/shared/api/errors";
+import { rememberJoinIntent, takeJoinIntent } from "@/shared/lib/joinIntent";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { isolate } from "@/shared/lib/bidi";
 
 export interface JoinableClub {
   id: string;
@@ -25,7 +28,9 @@ export interface JoinableClub {
 /**
  * The club header's main action (08-frontend §11.1): "Join club" (OPEN) or "Request to join" (APPROVAL),
  * "Request sent" (with "Cancel request") while a request waits, and for members a menu with "Leave club".
- * A link to /c/<slug>?intent=join joins as soon as the page opens, so a join started before logging in resumes.
+ * A link to /c/<slug>?intent=join joins as soon as the page opens when our own Join button set it (a join started
+ * before logging in resumes); from any other link, an open club asks first, and a club that approves sends nothing
+ * (#1565).
  */
 export function JoinButton({ club }: { club: JoinableClub }) {
   const { data: me } = useMe();
@@ -54,20 +59,27 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   const arrival = useRef<(() => void) | null>(null);
   useEffect(() => () => arrival.current?.(), []);
 
+  // #1565: a join link that didn't come from our own button asks first ("Join Robot Lab?")
+  const [asking, setAsking] = useState(false);
+
   useEffect(() => {
     if (!wantsToJoin || !membership || intentHandled.current) return;
     intentHandled.current = true;
+    const ours = takeJoinIntent(location.pathname);
     const rest = new URLSearchParams(params);
     rest.delete("intent");
     setParams(rest, { replace: true });
-    if (joinable) {
+    if (!joinable) return;
+    if (ours) {
       join.mutate(undefined, joinFeedback(club.name, setTooSoon, (cancel) => { arrival.current = cancel; }));   // errors: joinFeedback has onError
+    } else if (club.joinPolicy === "OPEN" && !membership.mustAsk) {
+      setAsking(true);                                       // a club that approves: its Request to join is right there
     }
-  }, [wantsToJoin, membership, params, setParams, joinable, join, club.name]);
+  }, [wantsToJoin, membership, params, setParams, joinable, join, club.name, club.joinPolicy, location.pathname]);
 
   if (!me) {
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
-    return <Button onClick={() => navigate(`/login?returnTo=${returnTo}`)}>Log in to join</Button>;
+    return <Button onClick={() => { rememberJoinIntent(location.pathname); navigate(`/login?returnTo=${returnTo}`); }}>Log in to join</Button>;
   }
   // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
   const archived = club.status === "ARCHIVED";
@@ -114,6 +126,10 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
       <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={closeLeave} />
+      <ConfirmDialog open={asking} onClose={() => setAsking(false)} tone="default" action={`join ${isolate(club.name)}`}
+                     title={`Join ${isolate(club.name)}?`} description="You'll see its chat, posts and events, and its members will see you."
+                     confirmLabel="Join" cancelLabel="Not now" busyLabel="Joining…"
+                     onConfirm={() => join.mutateAsync().then((outcome) => joinFeedback(club.name, setTooSoon).onSuccess(outcome))} />
     </>
   );
 }

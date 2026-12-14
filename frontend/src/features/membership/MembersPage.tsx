@@ -29,6 +29,7 @@ import { Checkbox } from "@/shared/ui/checkbox";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { JoinButton } from "./JoinButton";
 import { useMe } from "@/features/auth";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -106,18 +107,18 @@ export function MembersPage() {
               </div>
               {hint(member) && <span className="text-xs text-muted-foreground">{hint(member)}</span>}
               {assignable(member) && (
-                <Button variant="ghost" size="sm" aria-label={`Roles of ${member.displayName}`} onClick={() => setAssigning(member)}>
+                <Button variant="ghost" size="sm" aria-label={`Roles of ${isolate(member.displayName)}`} onClick={() => setAssigning(member)}>
                   Roles
                 </Button>
               )}
               {removable(member) && (
-                <Button variant="ghost" size="sm" aria-label={`Remove ${member.displayName}`} onClick={() => setRemoving(member)}>
+                <Button variant="ghost" size="sm" aria-label={`Remove ${isolate(member.displayName)}`} onClick={() => setRemoving(member)}>
                   Remove
                 </Button>
               )}
               {removable(member) && (
                 // U-160 A (#1185): next to Remove; keeps them out until someone unblocks them
-                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${member.displayName}`} onClick={() => setBlocking(member)}>
+                <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Remove and block ${isolate(member.displayName)}`} onClick={() => setBlocking(member)}>
                   Remove and block…
                 </Button>
               )}
@@ -153,11 +154,11 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   const shown = useLastNonNull(member);
   const club = clubName ?? "the club";
   return (
-    <RemoveWithReasonDialog action={`remove and block ${shown?.displayName ?? "them"}`} open={member !== null} onClose={onClose} title={`Remove and block ${shown?.displayName}?`}
+    <RemoveWithReasonDialog action={`remove and block ${isolate(shown?.displayName ?? "them")}`} open={member !== null} onClose={onClose} title={`Remove and block ${isolate(shown?.displayName)}?`}
                    description={`They leave ${club} and can't join or ask to join again until someone unblocks them in Club settings › Blocked. What they posted stays.`}
                    confirmLabel="Remove and block"
                    onConfirm={(removal) => block.mutateAsync({ userId: member?.userId ?? "", removal })
-                     .then(() => { toast.success(`${shown?.displayName} was removed and blocked.`); }, refreshIfAbove(queryClient, clubId))} />
+                     .then(() => { toast.success(`${isolate(shown?.displayName)} was removed and blocked.`); }, refreshIfAbove(queryClient, clubId))} />
   );
 }
 
@@ -189,8 +190,8 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   const first = (shown?.displayName ?? shown?.login ?? "They").split(" ")[0];
   const close = () => { setWhy(null); setMissing(false); onClose(); };
   return (
-    <ConfirmDialog action={`remove ${shown?.displayName ?? "them"}`} open={member !== null} onClose={close} tone="danger"
-                   title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`} description="What they posted stays."
+    <ConfirmDialog action={`remove ${isolate(shown?.displayName ?? "them")}`} open={member !== null} onClose={close} tone="danger"
+                   title={`Remove ${isolate(shown?.displayName)} from ${clubName ?? "the club"}?`} description="What they posted stays."
                    confirmLabel="Remove" busyLabel="Removing…"
                    validate={() => {
                      if (chosen) return true;
@@ -201,7 +202,7 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
                    onConfirm={() => remove.mutateAsync({
                      userId: member?.userId ?? "",
                      removal: { moderation: chosen?.moderation ?? true, reason: chosen?.label },
-                   }).then(() => { toast.success(`${shown?.displayName} was removed.`); setWhy(null); }, refreshIfAbove(queryClient, clubId))}>
+                   }).then(() => { toast.success(`${isolate(shown?.displayName)} was removed.`); setWhy(null); }, refreshIfAbove(queryClient, clubId))}>
       <RadioFieldset legend="Why?" value={why} id={whyId} onValueChange={(next) => { setWhy(next as string); setMissing(false); }}
                      aria-invalid={missing || undefined} aria-describedby={missing ? `${whyId}-missing` : chosen ? `${whyId}-means` : undefined}>
         {REMOVAL_REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
@@ -256,7 +257,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
     setFailed(null);
     assign.mutate({ userId: member.userId!, roleIds: [...chosen].filter((id): id is string => !!id) }, {
       onSuccess: () => {
-        toast.success(`Roles of ${member.displayName} saved.`);
+        toast.success(`Roles of ${isolate(member.displayName)} saved.`);
         onClose();
       },
       onError: (error) => {
@@ -272,7 +273,7 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Roles of {member.displayName}</DialogTitle>
+          <DialogTitle>Roles of <bdi>{member.displayName}</bdi></DialogTitle>
           <DialogDescription>Everyone is a Member; owners are made in Settings › Ownership.</DialogDescription>
         </DialogHeader>
         {custom.length === 0

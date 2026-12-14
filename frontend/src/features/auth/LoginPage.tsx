@@ -44,7 +44,10 @@ export function LoginPage() {
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
   const notice = loggedOutElsewhere ? "You logged out in another tab."
-    : params.get("ended") === "1" && !params.has("error") && !piscine ? "Your session ended. Log in again to carry on." : "";
+    : params.has("error") || piscine ? ""
+    // RD-2 (#1236, AN-1): only for someone whose old login the 1.5.0 cut just ended; a normal visit says nothing
+    : params.get("ended") === "update" ? "We've updated Clubroom. Log in again to carry on."
+    : params.get("ended") === "1" ? "Your session ended. Log in again to carry on." : "";
   const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
@@ -120,6 +123,8 @@ export function LoginPage() {
           </div>
           <LocalLoginForm returnTo={returnTo} focusPassword={!!failure?.focusPassword} />
           <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="text-link underline underline-offset-4">Contact support</Link></p>
+          {/* #1593: what logging in shares, before anyone does (privacy-page.md: linked from Log in) */}
+          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link></p>
         </CardContent>
       </Card>
     </div>

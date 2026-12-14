@@ -12,6 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /admin/revivals (E14-S02-T3): students asking to bring an archived club back, oldest first. Approving one starts
@@ -46,7 +47,7 @@ function RevivalCard({ request, onReject, others }: { request: RevivalRequest; o
 
   function onApprove() {
     approve.mutate(request.id!, {
-      onSuccess: (club) => toast.success(`${club.name} is back.`
+      onSuccess: (club) => toast.success(`${isolate(club.name)} is back.`
         + (others === 0 ? "" : others === 1 ? " The other request for it is turned down." : ` The other ${others} requests for it are turned down.`)),
       onError: () => toast.error("Couldn't approve the revival. Try again."),
     });

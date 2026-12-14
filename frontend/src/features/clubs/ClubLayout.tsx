@@ -65,8 +65,9 @@ export function ClubLayout() {
       return (
         <EmptyState
           icon={SearchXIcon}
+          // AP-1 (privacy, H4): the same words whether it doesn't exist, waits for approval or is hidden, so nothing
+          // about a club someone can't see shows through
           title="This club isn't available."
-          description="This club does not exist, or it is still waiting for approval."
           action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
         />
       );
