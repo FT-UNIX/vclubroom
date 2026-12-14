@@ -455,6 +455,8 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/me/sign-in-methods", Access::SessionOnly),
             ("PUT", "/api/me/sign-in-methods/password", Access::SessionOnly),
             ("DELETE", "/api/me/sign-in-methods/password", Access::SessionOnly),
+            // #597 C2: sign-in's own routes (behind BACKEND_RS_WHOAMI=rust-login)
+            ("GET", "/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead)),
         ]
     );
 }

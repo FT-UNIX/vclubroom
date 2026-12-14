@@ -185,8 +185,18 @@ impl IntoResponse for EdgeError {
         {
             response.headers_mut().insert(name, value);
         }
+        let ended = matches!(self, Self::SessionEndedByUpdate);
         if let Self::RateLimited(decision) = self {
             rate_limit_headers(response.headers_mut(), &decision);
+        }
+        if ended {
+            // #597 C2 (the code review): as Java's /api/me, the browser drops the login that ended, whichever it holds
+            for cookie in [
+                "SESSION=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+                "__Host-vc_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+            ] {
+                response.headers_mut().append(header::SET_COOKIE, HeaderValue::from_static(cookie));
+            }
         }
         response
     }
@@ -255,7 +265,12 @@ mod tests {
     /// #1610: a login past the update's carry-over answers as Java's /api/me, so the app says why and offers to log in.
     #[tokio::test]
     async fn a_login_ended_by_the_update_is_told_why() {
-        let (status, _, body) = render(EdgeError::SessionEndedByUpdate).await;
+        let (status, headers, body) = render(EdgeError::SessionEndedByUpdate).await;
+        let cleared: Vec<_> = headers.get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_owned()).collect();
+        assert!(
+            cleared.iter().any(|c| c.starts_with("SESSION=;"))
+                && cleared.iter().any(|c| c.starts_with("__Host-vc_session=;"))
+        );
         assert_eq!((status, body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("SESSION_ENDED_BY_UPDATE")));
         assert_eq!(body["detail"], "Clubroom was updated, so everyone needs to log in again once.");
     }

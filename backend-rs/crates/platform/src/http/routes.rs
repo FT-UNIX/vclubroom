@@ -29,6 +29,9 @@ pub enum Access {
     SessionOnly,
     /// An administrator's session (never a token), with their second factor set up.
     Admin,
+    /// As `Scope`, and also someone still on a temporary password (#597 C2: Java's `PasswordChangeFilter.allowed`:
+    /// GET /api/me, and the two routes that choose the new password).
+    ScopeWhileChangingPassword(Scope),
 }
 
 /// A stricter rate limit a route takes from on top of the usual ones.
@@ -284,14 +287,18 @@ impl Access {
     pub fn allows(self, caller: &Caller) -> Result<(), EdgeError> {
         match (self, caller) {
             (Access::Public, _)
-            | (Access::Scope(_) | Access::SessionOnly, Caller::Session { .. })
+            | (Access::ScopeWhileChangingPassword(_), Caller::PasswordChangeRequired { .. })
+            | (
+                Access::Scope(_) | Access::ScopeWhileChangingPassword(_) | Access::SessionOnly,
+                Caller::Session { .. },
+            )
             | (Access::Admin, Caller::Session { admin: true, .. }) => Ok(()),
             (_, Caller::Anonymous) => Err(EdgeError::Unauthenticated),
             (_, Caller::SecondFactorPending { .. }) => Err(EdgeError::SecondFactorPending),
             (_, Caller::PasswordChangeRequired { .. }) => Err(EdgeError::PasswordChangeRequired),
             (_, Caller::InvalidToken) => Err(EdgeError::TokenInvalid),
             (_, Caller::EndedByUpdate) => Err(EdgeError::SessionEndedByUpdate),
-            (Access::Scope(scope), Caller::Token { scopes, .. }) => {
+            (Access::Scope(scope) | Access::ScopeWhileChangingPassword(scope), Caller::Token { scopes, .. }) => {
                 if scopes.contains(scope) {
                     Ok(())
                 } else {

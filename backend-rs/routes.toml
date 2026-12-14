@@ -193,7 +193,7 @@ route = [
   { method = "GET", path = "/api/invite-links/{token}",                                  served = "java", crate = "clubs", role = "api", java = "membership/InviteLinkController" },
   { method = "POST", path = "/api/invite-links/{token}/join",                            served = "java", crate = "clubs", role = "api", java = "membership/InviteLinkController" },
   { method = "GET", path = "/api/link-icons/{host}",                                     served = "rust", crate = "social", role = "api", java = "social/LinkIconController" },
-  { method = "GET", path = "/api/me",                                                    served = "java", crate = "identity", role = "api", java = "identity/MeController" },
+  { method = "GET", path = "/api/me",                                                    served = "rust", crate = "identity", role = "api", java = "identity/MeController" },
   { method = "GET", path = "/api/me/activity-sharing",                                   served = "java", crate = "social", role = "api", java = "social/ActivitySharingController" },
   { method = "PUT", path = "/api/me/activity-sharing",                                   served = "java", crate = "social", role = "api", java = "social/ActivitySharingController" },
   { method = "GET", path = "/api/me/apps",                                               served = "java", crate = "identity", role = "api", java = "identity/OAuthAppController" },

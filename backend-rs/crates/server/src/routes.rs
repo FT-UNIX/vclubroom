@@ -46,6 +46,7 @@ pub fn api() -> ApiRoutes<AppState> {
         .merge(clubs::profiles::routes()) // #597 A: the profile page (its clubs)
         .merge(admin::forty_two_logins::routes()) // #597 A: the 42-logins setting (admins)
         .merge(identity::security_http::routes()) // #597 B1: tokens, the second factor, sign-in methods
+        .merge(identity::me::routes()) // #597 C2: GET /api/me (nginx sends it here with BACKEND_RS_WHOAMI=rust-login)
 }
 
 /// The routes this process serves for its roles: health always (every role has a health check), then `api`'s or
