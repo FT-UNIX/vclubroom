@@ -10,6 +10,7 @@ import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt } from "./scopes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { toastError } from "@/shared/ui/toastError";
+import { dateNow, lisbonDayAfter } from "@/shared/lib/dates";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
 /** What the form holds, kept across the 42 round trip of "Confirm it's you" (SD-2b). */
@@ -27,7 +28,7 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   const [scopes, setScopes] = useState<Set<string>>(new Set(kept?.scopes ?? []));
   const [expiry, setExpiry] = useState<ExpiryChoice>(kept?.expiry ?? "30");
   const [date, setDate] = useState(kept?.date ?? "");
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const tomorrow = lisbonDayAfter(dateNow(), 1);                   // PT-28: tomorrow in Lisbon, not the device's
   const valid = name.trim() !== "" && scopes.size > 0 && (expiry !== "date" || date >= tomorrow);
 
   /** Writing an area implies reading it: ticking write ticks read, unticking read unticks write. */

@@ -161,10 +161,26 @@ export function lisbonNoon(day: string): string {
   return fromLisbonInput(`${day.slice(0, 10)}T12:00`);
 }
 
+/** The Lisbon calendar day `days` after a day key ("2026-12-08" + 1 = "2026-12-09"). */
+export function addLisbonDays(day: string, days: number): string {
+  const [y, m, d] = day.slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
+}
+
 /** The Lisbon day `days` after an instant's ("2026-12-08" + 1 = "2026-12-09"), across DST changes. */
 export function lisbonDayAfter(value: DateInput, days: number): string {
   const [y, m, d] = lisbonDay(value).split("-").map(Number);
   return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * The end of the campus day (CA, U-04): 04:00 in Lisbon. Before 04:00 that's today's 04:00, the night still being
+ * yesterday's; otherwise tomorrow's. A status set "for today" clears then.
+ */
+export function campusDayEnd(now: Date = dateNow()): string {
+  const wall = toLisbonInput(now);                                            // "2026-12-14T02:30"
+  const day = Number(wall.slice(11, 13)) < 4 ? wall.slice(0, 10) : lisbonDayAfter(now, 1);
+  return fromLisbonInput(`${day}T04:00`);
 }
 
 /** Whether an instant falls on today in Lisbon, whatever the device's time zone ("Today" on screen). */

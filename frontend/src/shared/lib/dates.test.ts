@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  formatDate, formatDateTime, formatDayMonth, formatDayMonthYear, formatMonthTitle, formatRelative, formatTime, fromLisbonInput,
+  campusDayEnd, formatDate, formatDateTime, formatDayMonth, formatDayMonthYear, formatMonthTitle, formatRelative, formatTime, fromLisbonInput,
   isLisbonToday, isLisbonTomorrow, lisbonDayEnd, lisbonDayStart, setDateClock, toLisbonInput,
 } from "./dates";
 
@@ -28,6 +28,12 @@ describe("dates (Europe/Lisbon)", () => {
     expect(isLisbonTomorrow("2026-12-15T00:30:00Z")).toBe(true);
     expect(lisbonDayStart("2026-10-20")).toBe("2026-10-19T23:00:00.000Z");             // summer: UTC+1
     expect(lisbonDayEnd("2026-12-08")).toBe("2026-12-08T23:59:59.999Z");
+  });
+
+  it("ends the campus day at 04:00 Lisbon: tonight's, or this morning's while it's still the night (CA)", () => {
+    expect(campusDayEnd(new Date("2026-12-14T18:00:00Z"))).toBe("2026-12-15T04:00:00.000Z");
+    expect(campusDayEnd(new Date("2026-12-15T02:30:00Z"))).toBe("2026-12-15T04:00:00.000Z");
+    expect(campusDayEnd(new Date("2026-07-14T18:00:00Z"))).toBe("2026-07-15T03:00:00.000Z");    // summer: UTC+1
   });
 
   it("shows Lisbon winter time (UTC+0) after the change", () => {
