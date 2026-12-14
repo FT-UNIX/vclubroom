@@ -91,7 +91,7 @@ pub(crate) async fn invited(
     let draft = Draft {
         kind: Type::GroupInvited,
         title: format!(
-            "{} wants to add you back to {}.",
+            "{} wants to add you back to {}", // NT-T8: no full stop
             conversations::name(conn, by).await?,
             group_name(c.title.as_deref())
         ),
