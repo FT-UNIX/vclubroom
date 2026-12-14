@@ -304,6 +304,6 @@ mod tests {
             .unwrap();
         let friend = of(&pool, &mut redis, me, &[away], now).await.unwrap().remove(0);
         assert_eq!(friend.state, State::Busy);
-        assert_eq!(friend.busy_until.map(|t| t.unix_timestamp()), Some(friday.unix_timestamp()));
+        assert_eq!(friend.busy_until.map(time::OffsetDateTime::unix_timestamp), Some(friday.unix_timestamp()));
     }
 }
