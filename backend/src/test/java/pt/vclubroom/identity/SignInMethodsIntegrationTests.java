@@ -116,6 +116,23 @@ class SignInMethodsIntegrationTests {
             .andExpect(jsonPath("$.code").value("LAST_SIGN_IN_METHOD"));
     }
 
+    /** #1188 (SD-1): a first password logs other browsers out, unless the person keeps them. */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void aFirstPasswordLogsOtherDevicesOutUnlessKept() throws Exception {
+        for (boolean keep : new boolean[] {false, true}) {
+            UUID me = users.save(User.registerFromFortyTwo(profile(System.nanoTime(), "stu-" + TestRequests.suffix()), Instant.now(), false)).id();
+            org.springframework.session.Session other = sessions.createSession();       // a forgotten iMac
+            other.setAttribute(org.springframework.session.FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, me.toString());
+            sessions.save(other);
+            mvc.perform(put("/api/me/sign-in-methods/password").with(user(me, false)).with(xsrf(mvc)).cookie(signedInNow())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"newPassword\":\"brand-new-pass-1\"" + (keep ? ",\"logOutOtherDevices\":false" : "") + "}"))
+                .andExpect(status().isOk());
+            org.assertj.core.api.Assertions.assertThat(sessions.findById(other.getId()) != null).as("kept: " + keep).isEqualTo(keep);
+        }
+    }
+
     @Autowired
     @SuppressWarnings("rawtypes")
     org.springframework.session.SessionRepository sessions;

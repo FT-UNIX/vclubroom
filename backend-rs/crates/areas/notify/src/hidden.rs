@@ -229,7 +229,8 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::CommunityContentRemoved
         | Type::CommunityRulesUpdated
         | Type::GroupInvited
-        | Type::GroupRemoved => Said::Keep,
+        | Type::GroupRemoved
+        | Type::FortyTwoAppRejected => Said::Keep, // #1363: an admin notice, never pushed
     })
 }
 

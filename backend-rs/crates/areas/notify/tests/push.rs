@@ -208,20 +208,21 @@ async fn a_moved_browser_drops_waiting_pushes_and_stale_ones_are_pruned() {
     assert!(queued(&pool, phone).await.is_empty(), "Ana's waiting push isn't sent to Rui's browser");
 
     let (stale, _) = device(&pool, ana, None).await;
-    sqlx::query("UPDATE notification.push_subscriptions SET refreshed_at = $2 WHERE id = $1")
+    sqlx::query("UPDATE notification.push_subscriptions SET seen_at = $2 WHERE id = $1")
         .bind(stale)
-        .bind(NOW - time::Duration::days(20))
+        .bind(later - time::Duration::days(20))
         .execute(&pool)
         .await
         .unwrap();
-    assert!(push::prune_stale(&pool, NOW).await.unwrap() >= 1); // only rows aged on purpose are that old
+    let (sender, _) = Sender::memory();
+    push::send_due(&pool, &sender, &vapid(), later).await.unwrap(); // #1423: a web device not seen for 14 days goes
     let left = |id: Uuid| {
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM notification.push_subscriptions WHERE id = $1")
             .bind(id)
             .fetch_one(&pool)
     };
-    assert_eq!(left(stale).await.unwrap(), 0, "not refreshed for 20 days");
-    assert_eq!(left(phone).await.unwrap(), 1, "refreshed lately");
+    assert_eq!(left(stale).await.unwrap(), 0, "not seen for 20 days");
+    assert_eq!(left(phone).await.unwrap(), 1, "seen lately (the move re-sent it)");
 }
 
 #[tokio::test]
@@ -538,6 +539,90 @@ async fn signing_out_stops_that_browser_s_pushes() {
     assert_eq!(left, vec![two]);
     let all = SignedOut { user_id: ana, session_hash: None, kept_session_hash: None };
     assert_eq!(push::signed_out(&pool, &all).await.unwrap(), 1);
+}
+
+/// #1423: a browser not seen for a session's length (its session ended) gets no pushes, and the sender drops it; seen
+/// again (the page re-sends its subscription after signing in), it follows the new session.
+#[tokio::test]
+async fn a_browser_whose_session_ended_gets_no_pushes() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-stale-ana").await;
+    let then = NOW - push::STALE_AFTER - time::Duration::hours(1);
+    let endpoint = format!("https://fcm.googleapis.com/fcm/send/{}", Uuid::now_v7());
+    let mut c = pool.acquire().await.unwrap();
+    let old = push::subscribe(&mut c, ana, Some("old"), &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
+    // Queued while it was still seen (stale only afterwards, so another test's sender can't drop it first).
+    sqlx::query("INSERT INTO notification.push_deliveries (id, subscription_id, payload, next_attempt_at, created_at) VALUES ($1, $2, '{}', $3, $3)")
+        .bind(Uuid::now_v7())
+        .bind(old.id)
+        .bind(NOW)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE notification.push_subscriptions SET seen_at = $2 WHERE id = $1")
+        .bind(old.id)
+        .bind(then)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (fresh, _) = device(&pool, ana, Some("new")).await;
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW)
+        .await
+        .unwrap();
+    assert!(queued(&pool, old.id).await.iter().all(|p| p.get("title").is_none()), "nothing new for the stale browser");
+    assert_eq!(queued(&pool, fresh).await.len(), 1);
+
+    // What was queued before: the sender deletes the subscription instead of sending.
+    let (sender, memory) = Sender::memory();
+    send_for(&pool, &sender, &[old.id], NOW).await;
+    assert!(memory.lock().unwrap().sent.iter().all(|(url, _, _)| *url != endpoint), "never sent to it");
+    let left: Vec<Uuid> = push::list(&mut c, ana, None).await.unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(left, vec![fresh]);
+
+    // Signed in again: the re-sent subscription is seen now and belongs to the new session.
+    let back = push::subscribe(&mut c, ana, Some("newer"), &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
+    let mine: Vec<_> = push::list(&mut c, ana, Some("newer")).await.unwrap();
+    assert!(mine.iter().any(|d| d.id == back.id && d.this_device));
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-stale-{}", Uuid::now_v7()), &[ana]), NOW)
+        .await
+        .unwrap();
+    assert_eq!(queued(&pool, back.id).await.len(), 1);
+}
+
+/// #1423: a browser that loads Clubroom on day 13 is seen again, so it still gets pushes past the first 14 days.
+#[tokio::test]
+async fn a_browser_seen_again_keeps_its_pushes() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-seen-ana").await;
+    let endpoint = format!("https://fcm.googleapis.com/fcm/send/{}", Uuid::now_v7());
+    let mut c = pool.acquire().await.unwrap();
+    let day = time::Duration::days(1);
+    let first =
+        push::subscribe(&mut c, ana, Some("s"), &subscription(&endpoint), None, NOW - 13 * day).await.unwrap().unwrap();
+    let again = push::subscribe(&mut c, ana, Some("s"), &subscription(&endpoint), None, NOW).await.unwrap().unwrap();
+    assert_eq!(again.id, first.id, "the same subscription, seen again");
+    let later = NOW + 2 * day; // 15 days after the first time
+    dispatch::handle(&pool, &tell(Type::NewComment, &format!("push-seen-{}", Uuid::now_v7()), &[ana]), later)
+        .await
+        .unwrap();
+    assert_eq!(queued(&pool, first.id).await.len(), 1);
+    let (sender, _) = Sender::memory();
+    send_for(&pool, &sender, &[first.id], later).await;
+    let left: Vec<Uuid> = push::list(&mut c, ana, None).await.unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(left, vec![first.id], "not dropped");
+}
+
+/// #1423: [`push::STALE_AFTER`] is the session timeout.
+#[test]
+fn stale_after_is_the_session_timeout() {
+    let yml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../backend/src/main/resources/application.yml"
+    ))
+    .unwrap();
+    let session = yml.split("\n  session:\n").nth(1).expect("spring.session");
+    let timeout = session.lines().find_map(|l| l.trim().strip_prefix("timeout: ")).expect("spring.session.timeout");
+    assert_eq!(timeout, format!("{}d", push::STALE_AFTER.whole_days()));
 }
 
 #[tokio::test]

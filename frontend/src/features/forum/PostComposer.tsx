@@ -1,31 +1,34 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { MediaPicker } from "@/features/media";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreatePost } from "./api";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
+import { toastError } from "@/shared/ui/toastError";
+import { useHoldsUnsentFiles } from "@/shared/lib/useAppUpdate";
+import { useDraftText } from "@/shared/chat/placeDrafts";
 
 /** Write a post: Markdown text and/or attachments; publishing waits until every upload is done. */
 export function PostComposer({ channelId }: { channelId: string }) {
   const create = useCreatePost(channelId);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useDraftText(`post.${channelId}`);          // FUB-1: kept across a reload, per person
   const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [mediaIds, setMediaIds] = useState<string[]>([]);
+  useHoldsUnsentFiles(mediaIds.length > 0);                         // UP-1: the update bar warns
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after publishing
 
   const empty = !body.trim() && mediaIds.length === 0;
 
   function publish() {
-    create.mutate({ body, mediaIds }, {
+    create.mutate({ body, mediaIds, draft: `post.${channelId}` }, {
       onSuccess: () => {
         setBody("");
         setMediaIds([]);
         setPickerKey((k) => k + 1);
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "post"),
     });
   }
 

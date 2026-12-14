@@ -37,7 +37,7 @@ function preferences(changes: Record<string, { inApp: boolean; email: boolean }>
 function renderForm({ admin = false, stored = {} as Record<string, { inApp: boolean; email: boolean }>, refuse = false } = {}) {
   const saved = { ...stored };
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
-    data: path === "/api/me" ? { id: "u1", login: "erin", admin } : preferences(saved),
+    data: path === "/api/me" ? { id: "u1", login: "erin", admin } : path === "/api/me/push-subscriptions" ? [] : preferences(saved),
   })) as never);
   vi.mocked(api.PUT).mockImplementation(((_path: string, { body }: { body: { type: string; inApp: boolean; email: boolean }[] }) => {
     if (refuse) return Promise.reject(new Error("Something went wrong"));
@@ -63,7 +63,7 @@ afterEach(() => {
 describe("PreferencesForm", () => {
   it("switches a whole area at once, and says when only some are on (E34-S05)", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
-      data: path === "/api/me" ? { id: "u1", login: "erin" } : preferences(),
+      data: path === "/api/me" ? { id: "u1", login: "erin" } : path === "/api/me/push-subscriptions" ? [] : preferences(),
     })) as never);
     vi.mocked(api.PUT).mockImplementation((() => Promise.resolve({ data: preferences() })) as never);
     render(<QueryClientProvider client={new QueryClient()}><PreferencesForm /></QueryClientProvider>);
@@ -103,6 +103,7 @@ describe("PreferencesForm", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-preferences",
       { body: [{ type: "NEW_POST", inApp: true, email: true }] }));
     expect(await screen.findByText("Changed")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Saved.");                  // PU-4: said politely
   });
 
   it("puts a switch back when the server refuses", async () => {
@@ -111,8 +112,27 @@ describe("PreferencesForm", () => {
 
     const inApp = await toggle("Comments on my posts: in-app");
     fireEvent.click(inApp);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't save your preferences. Try again.", expect.anything()));
     expect(inApp.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("has a Push column: a switch where a type can push, \"Email only\" where it can't (PU-3, PU-4)", async () => {
+    const rows = preferences().map((p) => ({ ...p, pushable: p.type !== "REPORT_HANDLED", push: p.type === "NEW_DIRECT_MESSAGE", defaultPush: p.type === "NEW_DIRECT_MESSAGE" }));
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/me" ? { id: "u1", login: "erin" } : path === "/api/me/push-subscriptions" ? [] : rows,
+    })) as never);
+    vi.mocked(api.PUT).mockImplementation((() => Promise.resolve({})) as never);
+    render(<QueryClientProvider client={new QueryClient()}><PreferencesForm /></QueryClientProvider>);
+    await expandAll();
+
+    expect((await toggle("Messages: push")).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByText("Applies once a device has push on.").length).toBeGreaterThan(0);   // no device yet
+    expect(screen.getByText("Default: in-app and push")).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "A report I made is dealt with: push" })).toBeNull();
+    expect(screen.getAllByText("Email only").length).toBe(1);
+    fireEvent.click(screen.getByRole("switch", { name: "New posts in my clubs: push" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-preferences",
+      { body: [{ type: "NEW_POST", inApp: true, email: false, push: true }] }));
   });
 
   it("restores the defaults of what was changed; admins see their own types", async () => {

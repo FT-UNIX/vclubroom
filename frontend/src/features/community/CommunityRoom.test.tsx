@@ -14,6 +14,7 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
 vi.mock("@/features/profiles", () => ({
   useBlocks: () => ({ data: [{ person: { id: "pest" } }] }),
+  useBlockedIds: () => new Set(["pest"]),                       // ChatThread hides blocked people from the announcer
   BlockedContent: ({ children }: { children: ReactNode }) => children,
 }));
 const live: { destination: string | null; handler: ((e: RealtimeEnvelope<unknown>) => void) | null } = { destination: null, handler: null };
@@ -43,7 +44,7 @@ describe("CommunityRoom (E32-S02)", () => {
     vi.mocked(api.DELETE).mockResolvedValue({} as never);
     renderRoom();
 
-    const log = await screen.findByRole("log", { name: "Help room" });
+    const log = (await screen.findAllByLabelText("Help room"))[0]!;
     expect(await within(log).findByText("Hi all")).toBeTruthy();
     expect(live.destination).toBe("/topic/community/t1/messages");
 
@@ -80,7 +81,7 @@ describe("CommunityRoom (E32-S02)", () => {
         { id: 1, author: author("ana", "Ana"), body: "Hi all", createdAt: "2026-12-03T10:00:00Z" },
       ], nextBefore: null } } as never);
       renderRoom();
-      const log = await screen.findByRole("log", { name: "Help room" });
+      const log = (await screen.findAllByLabelText("Help room"))[0]!;
       expect(await within(log).findByText("Hi all")).toBeTruthy();
 
       act(() => {

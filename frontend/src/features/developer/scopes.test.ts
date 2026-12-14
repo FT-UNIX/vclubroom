@@ -17,17 +17,17 @@ describe("token scopes and expiry", () => {
   });
 
   it("describes a first-party platform's sign-in scope (E28-S03)", () => {
-    expect(describeScope("uc-os:connect")?.area).toBe("Sign-in");
-    expect(describeScopes(["uc-os:connect", "forum:read"])).toBe("Forum: read · Sign-in: know who you are");
+    expect(describeScope("uc-os:connect")?.area).toBe("Log in with Clubroom");
+    expect(describeScopes(["uc-os:connect", "forum:read"])).toBe("Forum: read · Log in with Clubroom: know who you are");
   });
 
   it("describes any app's sign-in once, also next to a first-party one (E31-S01)", () => {
-    expect(describeScopes(["openid", "forum:read"])).toBe("Forum: read · Sign-in: know who you are");
-    expect(describeScopes(["openid", "uc-os:connect"])).toBe("Sign-in: know who you are");
+    expect(describeScopes(["openid", "forum:read"])).toBe("Forum: read · Log in with Clubroom: know who you are");
+    expect(describeScopes(["openid", "uc-os:connect"])).toBe("Log in with Clubroom: know who you are");
   });
 
   it("describes the clubs and roles scope (E31-S02)", () => {
     expect(describeScope("clubs:roles")?.area).toBe("Your clubs");
-    expect(describeScopes(["openid", "clubs:roles"])).toBe("Sign-in: know who you are · Your clubs: know your roles");
+    expect(describeScopes(["openid", "clubs:roles"])).toBe("Log in with Clubroom: know who you are · Your clubs: know your roles");
   });
 });
