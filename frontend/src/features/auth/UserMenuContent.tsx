@@ -20,6 +20,7 @@ import { confirmed } from "@/shared/lib/confirmIdentity";
 import { ConfirmCancelled } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
 import { api } from "@/shared/api/client";
+import { hasPushHere } from "@/shared/lib/forgetPushDevice";
 
 /**
  * Avatar in the top bar: My profile, Settings, Help & feedback, Admin (admins only), Install app (when offered), Log out.
@@ -53,13 +54,24 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
   const phone = !useMediaQuery("(min-width: 64rem)");
   const [choosing, setChoosing] = useState(false);
   const [others, setOthers] = useState(0);
+  const [pushHere, setPushHere] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   async function onLogout() {
-    const sessions = await api.GET("/api/me/sessions").then((r) => r.data ?? [], () => []);   // not countable: just Log out
+    // LC-2: at most about 1 s to count the other devices, so the tap never looks dead; not countable: none known
+    const sessions = await Promise.race([
+      api.GET("/api/me/sessions").then((r) => r.data ?? [], () => []),
+      new Promise<[]>((resolve) => setTimeout(() => resolve([]), 1000)),
+    ]);
     const count = sessions.filter((session) => !session.current).length;
     setOthers(count);
+    if (phone) setPushHere(await hasPushHere());
     if (phone || count > 0) setChoosing(true);
     else void logOutHere();
+  }
+  // LC-1: the menu item that opened it is gone, so focus goes back to the account menu's button (F378-5)
+  function closeChoice() {
+    setChoosing(false);
+    window.setTimeout(() => document.querySelector<HTMLElement>("[data-account-menu]")?.focus(), 0);
   }
   async function logOutEverywhere() {
     setLoggingOut(true);
@@ -76,7 +88,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
 
   return (
     <>
-    <LogoutChoice open={choosing} phone={phone} others={others} busy={loggingOut} onClose={() => setChoosing(false)}
+    <LogoutChoice open={choosing} phone={phone} others={others} pushHere={pushHere} busy={loggingOut} onClose={closeChoice}
                   onLogOut={() => void logOutHere()} onEverywhere={() => void logOutEverywhere()} />
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger

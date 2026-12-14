@@ -7,11 +7,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
  * stray tap costs a 42 login and two-factor); from 1024 px it asks only when other devices are logged in, offering to
  * log them out too.
  */
-export function LogoutChoice({ open, phone, others, busy, onClose, onLogOut, onEverywhere }: {
+export function LogoutChoice({ open, phone, others, pushHere = false, busy, onClose, onLogOut, onEverywhere }: {
   open: boolean;
   phone: boolean;
   /** The other devices logged in; 0 when none, or when they couldn't be counted. */
   others: number;
+  /** LC-3: this phone gets push, which logging out stops. */
+  pushHere?: boolean;
   busy: boolean;
   onClose: () => void;
   onLogOut: () => void;
@@ -30,7 +32,7 @@ export function LogoutChoice({ open, phone, others, busy, onClose, onLogOut, onE
   if (phone) {
     return (
       <BottomSheet open={open} onOpenChange={(next) => { if (!next) onClose(); }} title="Log out" data-logout-sheet="">
-        <p className="px-5 pb-3 text-sm">{line}</p>
+        <p className="px-5 pb-3 text-sm">{line}{pushHere && " Notifications to this phone stop."}</p>
         <div className="flex flex-col gap-2 px-5 pb-5 [&>button]:min-h-12">{buttons}</div>
       </BottomSheet>
     );

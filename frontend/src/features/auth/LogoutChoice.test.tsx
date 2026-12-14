@@ -56,5 +56,14 @@ describe("Log out (SD-1, UXM-26, #1188)", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(logout).not.toHaveBeenCalled();
+    // LC-1: focus goes back to the account menu, never the body
+    await waitFor(() => expect(document.activeElement?.hasAttribute("data-account-menu")).toBe(true));
+  });
+
+  it("doesn't wait more than about 1 s for the count (LC-2)", async () => {
+    renderMenu(0, true);
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me/sessions" ? new Promise(() => {}) : Promise.resolve({ data: { mode: "AUTO" } })) as never);
+    await pressLogOut();
+    await waitFor(() => expect(logout).toHaveBeenCalled(), { timeout: 2500 });   // unknown count on a laptop: logs out
   });
 });
