@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { MonitorSmartphoneIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -26,9 +27,19 @@ export function SessionsCard() {
     queryFn: async () => (await api.GET("/api/me/sessions")).data ?? [],
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
+  // DS-1 (#1573): after a row's Log out, focus goes to the next row's, or to Log out other devices after the last one
+  const focusNext = useRef<string | null>(null);
+  const othersButton = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const logOutOne = useMutation({
     mutationFn: async (id: string) => { await api.DELETE("/api/me/sessions/{sessionId}", { params: { path: { sessionId: id } } }); },
-    onSuccess: () => toast.success("That device is logged out."),
+    onSuccess: (_done, id) => {
+      const rows = (sessions ?? []).filter((session) => !session.current);
+      const at = rows.findIndex((session) => session.id === id);
+      focusNext.current = rows[at + 1]?.id ?? "others";
+      const device = rows[at]?.device;
+      toast.success(device ? `Logged out ${device}.` : "That device is logged out.");       // said politely
+    },
     onError: (error) => toastError(error, "log out that device"),                             // F369-5
     onSettled: refresh,
   });
@@ -40,6 +51,16 @@ export function SessionsCard() {
     onSettled: refresh,
   });
 
+  useEffect(() => {
+    const next = focusNext.current;
+    if (!next || !sessions) return;
+    if (sessions.some((session) => session.id === focusNext.current) || next === "others") {
+      focusNext.current = null;
+      const row = next === "others" ? null : document.querySelector<HTMLElement>(`[data-session-logout="${next}"]`);
+      (row ?? othersButton.current ?? list.current)?.focus();
+    }
+  }, [sessions]);
+
   if (isPending) return <Skeleton className="h-24" />;
   // WQ-2: a failed load isn't an empty list, and must not hide "Log out other devices"
   if (isError && !sessions) return <ErrorState compact what="your sessions" onRetry={() => void refetch()} retrying={isRefetching} />;
@@ -47,14 +68,14 @@ export function SessionsCard() {
   return (
     <div className="space-y-3">
       <ConfirmResumeNote form="log-out-others" />
-      <ul aria-label="Your sessions" className="divide-y rounded-xl border">
+      <ul ref={list} tabIndex={-1} aria-label="Your sessions" className="divide-y rounded-xl border">
         {(sessions ?? []).map((session) => (
           <SessionRow key={session.id} session={session} busy={logOutOne.isPending && logOutOne.variables === session.id}
                       onLogOut={() => logOutOne.mutate(session.id)} />
         ))}
       </ul>
       {others.length > 0 && (
-        <Button variant="outline" busy={logOutOthers.isPending} onClick={() => logOutOthers.mutate()}>
+        <Button ref={othersButton} variant="outline" busy={logOutOthers.isPending} onClick={() => logOutOthers.mutate()}>
           {logOutOthers.isPending ? "Logging out…" : "Log out other devices"}
         </Button>
       )}
@@ -73,8 +94,8 @@ function SessionRow({ session, busy, onLogOut }: { session: Session; busy: boole
         {session.current && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold">This device</span>}
       </p>
       {!session.current && (
-        <Button variant="ghost" size="sm" aria-disabled={busy || undefined} aria-label={`Log out ${session.device}`}
-                onClick={() => { if (!busy) onLogOut(); }}>Log out</Button>
+        <Button variant="ghost" size="sm" busy={busy} aria-label={`Log out ${session.device}`} data-session-logout={session.id}
+                onClick={onLogOut}>Log out</Button>
       )}
     </li>
   );
