@@ -137,7 +137,7 @@ function AddEmojiForm({ clubId, owner }: { clubId: string | null; owner: string 
       mediaId = await uploadMedia(prepared.file, "EMOJI");
       posterId = prepared.poster ? await uploadMedia(prepared.poster, "EMOJI") : undefined;
     } catch {
-      setProblem("Upload failed. Try again.");
+      setProblem("Couldn't upload the picture. Try again.");
       setBusy(false);
       return;
     }

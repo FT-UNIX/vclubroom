@@ -86,7 +86,7 @@ describe("EmojiSettings (E39-S01)", () => {
 
     vi.mocked(uploadMedia).mockRejectedValueOnce(new Error("Upload failed (403)"));
     fireEvent.click(screen.getByRole("button", { name: "Add emoji" }));
-    expect(await screen.findByText("Upload failed. Try again.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't upload the picture. Try again.")).toBeTruthy();
 
     vi.mocked(uploadMedia).mockResolvedValue("m1");
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "EMOJI_NAME_TAKEN", detail: "raw" } as never));
