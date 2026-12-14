@@ -45,6 +45,7 @@ public enum NotificationType {
     NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
     DIRECT_MESSAGE_MENTION(true, false),        // E38-S03: someone mentioned you in a group conversation (mutable on its own)
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
+    COMMUNITY_CONTENT_RESTORED(true, false),    // #1080 (MO-14): an admin restored it (posts by Rust, room messages here)
     COMMUNITY_RULES_UPDATED(true, false),       // E42-S10: an admin published new community rules and told everyone
     COMMUNITY_REPLY(true, false),               // #1096 (CO-2): someone replied to or quoted your Community post (sent by Rust)
     COMMUNITY_REPOST(false, false),             // #1096: someone reposted it (off until chosen; sent by Rust)
@@ -79,7 +80,7 @@ public enum NotificationType {
             case GOAL_DUE_SOON -> Group.GOALS;
             case FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, COMMUNITY_RULES_UPDATED, COMMUNITY_REPLY, COMMUNITY_REPOST ->
                 Group.PEOPLE;
-            case REPORT_RECEIVED, REPORT_HANDLED, COMMUNITY_CONTENT_REMOVED -> Group.MODERATION;   // NS-1
+            case REPORT_RECEIVED, REPORT_HANDLED, COMMUNITY_CONTENT_REMOVED, COMMUNITY_CONTENT_RESTORED -> Group.MODERATION;   // NS-1
             case CLUB_CREATION_SUBMITTED, CLUB_REVIVAL_REQUESTED, TWO_FACTOR_LOCKOUTS,
                  FORTY_TWO_APP_REJECTED, ADMIN_RIGHTS_CHANGED -> Group.ADMIN;   // #1363: about Clubroom itself; R9A-10/11
             default -> Group.ACCOUNT;      // support, tokens, sign-in and profile notices

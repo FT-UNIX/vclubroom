@@ -210,11 +210,11 @@ async fn community_posts(
         let r = sqlx::query!(
             r#"WITH gone AS (
                    SELECT id, media_ids FROM community.posts
-                   WHERE (deleted_at < $1 OR hidden_at < $3) AND (body <> '' OR cardinality(media_ids) > 0)
+                   WHERE (deleted_at < $1 OR hidden_at < $3) AND (body <> '' OR cardinality(media_ids) > 0 OR hidden_reason IS NOT NULL OR hidden_note IS NOT NULL)
                      AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'COMMUNITY_POST' AND r.target_id = posts.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
-                   UPDATE community.posts p SET body = '', media_ids = '{}' FROM gone WHERE p.id = gone.id RETURNING p.id)
+                   UPDATE community.posts p SET body = '', media_ids = '{}', hidden_reason = NULL, hidden_note = NULL FROM gone WHERE p.id = gone.id RETURNING p.id)
                SELECT (SELECT count(*) FROM blanked) AS "rows!",
                       coalesce((SELECT array_agg(f) FROM gone, unnest(gone.media_ids) f), '{}') AS "files!: Vec<Uuid>""#,
             cutoff,
@@ -243,11 +243,11 @@ async fn community_rooms(
         let r = sqlx::query!(
             r#"WITH gone AS (
                    SELECT id, media_ids FROM community.room_messages
-                   WHERE (deleted_at < $1 OR hidden_at < $3) AND (body <> '' OR cardinality(media_ids) > 0)
+                   WHERE (deleted_at < $1 OR hidden_at < $3) AND (body <> '' OR cardinality(media_ids) > 0 OR hidden_reason IS NOT NULL OR hidden_note IS NOT NULL)
                      AND NOT EXISTS (SELECT 1 FROM report.reports r WHERE r.status = 'OPEN' AND r.target_type = 'ROOM_MESSAGE' AND r.target_id = room_messages.id::text)
                    ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED),
                blanked AS (
-                   UPDATE community.room_messages m SET body = '', media_ids = '{}' FROM gone WHERE m.id = gone.id
+                   UPDATE community.room_messages m SET body = '', media_ids = '{}', hidden_reason = NULL, hidden_note = NULL FROM gone WHERE m.id = gone.id
                    RETURNING m.id)
                SELECT (SELECT count(*) FROM blanked) AS "rows!",
                       coalesce((SELECT array_agg(f) FROM gone, unnest(gone.media_ids) f), '{}') AS "files!: Vec<Uuid>""#,
