@@ -98,8 +98,13 @@ class AdminUserIntegrationTests {
         UUID rui = UUID.fromString(account("rui-" + TestRequests.suffix(), "temporary-123"));
         change(rui.toString(), "{\"platformRole\":\"ADMIN\",\"reason\":\"Helps run Clubroom\"}").andExpect(status().isOk());
         var actor = new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true);
+        String login = jdbc.queryForObject("select login from identity.users where id = ?", String.class, rui);
+        org.assertj.core.api.Assertions.assertThat(accounts.list(login, 0, 20).items().getFirst().onlyAdmin())
+            .as("#1525 (AC-10): other admins exist").isFalse();
         tx.executeWithoutResult(status -> {
             jdbc.update("update identity.users set status = 'DISABLED' where platform_role = 'ADMIN' and id <> ?", rui);
+            org.assertj.core.api.Assertions.assertThat(accounts.list(login, 0, 20).items().getFirst().onlyAdmin())
+                .as("#1525 (AC-10): the console knows before anyone presses").isTrue();
             for (var attempt : List.<Runnable>of(
                 () -> accounts.update(actor, rui, pt.vclubroom.identity.api.PlatformRole.USER, null),
                 () -> accounts.update(actor, rui, null, pt.vclubroom.identity.domain.UserStatus.DISABLED))) {

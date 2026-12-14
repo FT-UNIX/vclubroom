@@ -7,6 +7,8 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import { useCalendarFeed, useNewCalendarFeed, useTurnOffCalendarFeed } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "@/features/auth";
@@ -17,7 +19,8 @@ import { copyText } from "@/shared/lib/copyText";
  * my clubs' events. The link is shown once, right after it is made; a new one replaces it, and turning it off ends it.
  */
 export function CalendarFeedPanel() {
-  const { data: feed } = useCalendarFeed();
+  const feedQuery = useCalendarFeed();
+  const { data: feed } = feedQuery;
   const create = useNewCalendarFeed();
   const turnOff = useTurnOffCalendarFeed();
   const [url, setUrl] = useState<string | null>(null);
@@ -30,6 +33,12 @@ export function CalendarFeedPanel() {
     const made = await create.mutateAsync();
     setUrl(made.url ?? null);
   }
+
+  // LS-4 (#1573): Make a link replaces a link calendar apps already use, so it's offered only after a loaded "no link",
+  // never while loading or after a failed load
+  if (feedQuery.isPending) return <Skeleton className="h-24" aria-hidden="true" />;
+  const failed = failedLoad(feedQuery, "your calendar link", { compact: true });
+  if (failed) return failed;
 
   return (
     <div className="space-y-3 text-sm">
@@ -60,7 +69,7 @@ export function CalendarFeedPanel() {
       <ConfirmResumeNote form="calendar-link" />
       <div className="flex flex-wrap gap-2">
         {!active && !url && (
-          <Button disabled={create.isPending} onClick={() => void makeLink().catch((e: unknown) => toastError(e, "make the link"))}>
+          <Button busy={create.isPending} onClick={() => void makeLink().catch((e: unknown) => toastError(e, "make the link"))}>
             <CalendarPlusIcon aria-hidden="true" /> Get my calendar link
           </Button>
         )}

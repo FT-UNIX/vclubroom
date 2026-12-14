@@ -15,9 +15,9 @@ const users = [
   { id: "u-sam", login: "sam", displayName: "Sam Student", provider: "FORTY_TWO", role: "USER", status: "DISABLED", createdAt: "2026-10-03T10:00:00Z", lastLoginAt: "2026-10-20T10:00:00Z" },
 ];
 
-function renderPage() {
+function renderPage(list: object[] = users) {
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
-    data: path === "/api/me" ? { id: "u-me", login: "admin", admin: true } : { items: users, page: 0, size: 50, totalElements: 3 },
+    data: path === "/api/me" ? { id: "u-me", login: "admin", admin: true } : { items: list, page: 0, size: 50, totalElements: list.length },
   })) as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { ...users[1], id: "u-new", login: "omar", displayName: "Omar" } } as never);
   vi.mocked(api.PATCH).mockResolvedValue({ data: users[1] } as never);
@@ -42,6 +42,31 @@ describe("UsersPage", () => {
     expect(within(await row("Sam Student")).getByText("42")).toBeTruthy();
     expect(within(await row("Sam Student")).getByText("Disabled")).toBeTruthy();
     expect(within(await row("Sam Student")).queryByRole("button", { name: /Reset password/ })).toBeNull();   // a 42 account
+    expect(within(me).getByText("Another admin changes your own role or status.")).toBeTruthy();       // AJ-1
+  });
+
+  it("offers no password or two-factor reset on another admin, and says why once (AJ-1, #1525)", async () => {
+    const rui = { id: "u-rui", login: "rui", displayName: "Rui Costa", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-04T10:00:00Z", twoFactorEnabled: true };
+    renderPage([...users, rui]);
+    const other = await row("Rui Costa");
+    expect(within(other).queryByRole("button", { name: /Reset password/ })).toBeNull();
+    expect(within(other).queryByRole("button", { name: "Reset second factor" })).toBeNull();
+    expect(within(other).queryByRole("button", { name: "Restore access" })).toBeNull();
+    expect(screen.getAllByText("Admins' passwords and two-factor are reset by Clubroom's owner, outside the console.")).toHaveLength(1);
+    expect(within(await row("Nina Partner")).getByRole("button", { name: /Reset password/ })).toBeTruthy();   // not an admin
+  });
+
+  it("says before any press that the only admin can't stop being one, with Remove admin aria-disabled (#1525)", async () => {
+    const rui = { id: "u-rui", login: "rui", displayName: "Rui Costa", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-04T10:00:00Z", twoFactorEnabled: true, onlyAdmin: true };
+    renderPage([users[1], rui]);
+    fireEvent.click(within(await row("Rui Costa")).getByRole("button", { name: "Remove admin" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Rui is Clubroom's only admin. Make someone else an admin first.")).toBeTruthy();
+    const confirm = within(dialog).getByRole("button", { name: "Remove admin" });
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.change(within(dialog).getByLabelText(/^Reason/), { target: { value: "Leaving the team" } });
+    fireEvent.click(confirm);
+    expect(api.PATCH).not.toHaveBeenCalled();
   });
 
   it("makes an admin, disables and enables an account, each after a confirm with a reason (#1251)", async () => {

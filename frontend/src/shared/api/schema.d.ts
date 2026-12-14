@@ -4533,10 +4533,20 @@ export interface components {
             login?: string;
             displayName?: string;
             avatarUrl?: string;
-            /** Format: uuid */
-            blockedBy?: string;
+            /** @description #1142 (hand-written until the backend's snapshot): who blocked them; null once they left the club */
+            blockedBy?: components["schemas"]["BlockedBy"] | null;
             /** Format: date-time */
             blockedAt?: string;
+            /** @description Why, as the blocker wrote it */
+            reason?: string | null;
+            /** @description False exactly where unblocking would be BLOCK_OUTRANKED */
+            canUnblock?: boolean;
+        };
+        BlockedBy: {
+            /** Format: uuid */
+            userId?: string;
+            name?: string;
+            role?: string;
         };
         ArchivePreview: {
             members?: number;
@@ -5800,6 +5810,8 @@ export interface components {
             reason?: string;
         };
         AdminUserView: {
+            /** @description #1525 (hand-written until the backend's snapshot): the only active admin, who can't stop being one */
+            onlyAdmin?: boolean;
             handle?: string;
             /** @enum {string} */
             fortyTwoLoginVisibility?: "SHOWN" | "HIDDEN";

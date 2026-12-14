@@ -212,6 +212,9 @@
           "mergedIntoHandle" : {
             "type" : "string"
           },
+          "onlyAdmin" : {
+            "type" : "boolean"
+          },
           "provider" : {
             "enum" : [ "FORTY_TWO", "LOCAL" ],
             "type" : "string"
