@@ -126,8 +126,8 @@ pub struct Wanted {
     pub emoji: Option<String>,
     pub expires_at: Option<OffsetDateTime>,
     pub busy_until: Option<OffsetDateTime>,
-    /// How long Busy lasts: `UNTIL_4AM` (the default), `1H`, `4H` or `UNTIL_TURNED_OFF`. Without it, `busy_until`
-    /// says when, and without that too, until 4 a.m.
+    /// How long Busy lasts: `UNTIL_4AM` (the default), `1H`, `4H`, `TOMORROW_18` or `UNTIL_TURNED_OFF`. Without it,
+    /// `busy_until` says when; without that too, a Busy already on keeps its end (#1575), and a new one ends at 4 a.m.
     pub duration: Option<String>,
 }
 
@@ -147,9 +147,10 @@ impl Refusal {
             Self::ModeInvalid => ("STATUS_MODE_INVALID", "Choose online, busy or invisible."),
             Self::TextTooLong => ("STATUS_TEXT_TOO_LONG", "A status has up to 80 characters."),
             Self::EmojiInvalid => ("STATUS_EMOJI_INVALID", "Pick one emoji."),
-            Self::BusyDurationInvalid => {
-                ("BUSY_DURATION_INVALID", "Choose until 4 a.m., 1 hour, 4 hours or until you turn it off.")
-            }
+            Self::BusyDurationInvalid => (
+                "BUSY_DURATION_INVALID",
+                "Choose For 1 hour, For 4 hours, Until 04:00, Until tomorrow at 18:00 or Until I turn it off.",
+            ),
         }
     }
 }
@@ -158,7 +159,9 @@ impl Refusal {
 pub const MAX_TEXT: usize = 80;
 
 /// What to store for a request, or why not. Checks in Java's order: the mode, the text, the emoji, Busy's duration.
-pub fn decide(wanted: &Wanted, now: OffsetDateTime) -> Result<Status, Refusal> {
+///
+/// `current`: what's stored now, so saving Busy again with no duration and no end keeps the end it has (#1575).
+pub fn decide(wanted: &Wanted, current: Option<&Status>, now: OffsetDateTime) -> Result<Status, Refusal> {
     let mode = match wanted.mode.as_deref() {
         None => Mode::Auto,
         Some(name) => Mode::parse(name).ok_or(Refusal::ModeInvalid)?,
@@ -172,20 +175,46 @@ pub fn decide(wanted: &Wanted, now: OffsetDateTime) -> Result<Status, Refusal> {
         return Err(Refusal::EmojiInvalid);
     }
     let expires_at = if text.is_none() && emoji.is_none() { None } else { wanted.expires_at };
-    let busy_until = if mode == Mode::Busy { busy_until(wanted, now)? } else { None };
+    let busy_until = if mode == Mode::Busy { busy_until(wanted, current, now)? } else { None };
     Ok(Status { mode, text: text.map(str::to_owned), emoji: emoji.map(str::to_owned), expires_at, busy_until })
 }
 
 /// When Busy ends; None: when it's turned off.
-fn busy_until(wanted: &Wanted, now: OffsetDateTime) -> Result<Option<OffsetDateTime>, Refusal> {
+fn busy_until(
+    wanted: &Wanted,
+    current: Option<&Status>,
+    now: OffsetDateTime,
+) -> Result<Option<OffsetDateTime>, Refusal> {
     match wanted.duration.as_deref() {
-        None => Ok(Some(wanted.busy_until.unwrap_or_else(|| next_four_am(now)))),
+        None => Ok(match (wanted.busy_until, current) {
+            (Some(at), _) => Some(at),
+            (None, Some(busy)) if busy.mode == Mode::Busy => busy.busy_until, // #1575: saving again keeps its end
+            (None, _) => Some(next_four_am(now)),
+        }),
+        Some("TOMORROW_18") => Ok(Some(tomorrow_at_six_pm(now))),
         Some("1H") => Ok(Some(now + time::Duration::hours(1))),
         Some("4H") => Ok(Some(now + time::Duration::hours(4))),
         Some("UNTIL_TURNED_OFF") => Ok(None),
         Some("UNTIL_4AM") => Ok(Some(next_four_am(now))),
         Some(_) => Err(Refusal::BusyDurationInvalid),
     }
+}
+
+/// #1575: 18:00 in Lisbon tomorrow ("Until tomorrow at 18:00").
+///
+/// # Panics
+/// Never: the time zone database is built in, as for [`next_four_am`].
+#[must_use]
+pub fn tomorrow_at_six_pm(now: OffsetDateTime) -> OffsetDateTime {
+    let lisbon = jiff::tz::TimeZone::get("Europe/Lisbon").expect("the bundled time zone database has Lisbon");
+    let Ok(at) = jiff::Timestamp::from_nanosecond(now.unix_timestamp_nanos()) else { return now };
+    at.to_zoned(lisbon.clone())
+        .date()
+        .tomorrow()
+        .and_then(|d| d.at(18, 0, 0, 0).to_zoned(lisbon))
+        .ok()
+        .and_then(|z| OffsetDateTime::from_unix_timestamp_nanos(z.timestamp().as_nanosecond()).ok())
+        .unwrap_or(now)
 }
 
 /// The next 4 a.m. in Lisbon after `now` (Busy's default end: the night is over).
@@ -279,6 +308,26 @@ mod tests {
         Wanted { mode: Some(mode.to_owned()), ..Wanted::default() }
     }
 
+    /// #1575: "Until tomorrow at 18:00" (`TOMORROW_18`) ends at 18:00 in Lisbon the next day, and saving Busy again with
+    /// no duration and no end keeps the end it has (an until-turned-off Busy stays so).
+    #[test]
+    fn tomorrow_at_six_and_a_busy_saved_again_keeps_its_end() {
+        let tomorrow = decide(&Wanted { duration: Some("TOMORROW_18".into()), ..wanted("BUSY") }, None, NOW).unwrap();
+        assert_eq!(tomorrow.busy_until, Some(datetime!(2026-12-01 18:00 UTC)), "winter: Lisbon is UTC");
+        assert_eq!(
+            tomorrow_at_six_pm(datetime!(2026-07-01 23:30 UTC)),
+            datetime!(2026-07-03 17:00 UTC),
+            "past midnight in Lisbon"
+        );
+        let friday = datetime!(2026-12-04 18:00 UTC);
+        let on = Status { busy_until: Some(friday), ..decide(&wanted("BUSY"), None, NOW).unwrap() };
+        let again = decide(&Wanted { text: Some("Exams".into()), ..wanted("BUSY") }, Some(&on), NOW).unwrap();
+        assert_eq!(again.busy_until, Some(friday), "not cut back to 4 a.m.");
+        let off = Status { busy_until: None, ..on.clone() };
+        assert_eq!(decide(&wanted("BUSY"), Some(&off), NOW).unwrap().busy_until, None, "until turned off stays so");
+        assert_eq!(decide(&wanted("BUSY"), Some(&Status::AUTO), NOW).unwrap().busy_until, Some(next_four_am(NOW)));
+    }
+
     #[test]
     fn four_am_in_lisbon_whatever_the_season() {
         assert_eq!(next_four_am(NOW), datetime!(2026-12-01 04:00 UTC), "winter: Lisbon is UTC");
@@ -295,7 +344,7 @@ mod tests {
     #[test]
     fn busy_lasts_as_asked() {
         let busy = |duration: Option<&str>, until: Option<OffsetDateTime>| {
-            decide(&Wanted { duration: duration.map(str::to_owned), busy_until: until, ..wanted("BUSY") }, NOW)
+            decide(&Wanted { duration: duration.map(str::to_owned), busy_until: until, ..wanted("BUSY") }, None, NOW)
                 .map(|s| s.busy_until)
         };
         assert_eq!(busy(None, None), Ok(Some(datetime!(2026-12-01 04:00 UTC))));
@@ -305,29 +354,36 @@ mod tests {
         assert_eq!(busy(Some("UNTIL_TURNED_OFF"), None), Ok(None));
         assert_eq!(busy(Some("UNTIL_4AM"), None), Ok(Some(datetime!(2026-12-01 04:00 UTC))));
         assert_eq!(busy(Some("FOREVER"), None), Err(Refusal::BusyDurationInvalid));
-        let auto = decide(&Wanted { duration: Some("FOREVER".into()), ..wanted("AUTO") }, NOW).unwrap();
+        let auto = decide(&Wanted { duration: Some("FOREVER".into()), ..wanted("AUTO") }, None, NOW).unwrap();
         assert_eq!(auto.busy_until, None, "only Busy reads the duration");
     }
 
     #[test]
     fn statuses_are_checked_in_javas_order() {
-        assert_eq!(decide(&wanted("LOUD"), NOW), Err(Refusal::ModeInvalid));
-        assert_eq!(decide(&wanted("auto"), NOW), Err(Refusal::ModeInvalid));
+        assert_eq!(decide(&wanted("LOUD"), None, NOW), Err(Refusal::ModeInvalid));
+        assert_eq!(decide(&wanted("auto"), None, NOW), Err(Refusal::ModeInvalid));
         let long = Wanted { text: Some("é".repeat(81)), emoji: Some("ab".into()), ..wanted("AUTO") };
-        assert_eq!(decide(&long, NOW), Err(Refusal::TextTooLong));
-        assert!(decide(&Wanted { text: Some("é".repeat(80)), ..wanted("AUTO") }, NOW).is_ok(), "characters, not bytes");
-        assert_eq!(decide(&Wanted { emoji: Some("ab".into()), ..wanted("AUTO") }, NOW), Err(Refusal::EmojiInvalid));
-        assert_eq!(decide(&Wanted::default(), NOW), Ok(Status::AUTO), "nothing sent: online");
+        assert_eq!(decide(&long, None, NOW), Err(Refusal::TextTooLong));
+        assert!(
+            decide(&Wanted { text: Some("é".repeat(80)), ..wanted("AUTO") }, None, NOW).is_ok(),
+            "characters, not bytes"
+        );
+        assert_eq!(
+            decide(&Wanted { emoji: Some("ab".into()), ..wanted("AUTO") }, None, NOW),
+            Err(Refusal::EmojiInvalid)
+        );
+        assert_eq!(decide(&Wanted::default(), None, NOW), Ok(Status::AUTO), "nothing sent: online");
     }
 
     #[test]
     fn blank_text_is_none_and_expiry_needs_something_to_expire() {
         let later = Some(datetime!(2026-11-30 18:00 UTC));
-        let s = decide(&Wanted { text: Some("  Exams \n".into()), expires_at: later, ..wanted("AUTO") }, NOW).unwrap();
+        let s = decide(&Wanted { text: Some("  Exams \n".into()), expires_at: later, ..wanted("AUTO") }, None, NOW)
+            .unwrap();
         assert_eq!((s.text.as_deref(), s.expires_at), (Some("Exams"), later));
-        let s = decide(&Wanted { text: Some("   ".into()), expires_at: later, ..wanted("AUTO") }, NOW).unwrap();
+        let s = decide(&Wanted { text: Some("   ".into()), expires_at: later, ..wanted("AUTO") }, None, NOW).unwrap();
         assert_eq!((s.text, s.expires_at), (None, None));
-        let nbsp = decide(&Wanted { text: Some("\u{a0}x".into()), ..wanted("AUTO") }, NOW).unwrap();
+        let nbsp = decide(&Wanted { text: Some("\u{a0}x".into()), ..wanted("AUTO") }, None, NOW).unwrap();
         assert_eq!(nbsp.text.as_deref(), Some("\u{a0}x"), "Java's strip keeps no-break spaces");
     }
 
@@ -360,9 +416,10 @@ mod tests {
         assert_eq!(mine(&pool, me, NOW).await.unwrap(), Status::AUTO);
 
         let busy =
-            decide(&Wanted { text: Some("Exams".into()), duration: Some("1H".into()), ..wanted("BUSY") }, NOW).unwrap();
+            decide(&Wanted { text: Some("Exams".into()), duration: Some("1H".into()), ..wanted("BUSY") }, None, NOW)
+                .unwrap();
         store(&pool, me, &busy).await.unwrap();
-        store(&pool, other, &decide(&Wanted { duration: Some("4H".into()), ..wanted("BUSY") }, NOW).unwrap())
+        store(&pool, other, &decide(&Wanted { duration: Some("4H".into()), ..wanted("BUSY") }, None, NOW).unwrap())
             .await
             .unwrap();
         assert_eq!(mine(&pool, me, NOW).await.unwrap(), busy);

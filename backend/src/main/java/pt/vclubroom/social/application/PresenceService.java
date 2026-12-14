@@ -101,7 +101,7 @@ public class PresenceService implements Presence {
             throw new InvalidRequestException("STATUS_EMOJI_INVALID", "Pick one emoji.");
         }
         Instant expires = text == null && emoji == null ? null : status.expiresAt();
-        Instant busyUntil = "BUSY".equals(mode) ? busyUntil(status) : null;
+        Instant busyUntil = "BUSY".equals(mode) ? busyUntil(status, myStatus(me)) : null;
         jdbc.update("""
             insert into social.statuses (user_id, mode, text, emoji, expires_at, busy_until) values (:me, :mode, :text, :emoji, :expires, :busy)
             on conflict (user_id) do update set mode = excluded.mode, text = excluded.text, emoji = excluded.emoji,
@@ -112,20 +112,33 @@ public class PresenceService implements Presence {
         return myStatus(me);
     }
 
-    /** U-18: when Busy ends: from the duration (default the next 04:00 Lisbon), or the time given (null = until turned off). */
-    private Instant busyUntil(MyStatus status) {
+    /**
+     * U-18: when Busy ends: from the duration (default the next 04:00 Lisbon), or the time given (null = until turned
+     * off). #1575: with neither, a Busy already on keeps its end, so saving it again doesn't cut it short.
+     */
+    private Instant busyUntil(MyStatus status, MyStatus current) {
         String duration = status == null ? null : status.duration();
         Instant now = clock.instant();
         if (duration == null) {
-            return status == null || status.busyUntil() == null ? nextFourAm(now) : status.busyUntil();
+            if (status != null && status.busyUntil() != null) {
+                return status.busyUntil();
+            }
+            return current != null && "BUSY".equals(current.mode()) ? current.busyUntil() : nextFourAm(now);
         }
         return switch (duration) {
             case "1H" -> now.plus(java.time.Duration.ofHours(1));
             case "4H" -> now.plus(java.time.Duration.ofHours(4));
             case "UNTIL_TURNED_OFF" -> null;
             case "UNTIL_4AM" -> nextFourAm(now);
-            default -> throw new InvalidRequestException("BUSY_DURATION_INVALID", "Choose until 4 a.m., 1 hour, 4 hours or until you turn it off.");
+            case "TOMORROW_18" -> tomorrowAtSixPm(now);                         // #1575
+            default -> throw new InvalidRequestException("BUSY_DURATION_INVALID", "Choose For 1 hour, For 4 hours, Until 04:00, Until tomorrow at 18:00 or Until I turn it off.");
         };
+    }
+
+    /** #1575: 18:00 in Lisbon tomorrow ("Until tomorrow at 18:00"). */
+    static Instant tomorrowAtSixPm(Instant now) {
+        java.time.ZoneId lisbon = java.time.ZoneId.of("Europe/Lisbon");
+        return now.atZone(lisbon).toLocalDate().plusDays(1).atTime(18, 0).atZone(lisbon).toInstant();
     }
 
     static Instant nextFourAm(Instant now) {
