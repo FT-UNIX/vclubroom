@@ -486,7 +486,7 @@ pub async fn switch_to(
                 p.handle
             );
             let key = format!("FT_LOGIN_SHOWN_AGAIN:{}:{}", p.id, millis(now));
-            let link = format!("/u/{}", p.handle);
+            let link = format!("/u/id/{}", p.id); // #1641: a stored link names the person by id
             tell(conn, "FT_LOGIN_SHOWN_AGAIN", p.id, title, body, link, json!({}), key).await?;
             affected += 1;
         }

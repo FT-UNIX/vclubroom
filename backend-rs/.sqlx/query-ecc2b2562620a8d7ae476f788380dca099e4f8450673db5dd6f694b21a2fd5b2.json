@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (SELECT 1 FROM identity.users\n                              WHERE (lower(handle) = lower($1) OR lower(login) = lower($1) OR lower(ft_login) = lower($1))\n                                AND id <> $2)\n              AND NOT EXISTS (SELECT 1 FROM identity.retired_handles\n                              WHERE lower(handle) = lower($1) AND user_id <> $2 AND until > now()) AS \"free!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "free!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ecc2b2562620a8d7ae476f788380dca099e4f8450673db5dd6f694b21a2fd5b2"
+}

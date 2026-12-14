@@ -52,6 +52,14 @@ async fn a_clubroom_name_changes_once_a_month_and_never_to_someone_elses() {
         .execute(&mut *c)
         .await
         .unwrap();
+    // and Ana's, so the name she gives up is one Rui could choose
+    let anas = format!("given{}", &Uuid::now_v7().simple().to_string()[20..]);
+    sqlx::query("UPDATE identity.users SET handle = $2 WHERE id = $1")
+        .bind(ana)
+        .bind(&anas)
+        .execute(&mut *c)
+        .await
+        .unwrap();
 
     assert_eq!(name_refusal(names::change(&mut c, ana, Some("ab"), now()).await), NameRefusal::Invalid);
     assert_eq!(name_refusal(names::change(&mut c, ana, Some("Admin"), now()).await), NameRefusal::Reserved);
@@ -225,4 +233,59 @@ async fn a_bio_is_kept_stripped_and_pictures_follow_the_choice() {
         PictureRefusal::MediaIdRequired
     );
     let _ = Duration::ZERO;
+}
+
+/// #1629 (SE-1): the exact person first, "@name" works, % and _ are literal, nobody across a block either way, all
+/// before the limit; #1630: by id, an account merged away answers "This profile isn't available.".
+#[tokio::test]
+async fn search_finds_the_exact_person_first_and_merged_ids_are_unavailable() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let tag = &Uuid::now_v7().simple().to_string()[20..];
+    let (me, exact, longer, worded, blocked) = (
+        person(&pool, "se-me").await,
+        person(&pool, "se-a").await,
+        person(&pool, "se-b").await,
+        person(&pool, "se-c").await,
+        person(&pool, "se-d").await,
+    );
+    let mut c = pool.acquire().await.unwrap();
+    for (who, handle, name) in [
+        (exact, format!("ri{tag}"), "Someone Else"),
+        (longer, format!("ri{tag}x"), "Another"),
+        (worded, format!("zz{tag}"), &*format!("Ana Ri{tag}")),
+        (blocked, format!("ri{tag}y"), "Blocked"),
+    ] {
+        sqlx::query("UPDATE identity.users SET handle = $2, display_name = $3 WHERE id = $1")
+            .bind(who)
+            .bind(handle)
+            .bind(name)
+            .execute(&mut *c)
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(blocked)
+        .bind(me)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    let ids = |found: Vec<identity::UserSummary>| found.into_iter().map(|u| u.id).collect::<Vec<_>>();
+    let found = ids(people::search(&mut c, me, &format!("@RI{tag}"), 20).await.unwrap());
+    assert_eq!(found, [exact, longer, worded], "exact, then starts with, then a word of the name; never the blocker");
+    assert_eq!(ids(people::search(&mut c, me, &format!("ri{tag}"), 1).await.unwrap()), [exact], "the limit after");
+    assert!(people::search(&mut c, me, "%_", 20).await.unwrap().is_empty(), "wildcards are literal");
+
+    let old = person(&pool, "se-old").await;
+    sqlx::query("UPDATE identity.users SET merged_into = $1 WHERE id = $2")
+        .bind(exact)
+        .bind(old)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert!(matches!(people::by_id(&mut c, old).await, Err(people::Error::Refused(PeopleRefusal::ProfileUnavailable))));
+    assert!(matches!(
+        people::by_id(&mut c, Uuid::now_v7()).await,
+        Err(people::Error::Refused(PeopleRefusal::ProfileUnavailable))
+    ));
+    assert_eq!(people::by_id(&mut c, blocked).await.unwrap().id, blocked, "a block isn't a reason (U-152 A)");
 }
