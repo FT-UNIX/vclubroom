@@ -352,6 +352,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "actorLabel" : {
+            "type" : "string"
+          },
           "at" : {
             "format" : "date-time",
             "type" : "string"
@@ -3012,6 +3015,9 @@
             "type" : "string"
           },
           "twoFactorSetupRequired" : {
+            "type" : "boolean"
+          },
+          "updateCardDue" : {
             "type" : "boolean"
           },
           "welcomePending" : {
@@ -13607,6 +13613,17 @@
           }
         },
         "tags" : [ "presence-controller" ]
+      }
+    },
+    "/api/me/update-card/dismiss" : {
+      "post" : {
+        "operationId" : "dismissUpdateCard",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "me-controller" ]
       }
     },
     "/api/me/welcome-seen" : {
