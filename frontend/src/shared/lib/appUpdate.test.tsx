@@ -21,10 +21,17 @@ describe("the update bar (UP-1, EF-4)", () => {
       noteServerVersion("v1.6.0", "");                      // development and tests
       noteServerVersion("v1.6.0", "local");
       noteServerVersion("v1.6.0", "dev");
-      noteServerVersion("v1.4.9", "v1.5.0");                // an older (rolled back) server isn't an update
     });
     expect(screen.getByRole("status").textContent).toBe("");             // the region is there, and says nothing
     expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+  });
+
+  it("says a rolled-back server went back, never that Clubroom was updated (FP-3, #1611)", async () => {
+    render(<UpdateBar />);
+    act(() => noteServerVersion("v1.4.9", "v1.5.0"));
+    expect(screen.getByRole("status").textContent).toMatch(/^Clubroom went back to its previous version for now\. Reload to carry on\./);
+    expect(screen.getByRole("status").textContent).not.toContain("was updated");
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeTruthy();
   });
 
   it("isn't offered again for a release this tab already reloaded for (an old cached file can't keep it up)", async () => {

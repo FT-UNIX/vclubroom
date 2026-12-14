@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { api, slowDown } from "./client";
+import { api, isBackground, slowDown } from "./client";
 import { ApiError } from "./errors";
 
 /** One request through the real client and its middleware, answered by a canned response. */
@@ -36,5 +36,15 @@ describe("the API client", () => {
     const error = await answer(new Response(
       JSON.stringify({ status: 404, code: "USER_NOT_FOUND", detail: "User not found" }), { status: 404 }));
     expect((error as ApiError).message).toBe("User not found");
+  });
+});
+
+describe("what counts as the person's activity (#1188)", () => {
+  it("a chat's own scrolling doesn't; a key or a wheel turn does", () => {
+    const later = Date.now() + 60_000;
+    window.dispatchEvent(new Event("scroll"));
+    expect(isBackground(later)).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(isBackground(Date.now())).toBe(false);
   });
 });

@@ -122,6 +122,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CLUBROOM_CUTOVER_AT: ${CLUBROOM_CUTOVER_AT:-}   # #1236, UD-2: the 1.5.0 cut-over moment; empty until it's set
       # An empty value would override application.yml's placeholder and stop the backend at startup ("client id
       # must not be empty"); with the placeholder it boots, and only Login with 42 fails until the real values are set.
       FT_CLIENT_ID: ${FT_CLIENT_ID:-not-configured}

@@ -148,7 +148,7 @@ public class TwoFactorService {
     public void turnOff(UUID userId, String code) {
         if (cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false)) {
             throw new ForbiddenException("TWO_FACTOR_REQUIRED_FOR_ADMINS",
-                "Administrators must keep two-factor sign-in on. Another administrator can reset it if you lose your phone.");
+                "Admins must keep two-factor login on. Another admin can reset it if you lose your phone.");
         }
         TwoFactor t = requireOn(userId);
         checkAppOrRecoveryCode(t, code);
