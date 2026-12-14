@@ -36,6 +36,11 @@ public interface InviteLinkRepository extends JpaRepository<InviteLink, UUID> {
         and (l.maxUses is null or l.uses < l.maxUses)""")
     int countActive(@Param("clubId") UUID clubId, @Param("now") Instant now);
 
+    /** #1206 (R6D-2): an archival turns off the club's links; a restore or revival doesn't bring them back. */
+    @Modifying
+    @Query("update InviteLink l set l.revokedAt = :now where l.clubId = :clubId and l.revokedAt is null and l.createdAt <= :before")
+    int revokeAll(@Param("clubId") UUID clubId, @Param("before") Instant before, @Param("now") Instant now);
+
     /** Someone who left and comes back through the same link: the latest time they joined. */
     @Modifying
     @Query(value = """

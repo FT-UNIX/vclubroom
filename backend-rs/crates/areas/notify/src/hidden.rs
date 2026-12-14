@@ -211,6 +211,8 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::ClubApproved
         | Type::ClubRejected
         | Type::ClubArchived
+        | Type::ClubRestored // #1206: Clubroom's own words about the club
+        | Type::ClubArchivedClosed
         | Type::ClubRevivalRequested
         | Type::ClubRevived
         | Type::JoinRequestReceived
