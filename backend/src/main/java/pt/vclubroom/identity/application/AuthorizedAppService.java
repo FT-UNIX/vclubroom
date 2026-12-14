@@ -92,6 +92,16 @@ public class AuthorizedAppService {
         }
     }
 
+    /**
+     * Every app this person allowed loses its access (a password reset, an access restore: #1399's revocation).
+     * Disabling an account only pauses them (#1251, U-243), so this isn't used there.
+     */
+    @Transactional
+    public void revokeAll(UUID userId) {
+        jdbc.update("delete from public.oauth2_authorization_consent where principal_name = ?", userId.toString());
+        jdbc.update("delete from public.oauth2_authorization where principal_name = ?", userId.toString());
+    }
+
     /** "SCOPE_profile:read,SCOPE_forum:read" → known scopes, in the catalogue's order. */
     private static List<String> scopes(String authorities) {
         if (authorities == null) {
