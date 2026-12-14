@@ -4,6 +4,7 @@ export { PresenceDot, CustomStatus, presenceLabel } from "./PresenceDot";
 export { PresenceHeartbeat } from "./PresenceHeartbeat";
 export { StatusMenuItems } from "./StatusMenuItems";
 export { CustomStatusDialog } from "./LazyCustomStatusDialog";   // loaded when it first opens
-export { BusyBanner } from "./BusyBanner";
+export { BusyBanner, BusyHomeCard } from "./BusyBanner";
+export { BusyDateDialog } from "./BusyDateDialog";
 export { MyPresenceBadge, MyStatusLive, useMyPresence } from "./MyPresence";
 export { PresenceAvatar, presenceLine } from "./PresenceAvatar";

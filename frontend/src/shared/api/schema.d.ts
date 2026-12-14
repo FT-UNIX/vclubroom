@@ -4633,7 +4633,7 @@ export interface components {
              * @description U-18: only read on a change
              * @enum {string}
              */
-            duration?: "UNTIL_4AM" | "1H" | "4H" | "UNTIL_TURNED_OFF";
+            duration?: "UNTIL_4AM" | "1H" | "4H" | "TOMORROW_18" | "UNTIL_TURNED_OFF";
             /** @enum {string} */
             mode?: "AUTO" | "BUSY" | "INVISIBLE";
             text?: string;
