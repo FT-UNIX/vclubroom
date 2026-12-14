@@ -17,6 +17,10 @@ import { Loading } from "@/shared/ui/Loading";
  * AU-6 (#1064): actions whose enum doesn't read as words get their own. Anything else, "CLUB_APPROVED" → "Club
  * approved".
  */
+/** #1603: entries Clubroom's own setup wrote (the nil actor); the API also names it as actorLabel. */
+const SETUP_ACTOR = "00000000-0000-0000-0000-000000000000";
+const SETUP_LABEL = "Clubroom setup";
+
 const WORDS: Record<string, string> = {
   FT_LOGINS_HIDDEN: "42 logins hidden on profiles",
   FT_LOGINS_SHOWN: "42 logins shown on profiles",
@@ -81,7 +85,8 @@ export function AuditLogPage() {
   const { data: actors = [] } = useAuditActors();                       // U-21: every admin, not only those on this page
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useAuditLog({ ...filters, target: person });
   const entries = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
-  const { data: names } = usePeopleNames([...entries.map((e) => e.actorId ?? ""), ...actors, person ?? ""].filter(Boolean));
+  // #1603: the one-off setup migration acts as the nil id; it's no person to look up
+  const { data: names } = usePeopleNames([...entries.map((e) => e.actorId ?? ""), ...actors, person ?? ""].filter((id) => !!id && id !== SETUP_ACTOR));
   const set = (patch: AuditFilters) => setFilters((f) => ({ ...f, ...patch }));
   const filtered = Object.values(filters).some(Boolean);
   const clearFilters = () => {
@@ -102,7 +107,7 @@ export function AuditLogPage() {
         <ChoiceSelect aria-label="Action" value={filters.action ?? ""} onValueChange={(action) => set({ action: action || undefined })}
                       options={[{ value: "", label: "Every action" }, ...actions.map((a) => ({ value: a, label: describe(a) }))]} />
         <ChoiceSelect aria-label="Admin" value={filters.actor ?? ""} onValueChange={(actor) => set({ actor: actor || undefined })}
-                      options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: names?.get(id) ?? id }))]} />
+                      options={[{ value: "", label: "Every admin" }, ...actors.map((id) => ({ value: id, label: id === SETUP_ACTOR ? SETUP_LABEL : names?.get(id) ?? id }))]} />
         {/* AD-4 (#1430): days in Lisbon, as the log's times are, not the device's; the fields show what's applied */}
         <label className="flex items-center gap-1">From
           <Input type="date" aria-label="From" className="h-8 w-36" value={filters.from ? lisbonDay(filters.from) : ""}
@@ -132,7 +137,7 @@ export function AuditLogPage() {
                 <li key={entry.id} className="p-3 text-sm">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span>
-                      <span className="font-medium">{names?.get(entry.actorId ?? "") ?? "An admin"}</span>
+                      <span className="font-medium">{entry.actorLabel ?? (entry.actorId === SETUP_ACTOR ? SETUP_LABEL : names?.get(entry.actorId ?? "") ?? "An admin")}</span>
                       {" · "}{describe(entry.action, entry.details as Record<string, unknown> | undefined)}{" · "}
                       {link ? <Link to={link} className="text-link underline underline-offset-4">{target}</Link> : <span>{target}</span>}
                     </span>

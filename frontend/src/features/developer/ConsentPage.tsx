@@ -97,8 +97,8 @@ export function ConsentPage() {
           {me && (
             <p className="text-xs text-muted-foreground">
               Logged in as @{me.login} ·{" "}
-              <button type="button" className="text-link underline underline-offset-4" disabled={busy}
-                      onClick={() => void logout().catch(() => undefined).then(() => setLoggedOut(true))}>Not you?</button>
+              <button type="button" className="text-link underline underline-offset-4" aria-disabled={busy || undefined}
+                      onClick={() => { if (!busy) void logout().catch(() => undefined).then(() => setLoggedOut(true)); }}>Not you?</button>
             </p>
           )}
         </CardHeader>
@@ -132,7 +132,8 @@ export function ConsentPage() {
           {failure && <p role="alert" className="text-destructive-ink">{failure}</p>}
         </CardContent>
         <CardFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-          <Button variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => void answer([])}>Cancel</Button>
+          <Button variant="ghost" className="w-full sm:w-auto" aria-disabled={busy || undefined}
+                  onClick={() => { if (!busy) void answer([]); }}>Cancel</Button>   {/* PT-30: stays focusable while busy */}
           {/* F1026-1 (FC2-5): Allow stays pressable; nothing to allow says so at the list, and working reads Allowing… */}
           <Button className="w-full sm:w-auto" aria-disabled={busy || unknown.length > 0 || undefined}
                   aria-describedby={unknown.length > 0 ? "consent-unknown" : undefined}
