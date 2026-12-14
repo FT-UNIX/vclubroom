@@ -141,7 +141,7 @@ class AdminUserController {
     void resetPassword(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                        @Valid @RequestBody PasswordRequest request) {
         String reason = pt.vclubroom.shared.error.AuditReasons.require(request.reason());   // #1251: the reset says why
-        accounts.resetPassword(userId, request.temporaryPassword());
+        accounts.resetPassword(me.actor(), userId, request.temporaryPassword());            // #1525: never another admin's
         audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", reason));
     }
 

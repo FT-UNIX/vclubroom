@@ -117,6 +117,17 @@ class TwoFactorForAdminsIntegrationTests {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TWO_FACTOR_NOT_ON"));
     }
 
+    /** #1525 (owner, A): no admin resets another admin's two-factor; the owner handles a locked-out admin. */
+    @Test
+    void noAdministratorResetsAnothersTwoFactor() throws Exception {
+        User other = account(PlatformRole.ADMIN);
+        setUp(other);
+        setUp(admin);
+        as(admin, delete("/api/admin/users/{id}/two-factor", other.id()).param("reason", "Lost phone"), "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ADMIN_ACCOUNT"));
+        as(other, get("/api/me/two-factor"), "").andExpect(jsonPath("$.enabled").value(true));
+    }
+
     @Test
     void membersAreUnaffected() throws Exception {
         User member = account(PlatformRole.USER);

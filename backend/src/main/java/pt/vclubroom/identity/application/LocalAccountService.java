@@ -21,6 +21,7 @@ import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ConflictException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.shared.web.PageResponse;
 
@@ -170,6 +171,11 @@ public class LocalAccountService {
             throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Ask another admin to change your own role or status.");
         }
         User user = load(userId);
+        boolean demotes = role != null && role != PlatformRole.ADMIN && user.isAdmin();
+        boolean disables = status == UserStatus.DISABLED && user.status() != UserStatus.DISABLED && user.isAdmin();
+        if (demotes || disables) {
+            requireAnotherAdmin(admin, user);
+        }
         boolean changed = false;
         if (role != null && role != user.platformRole()) {
             user.changeRole(role, clock.instant());
@@ -211,10 +217,30 @@ public class LocalAccountService {
 
     /** A new temporary password for a local account, which they change after logging in (#1267); its sessions end. */
     @Transactional
-    public void resetPassword(UUID userId, String temporaryPassword) {
+    public void resetPassword(Actor admin, UUID userId, String temporaryPassword) {
+        if (admin.userId().equals(userId)) {                                    // #1525: your own goes through Settings
+            throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Change your own password in Settings › Account and security.");
+        }
         User user = requireLocal(load(userId));
+        if (user.isAdmin()) {                                                   // #1525: one admin can't take over another
+            throw new ForbiddenException("ADMIN_ACCOUNT",
+                user.displayName() + " is an admin, so their password can only be reset by Clubroom's owner.");
+        }
         user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
+    }
+
+    /**
+     * #1525: someone stops being an active admin only while another stays one. The active admins are locked first, so
+     * two such changes at once are decided one after the other.
+     */
+    private void requireAnotherAdmin(Actor actor, User leaving) {
+        boolean another = users.lockActiveAdmins().stream().anyMatch(a -> !a.id().equals(leaving.id()));
+        if (!another) {
+            throw new BusinessRuleException("LAST_ADMIN", actor.userId().equals(leaving.id())
+                ? "You're Clubroom's only admin. Make someone else an admin first."
+                : leaving.displayName() + " is Clubroom's only admin. Make someone else an admin first.");
+        }
     }
 
     /** The owner of a local account; their other browsers are logged out, this one stays. */
