@@ -21,8 +21,10 @@ describe("AdminAppsPage (E31-S03)", () => {
     expect(within(list).getByText(/os\.ft-unix\.club/)).toBeTruthy();
     fireEvent.click(within(list).getByRole("button", { name: "Mark as Verified" }));
     expect(await screen.findByText("Verified only shows people that admins checked this app. It doesn't share anything more.")).toBeTruthy();
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText(/^Reason/), { target: { value: "Checked who runs it" } });   // #496
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark as Verified" }));
-    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/apps/{appId}", { params: { path: { appId: "a1" } }, body: { trusted: true } }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/apps/{appId}",
+      { params: { path: { appId: "a1" } }, body: { trusted: true, reason: "Checked who runs it" } }));
   });
 
   it("says the apps couldn't load, with Try again, never \"No apps yet\" (#1064 AC-6)", async () => {

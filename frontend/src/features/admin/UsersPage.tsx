@@ -215,7 +215,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
 
   function onCreate() {
     if (admin) {
-      const problem = !reason.trim() ? REASON_MISSING : overLimitError(textLength(reason.trim()), REASON_LIMIT);
+      const problem = reasonProblem(reason);
       if (problem) {
         setReasonError(problem);
         document.getElementById("new-admin-reason")?.focus();
@@ -268,16 +268,8 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <Switch checked={admin} onCheckedChange={setAdmin} aria-label="Admin" /> Admin
         </label>
         {admin && (
-          <Field>
-            <FieldLabel htmlFor="new-admin-reason">{AUDIT_REASON.label} (required)</FieldLabel>
-            <Textarea id="new-admin-reason" rows={2} placeholder={AUDIT_REASON.placeholder} value={reason} aria-required
-                      aria-invalid={!!reasonError || undefined}
-                      aria-describedby={[reasonError && "new-admin-reason-error", "new-admin-reason-hint", counterShown(textLength(reason.trim()), REASON_LIMIT) && "new-admin-reason-count"].filter(Boolean).join(" ")}
-                      onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />
-            {reasonError && <p id="new-admin-reason-error" className="text-xs font-medium text-destructive-ink">{reasonError}</p>}
-            <p id="new-admin-reason-hint" className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
-            <CharacterCount id="new-admin-reason-count" length={textLength(reason.trim())} limit={REASON_LIMIT} />
-          </Field>
+          <AuditReasonField id="new-admin-reason" value={reason} error={reasonError}
+                            onChange={(next) => { setReason(next); setReasonError(null); }} />
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -374,12 +366,39 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
   );
 }
 
+/** U-21, #496: the audit log's reason, required: what every admin power action asks for. */
+function AuditReasonField({ id, value, error, onChange }: { id: string; value: string; error: string | null; onChange: (value: string) => void }) {
+  const length = textLength(value.trim());
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{AUDIT_REASON.label} (required)</FieldLabel>
+      <Textarea id={id} rows={2} placeholder={AUDIT_REASON.placeholder} value={value} aria-required aria-invalid={!!error || undefined}
+                aria-describedby={[error && `${id}-error`, `${id}-hint`, counterShown(length, REASON_LIMIT) && `${id}-count`].filter(Boolean).join(" ")}
+                onChange={(e) => onChange(e.target.value)} />
+      {error && <p id={`${id}-error`} className="text-xs font-medium text-destructive-ink">{error}</p>}
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
+      <CharacterCount id={`${id}-count`} length={length} limit={REASON_LIMIT} />
+    </Field>
+  );
+}
+
+/** The reason's problem, or null: none given, or over the limit. */
+const reasonProblem = (reason: string) => !reason.trim() ? REASON_MISSING : overLimitError(textLength(reason.trim()), REASON_LIMIT);
+
 function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
   const reset = useResetPassword();
   const [password, setPassword] = useState(() => temporaryPassword());
+  const [reason, setReason] = useState("");                       // #496: an admin's power action says why
+  const [reasonError, setReasonError] = useState<string | null>(null);
 
   function onReset() {
-    reset.mutate({ userId: user.id ?? "", temporaryPassword: password }, {
+    const problem = reasonProblem(reason);
+    if (problem) {
+      setReasonError(problem);
+      document.getElementById("reset-password-reason")?.focus();
+      return;
+    }
+    reset.mutate({ userId: user.id ?? "", temporaryPassword: password, reason: reason.trim() }, {
       onSuccess: () => {
         toast.success(`${user.displayName} logs in with the new password.`);
         onClose();
@@ -392,13 +411,18 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Reset {user.displayName}'s password</DialogTitle>
-          <DialogDescription>They're logged out everywhere and log in with this temporary password.</DialogDescription>
+          {/* RA-1 (#496) */}
+          <DialogTitle>Reset {user.displayName}'s password?</DialogTitle>
+          <DialogDescription>
+            Their other sessions end, and they log in with the temporary password you give them. {(user.displayName ?? user.login ?? "They").split(" ")[0]} gets an email.
+          </DialogDescription>
         </DialogHeader>
         <PasswordField id="reset-password" value={password} onChange={setPassword} />
+        <AuditReasonField id="reset-password-reason" value={reason} error={reasonError}
+                          onChange={(next) => { setReason(next); setReasonError(null); }} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={password.length < 10 || reset.isPending} onClick={onReset}>Set password</Button>
+          <Button disabled={password.length < 10} busy={reset.isPending} onClick={onReset}>Set password</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

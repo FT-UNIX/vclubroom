@@ -70,7 +70,7 @@ describe("ConfirmDialog (E57-S03)", () => {
 
     fireEvent.click(confirm);                                   // empty: the field says so, not the dialog
     expect(field.getAttribute("aria-invalid")).toBe("true");
-    const missing = screen.getByText("Add a reason.");
+    const missing = screen.getByText("Add a reason. It goes in the audit log.");
     expect(field.getAttribute("aria-describedby")).toContain(missing.id);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(onConfirm).not.toHaveBeenCalled();

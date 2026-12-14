@@ -51,7 +51,7 @@ describe("UsersPage", () => {
     const making = await screen.findByRole("dialog");
     expect(within(making).getByText(/admin rights when they log in again/)).toBeTruthy();
     fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
-    expect(await within(making).findByText("Add a reason.")).toBeTruthy();
+    expect(await within(making).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     expect(api.PATCH).not.toHaveBeenCalled();
     fireEvent.change(within(making).getByLabelText("Reason (required)"), { target: { value: "Runs the welcome week" } });
     fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
@@ -64,7 +64,7 @@ describe("UsersPage", () => {
     const disabling = await screen.findByRole("dialog");
     expect(within(disabling).getByText(/won't come back if you enable them again/)).toBeTruthy();       // R9A-6
     fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));   // U-21: a reason first
-    expect(await screen.findByText("Add a reason.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     fireEvent.change(within(disabling).getByLabelText("Reason (required)"), { target: { value: "Left the school" } });
     fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
@@ -104,7 +104,7 @@ describe("UsersPage", () => {
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Omar Staff" } });
     fireEvent.click(within(dialog).getByRole("switch", { name: "Admin" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
-    expect(await within(dialog).findByText("Add a reason.")).toBeTruthy();
+    expect(await within(dialog).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "x".repeat(510) } });
     expect(within(dialog).getAllByText("10 characters over").length).toBeGreaterThan(0);                                   // PT-31
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
@@ -149,7 +149,7 @@ describe("UsersPage", () => {
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Leaked token" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke tokens" }));
 
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/tokens", { params: { path: { userId: "u-sam" }, query: { reason: "Leaked token" } } }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/tokens", { params: { path: { userId: "u-sam" } }, body: { reason: "Leaked token" } }));
   });
 
   it("resets someone's second factor after a warning, and shows who has one (E23-S03)", async () => {
@@ -164,7 +164,7 @@ describe("UsersPage", () => {
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Lost phone, checked in person" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Reset second factor" }));
 
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/two-factor", { params: { path: { userId: "u-nina" }, query: { reason: "Lost phone, checked in person" } } }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/two-factor", { params: { path: { userId: "u-nina" } }, body: { reason: "Lost phone, checked in person" } }));
   });
 
   it("resets a local account's password", async () => {
@@ -172,9 +172,14 @@ describe("UsersPage", () => {
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: /Reset password/ }));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Reset Nina Partner's password?" })).toBeTruthy();   // RA-1
     fireEvent.change(within(dialog).getByLabelText("Temporary password"), { target: { value: "fresh-start-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set password" }));              // #496: not without a reason
+    expect(await within(dialog).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalledWith("/api/admin/users/{userId}/password", expect.anything());
+    fireEvent.change(within(dialog).getByLabelText(/^Reason/), { target: { value: "Locked out, checked in person" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Set password" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/password",
-      { params: { path: { userId: "u-nina" } }, body: { temporaryPassword: "fresh-start-1" } }));
+      { params: { path: { userId: "u-nina" } }, body: { temporaryPassword: "fresh-start-1", reason: "Locked out, checked in person" } }));
   });
 });
