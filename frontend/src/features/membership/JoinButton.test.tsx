@@ -360,4 +360,17 @@ describe("JoinButton", () => {
     expect(within(dialog).getByText("Your progress on 2 goals is removed. Badges you earned stay.")).toBeTruthy();
     expect(within(dialog).getByText(/If you're its only owner, invite a co-owner or transfer ownership in/)).toBeTruthy();
   });
+
+  it("says only what's true when the leave summary fails to load (LM-1, #1549)", async () => {
+    backend(member);
+    const answer = vi.mocked(api.GET).getMockImplementation() as unknown as (path: string, init: unknown) => Promise<unknown>;
+    vi.mocked(api.GET).mockImplementation(((path: string, init: unknown) => path === "/api/clubs/{clubId}/my-upcoming-rsvps"
+      ? Promise.reject(new ApiError(500, { status: 500 } as never)) : answer(path, init)) as never);
+    renderButton(open);
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Your upcoming RSVPs are removed. Your messages, posts and badges stay.")).toBeTruthy();
+    expect(within(dialog).queryByText(/progress|kept for 30 days|You host|passes to/)).toBeNull();
+  });
 });
