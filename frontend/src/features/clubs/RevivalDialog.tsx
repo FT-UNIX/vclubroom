@@ -10,6 +10,8 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type Club, useRequestRevival } from "./api";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
+import { useDiscardGuard } from "@/shared/ui/discardGuard";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * "Ask to revive…" on an archived club (D-14): a motivation for the admins. If they approve, the club starts a
@@ -25,6 +27,9 @@ export function RevivalDialog({ club }: { club: Club }) {
     setOpen(next);
     if (!next) setMotivation("");
   }
+  // PT-33 (#1638): the motivation isn't lost without asking
+  const guard = useDiscardGuard({ changed: motivation.trim() !== "", line: `What you wrote about reviving ${isolate(club.name ?? "this club")} will be lost.`,
+    close: () => onOpenChange(false) });
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -43,7 +48,7 @@ export function RevivalDialog({ club }: { club: Club }) {
   return (
     <>
       <Button variant="outline" size="sm" className="mt-2" onClick={() => setOpen(true)}>Ask to revive…</Button>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={guard.onOpenChange}>
         <DialogContent>
           <form onSubmit={onSubmit} className="space-y-4">
             <DialogHeader>
@@ -63,12 +68,13 @@ export function RevivalDialog({ club }: { club: Club }) {
               <FieldDescription>Who is with you, and what you plan to do. The admins read this.</FieldDescription>
             </Field>
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+              <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
               <Button type="submit" disabled={!motivation.trim() || request.isPending}>Send request</Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+      {guard.confirm}
     </>
   );
 }

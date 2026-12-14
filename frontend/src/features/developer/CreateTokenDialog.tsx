@@ -10,6 +10,7 @@ import { AREAS, EXPIRY_CHOICES, type ExpiryChoice, expiresAt } from "./scopes";
 import { Checkbox } from "@/shared/ui/checkbox";
 import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { toastError } from "@/shared/ui/toastError";
+import { differs, useDiscardGuard } from "@/shared/ui/discardGuard";
 
 /** A new personal access token (E20-S02): a name, the scopes it may use, and when it stops working. */
 /** What the form holds, kept across the 42 round trip of "Confirm it's you" (SD-2b). */
@@ -29,6 +30,10 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   const [date, setDate] = useState(kept?.date ?? "");
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const valid = name.trim() !== "" && scopes.size > 0 && (expiry !== "date" || date >= tomorrow);
+  // PT-33 (#1638): what was filled in isn't dropped without asking
+  const [opened] = useState(() => ({ name, scopes: [...scopes].sort(), expiry, date }));
+  const guard = useDiscardGuard({ changed: differs({ name, scopes: [...scopes].sort(), expiry, date }, opened),
+    line: "This token won't be created.", close: onClose });
 
   /** Writing an area implies reading it: ticking write ticks read, unticking read unticks write. */
   function toggle(area: string, kind: "read" | "write", on: boolean) {
@@ -54,7 +59,8 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <>
+    <Dialog open onOpenChange={guard.onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New token</DialogTitle>
@@ -111,11 +117,13 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
             )}
           </div>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
             <Button type="submit" disabled={!valid || create.isPending}>Create token</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }

@@ -89,7 +89,7 @@ export function RsvpButtons({ event, archivedClub }: { event: ClubEvent; archive
   }
 
   function answer(status: RsvpStatus) {
-    if (offline) return;
+    if (offline || saving) return;                              // PT-30: aria-disabled, so a press while busy does nothing
     save(mine === status ? null : status, status);
   }
 

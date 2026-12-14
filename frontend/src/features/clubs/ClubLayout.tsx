@@ -162,7 +162,8 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
       <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5">
         <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" />
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          <h1 data-club-title tabIndex={-1} className="truncate text-lg font-semibold outline-hidden">{club.name}</h1>
+          {/* CL-3: a long name gets two lines before it's cut */}
+          <h1 data-club-title tabIndex={-1} className="line-clamp-2 text-lg leading-snug font-semibold break-words outline-hidden">{club.name}</h1>
           {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           <MemberLine club={club} />
         </div>

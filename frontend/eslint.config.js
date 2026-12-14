@@ -23,7 +23,21 @@ const NEXT = { group: ["next", "next/*"], message: "Shared code runs in both app
 const CHAT_BARREL = "The chat barrel would put every chat view in the first visit (size budget): import its module, e.g. '@/shared/chat/chatLayout'.";
 
 // #1233 (PT-8): names in toasts and aria-labels are isolated, so a right-to-left or emoji-only name can't reorder the sentence
-const BIDI = [{
+// TO-1 (#1586): a caught or unknown error's own text never reaches the screen; failureText()/toastError() choose the words
+const RAW_ERROR_MESSAGE = "TO-1 (#1586): never show an error's .message; use failureText() or toastError() from the shared failure helpers.";
+const ERR = "[property.name='message']";
+const ERR_OBJ = "[object.name=/^(e|err|error|cause|failure)$/]";
+const RAW_ERROR = [
+  `CallExpression[callee.object.name='toast'] MemberExpression${ERR}`,
+  `CallExpression[callee.name='toast'] MemberExpression${ERR}`,
+  `JSXExpressionContainer > MemberExpression${ERR}${ERR_OBJ}`,
+  `JSXExpressionContainer > ChainExpression > MemberExpression${ERR}${ERR_OBJ}`,
+  `JSXExpressionContainer > MemberExpression${ERR}[object.type='TSAsExpression']`,
+  `CallExpression[callee.name=/^set\\w*(Error|Failure|Problem)$/] > MemberExpression${ERR}`,
+  `CallExpression[callee.name=/^set\\w*(Error|Failure|Problem)$/] > MemberExpression${ERR}[object.type='TSAsExpression']`,
+].map((selector) => ({ selector, message: RAW_ERROR_MESSAGE }));
+
+const BIDI = [...RAW_ERROR, {
         selector: "CallExpression[callee.object.name='toast'] TemplateLiteral > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
       },
