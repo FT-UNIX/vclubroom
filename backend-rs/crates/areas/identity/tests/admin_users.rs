@@ -228,4 +228,18 @@ async fn a_lost_phone_s_second_factor_is_reset_but_never_one_s_own() {
     .await
     .unwrap();
     assert_eq!(told, 1);
+    let (title, body): (String, String) = sqlx::query_as(
+        "SELECT payload->'draft'->>'title', payload->'draft'->>'body' FROM outbox.messages
+          WHERE kind = 'notify.requested' AND payload->'draft'->>'type' = 'TWO_FACTOR_RESET' AND payload->'recipients' ? $1",
+    )
+    .bind(them.to_string())
+    .fetch_one(&mut *c)
+    .await
+    .unwrap();
+    assert_eq!(title, "Two-factor login was turned off on your account");
+    assert!(
+        body.starts_with("A Clubroom admin turned it off on ") && body.contains(" (Lisbon time), after a request"),
+        "{body}"
+    );
+    assert!(body.ends_with("Turn it on again in Settings › Account and security."), "{body}");
 }

@@ -475,14 +475,15 @@ pub async fn override_forty_two_login(
         let millis = millis(now);
         if after {
             let key = format!("FT_LOGIN_SHOWN_BY_ADMIN:{user}:{millis}");
-            let body = "An admin made your 42 login visible on your profile again.".to_owned();
+            // the design lead (B1a)
+            let body = "A Clubroom admin made it visible again.".to_owned();
             let link = format!("/u/{}", p.handle);
-            tell(conn, "FT_LOGIN_SHOWN_BY_ADMIN", user, "Your 42 login shows again".into(), body, link, json!({}), key)
-                .await?;
+            let title = "Your 42 login shows on your profile again".to_owned();
+            tell(conn, "FT_LOGIN_SHOWN_BY_ADMIN", user, title, body, link, json!({}), key).await?;
         } else {
             let key = format!("FT_LOGIN_HIDDEN_BY_ADMIN:{user}:{millis}");
-            let body = format!("An admin hid your 42 login from your profile. Your profile shows @{}.", p.handle);
-            let title = "An admin hid your 42 login".to_owned();
+            let body = format!("Your profile shows @{} instead.", p.handle);
+            let title = "A Clubroom admin hid your 42 login".to_owned();
             tell(conn, "FT_LOGIN_HIDDEN_BY_ADMIN", user, title, body, "/settings/profile".into(), json!({}), key)
                 .await?;
         }

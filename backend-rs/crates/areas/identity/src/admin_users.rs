@@ -932,7 +932,7 @@ async fn access_restored(
         let link = Notice {
             kind: "SIGN_IN_LINK",
             title: "Your Clubroom login link".to_owned(),
-            body: "An admin sent you this link to get back into your account. It works once, for 30 minutes."
+            body: "A Clubroom admin sent you this link to get back into your account. It works once, for 30 minutes."
                 .to_owned(),
             link: format!("/sign-in-link?token={token}"),
             data: json!({}),
@@ -945,7 +945,11 @@ async fn access_restored(
         kind: "ACCESS_RESTORED",
         title: "Your Clubroom access was restored".to_owned(),
         body: format!(
-            "An admin helped you get back into your account using {how}. If this wasn't you, change {} and tell us.",
+            // the design lead (B1a): when, and who
+            "A Clubroom admin helped you get back into your account on {}{}, using {how}. If this wasn't you, change {} \
+             and tell us.",
+            notices::when(at),
+            notices::ZONE_NOTE,
             if has_password { "your password" } else { "your 42 password on the intra" }
         ),
         link: "/settings/security".to_owned(),
@@ -1061,11 +1065,13 @@ pub async fn reset_two_factor(
     revocation::revoke_all(redis, conn, user).await.map_err(Error::Redis)?;
     let notice = Notice {
         kind: "TWO_FACTOR_RESET",
-        title: "Two-factor sign-in was turned off on your account".to_owned(),
+        // the design lead (B1a): "login", "A Clubroom admin", the day and time, the real place in Settings
+        title: "Two-factor login was turned off on your account".to_owned(),
         body: format!(
-            "An administrator reset it on {}, after a request about a lost phone. If this wasn't you, change your \
-             password and tell us. Turn it on again in Settings › Two-factor sign-in.",
-            notices::day(now)
+            "A Clubroom admin turned it off on {}{}, after a request about a lost phone. If this wasn't you, change your \
+             password and tell us. Turn it on again in Settings › Account and security.",
+            notices::when(now),
+            notices::ZONE_NOTE
         ),
         link: "/settings/security".to_owned(),
         data: json!({}),
