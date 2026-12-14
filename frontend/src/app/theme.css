@@ -373,6 +373,14 @@ body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
 body {
   overflow-wrap: break-word;
 }
+/*
+ * PT-25's guard: production clips html sideways, so a stray wide element can't push a phone's page sideways. Only html,
+ * never a page wrapper: sticky headers keep working and focus rings and in-page popovers aren't cut. Development and the
+ * layout gates set data-no-clip and are told instead (shared/lib/sidewaysGuard.ts).
+ */
+html:not([data-no-clip]) {
+  overflow-x: clip;
+}
 
 /*
  * PT-3, PW-A 5 (#1074): the sticky layers leave room, so a focused field or a jumped-to item never sits under the top
