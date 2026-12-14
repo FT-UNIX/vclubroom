@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useChoosePicture, useDeleteUploadedPicture, useMyPicture, useUploadPicture } from "./api";
 import { PictureCropDialog } from "./PictureCropDialog";
 import { UNDO_MS } from "@/shared/ui/useUndoable";
+import { toastError } from "@/shared/ui/toastError";
 
 const SOURCE_TEXT = { FORTY_TWO: "From your 42 profile", UPLOAD: "Uploaded by you", INITIALS: "Initials" } as const;
 
@@ -30,7 +31,7 @@ export function ProfilePictureForm() {
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);     // IV14-1: at the picker, before anything uploads
   const source = picture?.source ?? "INITIALS";
-  const failed = (e: Error) => toast.error(e.message);
+  const failed = (e: Error) => toastError(e, "change your picture");
   const changed = () => toast.success("Picture changed.");
   const [deleting, setDeleting] = useState(false);
 
@@ -113,7 +114,7 @@ export function ProfilePictureForm() {
       <PictureCropDialog file={file} saving={uploading} onCancel={() => setFile(null)} onSave={(cropped) => void save(cropped)} />
       <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete your uploaded picture?"
                      description="It's removed for good. To use it again, upload it again."
-                     confirmLabel="Delete picture" busyLabel="Deleting…"
+                     confirmLabel="Delete picture" busyLabel="Deleting…" action="delete the picture"
                      onConfirm={() => deleteUpload.mutateAsync(undefined).then(() => { toast.success("Picture deleted."); })} />
     </section>
   );

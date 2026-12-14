@@ -50,13 +50,24 @@ describe("ClubSettingsProfile", () => {
     expect(toast.success).toHaveBeenCalledWith("Saved. Anyone can join now, and everyone waiting is in.");
   });
 
+  it("saves once when Save is pressed twice while the club rules still load", async () => {
+    renderProfile();
+    fireEvent.change(await screen.findByLabelText("Tagline"), { target: { value: "Every season" } });
+    const save = screen.getByRole("button", { name: "Save changes" });
+    fireEvent.click(save);
+    fireEvent.click(save);                                       // the first Save still waits for zod
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(api.PATCH).toHaveBeenCalledTimes(1);
+  });
+
   it("checks the form with the club rules, loaded on first use (#744), and sends nothing that breaks them", async () => {
     renderProfile();
     const name = await screen.findByLabelText("Name");
     fireEvent.change(name, { target: { value: "Ph" } });
     fireEvent.blur(name);
-    expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
+    expect(screen.queryByText("Use at least 3 characters.")).toBeNull();          // FM-4 (#1355): nothing before Save
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
     await waitFor(() => expect(name.getAttribute("aria-invalid")).toBe("true"));
     expect(api.PATCH).not.toHaveBeenCalled();
   });

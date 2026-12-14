@@ -32,11 +32,11 @@ function fresh(map: Map<string, Entry>, key: string): Entry | undefined {
 }
 
 /** The public API's answer for an address, kept a while. Undefined when it doesn't answer. */
-async function lookUp(slug: string): Promise<Entry | undefined> {
+async function lookUp(slug: string, visitor: Record<string, string>): Promise<Entry | undefined> {
   const hit = fresh(maps.public, slug);
   if (hit) return hit;
   try {
-    const response = await fetch(`${ORIGIN}/api/public/clubs/${encodeURIComponent(slug)}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(3000) });
+    const response = await fetch(`${ORIGIN}/api/public/clubs/${encodeURIComponent(slug)}`, { headers: { accept: "application/json", ...visitor }, signal: AbortSignal.timeout(3000) });
     if (response.status === 404) {
       remember(maps.public, slug, false);
     } else if (response.ok) {
@@ -53,18 +53,21 @@ async function lookUp(slug: string): Promise<Entry | undefined> {
   }
 }
 
-/** Whether /clubs/:slug/about has a public club. When the API doesn't answer: true, and the page decides. */
-export async function clubExists(slug: string): Promise<boolean> {
-  return (await lookUp(slug))?.exists ?? true;
+/**
+ * Whether /clubs/:slug/about has a public club. When the API doesn't answer: true, and the page decides. `visitor`:
+ * the visiting person's address headers (server/visitor.ts), for the API's per-address limit (#1467).
+ */
+export async function clubExists(slug: string, visitor: Record<string, string> = {}): Promise<boolean> {
+  return (await lookUp(slug, visitor))?.exists ?? true;
 }
 
 /**
  * Where a club at this address lives now, when that's another address: an old one of a public club. Undefined when
  * the address is a club's own (that wins, even over an old address another club once had), or nothing public is here.
  */
-export async function movedTo(slug: string): Promise<string | undefined> {
+export async function movedTo(slug: string, visitor: Record<string, string> = {}): Promise<string | undefined> {
   if (fresh(maps.own, slug)) return undefined;
-  const entry = await lookUp(slug);
+  const entry = await lookUp(slug, visitor);
   return entry?.exists && entry.slug && entry.slug !== slug ? entry.slug : undefined;
 }
 

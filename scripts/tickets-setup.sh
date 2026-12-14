@@ -16,16 +16,20 @@ compose() { docker compose -p "${PROJECT:-vclubroom-demo}" -f compose.yaml -f co
 fj() { compose exec -T forgejo forgejo "$@"; }
 users() { fj admin user list | awk 'NR > 1 { print $2 }'; }
 
-# api METHOD PATH [JSON]: sets $code and $body. The token goes through the environment, never a command line.
+# api METHOD PATH [JSON]: sets $code and $body. The token goes through the environment, never a command line: inside
+# the container it reaches curl as a config file only the shell writes (printf is a builtin), so ps shows no token
+# (#1547). The JSON body comes on stdin.
 api() {
   local out
   export TOKEN=$token
+  # Forgejo tokens are 40 hex characters, so the token can't break the config file's "…" quoting.
+  local run='umask 077; f=$(mktemp); printf "header = \"Authorization: token %s\"\n" "$TOKEN" > "$f"
+    m=$1; shift; curl -s -K "$f" -w "\n%{http_code}" -X "$m" "$@"; rc=$?; rm -f "$f"; exit $rc'
   if [ $# -ge 3 ]; then
-    out=$(printf '%s' "$3" | compose exec -T -e TOKEN forgejo sh -c 'curl -s -w "\n%{http_code}" -X "$1" \
-      -H "Authorization: token $TOKEN" -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:3000/api/v1$2"' sh "$1" "$2")
+    out=$(printf '%s' "$3" | compose exec -T -e TOKEN forgejo sh -c "$run" sh "$1" \
+      -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:3000/api/v1$2")
   else
-    out=$(compose exec -T -e TOKEN forgejo sh -c 'curl -s -w "\n%{http_code}" -X "$1" \
-      -H "Authorization: token $TOKEN" "http://127.0.0.1:3000/api/v1$2"' sh "$1" "$2")
+    out=$(compose exec -T -e TOKEN forgejo sh -c "$run" sh "$1" "http://127.0.0.1:3000/api/v1$2")
   fi
   code=${out##*$'\n'} body=${out%$'\n'*}
 }

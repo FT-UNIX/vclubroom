@@ -18,7 +18,8 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 @RestController
 class AdminAppController {
 
-    record TrustRequest(boolean trusted) { }
+    /** reason (#496, U-21/R9A): why, for the audit log; required. */
+    record TrustRequest(boolean trusted, String reason) { }
 
     private final OAuthAppService apps;
     private final AuditTrail audit;
@@ -36,8 +37,10 @@ class AdminAppController {
     @PatchMapping("/api/admin/apps/{appId}")
     @Transactional
     AppView trustApp(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("appId") String appId, @RequestBody TrustRequest request) {
+        String reason = pt.vclubroom.shared.error.AuditReasons.require(request.reason());   // #496: before acting
         AppView app = apps.setTrusted(appId, request.trusted());
-        audit.record(me.userId(), request.trusted() ? "APP_TRUSTED" : "APP_UNTRUSTED", "APP", appId, app.name());
+        audit.record(me.userId(), request.trusted() ? "APP_TRUSTED" : "APP_UNTRUSTED", "APP", appId, app.name(),
+            java.util.Map.of("reason", reason));
         return app;
     }
 }

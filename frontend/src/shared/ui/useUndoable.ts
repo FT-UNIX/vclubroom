@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { toastError } from "@/shared/ui/toastError";
 import { holdSend } from "@/shared/lib/heldSends";
 
 /** How long Undo stays on offer (AUDIT P-4, DA-1): 10 s since #954 (PT-1), long enough to read the toast and reach it. Every Undo toast uses it. */
@@ -37,9 +38,11 @@ export function useUndoable() {
     return next;
   }), []);
 
-  const run = useCallback((key: string, { message, commit, onCommitted, keepHidden = false }: {
+  const run = useCallback((key: string, { message, action, commit, onCommitted, keepHidden = false, known }: {
     /** "Message deleted." */
     message: string;
+    /** #1348: what the commit does, for a failure in our words: "delete the message". */
+    action: string;
     commit: () => Promise<unknown>;
     /**
      * Stay hidden after the call, for things the server keeps as a placeholder ("Message deleted.") that the author
@@ -48,6 +51,8 @@ export function useUndoable() {
     keepHidden?: boolean;
     /** After the server call succeeded. */
     onCommitted?: () => void;
+    /** Refusals in this action's own words (toastError's `known`), as BLOCK_OUTRANKED's "Carol Silva blocked them…". */
+    known?: Record<string, string>;
   }) => {
     pending.current.get(key)?.();                              // the same thing again: settle the earlier one first
     setHidden((h) => new Set(h).add(key));
@@ -64,7 +69,7 @@ export function useUndoable() {
       if (!settle()) return;
       commit().then(
         () => { if (!keepHidden) show(key); onCommitted?.(); },
-        (error: Error) => { show(key); toast.error(error.message); },
+        (error: Error) => { show(key); toastError(error, action, { known }); },
       );
     };
     const shown = toast(message, {                             // neutral: deleting isn't a success

@@ -4,11 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { toast } from "sonner";
+import { announce } from "@/shared/lib/announce";
 import type { ClubEvent } from "./api";
 import { RsvpButtons } from "./RsvpButtons";
 
 vi.mock("@/shared/api/client", () => ({ api: { PUT: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/shared/lib/announce", () => ({ announce: vi.fn() }));
 
 const blitz: ClubEvent = { id: "e1", title: "Blitz night", status: "SCHEDULED", going: 2, interested: 1, canRsvp: true };
 
@@ -169,6 +171,32 @@ describe("RsvpButtons", () => {
     expect(api.PUT).toHaveBeenCalledWith("/api/events/{eventId}/rsvp", expect.objectContaining({ body: { status: "GOING" } }));
     expect(api.DELETE).not.toHaveBeenCalled();
     online.mockRestore();
+  });
+
+  // AX-8: each change is heard exactly once: Going and a removed answer through announce, Maybe and Can't go through
+  // their meaning region (KA-1), never both
+  const changes: [string, ClubEvent["myRsvp"], string, ClubEvent["myRsvp"], string][] = [
+    ["none to Going", undefined, "Going", "GOING", "Going. Added to your events."],
+    ["Going to Maybe", "GOING", "Maybe", "INTERESTED", "You might go."],
+    ["Maybe to Going", "INTERESTED", "Going", "GOING", "Going. Added to your events."],
+    ["Can't go to none", "NOT_GOING", "Can't go", undefined, "Answer removed."],
+  ];
+  it.each(changes)("says %s exactly once (AX-8)", async (_, before, press, after, said) => {
+    vi.mocked(api.PUT).mockResolvedValue({ data: { ...blitz, myRsvp: after } } as never);
+    vi.mocked(api.DELETE).mockResolvedValue({ data: { ...blitz, myRsvp: null } } as never);
+    const client = new QueryClient();
+    const view = (myRsvp: ClubEvent["myRsvp"]) => <QueryClientProvider client={client}><RsvpButtons event={{ ...blitz, myRsvp }} /></QueryClientProvider>;
+    const { rerender } = render(view(before));
+    const region = screen.getByRole("status");
+    const was = region.textContent;
+
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${press}`) }));
+    await waitFor(() => expect((after ? api.PUT : api.DELETE)).toHaveBeenCalledOnce());
+    await act(async () => {});                                                        // the save settles
+    rerender(view(after));                                                            // the page's event, as saved
+
+    const heard = [...vi.mocked(announce).mock.calls.map(([line]) => line), ...(region.textContent !== was && region.textContent ? [region.textContent] : [])];
+    expect(heard).toEqual([said]);
   });
 
   it("is closed once the event is over", () => {

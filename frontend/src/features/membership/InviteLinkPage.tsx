@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
 import { ApiError } from "@/shared/api/errors";
+import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -12,6 +13,7 @@ import { Duck } from "@/shared/ui/Duck";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink, usePublicInvite } from "./api";
+import { joinedLine } from "./JoinButton";
 import { copyText } from "@/shared/lib/copyText";
 
 /** A link's states that no longer let anyone in, and the join errors that mean the same (G-2). */
@@ -49,7 +51,7 @@ function VisitorInvite({ token }: { token: string }) {
   };
   return (
     <InviteCard club={club} lead="You're invited to">
-      {invite.state === "PENDING" ? <p>{club.name} opens soon. We'll let you in when it's approved.</p>
+      {invite.state === "PENDING" ? <p><bdi>{club.name}</bdi> opens soon. We'll let you in when it's approved.</p>
         : invite.state === "ARCHIVED" ? <Archived club={club} />
         : (
           <>
@@ -88,16 +90,16 @@ function MemberInvite({ token }: { token: string }) {
       {invite.alreadyMember ? (
         <>
           <p>You're already a member.</p>
-          <Link to={clubPage} className={buttonVariants({ className: "w-full" })}>Open {club.name}</Link>
+          <Link to={clubPage} className={buttonVariants({ className: "w-full" })}>Open <bdi>{club.name}</bdi></Link>
         </>
-      ) : state === "PENDING" ? <p>{club.name} opens soon. We'll let you in when it's approved.</p>
+      ) : state === "PENDING" ? <p><bdi>{club.name}</bdi> opens soon. We'll let you in when it's approved.</p>
         : state === "ARCHIVED" ? <Archived club={club} />
-        : state === "BLOCKED" ? <><p>You can't join {club.name}.</p><BrowseClubs /></>          // G-5: a way on
+        : state === "BLOCKED" ? <><p>You can't join <bdi>{club.name}</bdi>.</p><BrowseClubs /></>          // G-5: a way on
         : state === "REMOVED" ? (
           <>
             <p>You were removed from this club, so an invite link can't bring you back. You can ask to join from its page.</p>
             {/* G-4: only with an address, as Archived does */}
-            {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See {club.name}</Link>}
+            {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi>{club.name}</bdi></Link>}
           </>
         )
         : state !== "ACTIVE" ? <><p>This club isn't accepting members right now.</p><BrowseClubs /></>
@@ -106,7 +108,8 @@ function MemberInvite({ token }: { token: string }) {
             <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => {
               setJoinFailed(false);
               join.mutate(undefined, {
-                onSuccess: (joined) => { toast.success(`Welcome to ${club.name}!`); navigate(joined?.landingPath || clubPage, { replace: true }); },
+                // AX-8: on the club's page first, then "Joined Go Club." once its name is there to land on (F388-3)
+                onSuccess: (joined) => { navigate(joined?.landingPath || clubPage, { replace: true }); arriveThenSay(() => toast.success(joinedLine(club.name ?? ""))); },
                 // G-2: never the server's words. A link that died meanwhile shows the dead-link page; already a member
                 // is a success; anything else says so under the button, which stays
                 onError: (e) => {
@@ -146,8 +149,8 @@ function InviteCard({ club, lead, children }: { club: ShownClub; lead: string; c
 function Archived({ club }: { club: ShownClub }) {
   return (
     <>
-      <p>{club.name} is archived, so nobody can join right now.</p>
-      {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See {club.name}</Link>}
+      <p><bdi>{club.name}</bdi> is archived, so nobody can join right now.</p>
+      {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See <bdi>{club.name}</bdi></Link>}
     </>
   );
 }

@@ -8,13 +8,24 @@
 # - login attempts are counted per IPv4 address and per IPv6 /64 (#1165);
 # - link-preview bots opening an invite get the backend's preview head, people get the page (#1128);
 # - the sign-in bridge (/_vc/whoami) is told the request it's about by nginx, never by the visitor (#1188): a stub on
-#   8080, where the Java and Rust upstreams point here, logs what reaches it.
+#   8080, where the Java and Rust upstreams point here, logs what reaches it;
+# - with the backends away (EF-4, EO-14, #1136): a backend's own 503 passes unchanged, too many logins get a 429
+#   problem with Retry-After 60, and once the stub is stopped /api answers a 503 problem and pages the updating page.
+# - stored files stay inert (#1492): a public read reaches storage with no query (storage would honour
+#   response-content-type and response-content-disposition), uploads and presigned reads keep theirs, and both media
+#   locations answer with the sandbox CSP, Content-Disposition inline and nosniff.
 set -eu
 cat > /etc/nginx/conf.d/zz-storage-stub.conf <<'CONF'
 server {
     listen 8333;
     client_max_body_size 0;
-    location / { return 200; }
+    # Says what query reached it, and asks for a download, as storage would when told to (#1492)
+    location / {
+        default_type image/png;
+        add_header X-Stub-Args "$args" always;
+        add_header Content-Disposition "attachment" always;
+        return 200 "stored";
+    }
 }
 # The backend, saying which address it was asked for (its own log off: only the proxy's masked one is read back).
 # Its /internal/whoami logs what the sign-in bridge hears (#1188); one server, as nginx serves only the first on a port.
@@ -23,6 +34,7 @@ server {
     listen 8080;
     access_log off;
     location = /internal/whoami { access_log /tmp/whoami.log vc_whoami; add_header X-Vc-Auth anonymous; return 200; }
+    location = /api/own-503 { default_type text/plain; return 503 "the backend's own 503"; }
     location / { default_type text/plain; return 200 "backend $request_uri"; }
 }
 CONF
@@ -68,6 +80,24 @@ policy() {   # policy <path> <expected Referrer-Policy>
 }
 policy "/reset-password?token=x" "no-referrer"
 
+# Stored files stay inert (#1492)
+media() {   # media <method> <path> <expected query at storage>
+    if [ "$1" = HEAD ]; then how=-I; else how="-X $1"; fi
+    headers=$(curl -s -o /dev/null -D - $how "http://127.0.0.1$2" | tr -d '\r')
+    field() { echo "$headers" | grep -i "^$1: " | head -1 | cut -d' ' -f2-; }
+    args=$(field X-Stub-Args) type=$(field Content-Type) csp=$(field Content-Security-Policy)
+    disposition=$(field Content-Disposition) sniff=$(field X-Content-Type-Options)
+    if [ "$args" != "$3" ]; then fail "$1 $2: storage got \"$args\", expected \"$3\""
+    elif [ "$type" != "image/png" ]; then fail "$1 $2: Content-Type \"$type\""
+    elif ! echo "$csp" | grep -q "default-src 'none'.*sandbox"; then fail "$1 $2: CSP \"$csp\""
+    elif [ "$disposition" != "inline" ] || [ "$sniff" != "nosniff" ]; then fail "$1 $2: \"$disposition\" \"$sniff\""
+    else echo "ok   $1 $2: storage got \"$args\", inert"; fi
+}
+media GET  "/media-public/club_avatar/x?response-content-type=text/html&response-content-disposition=attachment" ""
+media HEAD "/media-public/club_avatar/x?response-content-type=text/html" ""
+media PUT  "/media-public/club_avatar/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
+media GET  "/media-private/post_attachment/x?X-Amz-Signature=abc" "X-Amz-Signature=abc"
+
 # The bridge hears the real method and path, even when a visitor sends their own X-Vc-Original-* (#1188)
 : > /tmp/whoami.log
 curl -s -o /dev/null -X PUT -H "X-Vc-Original-Method: DELETE" -H "X-Vc-Original-Uri: /forged" "http://127.0.0.1/api/me/presence?x=1"
@@ -104,7 +134,7 @@ preview "Mozilla/5.0 (compatible; Discordbot/2.0)"                        /invit
 # this container's own address, a trusted private one, so nginx takes the client from CF-Connecting-IP as in production.
 self=$(hostname -i | cut -d' ' -f1)
 login() { curl -s -o /dev/null -w '%{http_code}' -X POST -H "CF-Connecting-IP: $1" "http://$self/api/auth/login"; }
-refused() { case $(login "$1") in 503|429) return 0 ;; *) return 1 ;; esac; }
+refused() { [ "$(login "$1")" = 429 ]; }      # EO-14 (#1136): limit_req_status 429, no longer nginx's 503
 limited() {  # limited <label> <address for the 7th> <six addresses…>
     label=$1 seventh=$2; shift 2
     for a in "$@"; do ! refused "$a" || { fail "$label: $a refused within the burst"; return; }; done
@@ -121,4 +151,41 @@ limited "IPv6 /64 with zeros in it" 2001::5:1:2:3:4 \
 passes  "IPv6, a /64 of zeros next to it" 2001::6:1:2:3:4
 limited "IPv4" 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7 198.51.100.7
 passes  "IPv4, the next address" 198.51.100.8
+
+# EO-14, DZ-6 (#1136): 1 + a burst of 5 pass, so the 7th quick try is refused as a problem a person can read, with Retry-After
+for i in 1 2 3 4 5 6; do login 198.51.100.20 >/dev/null; done
+curl -s -D /tmp/h -o /tmp/b -X POST -H "CF-Connecting-IP: 198.51.100.20" "http://$self/api/auth/login"
+headers=$(tr -d '\r' < /tmp/h)
+if echo "$headers" | head -1 | grep -q " 429" && echo "$headers" | grep -qi "^retry-after: 60$" && grep -q '"code":"LOGIN_RATE_LIMITED"' /tmp/b \
+   && echo "$headers" | grep -qi "^content-type: application/problem+json"; then echo "ok   login: the 7th quick try is 429 LOGIN_RATE_LIMITED, Retry-After 60"
+else fail "login 7th: $(echo "$headers" | head -1), $(cat /tmp/b)"; fi
+
+# EF-4: a 503 the backend answers itself is passed on as it is, never swapped for the proxy's own
+got=$(curl -s -w ' %{http_code}' "http://127.0.0.1/api/own-503")
+if [ "$got" = "the backend's own 503 503" ]; then echo "ok   a backend's own 503 passes through"; else fail "a backend's 503 became: $got"; fi
+
+# EF-4: the backends stop (the stub on 8080 goes; seaweedfs's stays). nginx's own 502 becomes a problem on /api and the
+# updating page elsewhere; with the SPA, pages are this image's own, so / still answers 200 with its CSP.
+sed -i '/^log_format vc_whoami/,$d' /etc/nginx/conf.d/zz-storage-stub.conf
+nginx -s reload; sleep 1
+curl -s -D /tmp/h -o /tmp/b "http://127.0.0.1/api/x"
+headers=$(tr -d '\r' < /tmp/h)
+if echo "$headers" | head -1 | grep -q " 503" && echo "$headers" | grep -qi "^retry-after: " \
+   && echo "$headers" | grep -qi "^content-type: application/problem+json" && grep -q '"code":"SERVICE_UNAVAILABLE"' /tmp/b
+then echo "ok   /api/x, backend stopped: 503 problem SERVICE_UNAVAILABLE with Retry-After"
+else fail "/api/x, backend stopped: $(echo "$headers" | head -1), $(head -c 200 /tmp/b)"; fi
+curl -s -D /tmp/h -o /tmp/b "http://127.0.0.1/"
+headers=$(tr -d '\r' < /tmp/h)
+csp=$(echo "$headers" | grep -ci "^content-security-policy: ")
+if [ "${NEXT_PAGES:-}" = 1 ]; then         # the Next app is away too: the updating page, 503, with the CSP
+    if echo "$headers" | head -1 | grep -q " 503" && grep -q "Clubroom is updating" /tmp/b && [ "$csp" = 1 ]
+    then echo "ok   /, pages away: the updating page with its CSP"; else fail "/, pages away: $(echo "$headers" | head -1), CSP headers $csp"; fi
+else
+    if echo "$headers" | head -1 | grep -q " 200" && [ "$csp" = 1 ]; then echo "ok   /, backend stopped: the SPA, 200, with its CSP"
+    else fail "/, backend stopped: $(echo "$headers" | head -1), CSP headers $csp"; fi
+fi
+# The updating page and the API's problem keep the token pages' no-referrer (#1136): a token in the address must never
+# leave in a Referer, whichever location answered
+policy "/reset-password?token=x" "no-referrer"
+policy "/api/x" "strict-origin-when-cross-origin"
 exit $failed

@@ -299,7 +299,7 @@ jobs:
               vclubroom-proxy:ci sh -c '/docker-entrypoint.sh nginx -T 2>/dev/null' \
               | awk -f frontend/nginx/check-connect-timeouts.awk
           done
-      - name: The proxy's upload limits, token masking, Referrer-Policy and login limit, with SPA or Next pages (#1152, #1164, #1165)
+      - name: The proxy's upload limits, token masking, Referrer-Policy, login limit and inert media, with SPA or Next pages (#1152, #1164, #1165, #1492)
         if: matrix.pass == 'routed'
         env:
           PROXY_SECRET: ci-secret-0123456789abcdef  # gitleaks:allow (a placeholder for this check only)
@@ -366,6 +366,12 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: .github/scripts/check-conventions.sh "$BASE_SHA" "$HEAD_SHA" "$BRANCH" "$TITLE" "$AUTHOR"
+      - name: New migrations come after main's newest (Flyway runs them in order only)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags --quiet origin main
+          .github/scripts/check-migrations.sh FETCH_HEAD "$HEAD_SHA"
 
   secrets:
     name: Secret scan (gitleaks)

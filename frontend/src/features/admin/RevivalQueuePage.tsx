@@ -11,6 +11,8 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type RevivalRequest, useApproveRevival, useRejectRevival, useRevivalRequests } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /admin/revivals (E14-S02-T3): students asking to bring an archived club back, oldest first. Approving one starts
@@ -23,26 +25,31 @@ export function RevivalQueuePage() {
   return (
     <>
       <PageHeader title="Revival requests" description="Requests are listed oldest first." />
-      {isPending && <Skeleton className="h-32" />}
+      {isPending && <Loading label="Loading revival requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
         <EmptyState icon={HistoryIcon} title="Nothing to review" description="Requests to revive archived clubs appear here." />
       )}
       <div className="space-y-4">
-        {data?.items?.map((request) => <RevivalCard key={request.id} request={request} onReject={() => setRejecting(request)} />)}
+        {data?.items?.map((request) => (
+          <RevivalCard key={request.id} request={request} onReject={() => setRejecting(request)}
+                       others={data.items!.filter((r) => r.clubId === request.clubId && r.id !== request.id).length} />
+        ))}
       </div>
       <RejectRevivalDialog request={rejecting} onClose={() => setRejecting(null)} />
     </>
   );
 }
 
-function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject: () => void }) {
+/** `others`: the club's other open requests, which approving this one turns down (#1064). */
+function RevivalCard({ request, onReject, others }: { request: RevivalRequest; onReject: () => void; others: number }) {
   const approve = useApproveRevival();
 
   function onApprove() {
     approve.mutate(request.id!, {
-      onSuccess: (club) => toast.success(`${club.name} is active again, in era ${club.currentEra}.`),
-      onError: (error) => toast.error(error.message),
+      onSuccess: (club) => toast.success(`${isolate(club.name)} is back.`
+        + (others === 0 ? "" : others === 1 ? " The other request for it is turned down." : ` The other ${others} requests for it are turned down.`)),
+      onError: () => toast.error("Couldn't approve the revival. Try again."),
     });
   }
 
@@ -58,7 +65,7 @@ function RevivalCard({ request, onReject }: { request: RevivalRequest; onReject:
             </CardDescription>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onReject}>Reject</Button>
+            <Button variant="outline" onClick={onReject}>Turn down</Button>
             <Button onClick={onApprove} disabled={approve.isPending}>Approve</Button>
           </div>
         </div>
@@ -74,7 +81,7 @@ function RejectRevivalDialog({ request, onClose }: { request: RevivalRequest | n
   const reject = useRejectRevival();
   const shown = useLastNonNull(request);                       // keeps the name while the dialog fades out
   return (
-    <ConfirmDialog open={request !== null} onClose={onClose} title={`Turn down the revival of ${shown?.clubName}?`}
+    <ConfirmDialog action="turn down the revival" open={request !== null} onClose={onClose} title={`Turn down the revival of ${shown?.clubName}?`}
                    description={`${shown?.requesterName ?? "The student"} may ask again later.`}
                    reason={{ label: "Reason", hint: "It stays with the request.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"

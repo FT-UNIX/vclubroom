@@ -46,6 +46,7 @@ describe("Settings (E34-S05)", () => {
     expect(router.location.hash).toBe("#tokens");
     expect(screen.getByRole("heading", { name: "Tokens" })).toBeTruthy();       // E20-S02
     expect(screen.getByRole("heading", { name: "Your apps" })).toBeTruthy();    // E20-S04
+    await waitFor(() => expect(document.title).toBe("Settings › Developer · Clubroom"));        // R7F-14
   });
 
   it("sends old friend links to People's requests (E59-S04)", async () => {

@@ -22,5 +22,20 @@ public record DirectMessageView(long id, UUID conversationId, UserSummary author
                                 UUID clientNonce, boolean fromBlocked) {
 
     /** What a reply quotes: who and the start of what they said (null once deleted). */
-    public record ReplyPreview(long id, UserSummary author, String body, boolean deleted) { }
+    /**
+     * The message mine answers. #1405: one written before the viewer joined shows neither its author nor its words
+     * ({@code beforeYouJoined}), as the rest of the conversation from then.
+     */
+    /**
+     * #1405: its own schema name, as chat's and rooms' ReplyPreview have none of beforeYouJoined (one name kept only
+     * one of the three in the API description). author and body are null when deleted or from before you joined.
+     */
+    @io.swagger.v3.oas.annotations.media.Schema(name = "DirectMessageReplyPreview")
+    public record ReplyPreview(@io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) long id,
+                               @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED,
+                                   types = {"object", "null"}) UserSummary author,
+                               @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED,
+                                   types = {"string", "null"}) String body,
+                               @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) boolean deleted,
+                               @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED) boolean beforeYouJoined) { }
 }

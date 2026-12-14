@@ -154,18 +154,29 @@ class InviteLinkIntegrationTests {
             .andExpect(jsonPath("$[?(@.state == 'REVOKED')]", org.hamcrest.Matchers.hasSize(1)));
     }
 
-    /** #376: there's no ban, so a link must not undo a removal; the removed person can still ask to join. */
+    /**
+     * #376, CF-2 (#1185): a link can't undo a moderation removal (one with a reason; they ask to join instead), but after
+     * a plain removal it works like for anyone.
+     */
     @Test
-    void someoneRemovedCantComeBackThroughALink() throws Exception {
+    void onlyAModerationRemovalKeepsSomeoneFromComingBackThroughALink() throws Exception {
         String token = create("{\"expiresInHours\":24}");
         UUID ada = person();
         send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());
-        send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), founder, "").andExpect(status().isNoContent());
-
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), founder,
+                "{\"moderation\":true,\"reason\":\"Rule 1: Be respectful\"}")
+            .andExpect(status().isNoContent());
         send(get("/api/invite-links/{token}", token), ada, "").andExpect(jsonPath("$.state").value("REMOVED"));
         send(post("/api/invite-links/{token}/join", token), ada, "")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("INVITE_LINK_AFTER_REMOVAL"));
         assertThat(authorization.isActiveMember(clubId, ada)).isFalse();
+
+        UUID bo = person();
+        send(post("/api/invite-links/{token}/join", token), bo, "").andExpect(status().isOk());
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bo), founder, "{\"moderation\":false}")   // CF-2: plain
+            .andExpect(status().isNoContent());
+        send(get("/api/invite-links/{token}", token), bo, "").andExpect(jsonPath("$.state").value("ACTIVE"));
+        send(post("/api/invite-links/{token}/join", token), bo, "").andExpect(status().isOk());
     }
 
     @Test

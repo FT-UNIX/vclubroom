@@ -92,6 +92,13 @@ describe("CommunityRulesPage (E42-S10)", () => {
     expect(await screen.findByRole("heading", { name: "Leave without publishing?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect(router.location().pathname).toBe("/admin/rules");
+    // RU-3 (#1064): copying again over unsaved changes asks first, and Keep my changes keeps them
+    fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "## Mine now" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy to editor" }).at(-1)!);
+    expect(await screen.findByRole("heading", { name: "Replace your changes?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep my changes" }));
+    expect((screen.getByLabelText("Rules, in Markdown") as HTMLTextAreaElement).value).toBe("## Mine now");
+    fireEvent.change(screen.getByLabelText("Rules, in Markdown"), { target: { value: "## Old rules" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));                // asks first, like leaving
     expect(screen.getByRole("group", { name: "Discard your changes?" })).toBeTruthy();

@@ -113,6 +113,21 @@ pub async fn club_ids_of(db: impl PgExecutor<'_>, user: Uuid) -> Result<HashSet<
     Ok(ids.into_iter().collect())
 }
 
+/// #1142: whether this person is blocked from the club.
+///
+/// # Errors
+/// The database's.
+pub async fn is_blocked(db: impl PgExecutor<'_>, club: Uuid, user: Uuid) -> Result<bool, sqlx::Error> {
+    let found = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM membership.club_blocks WHERE club_id = $1 AND user_id = $2) AS "found!""#,
+        club,
+        user
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(found)
+}
+
 /// A club's active members.
 pub async fn active_member_ids(db: impl PgExecutor<'_>, club: Uuid) -> Result<HashSet<Uuid>, sqlx::Error> {
     let ids = sqlx::query_scalar!(

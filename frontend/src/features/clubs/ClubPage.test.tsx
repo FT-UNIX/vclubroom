@@ -162,6 +162,7 @@ describe("club page", () => {
     renderClubPage();
 
     expect(await screen.findByText("This club isn't available.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/does not exist|waiting for approval/);   // AP-1: nothing shows through
     expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
   });
 });

@@ -10,6 +10,8 @@ import { ChatThread } from "./ChatThread";
 import { sendChatTyping } from "./typing";
 import { useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
+import { useBlockedIds } from "@/features/profiles";
+import { isolate } from "@/shared/lib/bidi";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -36,7 +38,7 @@ export function ChatRoom({ channel, readFrom }: {
   const [params] = useSearchParams();
   const era = params.get("era") ? Number(params.get("era")) : null;
   const viewingHistory = era !== null && era !== channel.currentEra;
-  const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useChatMessages(channelId, era);
+  const { data, isPending, isError, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useChatMessages(channelId, era);
   const send = useSendMessage(channelId);
   const remove = useDeleteMessage(channelId);
   const { data: me } = useMe();
@@ -68,7 +70,8 @@ export function ChatRoom({ channel, readFrom }: {
       if (last !== undefined) markRead({ channelId, lastSeenMessageId: last });
     };
   }, [reading, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const typists = useTypists(me?.id);
+  const blocked = useBlockedIds();
+  const typists = useTypists(me?.id, blocked);                          // R9V-13: never across a block
   const typingSignal = useTypingSignal(useCallback(() => sendChatTyping(channelId), [channelId]));
   useChatLive(viewingHistory ? "" : channelId, (message) => {
     typists.stopped(message.author?.id);                     // their message ends their typing line
@@ -88,9 +91,10 @@ export function ChatRoom({ channel, readFrom }: {
   return (
     // One thread per channel (#951), not per era: an earlier era is read-only, and the channel's draft waits for it
     <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
+                failed={isError && !data ? { retry: refetch, retrying: isRefetching } : undefined}
                 onSeen={viewingHistory ? undefined : onSeen}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
-                announceWhere={!viewingHistory && (channel.name ? `in the ${channel.name} channel` : "in this channel")}
+                announceWhere={!viewingHistory && (channel.name ? `in the ${isolate(channel.name)} channel` : "in this channel")}
                 header={viewingHistory && (
                   <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="flex items-center gap-2"><HistoryIcon className="size-4" aria-hidden="true" /> Era {era}: read-only history.</span>

@@ -13,6 +13,7 @@
 /c/:slug
 /c/:slug/settings/requests
 /c/:slug/settings/reports
+/c/:slug/settings/invites
 /c/:slug/goals/:goalId
 /clubs
 /clubs/new
@@ -29,9 +30,12 @@
 /admin/approvals
 /admin/revivals
 /admin/reports
+/admin/audit
 /admin/people/:id
+/admin/settings
 /settings/profile
 /settings/notifications
 /rules
 /settings/security
 /settings/developer
+/settings/calendar

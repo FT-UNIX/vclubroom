@@ -32,6 +32,9 @@ public final class AppLinks {
     /** A club's home, for its members. */
     public static String club(String slug) { return "/c/" + slug; }
 
+    /** #1290 (OF-1): a club's Settings › Invite links. */
+    public static String clubInviteLinks(String slug) { return "/c/" + slug + "/settings/invites"; }
+
     /** A club's public page, for everyone else. */
     public static String clubPublicPage(String slug) { return "/clubs/" + slug + "/about"; }
 
@@ -74,6 +77,11 @@ public final class AppLinks {
 
     public static String adminPerson(UUID userId) { return "/admin/people/" + userId; }
 
+    /** #1363 (AC-15): Admin › Settings › 42 app, its "Next 42 secret" field focused. */
+    public static String adminFortyTwoApp() { return "/admin/settings#forty-two-app"; }
+    /** The audit log, on what was done to this person (R9A-10/11). */
+    public static String adminAudit(UUID userId) { return "/admin/audit?person=" + userId; }
+
     public static String profileSettings() { return "/settings/profile"; }
 
     /** E59-S04: friend requests live on People now, not in Settings. */
@@ -87,4 +95,6 @@ public final class AppLinks {
     public static String securitySettings() { return "/settings/security"; }
 
     public static String tokenSettings() { return "/settings/developer#tokens"; }
+
+    public static String calendarSettings() { return "/settings/calendar"; }
 }
