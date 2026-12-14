@@ -51,10 +51,10 @@ public final class AppLinks {
 
     public static String newClub() { return "/clubs/new"; }
 
-    public static String invite(String token) { return "/invite/" + token; }
+    /** An invite link's start, before its token (also for hiding the token, #1486 SI-3). */
+    public static final String INVITE_PREFIX = "/invite/";
 
-    /** #1486 (SI-3): a page address with an invite's token replaced by "…", for what's stored with a help request. */
-    public static String withoutInviteToken(String path) { return path.replaceFirst("^/invite/[^/]+", "/invite/…"); }
+    public static String invite(String token) { return INVITE_PREFIX + token; }
 
     /** A person's profile, by their Clubroom name (U-15). */
     public static String profile(String handle) { return "/u/" + handle; }

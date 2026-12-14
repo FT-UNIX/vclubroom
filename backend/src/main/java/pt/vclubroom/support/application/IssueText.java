@@ -63,7 +63,8 @@ final class IssueText {
     static String pageForReport(String page) {
         String withoutFragment = page.split("#", 2)[0];
         String[] parts = withoutFragment.split("\\?", 2);
-        String path = pt.vclubroom.shared.web.AppLinks.withoutInviteToken(parts[0]);
+        String invite = pt.vclubroom.shared.web.AppLinks.INVITE_PREFIX;
+        String path = parts[0].replaceFirst("^" + java.util.regex.Pattern.quote(invite) + "[^/]+", invite + "…");
         // the code review: any other segment that looks like a key goes too (22+ URL-safe characters, not an id and not
         // a word address: a UUID or a lower-case slug like robot-lab-and-friends stays)
         path = java.util.Arrays.stream(path.split("/", -1)).map(s -> looksLikeAKey(s) ? "…" : s)
