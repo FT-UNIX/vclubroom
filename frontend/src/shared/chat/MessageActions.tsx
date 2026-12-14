@@ -220,7 +220,7 @@ function MessageToolbar({ spec, name, onOpenSheet }: { spec: MessageActionSpec; 
               <SmilePlusIcon aria-hidden="true" />
             </button>
             {picking && (
-              <ReactionPicker autoFocus className={cn("absolute right-0 z-50", picking === "up" ? "bottom-full mb-1" : "top-full mt-1")} onClose={(how) => { setPicking(false); if (how === "escape") reactButton.current?.focus(); }}
+              <ReactionPicker autoFocus float={reactButton} anchor={reactButton} onClose={(how) => { setPicking(false); if (how === "escape") reactButton.current?.focus(); }}
                               onPick={(emoji) => { reactTo(spec, emoji); setPicking(false); reactButton.current?.focus(); }} />
             )}
           </span>

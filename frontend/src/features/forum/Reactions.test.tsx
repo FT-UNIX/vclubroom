@@ -88,6 +88,8 @@ describe("Reactions (E32-S04: any emoji)", () => {
     renderBar();
 
     fireEvent.click(await screen.findByRole("button", { name: "Add a reaction" }));
+    // TL-10: the picker floats at the end of the page, so no chat frame or scrolling list cuts it
+    expect(screen.getByRole("dialog", { name: "Pick a reaction" }).parentElement).toBe(document.body);
     fireEvent.click(await screen.findByRole("button", { name: "React with 👍" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/posts/{postId}/reactions/{code}", { params: { path: { postId: "p1", code: "👍" } } }));
 

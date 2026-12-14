@@ -185,7 +185,7 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
         </div>
         <div className="min-w-0 flex-1 space-y-1 pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 data-club-title tabIndex={-1} className="font-display text-[34px] leading-none font-normal break-words outline-hidden sm:text-[44px]">{club.name}</h1>
+            <h1 data-club-title tabIndex={-1} className="font-display text-[2.125rem] leading-none font-normal break-words outline-hidden sm:text-[2.75rem]">{club.name}</h1>
             {/* Members don't need to read "Active": only a club that isn't open says so. */}
             {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           </div>
