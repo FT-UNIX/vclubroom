@@ -379,6 +379,7 @@ name = "clubs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "clubs",
  "identity",
  "media",
  "platform",
