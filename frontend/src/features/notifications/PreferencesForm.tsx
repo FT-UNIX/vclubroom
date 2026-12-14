@@ -35,6 +35,10 @@ export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidd
 };
 
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
+// N-1: a table cell from 480 px; below it, a 44 px row with the switch and its visible name
+const CELL = "text-center max-[480px]:flex max-[480px]:min-h-11 max-[480px]:items-center max-[480px]:gap-2 max-[480px]:text-left";
+const CELL_LABEL = "text-sm min-[480px]:hidden";
+
 function areaOf(p: Preference): PreferenceGroup {
   if (p.group) return p.group;
   const t = p.type ?? "";
@@ -154,45 +158,59 @@ export function PreferencesForm() {
               Fine-tune each kind ({rows.length})
             </button>
             {expanded && (
-              <table id={listId} className="mt-2 w-full text-sm">
+              <>
+              {/* N-1: below 480 px each kind is a block, its label first, then three labelled 44 px switches; a table from 480 px */}
+              <table id={listId} className="mt-2 w-full text-sm max-[480px]:block">
                 <caption className="sr-only">{title}: each kind</caption>
-                <thead className="text-xs text-muted-foreground">
+                <thead className="text-xs text-muted-foreground max-[480px]:hidden">
                 <tr>
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
                   <th scope="col" className="w-16 font-normal">In app</th>
                   <th scope="col" className="w-16 font-normal">Email</th>
-                  <th scope="col" className="w-16 font-normal">Push{!pushOnSomewhere && <span className="block text-[11px]">Applies once a device has push on.</span>}</th>
+                  <th scope="col" className="w-16 font-normal">Push</th>
                 </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody className="divide-y max-[480px]:block">
                 {rows.map((p) => {
                   const type = p.type!;
                   const label = labelOf(type);
                   return (
-                    <tr key={type}>
-                      <th scope="row" className="py-2 pr-2 text-left font-normal">
+                    <tr key={type} className="max-[480px]:grid max-[480px]:grid-cols-3 max-[480px]:gap-x-2 max-[480px]:py-2">
+                      <th scope="row" className="py-2 pr-2 text-left font-normal max-[480px]:col-span-3 max-[480px]:block max-[480px]:pt-0">
                         <span className="flex flex-wrap items-center gap-2">{label}{!isDefault(p) && <Badge variant="secondary">Changed</Badge>}</span>
                         <span className="block text-xs text-muted-foreground">{defaults(p)}</span>
                       </th>
-                      <td className="text-center">
+                      <td className={CELL}>
                         <Switch aria-label={`${label}: in-app`} checked={!!p.inApp}
                                 onCheckedChange={(on) => choose([choice(p, { inApp: on })])} />
+                        <span aria-hidden="true" className={CELL_LABEL}>In app</span>
                       </td>
-                      <td className="text-center">
+                      <td className={CELL}>
                         <Switch aria-label={`${label}: email`} checked={!!p.email}
                                 onCheckedChange={(on) => choose([choice(p, { email: on })])} />
+                        <span aria-hidden="true" className={CELL_LABEL}>Email</span>
                       </td>
-                      <td className="text-center">
+                      <td className={CELL}>
                         {/* PU-3: a few types are email only, never pushed */}
                         {p.pushable
-                          ? <Switch aria-label={`${label}: push`} checked={!!p.push} onCheckedChange={(on) => choose([choice(p, { push: on })])} />
-                          : <span className="text-xs text-muted-foreground">Email only</span>}
+                          ? <>
+                              <Switch aria-label={`${label}: push`} checked={!!p.push} onCheckedChange={(on) => choose([choice(p, { push: on })])} />
+                              <span aria-hidden="true" className={CELL_LABEL}>Push</span>
+                            </>
+                          : <span className="text-xs text-muted-foreground"><span className="min-[480px]:hidden">Push: </span><span>Email only</span></span>}
                       </td>
                     </tr>
                   );
                 })}
                 </tbody>
               </table>
+              {/* NP-2: one line under the table, not an 11 px note in the Push header (TO REVIEW: the first sentence) */}
+              {!pushOnSomewhere && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Push applies once a device has push on. <a href="#this-device" className="text-link underline underline-offset-4">Turn on push on this device</a>
+                </p>
+              )}
+              </>
             )}
           </section>
         );
