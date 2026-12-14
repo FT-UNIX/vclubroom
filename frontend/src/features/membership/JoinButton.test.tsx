@@ -62,6 +62,13 @@ describe("JoinButton", () => {
     expect(toast.success).toHaveBeenCalledWith("Joined Chess Club.");   // AX-8
   });
 
+  it("asks to join an open club after a moderation removal (mustAsk, #1519)", async () => {
+    backend({ ...visitor, mustAsk: true });
+    renderButton(open);
+    expect(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join club" })).toBeNull();
+  });
+
   it("sends a request to an approval club, then waits", async () => {
     backend(visitor, { ...visitor, pendingRequest: { id: "r1" } });
     vi.mocked(api.POST).mockResolvedValue({ data: { status: "REQUESTED", requestId: "r1" } } as never);

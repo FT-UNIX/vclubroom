@@ -12,8 +12,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const owner = { userId: "u1", login: "ada", displayName: "Ada Founder", owner: true, joinedAt: "2026-10-18T10:00:00Z",
   roles: [{ id: "r1", name: "Owner", system: true }, { id: "r2", name: "Member", system: true }] };
+// #1519: the server says whom I can act on (U-299 A)
 const bob = { userId: "u2", login: "bob", displayName: "Bob Martins", owner: false, joinedAt: "2026-10-19T10:00:00Z",
-  roles: [{ id: "r2", name: "Member", system: true }] };
+  roles: [{ id: "r2", name: "Member", system: true }], canRemove: true, canChangeRoles: true };
 
 function backend(permissions: string[], members: unknown = { items: [owner, bob], page: 0, size: 50, totalElements: 2 }) {
   vi.mocked(api.GET).mockImplementation(((path: string) => {
@@ -61,11 +62,33 @@ describe("MembersPage", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove Bob Martins" }));
     const removing = await screen.findByRole("dialog");
-    fireEvent.click(within(removing).getByRole("radio", { name: "1. Be respectful" }));          // with a reason (#1185)
+    // CM2-10: only "What they posted stays." until a reason says what it means; no default, and Remove says "Choose why."
+    expect(within(removing).getByText("What they posted stays.")).toBeTruthy();
+    expect(removing.textContent).not.toContain("join again");
+    expect(within(removing).getByText("Bob will see the reason you choose.")).toBeTruthy();
+    fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
+    expect((await within(removing).findByRole("alert")).textContent).toBe("Choose why.");
+    expect(api.DELETE).not.toHaveBeenCalled();
+
+    fireEvent.click(within(removing).getByRole("radio", { name: "They asked to leave or stopped coming" }));
+    expect(within(removing).getByText("They can join again like anyone.")).toBeTruthy();
+    fireEvent.click(within(removing).getByRole("radio", { name: "Broke the club's rules" }));
+    expect(within(removing).getByText("Their invite links stop working, and they'll need to ask to join again (approvers see why).")).toBeTruthy();
     fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bob Martins was removed."));
     expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}",
-      { params: { path: { clubId: "c1", userId: "u2" } }, body: { reason: "Rule 1: Be respectful" } });
+      { params: { path: { clubId: "c1", userId: "u2" } }, body: { moderation: true, reason: "Broke the club's rules" } });
+  });
+
+  it("sends a plain removal as not moderation (CM2-10)", async () => {
+    backend(["MEMBER_REMOVE"]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Bob Martins" }, { timeout: 3000 }));
+    const removing = await screen.findByRole("dialog");
+    fireEvent.click(within(removing).getByRole("radio", { name: "They asked to leave or stopped coming" }));
+    fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}",
+      { params: { path: { clubId: "c1", userId: "u2" } }, body: { moderation: false, reason: "They asked to leave or stopped coming" } }));
   });
 
   it("removes and blocks, saying where to undo it (#1185)", async () => {
@@ -84,27 +107,28 @@ describe("MembersPage", () => {
       { params: { path: { clubId: "c1", userId: "u2" } }, body: { reason: "Rule 9: No spam, scams or piracy" } });
   });
 
-  it("offers Remove only where all the member's roles are within mine; a stale page says why and reads the rows again (MB-1, #1079)", async () => {
+  it("offers Remove where the server says I can; above or at my level says which; a stale page says why and reads the rows again (CS-U1, MB-1)", async () => {
     const cy = { userId: "u3", login: "cy", displayName: "Cy Lead", owner: false, joinedAt: "2026-10-20T10:00:00Z",
-      roles: [{ id: "r3", name: "Event lead", system: false }, { id: "r2", name: "Member", system: true }] };
+      roles: [{ id: "r3", name: "Event lead", system: false }, { id: "r2", name: "Member", system: true }], canRemove: false, canChangeRoles: false };
     const dee = { userId: "u4", login: "dee", displayName: "Dee Treasurer", owner: false, joinedAt: "2026-10-21T10:00:00Z",
-      roles: [{ id: "r4", name: "Treasurer", system: false }, { id: "r2", name: "Member", system: true }] };
+      roles: [{ id: "r4", name: "Treasurer", system: false }, { id: "r2", name: "Member", system: true }], canRemove: false, canChangeRoles: false };
     backend(["MEMBER_REMOVE"], { items: [owner, bob, cy, dee], page: 0, size: 50, totalElements: 4 });
     renderPage();
 
     expect(await screen.findByRole("button", { name: "Remove Bob Martins" }, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove Dee Treasurer" })).toBeTruthy();          // Treasurer: MEMBER_REMOVE, mine too
     expect(screen.queryByRole("button", { name: "Remove Cy Lead" })).toBeNull();              // Event lead can do more than I can
     expect(screen.queryByRole("button", { name: "Remove and block Cy Lead" })).toBeNull();
-    expect(screen.getAllByText("Has powers you don't have")).toHaveLength(1);                // only on Cy's row
+    expect(screen.queryByRole("button", { name: "Remove Dee Treasurer" })).toBeNull();        // U-299 A: the same powers as mine
+    await waitFor(() => expect(screen.getAllByText("Has powers you don't have")).toHaveLength(1));      // Cy
+    expect(screen.getAllByText("Has the same powers as you")).toHaveLength(1);                         // Dee
 
-    // the page is older than Dee's new role
+    // the page is older than Bob's new role
     vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_ABOVE_YOU",
       detail: "You can only act on members whose permissions you also have." } as never));
     const before = reads("/api/clubs/{clubId}/members");
-    fireEvent.click(screen.getByRole("button", { name: "Remove Dee Treasurer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bob Martins" }));
     const removing = await screen.findByRole("dialog");
-    fireEvent.click(within(removing).getByRole("radio", { name: "1. Be respectful" }));
+    fireEvent.click(within(removing).getByRole("radio", { name: "Spam or a fake account" }));
     fireEvent.click(within(removing).getByRole("button", { name: "Remove" }));
     expect((await within(removing).findByRole("alert")).textContent).toBe("You can only act on members whose permissions you also have.");
     await waitFor(() => expect(reads("/api/clubs/{clubId}/members")).toBeGreaterThan(before));
@@ -154,13 +178,29 @@ describe("MembersPage", () => {
     expect(screen.queryByRole("button", { name: "Roles of Ada Founder" })).toBeNull();          // owners: Ownership tab
   });
 
-  it("offers Roles… only where the member's roles are all within mine, as Remove (F1079-1)", async () => {
+  it("offers Roles… only where the server says I can change them (F1079-1, CS-U1)", async () => {
     const dee = { userId: "u4", login: "dee", displayName: "Dee Treasurer", owner: false, joinedAt: "2026-10-21T10:00:00Z",
-      roles: [{ id: "r4", name: "Treasurer", system: false }, { id: "r2", name: "Member", system: true }] };
+      roles: [{ id: "r4", name: "Treasurer", system: false }, { id: "r2", name: "Member", system: true }], canRemove: false, canChangeRoles: false };
     backend(["ROLE_MANAGE", "EVENT_MANAGE"], { items: [owner, bob, dee], page: 0, size: 50, totalElements: 3 });
     renderPage();
     expect(await screen.findByRole("button", { name: "Roles of Bob Martins" }, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Roles of Dee Treasurer" })).toBeNull();      // Treasurer can remove members; I can't
+  });
+
+  it("says a refused role change in the dialog, never as a toast behind it (CS-U3)", async () => {
+    backend(["ROLE_MANAGE", "EVENT_MANAGE"]);
+    vi.mocked(api.PUT).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "MEMBER_WOULD_EQUAL_YOU",
+      detail: "That would give Bob Martins every power you have, so only an owner can do that." } as never));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Roles of Bob Martins" }, { timeout: 3000 }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Event lead/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save roles" }));
+    const said = await within(dialog).findByRole("alert");
+    expect(said.textContent).toBe("That would give Bob Martins every power you have, so only an owner can do that.");
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("tells visitors the list is for members", async () => {

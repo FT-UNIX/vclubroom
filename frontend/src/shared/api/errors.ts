@@ -148,6 +148,12 @@ export const APPROVED_CODES: Record<string, string | null> = {
   CONFIRMATION_MISMATCH: null,
   REASON_REQUIRED: "Add a reason. It goes in the audit log.",
   REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
+  // #1519, U-299 A: the server's words name the role or person and match failure-copy.md's rows word for word
+  ROLE_NOT_BELOW_YOU: null,
+  ROLE_WOULD_EQUAL_YOU: null,
+  MEMBER_WOULD_EQUAL_YOU: null,
+  PERMISSION_ESCALATION: "You can only give powers you have yourself.",
+  CANNOT_REMOVE_SELF: "You can't remove yourself. To leave, use Leave club in the club's menu.",
   COMMUNITY_EVENT_LIMIT: "You have 2 upcoming Community events. One has to end or be cancelled first.",
   ACCOUNT_DISABLED: "This account is disabled, so it can't own a club.",
   STATUS_INVALID: null,

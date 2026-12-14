@@ -6374,6 +6374,10 @@ export interface components {
             permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
             pendingRequest?: components["schemas"]["PendingRequest"];
             pendingInvitation?: components["schemas"]["PendingInvitation"];
+            /** @description #1519 (hand-written until the backend's snapshot): removed for moderation: joining an open club asks instead */
+            mustAsk?: boolean;
+            /** @description #1142: they can't join, ask or use an invite link here */
+            blocked?: boolean;
         };
         PendingInvitation: {
             /** Format: uuid */
@@ -6400,6 +6404,10 @@ export interface components {
             roles?: components["schemas"]["RoleView"][];
             /** Format: date-time */
             joinedAt?: string;
+            /** @description #1519 (hand-written until the backend's snapshot): I can change their roles (U-299 A: strictly below me, or I'm an owner) */
+            canChangeRoles?: boolean;
+            /** @description #1519 (hand-written until the backend's snapshot): I can remove them (not me, not an owner, strictly below me) */
+            canRemove?: boolean;
         };
         PageResponseMemberResponse: {
             items?: components["schemas"]["MemberResponse"][];
@@ -6424,6 +6432,15 @@ export interface components {
             message?: string;
             /** Format: date-time */
             createdAt?: string;
+            /**
+             * Format: date-time
+             * @description #1519 (hand-written until the backend's snapshot): when the club last removed them, if that's how their last membership ended
+             */
+            removedAt?: string | null;
+            /** @description #1519 (hand-written until the backend's snapshot): why, for approvers who also moderate content; else null */
+            removalReason?: string | null;
+            /** @description #1142: they are blocked from the club, so the request can't be approved */
+            blocked?: boolean;
         };
         GroupMemberView: {
             user?: components["schemas"]["UserSummary"];

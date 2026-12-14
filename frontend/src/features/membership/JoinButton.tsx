@@ -100,7 +100,8 @@ export function JoinButton({ club }: { club: JoinableClub }) {
     </DropdownMenu>
   ) : (
     <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name)) /* errors: joinFeedback has onError */}>
-      {club.joinPolicy === "OPEN" ? "Join club" : "Request to join"}
+      {/* #1519 (CM2-10): someone removed for moderation asks, even where anyone can join (mustAsk) */}
+      {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Request to join"}
     </Button>
   );
   return (
