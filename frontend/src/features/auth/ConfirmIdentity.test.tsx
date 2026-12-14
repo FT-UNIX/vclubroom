@@ -49,10 +49,27 @@ describe("confirm it's you (SD-2b, #1188)", () => {
 
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "s3cret" } });
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    fireEvent.change(await screen.findByLabelText("Two-factor or recovery code"), { target: { value: "123456" } });
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await expect(result).resolves.toBe("ok");
     expect(api.POST).toHaveBeenCalledWith("/api/me/confirm-identity", { body: { password: "s3cret", code: "123456" } });
+  });
+
+  it("takes a recovery code in a text field, and says why when the code isn't whole (UXM-117)", async () => {
+    account({ twoFactor: true });
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    act(() => { void confirmed(vi.fn().mockRejectedValueOnce(again()).mockResolvedValueOnce("ok")).catch(() => undefined); });
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "s3cret" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect((await screen.findByLabelText("Code")).getAttribute("inputmode")).toBe("numeric");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(screen.getByRole("alert").textContent).toBe("Enter all 6 digits.");
+    fireEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
+    const field = screen.getByLabelText("Recovery code");
+    expect(field.getAttribute("inputmode")).toBe("text");
+    fireEvent.change(field, { target: { value: "ab12-cd34ef" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/confirm-identity", { body: { password: "s3cret", code: "ab12-cd34ef" } }));
   });
 
   it("keeps a wrong password, selected, and clears a wrong code; never the server's words", async () => {
@@ -62,17 +79,17 @@ describe("confirm it's you (SD-2b, #1188)", () => {
 
     fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "nope" } });
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    fireEvent.change(await screen.findByLabelText("Two-factor or recovery code"), { target: { value: "123456" } });
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect((await screen.findByRole("alert")).textContent).toBe("That's not your password.");
     expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("nope");
 
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(400, { status: 400, code: "CODE_WRONG", detail: "Wrong code." }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.change(await screen.findByLabelText("Two-factor or recovery code"), { target: { value: "000000" } });
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("That code didn't work. Try again."));
-    expect((screen.getByLabelText("Two-factor or recovery code") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Code") as HTMLInputElement).value).toBe("");
   });
 
   it("shows a 42-only account the 42 view at once, keeping the form for the way back", async () => {

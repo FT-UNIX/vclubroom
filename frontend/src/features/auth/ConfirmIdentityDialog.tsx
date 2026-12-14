@@ -13,6 +13,7 @@ import { useSignInMethods } from "./SignInMethodsCard";
 import { useTwoFactorStatus } from "./twoFactor";
 import { useMe } from "./useMe";
 import { PasswordPaused } from "./PasswordPaused";
+import { CodeField, codeReady, notReadyWords } from "./CodeField";
 
 type Step = "password" | "code" | "fortyTwo";
 
@@ -41,6 +42,7 @@ export function ConfirmIdentityDialog() {
   /** PASSWORD_PAUSED: minutes to wait, said under the password with a link to reset it (never a toast) */
   const [paused, setPaused] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recovery, setRecovery] = useState(false);             // UXM-117: a recovery code has letters, so a text field
   const passwordField = useRef<HTMLInputElement>(null);
 
   // Where it starts, once what the account has is known
@@ -48,7 +50,7 @@ export function ConfirmIdentityDialog() {
   const current = step ?? (ready ? first : null);
 
   useEffect(() => {
-    if (!open) { setStep(null); setPassword(""); setCode(""); setError(null); setPaused(null); setBusy(false); }
+    if (!open) { setStep(null); setPassword(""); setCode(""); setError(null); setPaused(null); setBusy(false); setRecovery(false); }
   }, [open]);
 
   function close(ok: boolean) {
@@ -95,8 +97,8 @@ export function ConfirmIdentityDialog() {
     if (current === "password") {
       if (!password) { setError("Enter your password."); return; }
       if (codeOn) { setError(null); setStep("code"); return; }       // the code next, then both go together
-    } else if (!code.trim()) {
-      setError("Enter the code.");
+    } else if (!codeReady(code, recovery)) {
+      setError(notReadyWords(recovery));                          // PW-C: says why, rather than a greyed-out button
       return;
     }
     void send();
@@ -138,14 +140,13 @@ export function ConfirmIdentityDialog() {
                        onChange={(e) => setPassword(e.target.value)} />
               </Field>
             )}
+            {/* UXM-117: login's code field: the number keypad and one-time-code autofill, or a recovery code as text */}
             {current === "code" && (
-              <Field>
-                <FieldLabel htmlFor="confirm-code">Two-factor or recovery code</FieldLabel>
-                <Input id="confirm-code" autoFocus autoComplete="one-time-code" inputMode="numeric"
-                       aria-invalid={!!error} value={code} onChange={(e) => setCode(e.target.value)} />
-              </Field>
+              <CodeField id="confirm-code" label="Code" value={code} onChange={(next) => { setCode(next); setError(null); }}
+                         recovery={recovery} onRecovery={(on) => { setRecovery(on); setCode(""); setError(null); }}
+                         error={error} autoFocus />
             )}
-            {error && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
+            {current !== "code" && error && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
             {paused !== null && <PasswordPaused minutes={paused} />}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => close(false)}>Cancel</Button>
