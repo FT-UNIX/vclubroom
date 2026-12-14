@@ -6,8 +6,11 @@
    "spec": "failure-copy.md#FC2-3"
   },
   "ACCOUNT_DISABLED": {
-   "text": "This account is disabled, so it can't own a club.",
-   "spec": "failure-copy.md#FC2-3"
+   "text": "{name} Silva's account is disabled. Enable it first, then make them an admin.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "name"
+   ]
   },
   "ACCOUNT_IS_ADMIN": {
    "text": "This person is an admin. Remove their admin role first.",
@@ -788,6 +791,10 @@
    "text": "That name could be mistaken for staff. Try another.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "NOT_AN_ADMIN": {
+   "text": "Only Clubroom admins can restore a post.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "NOT_AUTHOR": {
    "text": "Only the person who wrote this can edit it.",
    "spec": "failure-copy.md#FC2-3"
@@ -898,11 +905,15 @@
    ]
   },
   "POLICY_DATE_TOO_SOON": {
-   "text": "Changes to the privacy policy need 14 days' notice. Pick {date} or later.",
+   "text": "Changes need 14 days' notice. Pick {date} or later.",
    "spec": "failure-copy.md#FC2-3",
    "vars": [
     "date"
    ]
+  },
+  "POLICY_IMAGES_NOT_ALLOWED": {
+   "text": "Images can't go in the Terms or the privacy policy.",
+   "spec": "failure-copy.md#FC2-3"
   },
   "POLICY_KIND_REQUIRED": {
    "text": "Choose whether this is a small fix or a change people should know about.",
@@ -1026,6 +1037,10 @@
   "RESET_LINK_INVALID": {
    "text": "This link has expired or was already used. Ask for a new one.",
    "spec": "failure-copy.md#Server"
+  },
+  "RESTORE_EXPIRED": {
+   "text": "It's been more than 90 days, so this post can't be restored.",
+   "spec": "failure-copy.md#FC2-3"
   },
   "RESTORE_METHOD": {
    "text": "Check the highlighted field.",
