@@ -1,5 +1,6 @@
 package pt.vclubroom.identity.web;
 
+import pt.vclubroom.identity.events.AdminRightsChanged;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -38,10 +39,16 @@ class AdminUserController {
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final pt.vclubroom.identity.api.UserDirectory users;
 
+    private final org.springframework.context.ApplicationEventPublisher events;
+    private final java.time.Clock clock;
+
     AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor,
                         pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users,
-                        pt.vclubroom.identity.application.AccessRestoreService restore) {
+                        pt.vclubroom.identity.application.AccessRestoreService restore,
+                        org.springframework.context.ApplicationEventPublisher events, java.time.Clock clock) {
         this.restore = restore;
+        this.events = events;
+        this.clock = clock;
         this.audit = audit;
         this.users = users;
         this.accounts = accounts;
@@ -68,6 +75,9 @@ class AdminUserController {
             details.put("reason", reason);
         }
         audit.record(me.userId(), "USER_CREATED", "USER", created.id().toString(), created.login(), details);   // E35
+        if (request.admin()) {                                  // #1251: an account made as an admin is a grant, told as one
+            tellAdmins(me, created.id(), AdminRightsChanged.Change.GRANTED, reason);
+        }
         return created;
     }
 
@@ -86,13 +96,25 @@ class AdminUserController {
                 "Ask another admin to change your own role or status.");
         }
         AdminUserView before = accounts.find(userId);
+        // U-242 A: a disable ends admin rights, so granting them in the same change is refused; only an actual grant and
+        // an actual disable together (a client echoing an admin's current role while disabling them is fine)
+        if (request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN && before.role() != request.platformRole()
+            && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED && before.status() != request.status()) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("INVALID_REQUEST",
+                "Make someone an admin or disable their account, not both at once.");
+        }
         boolean roleChanges = request.platformRole() != null && request.platformRole() != before.role();
         boolean statusChanges = request.status() != null && request.status() != before.status();
         String reason = roleChanges || statusChanges ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status(), request.removePosts());
         if (roleChanges) {
-            audit.record(me.userId(), request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
+            boolean granted = request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN;
+            audit.record(me.userId(), granted ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
                 "USER", userId.toString(), updated.login(), java.util.Map.of("reason", reason));
+            boolean disables = statusChanges && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED;
+            if (!disables) {                                                // one notice: the DISABLED one says it all
+                tellAdmins(me, userId, granted ? AdminRightsChanged.Change.GRANTED : AdminRightsChanged.Change.REMOVED, reason);
+            }
         }
         if (statusChanges) {
             java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
@@ -102,6 +124,14 @@ class AdminUserController {
             }
             audit.record(me.userId(), request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED ? "ACCOUNT_DISABLED" : "ACCOUNT_ENABLED",
                 "USER", userId.toString(), updated.login(), details);
+            if (request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
+                && before.role() == pt.vclubroom.identity.api.PlatformRole.ADMIN) {
+                if (!roleChanges) {                                         // U-242 A: the disable removed admin rights too
+                    audit.record(me.userId(), "ADMIN_REMOVED", "USER", userId.toString(), updated.login(),
+                        java.util.Map.of("reason", reason, "withDisable", "true"));
+                }
+                tellAdmins(me, userId, AdminRightsChanged.Change.DISABLED, reason);   // one notice covers both
+            }
         }
         if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
             updated = accounts.overrideLabel(userId, request.labelOverride());
@@ -167,6 +197,11 @@ class AdminUserController {
         String why = pt.vclubroom.shared.error.AuditReasons.require(reasonOf(body, reason));   // U-21, F384-7
         twoFactor.resetByAdmin(me.actor(), userId);
         audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
+    }
+
+    /** R9A-10/11: the other admins hear of it, after the commit, with the reason. */
+    private void tellAdmins(AuthenticatedUser me, UUID userId, AdminRightsChanged.Change change, String reason) {
+        events.publishEvent(new AdminRightsChanged(me.userId(), userId, change, reason, clock.instant()));
     }
 
     /** #496 (R9A-7): a reason goes in the body, never the URL (access logs keep URLs). */

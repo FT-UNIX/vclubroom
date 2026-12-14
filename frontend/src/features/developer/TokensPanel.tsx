@@ -13,6 +13,7 @@ import { Link } from "@/shared/navigation";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { copyText } from "@/shared/lib/copyText";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * Settings › Developer tokens (E20-S02): personal access tokens for your own scripts and apps. A new token's value is
@@ -81,7 +82,7 @@ export function TokensPanel() {
         <CreateTokenDialog onClose={() => setCreating(false)} resumed={resumed}
                            onCreated={(token) => { setCreated(token); setCreating(false); }} />
       )}
-      <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${revoking?.name ?? ""}”?`} confirmLabel="Revoke"
+      <ConfirmDialog action="revoke the token" open={revoking !== null} title={`Revoke “${isolate(revoking?.name ?? "")}”?`} confirmLabel="Revoke"
                      description="The scripts and apps using it stop working at once. This can't be undone."
                      onConfirm={async () => {
                        await revoke.mutateAsync(revoking?.id ?? "");

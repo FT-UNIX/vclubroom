@@ -1,5 +1,6 @@
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { withoutMetadata } from "./withoutMetadata";
 
 export type MediaPurpose = components["schemas"]["CreateUploadRequest"]["purpose"];
 
@@ -16,8 +17,20 @@ export const isAborted = (error: unknown) => error instanceof DOMException && er
 const aborted = () => new DOMException("The upload was cancelled.", "AbortError");
 
 /** 1) ask for a slot  2) PUT the bytes to storage (presigned, through the proxy)  3) confirm. Returns the mediaId. */
-export async function uploadMedia(file: File, purpose: MediaPurpose,
-                                  onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<string> {
+export async function uploadMedia(picked: File, purpose: MediaPurpose,
+                                  onProgress?: (percent: number) => void, signal?: AbortSignal,
+                                  onPreparing?: (preparing: boolean) => void): Promise<string> {
+  // #1468: no GPS or camera data leaves the device; profile pictures and emoji are already redrawn by their dialogs.
+  // Drawing a big photo takes a moment: the row says "Preparing…", and Remove stops it
+  let file = picked;
+  if (purpose !== "PROFILE_PICTURE" && purpose !== "EMOJI") {
+    onPreparing?.(true);
+    try {
+      file = await withoutMetadata(picked, signal);
+    } finally {
+      onPreparing?.(false);
+    }
+  }
   // UP-2: a cancelled upload stops at once (a removed 90 MB video stops spending mobile data); what was made of it
   // is left to the orphan cleanup
   if (signal?.aborted) throw aborted();

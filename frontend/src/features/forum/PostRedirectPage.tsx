@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { LockIcon, SearchXIcon } from "lucide-react";
-import { Navigate, useParams } from "@/shared/navigation";
+import { Navigate, useParams, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -9,11 +9,14 @@ import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /**
- * /posts/:postId, the link in notifications: finds the post's channel and club, then goes to the channel.
- * Three small requests, because the post knows its channel, the channel its space, and the club its slug.
+ * /posts/:postId, the link in notifications: finds the post's channel and club, then goes to the channel, which opens
+ * at the post (and at ?comment=<id>, for a comment or a reply), #981. Three small requests, because the post knows its
+ * channel, the channel its space, and the club its slug.
  */
 export function PostRedirectPage() {
   const { postId = "" } = useParams();
+  const [params] = useSearchParams();
+  const comment = params.get("comment");
   const location = useQuery({
     queryKey: ["post", postId, "location"],
     queryFn: async () => {
@@ -30,8 +33,10 @@ export function PostRedirectPage() {
   if (error && !(error instanceof ApiError && (error.status === 403 || error.status === 404))) return failedLoad(location, "this post");
   if (error) {
     return error instanceof ApiError && error.status === 403
-      ? <EmptyState icon={LockIcon} title="You cannot see this post" description="It is in a space you cannot read." />
+      // NM-1 (#981): in our words, and never which space
+      ? <EmptyState icon={LockIcon} title="You can't see this post." description="It's in a space you can't read." />
       : <NotFoundState pageTitle="Post not found" icon={SearchXIcon} title="Post not found" />;
   }
-  return path ? <Navigate to={path} replace /> : <FullPageSpinner />;
+  const at = new URLSearchParams({ post: postId, ...(comment ? { comment } : {}) });
+  return path ? <Navigate to={`${path}?${at}`} replace /> : <FullPageSpinner />;
 }

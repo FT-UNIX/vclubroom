@@ -69,6 +69,24 @@ describe("AuditLogPage (E35-S02)", () => {
   });
 });
 
+describe("AuditLogPage admin words (AC-12, #1251)", () => {
+  it("names admin and account changes in words, and says when removing an admin came with a disable", async () => {
+    const admin = (id: string, action: string, details: object = {}) => ({ id, at: "2026-12-03T10:00:00Z", actorId: "a1", action,
+      targetType: "USER", targetId: "u9", targetLabel: "Ana Silva", details });
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/admin/audit/actions" ? [] : path === "/api/admin/audit/actors" ? ["a1"]
+      : path === "/api/users/{userId}" ? { id: "a1", login: "omar", displayName: "Omar" }
+      : { items: [admin("g", "ADMIN_GRANTED"), admin("r", "ADMIN_REMOVED"), admin("rd", "ADMIN_REMOVED", { withDisable: "true" }),
+          admin("d", "ACCOUNT_DISABLED"), admin("e", "ACCOUNT_ENABLED")], nextBefore: null } })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><AuditLogPage /></TestRouter></QueryClientProvider>);
+    const log = await screen.findByRole("list", { name: "Audit log" });
+    for (const words of ["Made an admin", "Admin rights removed, account disabled", "Account disabled", "Account enabled"]) {
+      expect(within(log).getByText(new RegExp(words))).toBeTruthy();
+    }
+    expect(within(log).getAllByText(/Admin rights removed/)).toHaveLength(2);
+  });
+});
+
 describe("AuditLogPage person filter (U-21)", () => {
   it("shows one person's entries when opened from People, with a way back to everyone", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
@@ -78,5 +96,21 @@ describe("AuditLogPage person filter (U-21)", () => {
     render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin/audit?person=p1"><AuditLogPage /></TestRouter></QueryClientProvider>);
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit", { params: { query: { target: "p1" } } }));
     expect(screen.getByRole("button", { name: "Show everyone" })).toBeTruthy();
+  });
+});
+
+describe("AuditLogPage's Clubroom setup (#1603)", () => {
+  it("names the setup migration's entries Clubroom setup, never An admin, and looks nobody up for it", async () => {
+    const setup = "00000000-0000-0000-0000-000000000000";
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/admin/audit/actions" ? [] : path === "/api/admin/audit/actors" ? [setup]
+      : path === "/api/users/{userId}" ? null
+      : { items: [{ id: "s1", at: "2026-12-03T10:00:00Z", actorId: setup, actorLabel: "Clubroom setup", action: "ADMIN_REMOVED",
+          targetType: "USER", targetId: "u9", targetLabel: "Ana Silva", details: { withDisable: "true" } }], nextBefore: null } })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><AuditLogPage /></TestRouter></QueryClientProvider>);
+    const log = await screen.findByRole("list", { name: "Audit log" });
+    expect(within(log).getByText("Clubroom setup")).toBeTruthy();
+    expect(within(log).queryByText("An admin")).toBeNull();
+    expect((vi.mocked(api.GET).mock.calls as unknown as [string][]).some(([path]) => path === "/api/users/{userId}")).toBe(false);
   });
 });

@@ -24,6 +24,14 @@
   "baseline_main": 0
  },
  {
+  "id": "W-24",
+  "banned": "\\bregular user\\b",
+  "preferred": "member",
+  "why": "AF-10: someone without admin rights is a member of Clubroom",
+  "level": "error",
+  "baseline_main": 1
+ },
+ {
   "id": "W-4",
   "banned": "\\b[Tt]ickets?\\b",
   "preferred": "request",

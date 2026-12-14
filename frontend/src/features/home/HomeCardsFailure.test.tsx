@@ -7,6 +7,7 @@ vi.mock("@/features/membership", () => ({
   OwnershipInvitations: () => <p>an invitation</p>,
 }));
 vi.mock("@/features/presence", () => ({ useBusyForDays: () => false, BusyHomeCard: () => null }));
+vi.mock("./UpdatedHomeCard", () => ({ useUpdateCardDue: () => false, UpdatedHomeCard: () => null }));
 
 describe("Home's cards when invitations can't be checked (F379-2)", () => {
   it("says so with Try again, since the top bar leaves invitations to Home", () => {

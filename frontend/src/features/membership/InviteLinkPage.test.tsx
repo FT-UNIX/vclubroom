@@ -6,6 +6,7 @@ import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { toast } from "sonner";
 import { InviteLinkPage } from "./InviteLinkPage";
+import { wholeText } from "@/shared/ui/wholeText";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -109,7 +110,7 @@ describe("InviteLinkPage, logged in", () => {
 
   it("gives a blocked person a way on (G-5)", async () => {
     renderPage({ member: { ...base, state: "BLOCKED" } });
-    expect(await screen.findByText("You can't join Go Club.")).toBeTruthy();
+    expect(await screen.findByText(wholeText("You can't join Go Club."))).toBeTruthy();
     expect(screen.getByRole("link", { name: "Browse clubs" })).toBeTruthy();
   });
 
@@ -139,7 +140,7 @@ describe("InviteLinkPage, logged out (#1128)", () => {
 
   it("says when a pending club opens", async () => {
     renderPage({ loggedIn: false, visitor: { state: "PENDING", club: { name: "Robot Lab", slug: "robot-lab" } } });
-    expect(await screen.findByText("Robot Lab opens soon. We'll let you in when it's approved.")).toBeTruthy();
+    expect(await screen.findByText(wholeText("Robot Lab opens soon. We'll let you in when it's approved."))).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Log in/ })).toBeNull();
   });
 

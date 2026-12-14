@@ -1,6 +1,8 @@
 import { RequireAuth, ServerAway, useWhoAmI } from "@/features/auth";
 import { LandingPage } from "@/features/discovery";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
+import { Navigate, useSearchParams } from "@/shared/navigation";
+import { rememberedLogin } from "@/shared/lib/sessionTabs";
 import { HomePage } from "./HomePage";
 
 /**
@@ -10,7 +12,12 @@ import { HomePage } from "./HomePage";
  */
 export function IndexPage() {
   const { me, state } = useWhoAmI();
+  const [params] = useSearchParams();
   if (state === "loading") return <FullPageSpinner />;
   if (state === "unknown") return <ServerAway />;          // EO-2 (#1136): never the visitors' page by mistake
+  // RD-3 (#1236, UD-4): the installed app (start_url /?source=app) opens on Log in when its session has ended, never
+  // on the visitors' landing page
+  // R1236-2: decided from what the device knew when the app loaded, before /api/me said nobody
+  if (!me && params.get("source") === "app") return <Navigate to={rememberedLogin() ? "/login?ended=1" : "/login?from=app"} replace />;
   return me ? <RequireAuth><HomePage /></RequireAuth> : <LandingPage />;
 }

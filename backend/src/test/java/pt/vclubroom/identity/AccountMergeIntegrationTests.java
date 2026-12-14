@@ -54,6 +54,9 @@ class AccountMergeIntegrationTests {
     MockMvc mvc;
 
     @Autowired
+    pt.vclubroom.calendar.application.FeedTokenService feeds;
+
+    @Autowired
     UserRepository users;
 
     @Autowired
@@ -148,6 +151,7 @@ class AccountMergeIntegrationTests {
         befriend(keep, dup);
         talk(dup, cy, "from the other account");
         String kept = talk(keep, cy, "from the kept account");
+        feeds.rotate(dup.id());                            // #1114: the duplicate's calendar link ends with it
         talk(keep, dup, "talking to myself");
         as(dup, put("/api/me/blocks/{id}", eve.id()), "").andExpect(status().is2xxSuccessful());
         report(cy, "USER", dup, null);                     // reports about both accounts, and dup's picture, follow to keep
@@ -191,6 +195,7 @@ class AccountMergeIntegrationTests {
             .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject("select merged_into from identity.users where id = ?", UUID.class, dup.id())).isEqualTo(keep.id());
+        assertThat(feeds.hasCalendarLink(keep.id()) || feeds.hasCalendarLink(dup.id())).as("#1114: not moved, ended").isFalse();
         assertThat(jdbc.queryForList("select target_type from report.reports where reporter_id = ? and target_id = ? order by target_type",
             String.class, cy.id(), keep.id().toString())).containsExactly("PROFILE_PICTURE", "USER");
         assertThat(jdbc.queryForObject("select count(*) from report.reports where target_id = ?", Integer.class, dup.id().toString())).isZero();

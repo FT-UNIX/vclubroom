@@ -21,6 +21,7 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { MessageComposer } from "./MessageComposer";
 import { announce as say } from "@/shared/lib/announce";
 import { copyText } from "@/shared/lib/copyText";
+import { personName } from "@/shared/lib/bidi";
 
 type Person = Mentionable & { avatarUrl?: string };
 
@@ -168,7 +169,7 @@ export function ChatThread<M extends ThreadMessage>({
   // F375-1 (safety): someone I blocked is never read out, nor counted in a burst; their message stays collapsed
   const blocked = useBlockedIds();
   const said = useChatAnnouncer(messages.map((m) => {
-    const name = m.author?.displayName ?? m.author?.login ?? "Someone";
+    const name = personName(m.author);                          // PD-1
     const text = plainText(m.body, m.mentions).trim();
     const files = m.media?.length ?? 0;
     return {
@@ -204,7 +205,7 @@ export function ChatThread<M extends ThreadMessage>({
   { firstNewId: shown.some((m) => m.id === firstNewId) ? firstNewId : undefined });
 
   const isMine = (m: ThreadMessage) => !!me?.id && m.author?.id === me.id;
-  const nameOf = (m: ThreadMessage) => (isMine(m) ? "You" : m.author?.displayName ?? m.author?.login ?? "Someone");
+  const nameOf = (m: ThreadMessage) => (isMine(m) ? "You" : personName(m.author));
   const quote = (m: ThreadMessage) => m.replyTo && (
     <ReplyQuote reply={m.replyTo} you={!!me?.id && m.replyTo.author?.id === me.id} loaded={loaded.has(m.replyTo.id)}
                 gone={!!m.replyTo.deleted || messages.some((x) => x.id === m.replyTo?.id && (x.deleted || x.hidden || undo.isHidden(String(x.id))))} />
@@ -291,7 +292,7 @@ export function ChatThread<M extends ThreadMessage>({
                 <MessageRow author={me} createdAt={item.createdAt} first={first} mine above={item.payload.replyTo && quote({ replyTo: item.payload.replyTo })}
                             status={item.error === undefined ? { sending: true }
                               : { error: item.error, onRetry: writing ? () => outbox.retry(item.nonce) : undefined, onDiscard: () => outbox.discard(item.nonce) }}>
-                  {item.payload.body && <p className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
+                  {item.payload.body && <p dir="auto" className="break-words whitespace-pre-wrap"><MessageText body={item.payload.body} mentions={writing?.people} myId={me?.id} /></p>}
                   {item.payload.mediaIds.length > 0 && (
                     <p className="text-xs text-muted-foreground">{item.payload.mediaIds.length === 1 ? "1 attachment" : `${item.payload.mediaIds.length} attachments`}</p>
                   )}
@@ -333,7 +334,7 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
   const text = (
     <>
       <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
-      <span className="font-medium">{you ? "You" : reply.author?.displayName ?? "Someone"}</span>
+      <bdi className="font-medium">{you ? "You" : personName(reply.author)}</bdi>
       {": "}{plainText(reply.body, undefined)}
     </>
   );
@@ -419,7 +420,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
         ) : (
           <div className="space-y-1">
             {message.body && (
-              <p className="break-words whitespace-pre-wrap">
+              <p dir="auto" className="break-words whitespace-pre-wrap">
                 <MessageText body={message.body} mentions={message.mentions} myId={myId} />
                 {message.editedAt && <EditedMark at={message.editedAt} />}
               </p>

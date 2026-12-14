@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
+import { jumpTo } from "@/shared/lib/jumpTo";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -17,10 +19,10 @@ import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { toastError } from "@/shared/ui/toastError";
-import { toast } from "sonner";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { useDraftText } from "@/shared/chat/placeDrafts";
 import { discardDraft } from "@/shared/chat/discardDraft";
+import { isolate, personName } from "@/shared/lib/bidi";
 
 /** FUB-1: where a post's new comment, or a reply to one of its comments, is kept as a draft. */
 const commentDraft = (postId: string, parentId?: string) => (parentId ? `comment.${postId}.reply.${parentId}` : `comment.${postId}`);
@@ -29,11 +31,28 @@ const commentDraft = (postId: string, parentId?: string) => (parentId ? `comment
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
  * deep (BR-17). Writers get a comment box and a Reply button; readers and earlier eras only read. Authors edit and
  * delete their comments, moderators delete anyone's (canEdit, canDelete); a deleted one keeps its replies.
+ * target: a comment or reply to open at (#981): pages load until it's there, then it comes into view, highlighted
+ * (PT-14). One that isn't there any more says so, and onTargetGone shows the post instead.
  */
-export function Comments({ post }: { post: Post }) {
+export function Comments({ post, target, onTargetGone }: { post: Post; target?: string; onTargetGone?: () => void }) {
   const postId = post.id ?? "";
   const commentsQuery = useComments(postId);
   const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = commentsQuery;
+  const reached = useRef(false);
+  useEffect(() => {
+    if (!target || reached.current || isPending || isFetchingNextPage) return;
+    const element = document.getElementById(`comment-${target}`);
+    if (element) {
+      reached.current = true;
+      jumpTo(element);
+    } else if (hasNextPage) {
+      void fetchNextPage();                                 // further down the thread
+    } else {
+      reached.current = true;
+      toast("This comment isn't available.");              // NM-1 (#981): deleted, removed or never there
+      onTargetGone?.();
+    }
+  }, [target, data, isPending, hasNextPage, isFetchingNextPage, fetchNextPage, onTargetGone]);
   usePostLive(postId);                                      // other people's comments and reactions, live
   // One mutation for the thread: it stays mounted when the reply box closes, so the error toast still runs.
   const add = useAddComment(postId, post.channelId ?? "");
@@ -70,10 +89,10 @@ export function Comments({ post }: { post: Post }) {
             const replies = comments.filter((reply) => reply.parentId === comment.id);
             return (
               <li key={comment.id} className="space-y-2">
-                <CommentItem comment={comment} readOnly={!canWrite} onDeleteOwn={replies.length === 0 ? deleteOwn(comment) : undefined} />
+                <CommentItem id={`comment-${comment.id}`} comment={comment} readOnly={!canWrite} onDeleteOwn={replies.length === 0 ? deleteOwn(comment) : undefined} />
                 {replies.length > 0 && (
-                  <ul aria-label={`Replies to ${comment.author?.displayName ?? "this comment"}`} className="ml-4 space-y-2 border-l pl-3">
-                    {replies.map((reply) => <li key={reply.id}><CommentItem comment={reply} readOnly={!canWrite} onDeleteOwn={deleteOwn(reply)} /></li>)}
+                  <ul aria-label={`Replies to ${isolate(comment.author?.displayName ?? "this comment")}`} className="ml-4 space-y-2 border-l pl-3">
+                    {replies.map((reply) => <li key={reply.id}><CommentItem id={`comment-${reply.id}`} comment={reply} readOnly={!canWrite} onDeleteOwn={deleteOwn(reply)} /></li>)}
                   </ul>
                 )}
                 {canWrite && !comment.deleted && (replyTo === comment.id ? (
@@ -103,16 +122,17 @@ export function Comments({ post }: { post: Post }) {
   );
 }
 
-function CommentItem({ comment, readOnly, onDeleteOwn }: { comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
+/** id: where a link can jump to (#981), on the comment itself, not its replies. */
+function CommentItem({ id, comment, readOnly, onDeleteOwn }: { id: string; comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
   if (comment.systemKind && !comment.deleted) {                                     // E36-S03: a goal's milestone marker
-    return <SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} />;
+    return <div id={id}><SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} /></div>;
   }
-  return <UserComment comment={comment} readOnly={readOnly} onDeleteOwn={onDeleteOwn} />;
+  return <div id={id} className="rounded-md"><UserComment comment={comment} readOnly={readOnly} onDeleteOwn={onDeleteOwn} /></div>;
 }
 
 /** onDeleteOwn: set for your own comment without replies, which goes with Undo. Otherwise Delete asks first. */
 function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
-  const author = comment.author?.displayName ?? "Unknown user";
+  const author = personName(comment.author);                    // PD-1
   const postId = comment.postId ?? "";
   const edit = useEditComment(postId);
   const remove = useDeleteComment(postId);
@@ -143,7 +163,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
                       })} />
         ) : (
           <>
-            <p className="break-words whitespace-pre-wrap"><EmojiText>{comment.body ?? ""}</EmojiText></p>
+            <p dir="auto" className="break-words whitespace-pre-wrap"><EmojiText>{comment.body ?? ""}</EmojiText></p>
             <div className="flex flex-wrap items-center gap-2">
               <Reactions target={{ kind: "comment", id: comment.id ?? "", postId }}
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />

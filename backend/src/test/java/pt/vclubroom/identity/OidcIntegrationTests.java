@@ -218,7 +218,7 @@ class OidcIntegrationTests {
         assertThat(consentPage).contains("/oauth/consent?");
         mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "openid").with(user(ada.id(), false)))
             .andExpect(jsonPath("$.scopes[0]").value("openid"));
-        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))
+        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", clientId).param("state", query(consentPage, "state"))
                 .param("scope", "openid").accept(MediaType.APPLICATION_JSON).with(user(ada.id(), false)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.redirectUri");
         assertThat(back).startsWith(CALLBACK + "?code=");
@@ -251,7 +251,7 @@ class OidcIntegrationTests {
         String consentPage = mvc.perform(appAuthorize(app.app().clientId(), UUID.randomUUID() + "-" + UUID.randomUUID())
                 .cookie(signedIn("pwd")).with(user(ada.id(), false)))
             .andReturn().getResponse().getRedirectedUrl();
-        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", app.app().clientId())
+        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", app.app().clientId())
                 .param("state", query(consentPage, "state")).accept(MediaType.APPLICATION_JSON).with(user(ada.id(), false)))
             .andReturn().getResponse().getContentAsString(), "$.redirectUri");
         assertThat(back).contains("error=access_denied").doesNotContain("code=");
@@ -310,7 +310,7 @@ class OidcIntegrationTests {
             .andReturn().getResponse().getRedirectedUrl();
         String back = consentPage;                                                 // allowed before: straight back with a code
         if (!consentPage.startsWith(CALLBACK)) {
-            var answer = post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))
+            var answer = post("/oauth2/authorize").cookie(pt.vclubroom.TestRequests.proven(sessions, java.time.Instant.now())).param("client_id", clientId).param("state", query(consentPage, "state"))
                 .accept(MediaType.APPLICATION_JSON).with(user(who.id(), false));
             for (String c : consented) {
                 answer.param("scope", c);
