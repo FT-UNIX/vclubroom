@@ -1,10 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
 import { lazyDialog } from "./lazyDialog";
 
-afterEach(cleanup);
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function Real({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -48,5 +51,32 @@ describe("lazyDialog (#1556)", () => {
     expect(loads).toBe(1);
     render(<Lazy open onClose={() => {}} />);
     expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the page when a load fails, closes, says so, and loads afresh on the next open (F1556-1)", async () => {
+    let tries = 0;
+    const { Dialog: Lazy } = lazyDialog<{ open: boolean; onClose: () => void }>(async () => {
+      tries++;
+      if (tries === 1) throw new TypeError("Failed to fetch dynamically imported module");
+      return Real;
+    });
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return <>
+        <p>the club page</p>
+        <button type="button" onClick={() => setOpen(true)}>Leave club</button>
+        <Lazy open={open} onClose={() => setOpen(false)} />
+      </>;
+    }
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});   // React reports the caught error
+    render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "Leave club" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't open this. Try again."));
+    expect(screen.getByText("the club page")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Leave club" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(tries).toBe(2);
+    quiet.mockRestore();
   });
 });

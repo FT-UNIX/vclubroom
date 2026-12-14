@@ -84,6 +84,17 @@ describe("JoinButton", () => {
     expect(toast.success).toHaveBeenCalledWith("Request cancelled.");
   });
 
+  it("gives focus back to the Member menu when the leave dialog is closed with Stay (F1556-2)", async () => {
+    backend(member);
+    renderButton(open);
+    const menu = await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 });
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
+    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Stay")!);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /Member/ })));
+  });
+
   it("lets a member leave after confirming", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });                         // F392-5: the arrival wait, without waiting
     backend(member, visitor);

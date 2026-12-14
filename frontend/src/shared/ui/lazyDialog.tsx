@@ -1,33 +1,60 @@
-import { type ComponentType, lazy, Suspense, useEffect, useState } from "react";
+import { Component, type ComponentType, lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+
+/** A dialog's part that didn't load: tell the dialog, and render nothing in its place (F1556-1). */
+class LoadFailed extends Component<{ onFailed: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFailed(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 /**
  * #1556: a dialog that opens only on a press, loaded on demand and not with the page. `preload` goes on its trigger's
  * pointerenter and focus, so the first press rarely waits; `useLoading(open)` is true while an open one is still
  * loading, for the trigger's busy state. Once opened it stays mounted, so closing still animates; focus moves inside
- * when it mounts, and back to the trigger on close, as for any dialog.
+ * when it mounts, and the caller's onClose puts it back on the trigger.
+ *
+ * F1556-1: a chunk that doesn't load (offline, or a deploy removed it) never takes the page down: the dialog closes
+ * through its onClose, a toast says so, and the next open tries a fresh load.
  */
-export function lazyDialog<P extends { open: boolean }>(load: () => Promise<ComponentType<P>>) {
+export function lazyDialog<P extends { open: boolean; onClose: () => void }>(load: () => Promise<ComponentType<P>>) {
   let loading: Promise<ComponentType<P>> | undefined;
   let loaded = false;
   const listeners = new Set<() => void>();
+  const changed = () => listeners.forEach((listener) => listener());
   const preload = () => {
     loading ??= load().then((component) => {
       loaded = true;
-      listeners.forEach((listener) => listener());
+      changed();
       return component;
     }, (error: unknown) => {
-      loading = undefined;                                  // a failed load (offline, a deploy) tries again next time
+      loading = undefined;                                  // the next try loads again
+      changed();
       throw error;
     });
     return loading;
   };
-  const Lazy = lazy(() => preload().then((component) => ({ default: component })));
 
   function Dialog(props: P) {
     const [opened, setOpened] = useState(props.open);
+    const [attempt, setAttempt] = useState(0);
+    // a fresh lazy() per attempt: React.lazy keeps a rejection, so a reused one would fail every later open too
+    const Lazy = useMemo(() => lazy(() => preload().then((component) => ({ default: component }))), [attempt]);
     if (props.open && !opened) setOpened(true);
     if (!opened) return null;
-    return <Suspense fallback={null}><Lazy {...props} /></Suspense>;
+    const failed = () => {
+      toast.error(typeof navigator !== "undefined" && navigator.onLine === false
+        ? "You're offline. Try again when you're back." : "Couldn't open this. Try again.");
+      setOpened(false);
+      setAttempt((n) => n + 1);
+      props.onClose();
+    };
+    return (
+      <LoadFailed key={attempt} onFailed={failed}>
+        <Suspense fallback={null}><Lazy {...props} /></Suspense>
+      </LoadFailed>
+    );
   }
 
   function useLoading(open: boolean): boolean {
