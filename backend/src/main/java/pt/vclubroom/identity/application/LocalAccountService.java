@@ -55,14 +55,12 @@ public class LocalAccountService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final SessionRevocationService sessions;
-    private final AccessTokenService tokens;
-    private final AuthorizedAppService authorizedApps;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
-                        AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
+                        TwoFactorRepository twoFactors,
                         Clock clock,
                         org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
         this.names = names;
@@ -70,8 +68,6 @@ public class LocalAccountService {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
-        this.tokens = tokens;
-        this.authorizedApps = authorizedApps;
         this.twoFactors = twoFactors;
         this.clock = clock;
     }
@@ -196,10 +192,8 @@ public class LocalAccountService {
         if (changed) {
             sessions.revokeAll(userId);                     // the session holds the old role: log in again (BR-24)
         }
-        if (status == UserStatus.DISABLED) {
-            tokens.revokeAll(userId);                       // and their scripts stop too (E20-S02)
-            authorizedApps.revokeAll(userId);               // and the apps they let in (E20-S05)
-        }
+        // U-243 A: personal tokens and the apps they allowed are paused, not revoked: both are refused while the account
+        // isn't active (AccessTokenService, OAuthAccessTokens, and a refresh in OAuthServerConfig) and work again on Enable
         return view(user);
     }
 

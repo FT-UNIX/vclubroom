@@ -131,6 +131,33 @@ class OAuthServerConfig {
     }
 
     /**
+     * U-243 A: a disabled account's apps are paused, not revoked, so a refresh while it's disabled mints nothing
+     * (invalid_grant) and the refresh token works again after Enable. Every client's access tokens are references
+     * (OAuthAppService, FirstPartyClients), so this is the one place a refresh makes one.
+     */
+    @Bean
+    OAuth2TokenCustomizer<org.springframework.security.oauth2.server.authorization.token.OAuth2TokenClaimsContext>
+            pausedAccountsRefreshNothing(UserRepository users) {
+        return context -> {
+            if (!org.springframework.security.oauth2.core.AuthorizationGrantType.REFRESH_TOKEN.equals(context.getAuthorizationGrantType())
+                || context.getAuthorization() == null) {
+                return;
+            }
+            UUID userId;
+            try {
+                userId = UUID.fromString(context.getAuthorization().getPrincipalName());
+            } catch (IllegalArgumentException e) {
+                return;
+            }
+            if (users.findById(userId).map(u -> u.status() != pt.vclubroom.identity.domain.UserStatus.ACTIVE).orElse(true)) {
+                throw new org.springframework.security.oauth2.core.OAuth2AuthenticationException(
+                    new org.springframework.security.oauth2.core.OAuth2Error(
+                        org.springframework.security.oauth2.core.OAuth2ErrorCodes.INVALID_GRANT, "The account is disabled.", null));
+            }
+        };
+    }
+
+    /**
      * The claims first-party platforms need (E28-S02), with UC.OS's types: status (a string), ft_linked and ft_active
      * (JSON booleans; ft_active only when linked), preferred_username always and login (the 42 login) only when linked,
      * and amr (a JSON array) and auth_time (a JSON number, E28-S04) from the sign-in stamped on the authorization, in

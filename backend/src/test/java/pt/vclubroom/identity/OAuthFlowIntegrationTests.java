@@ -227,25 +227,40 @@ class OAuthFlowIntegrationTests {
         assertThat(login).contains("/login?returnTo=%2Foauth2%2Fauthorize%3Fresponse_type%3Dcode");
     }
 
+    /** U-243 A: disabling an account pauses its apps (no access, no refresh); Enable lets them back in. */
     @Test
-    void disablingAnAccountEndsItsAppsAccess() throws Exception {
+    void disablingAnAccountPausesItsAppsUntilItsEnabled() throws Exception {
         User admin = account("Admin");
         users.save(admin);
         User ada = account("Ada");
-        RegisteredApp app = apps.register(account("Owner").id(), new AppDetails("Stats", null, null, List.of(CALLBACK)), false);
+        RegisteredApp app = apps.register(account("Owner").id(), new AppDetails("Stats", null, null, List.of(CALLBACK)), true);
+        String clientId = app.app().clientId();
+        String basic = "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + app.clientSecret()).getBytes(StandardCharsets.UTF_8));
         String verifier = verifier();
-        String consentPage = mvc.perform(authorize(app.app().clientId(), "forum:read", verifier).with(user(ada.id(), false)))
+        String consentPage = mvc.perform(authorize(clientId, "forum:read", verifier).with(user(ada.id(), false)))
             .andReturn().getResponse().getRedirectedUrl();
-        String code = consent(app.app().clientId(), query(consentPage, "state"), ada, "forum:read");
-        String access = JsonPath.read(mvc.perform(post("/oauth2/token").param("grant_type", "authorization_code").param("code", code)
-                .param("redirect_uri", CALLBACK).param("client_id", app.app().clientId()).param("code_verifier", verifier))
-            .andReturn().getResponse().getContentAsString(), "$.access_token");
+        String code = consent(clientId, query(consentPage, "state"), ada, "forum:read");
+        String tokens = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic).param("grant_type", "authorization_code")
+                .param("code", code).param("redirect_uri", CALLBACK).param("code_verifier", verifier))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String access = JsonPath.read(tokens, "$.access_token");
+        String refresh = JsonPath.read(tokens, "$.refresh_token");
 
         mvc.perform(patch("/api/admin/users/" + ada.id()).with(user(admin.id(), true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
             .andExpect(status().isOk());
-
         mvc.perform(get("/api/reactions").with(bearer(access))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
+                .param("grant_type", "refresh_token").param("refresh_token", refresh))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_grant"));
+
+        mvc.perform(patch("/api/admin/users/" + ada.id()).with(user(admin.id(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/reactions").with(bearer(access))).andExpect(status().isOk());
+        mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
+                .param("grant_type", "refresh_token").param("refresh_token", refresh))
+            .andExpect(status().isOk());
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder authorize(String clientId, String scope, String verifier)

@@ -142,7 +142,7 @@ class PersonalAccessTokenIntegrationTests {
     }
 
     @Test
-    void anAdminRevokesSomeonesTokensAndDisablingAnAccountDoesToo() throws Exception {
+    void anAdminRevokesSomeonesTokensAndDisablingAnAccountPausesThem() throws Exception {
         User admin = account(PlatformRole.ADMIN);
         User ada = account(PlatformRole.USER);
         User bob = account(PlatformRole.USER);
@@ -156,7 +156,12 @@ class PersonalAccessTokenIntegrationTests {
         mvc.perform(patch("/api/admin/users/" + bob.id()).with(user(admin.id(), true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
             .andExpect(status().isOk());
-        assertThat(tokens.findByTokenHash(PersonalAccessToken.hash(bobs)).orElseThrow().revokedAt()).isNotNull();
+        mvc.perform(get("/api/me").with(bearer(bobs))).andExpect(status().isUnauthorized());   // U-243 A: paused,
+        assertThat(tokens.findByTokenHash(PersonalAccessToken.hash(bobs)).orElseThrow().revokedAt()).isNull();   // not revoked
+        mvc.perform(patch("/api/admin/users/" + bob.id()).with(user(admin.id(), true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/me").with(bearer(bobs))).andExpect(status().isOk());
     }
 
     @Test
