@@ -17,7 +17,7 @@ final class ScopeAuthorizationManager implements AuthorizationManager<RequestAut
     @Override
     public AuthorizationDecision authorize(Supplier<? extends Authentication> authentication, RequestAuthorizationContext context) {
         HttpServletRequest request = context.getRequest();
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        String path = RequestPaths.of(request);                          // decoded: the path the controller answers
         Optional<String> required = ApiScopes.required(request.getMethod(), path);
         if (required.isEmpty()) {
             return new AuthorizationDecision(false);
