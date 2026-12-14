@@ -193,7 +193,10 @@ class SecurityConfig {
                     }
                 })
                 .addLogoutHandler((request, response, authentication) -> {       // #1610 B: a Rust session goes too
-                    RustSessionAuthenticationFilter.endRustSession(request, response, rustSessions);
+                    pt.vclubroom.identity.application.RustSessions.Record ended = RustSessionAuthenticationFilter.endRustSession(request, response, rustSessions);
+                    if (ended != null) {
+                        revocation.signedOutRust(ended.userId(), ended.hash());   // and its pushes stop
+                    }
                 })
                 .addLogoutHandler((request, response, authentication) ->         // #1188 (SD-3): nothing of theirs stays cached
                     response.setHeader("Clear-Site-Data", "\"cache\""))

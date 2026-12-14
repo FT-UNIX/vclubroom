@@ -154,6 +154,10 @@ class RustSessionsIntegrationTests {
         Cookie other = record(ana.id(), Map.of());
         int gone = revocation.revokeAllExcept(ana.id(), SessionRevocationService.RUST + RustSessions.hash(mine.getValue()));
         assertThat(gone).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            select count(*) from outbox.messages where kind = 'identity.signed_out' and payload->>'userId' = ?
+               and payload->>'keptSessionHash' = ?""", Integer.class, ana.id().toString(), RustSessions.hash(mine.getValue())))
+            .as("the kept Rust session by its record's hash, as its push devices are named").isEqualTo(1);
         mvc.perform(get("/api/me").cookie(other)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/me").cookie(mine)).andExpect(status().isOk());
         mvc.perform(post("/api/auth/logout").cookie(mine).with(xsrf(mvc))).andExpect(status().isNoContent())
@@ -161,6 +165,10 @@ class RustSessionsIntegrationTests {
                 org.hamcrest.Matchers.startsWith(RustSessions.COOKIE + "=; Path=/; Max-Age=0"))));
         mvc.perform(get("/api/me").cookie(mine)).andExpect(status().isUnauthorized());
         assertThat(redis.opsForSet().members("vclubroom:rs:user:" + ana.id())).isEmpty();
+        assertThat(jdbc.queryForObject("""
+            select count(*) from outbox.messages where kind = 'identity.signed_out' and payload->>'userId' = ?
+               and payload->>'sessionHash' = ?""", Integer.class, ana.id().toString(), RustSessions.hash(mine.getValue())))
+            .as("the logout tells the push service, by the record's hash").isEqualTo(1);
     }
 
     /** A Java login: its SESSION cookie (the person's password is "x"). */

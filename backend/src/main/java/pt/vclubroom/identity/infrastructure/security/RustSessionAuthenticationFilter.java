@@ -82,9 +82,10 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
     /**
      * Ends the Rust session behind this request, if any: the record goes and the browser drops its cookie. Whichever
      * session signed the request in: a browser can hold a Java and a Rust cookie at once during the cut-over (#597 C1
-     * turns one into the other), and logging out ends both, never leaving the other signed in.
+     * turns one into the other), and logging out ends both, never leaving the other signed in. The record ended, or
+     * null.
      */
-    public static void endRustSession(HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response, RustSessions sessions) {
+    public static RustSessions.Record endRustSession(HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response, RustSessions sessions) {
         RustSessions.Record r = request.getAttribute(RECORD) instanceof RustSessions.Record signed ? signed
             : sessions.read(cookie(request)).orElse(null);
         request.removeAttribute(RECORD);
@@ -95,6 +96,7 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
             response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, org.springframework.http.ResponseCookie
                 .from(RustSessions.COOKIE, "").path("/").maxAge(0).secure(true).httpOnly(true).sameSite("Lax").build().toString());
         }
+        return r != null && r.userId() != null ? r : null;
     }
 
     /** The last proof of this request's session, Java's or Rust's (X-Vc-Last-Proof, fresh-proof checks). */

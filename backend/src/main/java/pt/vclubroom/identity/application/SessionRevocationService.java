@@ -62,7 +62,8 @@ public class SessionRevocationService {
         int rustGone = rust.revokeAll(userId, keptRust);
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", userId);
-        payload.put("keptSessionHash", keptSessionId == null ? null : hash(keptSessionId));
+        // a kept Rust session is named by its record's hash, as its push devices are (#597 C1), never hashed again
+        payload.put("keptSessionHash", keptSessionId == null ? null : keptRust != null ? keptRust : hash(keptSessionId));
         outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, payload);
         return others.size() + rustGone;
     }
@@ -99,6 +100,12 @@ public class SessionRevocationService {
     @Transactional
     public void signedOut(UUID userId, String sessionId) {
         outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", hash(sessionId)));
+    }
+
+    /** A Rust session signed out (logout): its push devices are named by the record's hash itself. */
+    @Transactional
+    public void signedOutRust(UUID userId, String recordHash) {
+        outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", recordHash));
     }
 
     /** What a push subscription keeps of its session: SHA-256 of the session id, hex (the Rust side's {@code session_hash}). */
