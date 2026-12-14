@@ -232,3 +232,51 @@ async fn synced_campus_groups_refuse_every_change() {
     assert_eq!(gone.name, name);
     assert!(groups::campus_list(&mut c).await.unwrap().iter().all(|g| g.id != made.id));
 }
+
+/// The `notify.requested` rows for `user` about roles in `club`: (title, body).
+async fn role_notices(conn: &mut PgConnection, club: Uuid, user: Uuid) -> Vec<(String, String)> {
+    sqlx::query_as(
+        "SELECT payload->'draft'->>'title', payload->'draft'->>'body' FROM outbox.messages
+          WHERE kind = 'notify.requested' AND payload->'draft'->>'type' = 'CLUB_ROLES_CHANGED'
+            AND payload->'draft'->>'dedupKey' LIKE 'CLUB_ROLES_CHANGED:' || $1 || ':' || $2 || ':%' ORDER BY id",
+    )
+    .bind(club.to_string())
+    .bind(user.to_string())
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap()
+}
+
+/// #1070 (LM-4, the code review on C): a member is told which roles they gained or lost, by name and in the club's
+/// order, and by whom; a deleted role's holders are told it went; nobody is told of their own change.
+#[tokio::test]
+async fn members_are_told_which_roles_they_gained_and_lost() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let (owner, member) = (Uuid::now_v7(), Uuid::now_v7());
+    let club = clubs::testing::club(&pool, owner, &[member]).await;
+    let mut c = pool.acquire().await.unwrap();
+    let name: String =
+        sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(club).fetch_one(&mut *c).await.unwrap();
+    let perms = Perms::of(["EVENT_MANAGE"]);
+    let a = roles::create(&mut c, me(owner), club, "Moderator", None, &perms, now()).await.unwrap().id;
+    let b = roles::create(&mut c, me(owner), club, "Event lead", None, &perms, now()).await.unwrap().id;
+
+    roles::assign(&mut c, me(owner), club, member, &[b, a].into()).await.unwrap();
+    roles::assign(&mut c, me(owner), club, member, &[b].into()).await.unwrap();
+    roles::assign(&mut c, me(owner), club, member, &[b].into()).await.unwrap(); // nothing changed: no notice
+    roles::assign(&mut c, me(owner), club, owner, &[a].into()).await.unwrap(); // their own: no notice
+    roles::delete(&mut c, me(owner), club, b).await.unwrap();
+
+    let told = role_notices(&mut c, club, member).await;
+    let titles: Vec<&str> = told.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            format!("You now have the Moderator and Event lead roles in {name}"),
+            format!("You no longer have the Moderator role in {name}"),
+            format!("You no longer have the Event lead role in {name}"),
+        ]
+    );
+    assert!(told.iter().all(|(_, body)| body.ends_with(" changed your roles.")), "{told:?}");
+    assert!(role_notices(&mut c, club, owner).await.is_empty(), "nobody is told of their own change");
+}

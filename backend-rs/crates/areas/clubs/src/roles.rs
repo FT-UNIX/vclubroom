@@ -307,6 +307,59 @@ async fn display_name(conn: &mut PgConnection, user: Uuid) -> Result<Option<Stri
     Ok(found.map(|u| if u.display_name.trim().is_empty() { u.handle } else { u.display_name }))
 }
 
+/// #1070 (LM-4, Java's `MembershipNotificationListener` on `MemberRolesChanged`): a member whose roles someone else
+/// changed is told which, "You now have the Moderator role in Robot Lab" or "You no longer have…"; nothing for one's
+/// own change, nor when nothing changed.
+async fn tell_roles_changed(
+    conn: &mut PgConnection,
+    club: Uuid,
+    user: Uuid,
+    by: Uuid,
+    gained: &[String],
+    lost: &[String],
+    now: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    if (gained.is_empty() && lost.is_empty()) || user == by {
+        return Ok(());
+    }
+    let Some(found) = crate::find(&mut *conn, club).await? else { return Ok(()) };
+    let title = if gained.is_empty() {
+        format!("You no longer have {} in {}", role_words(lost), found.name)
+    } else {
+        format!("You now have {} in {}", role_words(gained), found.name)
+    };
+    // the people rule (display name, else @login); an account that's gone isn't named at all
+    let body = match sqlx::query!("SELECT handle, display_name FROM identity.users WHERE id = $1", by)
+        .fetch_optional(&mut *conn)
+        .await?
+    {
+        Some(u) if !u.display_name.trim().is_empty() => format!("{} changed your roles.", u.display_name),
+        Some(u) => format!("@{} changed your roles.", u.handle),
+        None => "Your roles were changed.".to_owned(),
+    };
+    let millis = now.unix_timestamp_nanos() / 1_000_000;
+    let request = json!({
+        "draft": {
+            "type": "CLUB_ROLES_CHANGED", "title": title, "body": body, "link": format!("/c/{}", found.slug),
+            "data": { "clubId": club }, "dedupKey": format!("CLUB_ROLES_CHANGED:{club}:{user}:{millis}"),
+        },
+        "recipients": [user],
+        "actorId": serde_json::Value::Null,
+        "throughBusy": false,
+    });
+    platform::outbox::append(conn, platform::outbox::Target::Rust, "notify.requested", &request).await.map(|_| ())
+}
+
+/// The design lead: "the Moderator role", "the Moderator and Event lead roles", "the A, B and C roles", as the club
+/// wrote them.
+fn role_words(names: &[String]) -> String {
+    match names {
+        [one] => format!("the {one} role"),
+        [rest @ .., last] => format!("the {} and {last} roles", rest.join(", ")),
+        [] => String::new(),
+    }
+}
+
 /// Java's `ClubAuthorization.require(club, actor, ROLE_MANAGE)`.
 async fn require_manage(conn: &mut PgConnection, club: Uuid, actor: Actor) -> Result<(), Error> {
     let found = crate::find(&mut *conn, club).await?.ok_or(Refusal::ClubNotFound)?;
@@ -625,6 +678,10 @@ pub async fn delete(conn: &mut PgConnection, actor: Actor, club: Uuid, id: Uuid)
     sqlx::query!("DELETE FROM membership.membership_roles WHERE role_id = $1", id).execute(&mut *conn).await?;
     sqlx::query!("DELETE FROM membership.club_roles WHERE id = $1", id).execute(&mut *conn).await?;
     push_changed(conn, club, &people).await?;
+    let now = OffsetDateTime::now_utc();
+    for person in &people {
+        tell_roles_changed(conn, club, *person, actor.user, &[], std::slice::from_ref(&role.name), now).await?;
+    }
     Ok(())
 }
 
@@ -698,6 +755,17 @@ pub async fn assign<S: std::hash::BuildHasher>(
     .execute(&mut *conn)
     .await?;
     push_changed(conn, club, &[user]).await?;
+    // #1070 (LM-4): the custom roles gained and lost, in the club's order
+    let custom = roles_of(conn, club).await?.into_iter().filter(|r| !r.is_system());
+    let (mut gained, mut lost) = (Vec::new(), Vec::new());
+    for r in custom {
+        match (current.contains(&r.id), roles.contains(&r.id)) {
+            (false, true) => gained.push(r.name),
+            (true, false) => lost.push(r.name),
+            _ => {}
+        }
+    }
+    tell_roles_changed(conn, club, user, actor.user, &gained, &lost, OffsetDateTime::now_utc()).await?;
     let mut all: Vec<Uuid> = keep.into_iter().chain(wanted).collect();
     all.sort_unstable();
     all.dedup();
@@ -707,6 +775,14 @@ pub async fn assign<S: std::hash::BuildHasher>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roles_are_named_without_an_article_as_the_club_wrote_them() {
+        let n = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(role_words(&n(&["Moderator"])), "the Moderator role");
+        assert_eq!(role_words(&n(&["Moderator", "Event lead"])), "the Moderator and Event lead roles");
+        assert_eq!(role_words(&n(&["A", "B", "C"])), "the A, B and C roles");
+    }
 
     #[test]
     fn ranks_are_u299_a() {
