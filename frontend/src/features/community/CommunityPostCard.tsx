@@ -24,7 +24,7 @@ function QuotedPost({ post }: { post: CommunityPost }) {
   return (
     <Link to={`/community/posts/${post.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-muted/50">
       <bdi className="font-medium">{personName(post.author)}</bdi>
-      <span className="ml-1.5 text-muted-foreground">@{post.author?.login}</span>
+      {post.author?.displayName && post.author.login && <span className="ml-1.5 text-muted-foreground">@{post.author.login}</span>}
       {post.body && <span className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></span>}
     </Link>
   );

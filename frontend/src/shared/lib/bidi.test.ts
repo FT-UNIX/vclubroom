@@ -39,3 +39,11 @@ describe("personName (PD-1)", () => {
     expect(clubName({ name: "Robot Lab" })).toBe("Robot Lab");
   });
 });
+
+describe("display only (PT-8)", () => {
+  it("never touches an emoji token, even a name with no letters", async () => {
+    const { emojiToken } = await import("@/shared/ui/customEmoji");
+    expect(emojiToken("100")).toBe(":100:");
+    expect(emojiToken("42")).toBe(":42:");
+  });
+});

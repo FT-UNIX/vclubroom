@@ -134,6 +134,14 @@ const BIDI = [{
 {
         selector: "Property[key.name='known'] > ObjectExpression > Property > TemplateLiteral > LogicalExpression > ChainExpression > MemberExpression[property.name=/^(name|displayName|title|login)$/]",
         message: "PT-8 (#1233): a name inside a sentence goes through isolate() or personName()/clubName() from @/shared/lib/bidi.",
+      },
+{
+        selector: "CallExpression[callee.object.name='api'][callee.property.name=/^(POST|PUT|PATCH|DELETE)$/] CallExpression[callee.name=/^(isolate|personName|clubName)$/]",
+        message: "PT-8: isolate() is for display only; never in what the app sends to the server.",
+      },
+{
+        selector: "CallExpression[callee.name='emojiToken'] CallExpression[callee.name=/^(isolate|personName|clubName)$/]",
+        message: "PT-8: an emoji token is a value the app sends and compares; never isolate its name.",
       }];
 
 export default [

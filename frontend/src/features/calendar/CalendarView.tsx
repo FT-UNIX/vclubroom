@@ -51,7 +51,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [], v
     // FullCalendar 7 takes one `className` string (v6's `classNames` array is ignored, so these never applied)
     className: [...(item.status === "CANCELLED" ? ["event-cancelled"] : []), ...(item.myRsvp === "GOING" ? ["event-going"] : [])].join(" "),
   })).concat(deadlines.map((d): EventInput => ({
-    id: `deadline-${d.id}`, title: `Due: ${d.title}`, start: d.date, allDay: true, className: "event-deadline", extendedProps: { link: d.link },
+    id: `deadline-${d.id}`, title: `Due: ${isolate(d.title)}`, start: d.date, allDay: true, className: "event-deadline", extendedProps: { link: d.link },
     color: "var(--muted-foreground)", contrastColor: "var(--foreground)",
   })));
 

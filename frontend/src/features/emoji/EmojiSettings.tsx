@@ -14,7 +14,7 @@ import { EmojiImage } from "./EmojiImage";
 import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
-import { isolate } from "@/shared/lib/bidi";
+import { emojiToken } from "@/shared/ui/customEmoji";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -65,7 +65,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
                 )}
               </span>
               {data?.canManage && (
-                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove :${isolate(e.name)}:`} onClick={() => setRemoving(e)}>
+                <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove ${emojiToken(e.name)}`} onClick={() => setRemoving(e)}>
                   <Trash2Icon />
                 </Button>
               )}
@@ -74,7 +74,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
         </ul>
       ))}
       <p className="text-xs text-muted-foreground">{emoji.length} of {max} used.</p>
-      <ConfirmDialog action="remove the emoji" open={!!removing} title={`Remove :${isolate(removing?.name ?? "")}:?`} confirmLabel="Remove"
+      <ConfirmDialog action="remove the emoji" open={!!removing} title={`Remove ${emojiToken(removing?.name ?? "")}?`} confirmLabel="Remove"
                      description="Where it was used, its name shows instead."
                      onClose={() => setRemoving(null)}
                      onConfirm={() => remove.mutateAsync(removing?.id ?? "").then(() => toast.success("Emoji removed."))} />

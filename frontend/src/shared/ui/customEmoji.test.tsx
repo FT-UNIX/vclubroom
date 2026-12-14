@@ -49,4 +49,13 @@ describe("custom emoji (E39-S02)", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Standard" }));
     expect(screen.getByRole("button", { name: "React with 👍" })).toBeTruthy();
   });
+
+  it("reacts with a digits-only emoji as its plain token, never isolated (PT-8, #1233 review)", () => {
+    const hundred = { id: "e2", name: "100", url: "https://files.example/100.png" };
+    const onToggle = vi.fn();
+    render(<CustomEmojiContext value={{ ...set, items: [hundred] }}><ReactionBar counts={{}} mine={[]} onToggle={onToggle} /></CustomEmojiContext>);
+    fireEvent.click(screen.getByRole("button", { name: "Add a reaction" }));
+    fireEvent.click(screen.getByRole("button", { name: "React with :100:" }));
+    expect(onToggle).toHaveBeenCalledWith(":100:", true);
+  });
 });

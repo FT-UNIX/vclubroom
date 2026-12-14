@@ -2,7 +2,6 @@ import { createContext, Fragment, type ReactNode, useContext, useEffect, useRef,
 import { readPerson, writePerson } from "@/shared/lib/personStorage";
 import { usePlayAnimatedEmoji } from "@/shared/lib/playAnimatedEmoji";
 import { cn } from "@/shared/lib/utils";
-import { isolate } from "@/shared/lib/bidi";
 
 /** A custom emoji (E39-S02), as the screens that show text and reactions need it. */
 export type CustomEmojiItem = { id: string; name: string; url: string; posterUrl?: string; animated?: boolean };
@@ -51,6 +50,14 @@ export function useCustomEmoji(): CustomEmojiSet | null {
 /** ":name:" in text and reactions. */
 export const EMOJI_TOKEN = /:([a-z0-9_]{2,32}):/g;
 
+/**
+ * ":party_parrot:", the token a custom emoji travels as. Its name is ASCII by rule, and the token is a value the app
+ * sends and compares, so it's never isolated (PT-8: isolate() is for display only; a name like "100" would break).
+ */
+export function emojiToken(name: string | null | undefined): string {
+  return `:${name ?? ""}:`;
+}
+
 export function isEmojiToken(value: string): boolean {
   return /^:[a-z0-9_]{2,32}:$/.test(value);
 }
@@ -61,7 +68,7 @@ export function EmojiGlyph({ item, className }: { item: CustomEmojiItem; classNa
   const [active, setActive] = useState(false);
   const still = item.animated && item.posterUrl && !play && !active;
   return (
-    <img src={still ? item.posterUrl : item.url} alt={`:${isolate(item.name)}:`} title={`:${isolate(item.name)}:`} loading="lazy" draggable={false}
+    <img src={still ? item.posterUrl : item.url} alt={emojiToken(item.name)} title={emojiToken(item.name)} loading="lazy" draggable={false}
          className={cn("inline-block size-5 object-cover align-text-bottom", className)}
          onMouseEnter={() => setActive(true)} onMouseLeave={() => setActive(false)} onFocus={() => setActive(true)} onBlur={() => setActive(false)} />
   );
@@ -82,12 +89,12 @@ function InlineEmoji({ item, set }: { item: CustomEmojiItem; set: CustomEmojiSet
   }, [open]);
   return (
     <span ref={box} className="relative inline-block">
-      <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-label={`:${isolate(item.name)}:`} onClick={() => setOpen((o) => !o)}
+      <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-label={emojiToken(item.name)} onClick={() => setOpen((o) => !o)}
               className="rounded align-text-bottom outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
         <EmojiGlyph item={item} />
       </button>
       {open && (
-        <span role="dialog" aria-label={`:${isolate(item.name)}:`}
+        <span role="dialog" aria-label={emojiToken(item.name)}
               className="absolute bottom-full left-0 z-50 mb-1 flex w-56 items-center gap-3 rounded-xl border bg-popover p-3 text-sm whitespace-normal shadow-lg">
           <EmojiGlyph item={item} className="size-12 shrink-0" />
           <span className="min-w-0 flex-1 space-y-1">
