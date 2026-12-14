@@ -56,3 +56,11 @@ export async function pausePushHere(person: string | null | undefined): Promise<
     // no worker or no storage: nothing more to do
   }
 }
+
+/** LC-3 (#1188): whether this browser has a push subscription now (false when it can't tell within 1 s). */
+export async function hasPushHere(): Promise<boolean> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
+  const check = navigator.serviceWorker.getRegistration("/")
+    .then(async (registration) => !!(await registration?.pushManager?.getSubscription()), () => false);
+  return Promise.race([check, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000))]);
+}
