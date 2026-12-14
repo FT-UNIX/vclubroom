@@ -167,6 +167,10 @@ describe("TwoFactorPanel", () => {
     vi.mocked(api.DELETE).mockRejectedValueOnce(new ApiError(400, { status: 400, code: "TWO_FACTOR_CODE_WRONG" }));
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+    // SS-2: the action's own question and what it does, before what the dialog asks
+    const asked = await screen.findByRole("dialog");
+    expect(within(asked).getByRole("heading", { name: "Turn off two-factor login?" })).toBeTruthy();
+    expect(await within(asked).findByText("After this, your password alone logs you in. Enter your password.")).toBeTruthy();
     await confirmWith("s3cret", "000000");
     expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toBe("That code didn't work. Try again.");
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Code"), { target: { value: "654321" } });
@@ -181,8 +185,12 @@ describe("TwoFactorPanel", () => {
     withPassword();
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "New recovery codes" }));
+    const asked = await screen.findByRole("dialog");
+    expect(within(asked).getByRole("heading", { name: "Make new recovery codes?" })).toBeTruthy();       // SS-2
+    expect(await within(asked).findByText("Your old codes stop working. Enter your password.")).toBeTruthy();
     await confirmWith("s3cret", "abcde-fghjk", true);
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/recovery-codes", { body: { code: "abcde-fghjk", password: "s3cret" } }));
+    expect(await screen.findByText(/Each one logs you in once if you lose your phone\./)).toBeTruthy();      // SS-1
     fireEvent.click(await screen.findByRole("button", { name: "I've saved them" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
