@@ -65,6 +65,22 @@ public class MemberService {
      */
     @Transactional
     public void remove(Actor actor, UUID clubId, UUID userId) {
+        remove(actor, clubId, userId, null, null);
+    }
+
+    /**
+     * #1519 (CM2-10, CF-2): for moderation (broke the rules, spam: they must ask to come back, with the reason shown to
+     * moderators) or plain (asked, stopped coming: they join again per the club's rules); null: not said, read as
+     * moderation. A moderation removal needs its reason when it says so.
+     */
+    @Transactional
+    public void remove(Actor actor, UUID clubId, UUID userId, Boolean forModeration, String reason) {
+        if (Boolean.TRUE.equals(forModeration) && (reason == null || reason.isBlank())) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
+        }
+        if (reason != null && reason.strip().length() > 200) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG", "Use 200 characters or fewer for the reason.");
+        }
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);   // CLUB_NOT_ACTIVE / PERMISSION_DENIED
         Optional<ClubRole> owner = roles.findSystemRoleForUpdate(clubId, SystemRole.OWNER);
         Membership member = memberships.findActive(clubId, userId)
@@ -74,7 +90,8 @@ public class MemberService {
         }
         authorization.ensureNotAbove(clubId, actor, userId);                            // BR-14b, U-299 A
         Instant now = clock.instant();
-        member.remove(actor.userId(), now);
-        events.publishEvent(new MemberLeft(clubId, userId, member.id(), "REMOVED", actor.userId(), now));
+        member.remove(actor.userId(), forModeration, reason, now);
+        events.publishEvent(new MemberLeft(clubId, userId, member.id(), "REMOVED", actor.userId(), now, member.endReason(),
+            member.removedForModeration()));
     }
 }

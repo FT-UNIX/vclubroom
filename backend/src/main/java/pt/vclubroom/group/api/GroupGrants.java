@@ -11,8 +11,10 @@ import pt.vclubroom.shared.security.Actor;
 public interface GroupGrants {
 
     /**
-     * Whether the actor, through their own access, already reads every space whose read rule names the group and writes
-     * every one whose write rule does (true when none does), or holds SPACE_MANAGE in the club.
+     * Whether the actor's own place in the club already passes the read rule of every space that names the group, and
+     * the write rule of every space whose write rule does (true when none does), judged on the rules whether or not the
+     * space or club is archived; SPACE_ACCESS_ALL passes every rule. Owners and admins always do. SPACE_MANAGE alone
+     * doesn't.
      */
     boolean holdsWhatItGives(UUID clubId, UUID groupId, Actor actor);
 }

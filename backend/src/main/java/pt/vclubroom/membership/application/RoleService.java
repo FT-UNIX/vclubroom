@@ -40,9 +40,11 @@ public class RoleService {
     private final ClubAuthorization authorization;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.identity.api.UserDirectory users;
 
     public RoleService(ClubRoleRepository roles, MembershipRepository memberships, ClubAuthorization authorization,
-                       ApplicationEventPublisher events, Clock clock) {
+                       ApplicationEventPublisher events, Clock clock, pt.vclubroom.identity.api.UserDirectory users) {
+        this.users = users;
         this.roles = roles;
         this.memberships = memberships;
         this.authorization = authorization;
@@ -63,6 +65,7 @@ public class RoleService {
     public ClubRoleView create(Actor actor, UUID clubId, String name, String color, Set<ClubPermission> permissions) {
         authorization.require(clubId, actor, ClubPermission.ROLE_MANAGE);
         ensureNoEscalation(actor, clubId, permissions);
+        ensureMadeBelowYou(actor, clubId, name.trim(), permissions);            // U-299 A: never your own level
         List<ClubRole> existing = roles.findByClubIdOrderByPositionAsc(clubId);
         ensureNameFree(existing, name.trim(), null);
         int position = existing.stream().filter(r -> !r.isMember()).mapToInt(ClubRole::position).max().orElse(0) + 1;
@@ -81,6 +84,7 @@ public class RoleService {
         }
         if (permissions != null) {
             ensureNoEscalation(actor, clubId, permissions);
+            ensureMadeBelowYou(actor, clubId, name == null ? role.name() : name.trim(), permissions);   // U-299 A
             boolean changed = !permissions.equals(role.effectivePermissions());
             role.changePermissions(permissions);                                // SYSTEM_ROLE_IMMUTABLE for Owner
             if (changed) {                                                      // #1367 (R2C-7): holders refetch
@@ -128,6 +132,18 @@ public class RoleService {
         Set<ClubPermission> added = EnumSet.noneOf(ClubPermission.class);
         roleIds.stream().filter(id -> !member.holds(id)).forEach(id -> added.addAll(clubRoles.get(id).effectivePermissions()));
         ensureNoEscalation(actor, clubId, added);
+        if (!userId.equals(actor.userId()) && !actor.admin() && !authorization.isOwner(clubId, actor.userId())) {
+            // U-299 A: nobody is made level with the one who gives the roles (their Owner and Member roles stay theirs)
+            Set<ClubPermission> after = EnumSet.noneOf(ClubPermission.class);
+            member.roleIds().stream().map(clubRoles::get).filter(r -> r != null && r.isSystem())
+                .forEach(r -> after.addAll(r.effectivePermissions()));
+            roleIds.forEach(id -> after.addAll(clubRoles.get(id).effectivePermissions()));
+            if (!MemberRank.strictlyMore(authorization.permissionsOf(clubId, actor), after)) {
+                throw new ForbiddenException("MEMBER_WOULD_EQUAL_YOU",
+                    "That would give " + users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("them")
+                        + " every power you have, so only an owner can do that.");
+            }
+        }
 
         Set<UUID> systemRoles = clubRoles.values().stream().filter(ClubRole::isSystem).map(ClubRole::id).collect(Collectors.toSet());
         member.replaceCustomRoles(systemRoles, roleIds);
@@ -150,6 +166,17 @@ public class RoleService {
         }
         if (!MemberRank.strictlyMore(mine, role.effectivePermissions())) {
             throw new ForbiddenException("ROLE_NOT_BELOW_YOU", role.name() + " has every power you have, so only an owner can change it.");
+        }
+    }
+
+    /** U-299 A: a role someone makes or changes stays below their own level; owners and admins are above every role. */
+    private void ensureMadeBelowYou(Actor actor, UUID clubId, String roleName, Set<ClubPermission> permissions) {
+        if (actor.admin() || authorization.isOwner(clubId, actor.userId())) {
+            return;
+        }
+        if (!MemberRank.strictlyMore(authorization.permissionsOf(clubId, actor), permissions)) {
+            throw new ForbiddenException("ROLE_WOULD_EQUAL_YOU",
+                roleName + " would have every power you have, so only an owner can do that.");
         }
     }
 

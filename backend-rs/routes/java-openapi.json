@@ -2666,6 +2666,13 @@
           "message" : {
             "type" : "string"
           },
+          "removalReason" : {
+            "type" : "string"
+          },
+          "removedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "requester" : {
             "$ref" : "#/components/schemas/UserSummary"
           },
@@ -2950,7 +2957,10 @@
           "avatarUrl" : {
             "type" : "string"
           },
-          "canAct" : {
+          "canChangeRoles" : {
+            "type" : "boolean"
+          },
+          "canRemove" : {
             "type" : "boolean"
           },
           "displayName" : {
@@ -4078,6 +4088,17 @@
           "reason" : {
             "maxLength" : 300,
             "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RemoveRequest" : {
+        "properties" : {
+          "moderation" : {
+            "type" : "boolean"
+          },
+          "reason" : {
             "type" : "string"
           }
         },
@@ -8685,6 +8706,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RemoveRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"

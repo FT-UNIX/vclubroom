@@ -79,7 +79,7 @@ public class AccountMergeService {
      */
     public List<MergeCount> merge(UUID actorId, UUID keepId, UUID mergeInId, String confirmLogin, String reason) {
         if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+            throw new InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
         }
         List<MergeCount> result = transactions.execute(status -> {
             User keep = find(keepId);

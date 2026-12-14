@@ -115,10 +115,15 @@ public class MemberQueryService {
                 boolean owner = held.stream().anyMatch(ClubRole::isOwner);
                 java.util.Set<ClubPermission> theirs = java.util.EnumSet.noneOf(ClubPermission.class);
                 held.forEach(r -> theirs.addAll(r.effectivePermissions()));
-                boolean canAct = !owner && !m.userId().equals(actor.userId()) && (aboveAll || MemberRank.strictlyMore(mine, theirs));
+                boolean self = m.userId().equals(actor.userId());
+                boolean ranked = aboveAll || MemberRank.strictlyMore(mine, theirs);
+                // exactly what the server checks (U-299 A): roles: yourself, or someone below you (owners and admins:
+                // anyone); removing: someone below you, never yourself, never an owner
+                boolean canChangeRoles = self || ranked;
+                boolean canRemove = !self && !owner && ranked;
                 return new MemberView(user.id(), user.login(), user.displayName(), user.avatarUrl(),
                     owner, held.stream().map(MemberQueryService::view).toList(), m.joinedAt(),
-                    user.label(), canAct);                                               // U-16; U-299 A
+                    user.label(), canChangeRoles, canRemove);                                               // U-16; U-299 A
             })
             .filter(v -> needle.isEmpty() || v.login().toLowerCase(java.util.Locale.ROOT).contains(needle)
                 || v.displayName().toLowerCase(java.util.Locale.ROOT).contains(needle))
@@ -186,8 +191,15 @@ public class MemberQueryService {
         }
         List<JoinRequest> requests = joinRequests.findByClubIdAndStatusOrderByCreatedAtAsc(clubId, status);
         Map<UUID, UserSummary> requesters = users.findByIds(requests.stream().map(JoinRequest::userId).toList());
+        boolean moderates = authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE);
         return requests.stream()
-            .map(r -> new JoinRequestView(r.id(), r.userId(), requesters.get(r.userId()), r.message(), r.createdAt()))
+            .map(r -> {
+                var removed = memberships.findLatest(clubId, r.userId())
+                    .filter(pt.vclubroom.membership.domain.Membership::removedForModeration);   // CF-2: moderation only
+                return new JoinRequestView(r.id(), r.userId(), requesters.get(r.userId()), r.message(), r.createdAt(),
+                    removed.map(m -> m.endedAt()).orElse(null),
+                    moderates ? removed.map(m -> m.endReason()).orElse(null) : null);     // #1519 (JR-1)
+            })
             .toList();
     }
 

@@ -230,6 +230,28 @@ class ClubGroupIntegrationTests {
     }
 
     /**
+     * #1519: an archived space (or club) doesn't lock its owner out of the group its rules name: who may change a
+     * group is judged on the rules, not on whether the space still takes writing.
+     */
+    @Test
+    void archivingDoesntLockTheOwnerOutOfTheirGroups() throws Exception {
+        String board = createGroup("Board");
+        AccessRule boardOnly = AccessRule.groups(List.of(UUID.fromString(board)));
+        Space room = Space.create(clubId, "Old board room " + TestRequests.suffix(), null, 1, AccessRule.clubMembers(), boardOnly, Instant.now());
+        room.archive(Instant.now());
+        spaces.save(room);
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, ada), founder, "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$[?(@.name == 'Board')].canEdit", contains(true)));
+        jdbc.update("update club.clubs set status = 'ARCHIVED' where id = ?", clubId);
+        assertThat(grants.holdsWhatItGives(clubId, UUID.fromString(board), new pt.vclubroom.shared.security.Actor(founder, false))).isTrue();
+        assertThat(grants.holdsWhatItGives(clubId, UUID.fromString(board), new pt.vclubroom.shared.security.Actor(ada, false))).isTrue();
+    }
+
+    @Autowired
+    pt.vclubroom.group.api.GroupGrants grants;
+
+    /**
      * #1519: SPACE_MANAGE doesn't open a group-only space either. A manager outside it can't change its rule, rename,
      * move or archive it, nor its channels; once in the group, they can.
      */
