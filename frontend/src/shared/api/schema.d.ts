@@ -231,6 +231,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    // #1363: the Rust backend's login status (LG-3), typed by hand until #1340 generates it
+    "/api/public/login-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether Log in with 42 works right now (FD-3). */
+        get: operations["loginStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/welcome-seen": {
         parameters: {
             query?: never;
@@ -273,6 +291,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["confirmPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sign-in-link/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description R7E-3 (#1221): who an admin's sign-in link logs in as; uses nothing up. 404 SIGN_IN_LINK_INVALID. */
+        get: {
+            parameters: {
+                query: { token: string };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": { login?: string } };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sign-in-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description R7E-3 (#1221): use the link (with XSRF); answers where to go next. 404 SIGN_IN_LINK_INVALID. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: { "application/json": { token: string } };
+            };
+            responses: {
+                200: {
+                    headers: { [name: string]: unknown };
+                    content: { "*/*": { next?: string } };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1097,6 +1179,23 @@ export interface paths {
         put?: never;
         /** @description Token scope: `support:write`. */
         post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/support/tickets/{number}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** #1201 (hand-written): reopens a Done request as Open with what's still wrong; once per request, 14 days */
+        post: operations["reply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3994,6 +4093,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/my-upcoming-rsvps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myUpcomingRsvps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/my-goal-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myGoalProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/members/me": {
         parameters: {
             query?: never;
@@ -4093,10 +4224,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/push/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myPushDevices"];
+        put?: never;
+        post: operations["subscribePush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions/{subscriptionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["unsubscribePush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/push-subscriptions/{subscriptionId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myNotificationSettings"];
+        put: operations["saveNotificationSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LoginStatus: {
+            /** @enum {string} */
+            fortyTwo?: "working" | "refused" | "down";
+        };
         BlockedMember: {
             /** Format: uuid */
             userId?: string;
@@ -4265,23 +4480,30 @@ export interface components {
         };
         PreferenceRequest: {
             /** @enum {string} */
-            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED";
+            type: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED" | "ADMIN_RIGHTS_CHANGED";
             inApp?: boolean;
             email?: boolean;
+            push?: boolean;
         };
         PreferenceView: {
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED" | "ADMIN_RIGHTS_CHANGED";
             inApp?: boolean;
             email?: boolean;
             defaultInApp?: boolean;
             defaultEmail?: boolean;
             /** @enum {string} */
             group?: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "BADGES" | "MODERATION" | "ACCOUNT" | "ADMIN";
+            /** @description E46 (Rust): push for this type; false for the email-only ones */
+            push?: boolean;
+            defaultPush?: boolean;
+            /** @description false: email only, never pushed */
+            pushable?: boolean;
         };
         PreferenceGroupRequest: {
             inApp?: boolean;
             email?: boolean;
+            push?: boolean;
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
@@ -4750,6 +4972,8 @@ export interface components {
             description: string;
             pageUrl?: string;
             userAgent?: string;
+            /** #1201: "Ask a new question" from a closed request: the new one says "Follows #214" (HR-7) */
+            follows?: number;
         };
         TicketView: {
             /** Format: int64 */
@@ -4766,6 +4990,12 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
         };
         ReplyRequest: {
             body: string;
@@ -5098,6 +5328,11 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             eras?: components["schemas"]["ClubEraResponse"][];
+            /**
+             * Format: date-time
+             * @description #1206 (AD-1): until when this archived club can be restored, by its owners or admins; absent when it can't. Hand-typed until the snapshot has it.
+             */
+            restoreUntil?: string | null;
         };
         CreateSpaceRequest: {
             name: string;
@@ -5318,6 +5553,8 @@ export interface components {
             email?: string;
             temporaryPassword: string;
             admin?: boolean;
+            /** @description #1251: required with admin, for the audit log */
+            reason?: string;
         };
         AdminUserView: {
             handle?: string;
@@ -5480,8 +5717,16 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            /** #1201 (hand-written until the backend's snapshot): the team's latest answer isn't opened yet (HR-4) */
+            unread?: boolean;
+            /** #1201: when it closed (Done, Not planned, Same as), for Reopen's 14 days and the "Closed" fold */
+            closedAt?: string;
+            /** #1201: the reason the team wrote when it's Not planned (R6B-16) */
+            reason?: string;
             messages?: components["schemas"]["MessageView"][];
             canReply?: boolean;
+            /** #1201: closed as Done within 14 days and never reopened (HR-7) */
+            canReopen?: boolean;
             linkedWork?: components["schemas"]["LinkedWorkView"][];
         };
         ChannelView: {
@@ -5658,7 +5903,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
-            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED";
+            type?: "CLUB_CREATION_SUBMITTED" | "CLUB_APPROVED" | "CLUB_REJECTED" | "CLUB_ARCHIVED" | "CLUB_REVIVAL_REQUESTED" | "CLUB_REVIVED" | "JOIN_REQUEST_RECEIVED" | "JOIN_REQUEST_DECIDED" | "OWNERSHIP_INVITATION_RECEIVED" | "OWNERSHIP_CHANGED" | "NEW_POST" | "NEW_COMMENT" | "NEW_REPLY" | "EVENT_SCHEDULED" | "EVENT_UPDATED" | "EVENT_CANCELLED" | "EVENT_REMINDER" | "SUPPORT_TICKET_RECEIVED" | "SUPPORT_TICKET_REPLIED" | "SUPPORT_TICKET_UPDATED" | "SUPPORT_TICKET_CLOSED" | "ACCESS_TOKEN_EXPIRING" | "TWO_FACTOR_RESET" | "SIGN_IN_METHOD_CHANGED" | "PASSWORD_RESET_LINK" | "SIGN_IN_LINK" | "ACCESS_RESTORED" | "ACCOUNT_MERGED" | "CLUBROOM_NAME_ASSIGNED" | "FT_LOGIN_SHOWN_AGAIN" | "FT_LOGIN_HIDDEN_BY_ADMIN" | "FT_LOGIN_SHOWN_BY_ADMIN" | "PROFILE_PICTURE_REMOVED" | "TWO_FACTOR_LOCKOUTS" | "REPORT_RECEIVED" | "REPORT_HANDLED" | "FRIEND_REQUEST_RECEIVED" | "FRIEND_REQUEST_ACCEPTED" | "NEW_DIRECT_MESSAGE" | "DIRECT_MESSAGE_MENTION" | "COMMUNITY_CONTENT_REMOVED" | "COMMUNITY_RULES_UPDATED" | "GOAL_DUE_SOON" | "GROUP_INVITED" | "GROUP_REMOVED" | "EVENT_HOST_CHANGED" | "ADMIN_RIGHTS_CHANGED";
             title?: string;
             body?: string;
             link?: string;
@@ -5836,6 +6081,44 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             pictureUrl?: string | null;
+        };
+        /** @description #985 (Rust): my upcoming answers in a club, soonest first: how many, and the first few */
+        MyUpcomingRsvps: {
+            /** Format: int64 */
+            count: number;
+            first: {
+                /** Format: uuid */
+                eventId: string;
+                title: string;
+                /** Format: date-time */
+                startsAt: string;
+                status: string;
+                /** @description #985: I host this event */
+                hosting?: boolean;
+            }[];
+            /**
+             * Format: int64
+             * @description #985 (LC-1): the club's upcoming events I host, answered or not
+             */
+            hostedCount?: number;
+            hosted?: {
+                /** Format: uuid */
+                eventId: string;
+                title: string;
+                /** Format: date-time */
+                startsAt: string;
+                hosting: boolean;
+            }[];
+        };
+        /** @description #985 (Rust): the club's goals I have progress on: how many, and the first few */
+        MyGoalProgress: {
+            /** Format: int64 */
+            count: number;
+            first: {
+                /** Format: uuid */
+                goalId: string;
+                title: string;
+            }[];
         };
         MembershipView: {
             member?: boolean;
@@ -6016,6 +6299,30 @@ export interface components {
             /** Format: int64 */
             totalElements?: number;
         };
+        /** @description E46: a device that gets push */
+        PushDevice: {
+            /** Format: uuid */
+            id: string;
+            /** @description web, apns or fcm */
+            platform: string;
+            userAgent?: string | null;
+            /** @description this browser's own subscription */
+            thisDevice: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+        };
+        NewPushSubscription: {
+            endpoint: string;
+            keys: {
+                p256dh: string;
+                auth: string;
+            };
+        };
+        PushSettings: {
+            showMessageText: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -6025,6 +6332,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    loginStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginStatus"];
+                };
+            };
+        };
+    };
     publish: {
         parameters: {
             query?: never;
@@ -12758,6 +13085,50 @@ export interface operations {
             };
         };
     };
+    myUpcomingRsvps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyUpcomingRsvps"];
+                };
+            };
+        };
+    };
+    myGoalProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyGoalProgress"];
+                };
+            };
+        };
+    };
     leave: {
         parameters: {
             query?: never;
@@ -12881,6 +13252,147 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    pushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": { publicKey: string };
+                };
+            };
+        };
+    };
+    myPushDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"][];
+                };
+            };
+        };
+    };
+    subscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPushSubscription"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"];
+                };
+            };
+        };
+    };
+    unsubscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    testPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscriptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    myNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+        };
+    };
+    saveNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
             };
         };
     };

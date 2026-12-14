@@ -13,6 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MergeCount, useAdminUsers, useMergeAccounts, useMergePreview } from "./api";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 type Side = components["schemas"]["MergeSide"];
@@ -33,7 +34,7 @@ const MOVES: Record<string, (n: number) => string> = {
   GOALS: (n) => `${n} ${n === 1 ? "goal" : "goals"} joined`,
   EVENT_RSVPS: (n) => `${n} event ${n === 1 ? "reply" : "replies"}`,
   MEDIA: (n) => `${n} ${n === 1 ? "upload" : "uploads"}`,
-  TICKETS: (n) => `${n} support ${n === 1 ? "ticket" : "tickets"}`,
+  TICKETS: (n) => `${n} Help ${n === 1 ? "request" : "requests"}`,
   REPORTS: (n) => `${n} ${n === 1 ? "report" : "reports"}`,
   APPS: (n) => `${n} registered ${n === 1 ? "app" : "apps"}`,
 };
@@ -67,6 +68,7 @@ export function MergeAccountsPage() {
   const { data: preview, isPending, error } = previewQuery;
   const merge = useMergeAccounts();
   const [reason, setReason] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to merge with a reason over the limit
   const [typed, setTyped] = useState("");
 
   const keep = preview?.keep;
@@ -80,6 +82,7 @@ export function MergeAccountsPage() {
 
   async function confirm() {
     if (!keep || !mergeIn) return;
+    if (textLength(reason.trim()) > 300) { setLong(true); document.getElementById("merge-reason")?.focus(); return; }   // FM-1
     try {
       await merge.mutateAsync({ keepId, mergeInId: mergeIn.id, confirmLogin: typed.trim(), reason: reason.trim() });
       toast.success(`@${mergeIn.handle} was merged into @${keep.handle}`);
@@ -133,9 +136,13 @@ export function MergeAccountsPage() {
                 </p>
                 <div className="grid gap-1 text-sm">
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
-                  <textarea id="merge-reason" rows={2} maxLength={300} placeholder="A support ticket number, say" value={reason}
-                            onChange={(e) => setReason(e.target.value)} aria-describedby="merge-reason-hint"
+                  <textarea id="merge-reason" rows={2} placeholder="A Help request number, say T-214" value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            aria-invalid={(long && textLength(reason.trim()) > 300) || undefined}
+                            aria-describedby={[counterShown(textLength(reason.trim()), 300) && "merge-reason-count", long && textLength(reason.trim()) > 300 && "merge-reason-error", "merge-reason-hint"].filter(Boolean).join(" ")}
                             className="rounded-md border bg-background px-2 py-1 placeholder:text-muted-foreground" />
+                  <CharacterCount id="merge-reason-count" length={textLength(reason.trim())} limit={300} />
+                  {long && textLength(reason.trim()) > 300 && <span id="merge-reason-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(reason.trim()), 300)}</span>}
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">

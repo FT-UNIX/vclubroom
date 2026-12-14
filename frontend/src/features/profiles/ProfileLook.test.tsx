@@ -20,6 +20,7 @@ describe("Profile look (E32-S09)", () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: { accent: "teal", links: [] } } as never);
     render(<QueryClientProvider client={new QueryClient()}><ProfileLookForm userId="me" /></QueryClientProvider>);
 
+    await waitFor(() => expect((screen.getByRole("button", { name: "Save look" }) as HTMLButtonElement).disabled).toBe(true));   // R7B-6: nothing changed yet
     fireEvent.click(await screen.findByRole("button", { name: "Teal" }));
     fireEvent.click(screen.getByRole("button", { name: "Save look" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/look", { body: expect.objectContaining({

@@ -24,4 +24,12 @@ describe("AdminAppsPage (E31-S03)", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark as Verified" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/apps/{appId}", { params: { path: { appId: "a1" } }, body: { trusted: true } }));
   });
+
+  it("says the apps couldn't load, with Try again, never \"No apps yet\" (#1064 AC-6)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("down"));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AdminAppsPage /></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText("No apps yet")).toBeNull();
+  });
 });
+

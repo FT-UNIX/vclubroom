@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { failureText } from "@/shared/api/errors";
 import { newNonce } from "@/shared/lib/nonce";
 
 /** A message I sent that the server hasn't confirmed yet, shown at once (E58-S02). */
@@ -31,6 +32,20 @@ function subscribe(changed: () => void) {
   return () => { listeners.delete(changed); };
 }
 
+/**
+ * UP-1 (U-142 A): before a reload for an update, each place's messages that weren't sent (failed) go back into its
+ * draft (the composer's text, kept in sessionStorage), oldest first above what was being written, so no text is lost.
+ * Not those still sending: the server may already have them, and a draft would send them twice (code review, #1359).
+ * Attachments can't be kept that way; their text is.
+ */
+export function keepUnsentAsDrafts(readDraft: (place: string) => string, writeDraft: (place: string, body: string) => void) {
+  for (const [place, list] of outboxes) {
+    const bodies = list.filter((p) => p.error !== undefined).map((p) => (p.payload as { body?: unknown })?.body).filter((b): b is string => typeof b === "string" && !!b.trim());
+    if (!bodies.length) continue;
+    writeDraft(place, [...bodies, readDraft(place)].filter((b) => b.trim()).join("\n\n"));
+  }
+}
+
 /** PK-2: a send with no answer by then shows "Not sent", with Retry (the same nonce: never a second copy). */
 export const SEND_TIMEOUT_MS = 15_000;
 /** Places with a message on its way: one at a time each, in order (PK-2). */
@@ -38,9 +53,12 @@ const sending = new Set<string>();
 /** Bumped by forgetOutboxes, so a send from before it can't touch what came after. */
 let generation = 0;
 
+/** No answer in time: there's no reason to give, so the row says just "Not sent." */
+const NO_ANSWER = new Error("no answer");
+
 function timed<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("")), SEND_TIMEOUT_MS);   // no reason to give: just "Not sent."
+    const timer = setTimeout(() => reject(NO_ANSWER), SEND_TIMEOUT_MS);
     promise.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
   });
 }
@@ -60,7 +78,7 @@ function pump(place: string) {
     update(place, (list) => list.filter((p) => p.nonce !== next.nonce));
   }, (e: unknown) => {
     if (mine !== generation) return;
-    const error = (e as Error)?.message ?? "";
+    const error = e === NO_ANSWER ? "" : failureText(e, { action: "send this" }).text;   // MG-1: words, never the raw error
     let after = false;
     update(place, (list) => list.map((p) => {
       if (p.nonce === next.nonce) { after = true; return { ...p, error }; }

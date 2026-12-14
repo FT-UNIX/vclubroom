@@ -1,6 +1,5 @@
 import { CalendarPlusIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -9,6 +8,7 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { useCalendarFeed, useNewCalendarFeed, useTurnOffCalendarFeed } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
@@ -40,7 +40,7 @@ export function CalendarFeedPanel() {
         <div className="space-y-2">
           <p className="font-medium">Your link. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input id="calendar-feed-link" aria-label="Calendar feed link" readOnly value={url} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+            <Input id="calendar-feed-link" aria-label="Calendar feed link" readOnly value={url} className="font-mono text-base sm:pointer-fine:text-xs" onFocus={(e) => e.target.select()} />
             <Button variant="outline" onClick={() => void copyText(url, "Calendar link", { select: "calendar-feed-link" })}>
               <CopyIcon aria-hidden="true" /> Copy
             </Button>
@@ -58,17 +58,17 @@ export function CalendarFeedPanel() {
       )}
       <div className="flex flex-wrap gap-2">
         {!active && !url && (
-          <Button disabled={create.isPending} onClick={() => void makeLink().catch((e: Error) => toast.error(e.message))}>
+          <Button disabled={create.isPending} onClick={() => void makeLink().catch((e: Error) => toastError(e, "make the link"))}>
             <CalendarPlusIcon aria-hidden="true" /> Get my calendar link
           </Button>
         )}
         {active && <Button variant="outline" onClick={() => setReplacing(true)}>Get a new link</Button>}
         {active && <Button variant="ghost" onClick={() => setStopping(true)}>Turn off</Button>}
       </div>
-      <ConfirmDialog open={replacing} tone="default" onClose={() => setReplacing(false)} title="Get a new link?" confirmLabel="Get a new link"
+      <ConfirmDialog action="get a new link" open={replacing} tone="default" onClose={() => setReplacing(false)} title="Get a new link?" confirmLabel="Get a new link"
                      description="Calendars subscribed to your current link stop updating. Subscribe again with the new one."
                      onConfirm={makeLink} />
-      <ConfirmDialog open={stopping} onClose={() => setStopping(false)} title="Turn off your calendar link?" confirmLabel="Turn off"
+      <ConfirmDialog action="turn off the link" open={stopping} onClose={() => setStopping(false)} title="Turn off your calendar link?" confirmLabel="Turn off"
                      description="Calendars subscribed to it stop updating. You can get a new link at any time."
                      onConfirm={async () => {
                        await turnOff.mutateAsync();
