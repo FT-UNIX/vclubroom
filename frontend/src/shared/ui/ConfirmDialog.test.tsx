@@ -83,7 +83,7 @@ describe("ConfirmDialog (E57-S03)", () => {
 
   it("takes a pasted reason whole, and won't confirm it over the limit (FM-1, #1355; PT-31)", () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
-    render(<ConfirmDialog open title="Disable?" description="." confirmLabel="Disable" reason={{ label: "Reason", required: true }}
+    render(<ConfirmDialog action="disable it" open title="Disable?" description="." confirmLabel="Disable" reason={{ label: "Reason", required: true }}
                           onConfirm={onConfirm} onClose={() => {}} />);
     const field = screen.getByLabelText("Reason (required)") as HTMLTextAreaElement;
     expect(field.hasAttribute("maxlength")).toBe(false);

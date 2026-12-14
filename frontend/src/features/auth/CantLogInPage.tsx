@@ -53,7 +53,8 @@ export function CantLogInPage() {
               <Field>
                 <FieldLabel htmlFor="cli-42">Your 42 login (if you have one)</FieldLabel>
                 {/* FM-2: a login, never capitalised or corrected by a phone, and always lower case like the intra's */}
-                <Input id="cli-42" value={form.fortyTwoLogin} maxLength={64} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                {/* off: a password manager would fill in the Clubroom name, not the 42 login (review NIT) */}
+                <Input id="cli-42" value={form.fortyTwoLogin} maxLength={64} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                        onChange={(e) => setForm({ ...form, fortyTwoLogin: e.target.value.toLowerCase() })} />
                 <p className="text-xs text-muted-foreground">The name you use on the intra, like alogin.</p>
               </Field>
