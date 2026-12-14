@@ -266,6 +266,7 @@ route = [
   { method = "POST", path = "/api/me/two-factor/recovery-codes",                         served = "rust", crate = "identity", role = "api", java = "identity/TwoFactorController" },
   { method = "GET", path = "/api/me/typing",                                             served = "rust", crate = "social", role = "api", java = "social/PresenceController" },
   { method = "PUT", path = "/api/me/typing",                                             served = "rust", crate = "social", role = "api", java = "social/PresenceController" },
+  { method = "POST", path = "/api/me/update-card/dismiss",                               served = "java", crate = "identity", role = "api", java = "identity/MeController" },
   { method = "POST", path = "/api/me/welcome-seen",                                      served = "rust", crate = "identity", role = "api", java = "identity/MeController" },
   { method = "POST", path = "/api/media/uploads",                                        served = "rust", crate = "media", role = "api", java = "media/MediaController" },
   { method = "POST", path = "/api/media/{mediaId}/complete",                             served = "rust", crate = "media", role = "api", java = "media/MediaController" },

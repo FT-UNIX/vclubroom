@@ -352,6 +352,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "actorLabel" : {
+            "type" : "string"
+          },
           "at" : {
             "format" : "date-time",
             "type" : "string"
@@ -760,6 +763,10 @@
               "$ref" : "#/components/schemas/Release"
             },
             "type" : "array"
+          },
+          "sessionsEndAt" : {
+            "format" : "date-time",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3020,7 +3027,14 @@
           "provider" : {
             "type" : "string"
           },
+          "sessionEndsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "twoFactorSetupRequired" : {
+            "type" : "boolean"
+          },
+          "updateCardDue" : {
             "type" : "boolean"
           },
           "welcomePending" : {
@@ -13616,6 +13630,17 @@
           }
         },
         "tags" : [ "presence-controller" ]
+      }
+    },
+    "/api/me/update-card/dismiss" : {
+      "post" : {
+        "operationId" : "dismissUpdateCard",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "me-controller" ]
       }
     },
     "/api/me/welcome-seen" : {

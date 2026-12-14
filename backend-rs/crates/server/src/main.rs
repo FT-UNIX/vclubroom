@@ -107,6 +107,8 @@ async fn run(roles: Roles) -> Result<(), String> {
         .map_err(|e| format!("couldn't listen on port {port}: {e}"))?;
     tracing::info!(port, version = %state.version, %roles, "backend-rs listening");
     let pool = state.pool.clone();
+    // #1610 (U-321): every role says when its release line first started; the first to get there wins
+    tokio::spawn(ops::release::record_first_start(pool.clone(), state.version.clone()));
     let (stop, stopping) = tokio::sync::watch::channel(false);
     let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
         let _ = rx.wait_for(|s| *s).await;

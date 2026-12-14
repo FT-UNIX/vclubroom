@@ -64,11 +64,13 @@ public class SecondFactorSessions {
         UUID userId = ((AuthenticatedUser) full.getPrincipal()).userId();
         if (twoFactor.isOn(userId)) {
             save(new SecondFactorPending(userId, full, clock.instant()), request, response);
+            SessionClockFilter.handOff(request.getSession());                // #1610: waiting for a code: none
             return true;
         }
         save(full, request, response);
         request.getSession().setAttribute(AUTH_TIME, clock.instant());
         request.getSession().setAttribute(AMR, firstFactor(full));
+        SessionClockFilter.handOff(request.getSession());                    // #1610
         return false;
     }
 
@@ -79,6 +81,10 @@ public class SecondFactorSessions {
     public void discard(HttpServletRequest request, HttpServletResponse response) {
         holder.clearContext();
         repository.saveContext(holder.createEmptyContext(), request, response);
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        if (session != null) {
+            SessionClockFilter.handOff(session);                             // #1610: nobody's: none
+        }
     }
 
     /** The session's waiting sign-in, if there is one and it hasn't timed out. */
@@ -96,6 +102,7 @@ public class SecondFactorSessions {
         save(pending.completed(), request, response);
         request.getSession().setAttribute(AUTH_TIME, clock.instant());
         request.getSession().setAttribute(AMR, firstFactor(pending.completed()) + " otp");
+        SessionClockFilter.handOff(request.getSession());                    // #1610: the second factor is done
     }
 
     /** RFC 8176: "ext" for Login with 42 (another provider), "pwd" for a password. */

@@ -37,6 +37,12 @@ public class UserDirectoryService implements UserDirectory {
     private final Clock clock;
     private final ClubroomNameService names;
 
+    /** #1610 (U-321): the release line whose first start shows the update card. */
+    static final String CARD_RELEASE = "1.5";
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ReleaseStarts releases;
+
     public UserDirectoryService(UserRepository users, TwoFactorService twoFactor, Clock clock, ClubroomNameService names) {
         this.users = users;
         this.twoFactor = twoFactor;
@@ -143,6 +149,23 @@ public class UserDirectoryService implements UserDirectory {
             .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
     }
 
+    /** #1236 RD-5 (AN-3): the "Clubroom has been updated" card was dismissed; again changes nothing. */
+    @Transactional
+    public void dismissUpdateCard(UUID userId) {
+        users.findById(userId).ifPresent(u -> u.dismissUpdateCard(clock.instant()));
+    }
+
+    /** RD-5: made before the cut-over and not dismissed; false while no cut-over is set. */
+    boolean updateCardDue(User u) {
+        // U-321: Home changed when 1.5 first started (not when logins move over, CLUBROOM_CUTOVER_AT): accounts made
+        // before that moment, once it has passed (FP-1), until dismissed
+        if (releases == null || u.updateCardDismissedAt() != null) {
+            return false;
+        }
+        return releases.firstStarted(CARD_RELEASE)
+            .filter(at -> !clock.instant().isBefore(at) && u.createdAt().isBefore(at)).isPresent();
+    }
+
     /** E37-S02: the welcome after an admin-prepared account's first Login with 42 was seen. */
     @Transactional
     public void welcomeSeen(UUID userId) {
@@ -162,6 +185,7 @@ public class UserDirectoryService implements UserDirectory {
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
         return new MeResponse(u.id(), u.handle(), u.displayName(), u.email(), u.avatarUrl(),
-            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange());
+            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange(),
+            updateCardDue(u), null);
     }
 }

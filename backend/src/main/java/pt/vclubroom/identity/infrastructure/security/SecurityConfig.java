@@ -136,11 +136,12 @@ class SecurityConfig {
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
                                             SessionRevocationService revocation, TemporaryPasswords temporary,
                                             FortyTwoAppCheck fortyTwoApp, java.time.Clock clock,
+                                            pt.vclubroom.shared.config.Cutover cutover,
                                             @org.springframework.beans.factory.annotation.Value("${app.session.idle:14d}") java.time.Duration idle,
                                             @org.springframework.beans.factory.annotation.Value("${app.session.absolute:14d}") java.time.Duration absolute)
         throws Exception {
         http
-            .addFilterBefore(new SessionClockFilter(revocation, clock, idle, absolute),                // #1188: idle and absolute limits
+            .addFilterBefore(new SessionClockFilter(revocation, clock, idle, absolute, cutover, json),                // #1188: idle and absolute limits
                 org.springframework.security.web.context.SecurityContextHolderFilter.class)
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
             .addFilterBefore(new PasswordChangeFilter(temporary, json), AuthorizationFilter.class)   // #1081
