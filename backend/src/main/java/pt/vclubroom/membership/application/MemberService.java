@@ -93,6 +93,7 @@ public class MemberService {
             throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
         }
         checkReasonLength(reason);
+        checkNoteLength(note);
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);   // CLUB_NOT_ACTIVE / PERMISSION_DENIED
         refuseSelf(actor, userId);
         Membership member = memberships.findActive(clubId, userId)
@@ -118,9 +119,10 @@ public class MemberService {
                 "Someone with more permissions than you blocked them, so only they or someone above can change it.");
         }
         checkReasonLength(reason);
+        checkNoteLength(note);
         Instant now = clock.instant();
-        String why = clean(reason, 200);
-        String said = clean(note, 1000);
+        String why = clean(reason);
+        String said = clean(note);
         blocks.block(clubId, userId, actor.userId(), now, why, said);
         // CB-1: a request or an ownership invitation still waiting would let them back in: both end here.
         joinRequests.findPending(clubId, userId).ifPresent(request -> {
@@ -186,21 +188,18 @@ public class MemberService {
         events.publishEvent(new MemberLeft(clubId, member.userId(), member.id(), "REMOVED", actor.userId(), now, why,
             member.removedForModeration()));
         events.publishEvent(new pt.vclubroom.membership.events.MemberRemoved(clubId, member.userId(), why,
-            clean(note, 1000), blocked, now));
+            clean(note), blocked, now));
     }
 
-    /** Free text as given: stripped, blank is none, at most `max` characters. */
-    /** Trimmed, blank as none; too long is refused, never cut short (#1142 review). */
-    private static String clean(String text, int max) {
-        if (text == null || text.isBlank()) {
-            return null;
+    /** Free text as given: stripped, blank is none. Lengths are checked before (checkReasonLength, checkNoteLength). */
+    private static String clean(String text) {
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    /** #1185: the note to the person, at most 1,000 characters; refused, never cut short. */
+    private static void checkNoteLength(String note) {
+        if (note != null && note.strip().length() > 1000) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("NOTE_TOO_LONG", "Keep the note to 1,000 characters.");
         }
-        String t = text.strip();
-        if (t.length() > max) {
-            throw max == 300
-                ? new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG", "Keep the reason to 300 characters.")
-                : new pt.vclubroom.shared.error.InvalidRequestException("NOTE_TOO_LONG", "Keep the note to 1,000 characters.");
-        }
-        return t;
     }
 }

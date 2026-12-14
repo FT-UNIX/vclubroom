@@ -79,7 +79,7 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
         Set<UUID> readable = new HashSet<>();
         for (Space space : found) {
             ClubSnapshot club = clubById.get(space.clubId());
-            if (club != null && evaluate(space, actor, club).canRead()) {
+            if (club != null && evaluate(space, actor, club, false).canRead()) {   // reading: a block doesn't matter
                 readable.add(space.id());
             }
         }
@@ -121,7 +121,7 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
         Set<UUID> result = new HashSet<>();
         boolean seesArchived = seesArchived(clubId, actor);
         for (Space space : spaces.findByClubIdOrderByPositionAsc(clubId)) {
-            if (evaluate(space, actor, club).canRead()) {
+            if (evaluate(space, actor, club, false).canRead()) {                 // reading: a block doesn't matter
                 space.channels().stream()
                     .filter(c -> c.type() == type)
                     .filter(c -> !c.isArchived() || seesArchived)               // #1078: as forChannel reads it
@@ -187,13 +187,23 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
 
     /** Package-private: SpaceQueryService evaluates every space of a club with one club lookup. */
     SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club) {
+        return evaluate(space, actor, club, clubAuthorization.isBlocked(club.id(), actor.userId()));
+    }
+
+    /** #1142: whether the actor is blocked from the club, for callers that evaluate many of its spaces. */
+    boolean blocked(UUID clubId, Actor actor) {
+        return clubAuthorization.isBlocked(clubId, actor.userId());
+    }
+
+    /** blocked: whether the actor is blocked from the club (#1142), looked up once per club by callers that loop. */
+    SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club, boolean blocked) {
         Set<ClubPermission> permissions = clubAuthorization.permissionsOf(club.id(), actor);
         boolean bypass = permissions.contains(ClubPermission.SPACE_ACCESS_ALL);    // D-29; admins hold every permission
         boolean canRead = (bypass || passes(space.readRule(), actor, club))
             && (!space.isArchived() || seesArchived(club.id(), actor));          // E47-S03
         boolean writable = club.isActive() && !space.isArchived();                // BR-02
-        boolean blocked = clubAuthorization.isBlocked(club.id(), actor.userId()); // #1142: not even in a PUBLIC space
-        boolean canWrite = writable && !blocked && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
+        boolean canWrite = writable && !blocked                                   // #1142: not even in a PUBLIC space
+            && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
         boolean canModerate = writable && canRead && permissions.contains(ClubPermission.CONTENT_MODERATE);
         return new SpaceAccess(space.id(), club.id(), club.currentEra(), canRead, canWrite, canModerate);
     }
