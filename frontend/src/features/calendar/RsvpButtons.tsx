@@ -2,7 +2,9 @@ import { CheckIcon, Loader2Icon, StarIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
+import { announce } from "@/shared/lib/announce";
 import { useOnline } from "@/shared/lib/useOnline";
+import { PushOffer } from "@/features/notifications";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { type ClubEvent, type RsvpStatus, useRsvp } from "./api";
@@ -12,6 +14,12 @@ const CHOICES: { status: RsvpStatus; label: string; icon: typeof CheckIcon }[] =
   { status: "INTERESTED", label: "Maybe", icon: StarIcon },
   { status: "NOT_GOING", label: "Can't go", icon: XIcon },
 ];
+
+/**
+ * What a saved answer says (AX-8, R7F-22), focus staying on the button. Maybe and Can't go are said by their meaning
+ * region (#1260, KA-1), so they aren't announced twice.
+ */
+const DONE: Partial<Record<RsvpStatus, string>> = { GOING: "Going. Added to your events." };
 
 /**
  * Going / Maybe / Can't go (BR-22; the words are U-62 A's, #1260, the API's values stay), with the counts. Pressing your current answer takes it back. Closed once
@@ -35,6 +43,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
   // EA-3, Q393-1: while offline the buttons say so and do nothing, following the connection as it comes and goes
   const offline = !useOnline();
   const rsvp = useRsvp(event.id ?? "");
+  const [wentGoing, setWentGoing] = useState(false);              // PU-1: the reminder offer, right after "Going"
   const saving = rsvp.isPending;
   const meaningId = useId();
   // #1176: the answer shows at once, and the counts move with it while it saves
@@ -56,6 +65,11 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     setFailure(null);
     setTapped(button);
     rsvp.mutate(target, {
+      onSuccess: () => {
+        const said = target ? DONE[target] : "Answer removed.";
+        if (said) announce(said);
+        if (target === "GOING") setWentGoing(true);                   // PU-1: the reminder offer, after Going
+      },
       onError: (error) => {
         // The design lead: a drop mid-save leaves the answer as it was and says so, trying again once back online
         if (!(error instanceof ApiError) && navigator.onLine === false) {
@@ -125,6 +139,7 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
         )}
       </>}
     </div>
+    {wentGoing && event.myRsvp === "GOING" && <PushOffer moment="events" text="Want a reminder on this device the day before?" />}
     </div>
   );
 }

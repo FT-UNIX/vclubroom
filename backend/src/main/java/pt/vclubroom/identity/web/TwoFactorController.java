@@ -30,9 +30,16 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 class TwoFactorController {
 
     private final TwoFactorService twoFactor;
+    private final pt.vclubroom.identity.application.IdentityConfirmation confirmation;
 
-    TwoFactorController(TwoFactorService twoFactor) {
+    TwoFactorController(TwoFactorService twoFactor, pt.vclubroom.identity.application.IdentityConfirmation confirmation) {
         this.twoFactor = twoFactor;
+        this.confirmation = confirmation;
+    }
+
+    /** #1188 (SD-2b): the password, or a fresh 42 login, before the code the service checks. */
+    private void proveFirst(AuthenticatedUser me, TwoFactorCodeRequest request, HttpServletRequest http) {
+        confirmation.confirmFirstFactor(me.userId(), request.password(), IdentityConfirmationController.fortyTwoAt(http));
     }
 
     @GetMapping
@@ -59,20 +66,27 @@ class TwoFactorController {
 
     @PostMapping("/confirm")
     RecoveryCodes confirmTwoFactor(@AuthenticationPrincipal AuthenticatedUser me,
-                                   @Valid @RequestBody TwoFactorCodeRequest request) {
+                                   @Valid @RequestBody TwoFactorCodeRequest request, HttpServletRequest http) {
+        proveFirst(me, request, http);
         return new RecoveryCodes(twoFactor.confirm(me.userId(), request.code()));
     }
 
     @PostMapping("/recovery-codes")
     RecoveryCodes regenerateRecoveryCodes(@AuthenticationPrincipal AuthenticatedUser me,
-                                          @Valid @RequestBody TwoFactorCodeRequest request) {
+                                          @Valid @RequestBody TwoFactorCodeRequest request, HttpServletRequest http) {
+        proveFirst(me, request, http);
         return new RecoveryCodes(twoFactor.regenerateRecoveryCodes(me.userId(), request.code()));
     }
 
-    /** A body on DELETE: the code proves it's you with your phone, not only someone at your open browser. */
+    /**
+     * A body on DELETE: the password and the code prove it's you, with your phone, not only someone at your open browser
+     * who has the phone (#1188, SD-2b).
+     */
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void turnOffTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody TwoFactorCodeRequest request) {
+    void turnOffTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody TwoFactorCodeRequest request,
+                          HttpServletRequest http) {
+        proveFirst(me, request, http);
         twoFactor.turnOff(me.userId(), request.code());
     }
 }

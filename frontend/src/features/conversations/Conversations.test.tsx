@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { ConversationPage } from "./ConversationPage";
 import { MessageButton } from "./MessageButton";
@@ -348,6 +349,29 @@ describe("ConversationPage (E27-S02)", () => {
   });
 });
 
+describe("group invitations (PF-2, #1203)", () => {
+  it("shows who invited me, and joins", async () => {
+    backend({ "/api/conversations": [], "/api/me": me,
+      "/api/conversations/invites": [{ id: "i1", conversationId: "g9", title: "Study 02", invitedBy: { id: "u-ana", login: "ana", displayName: "Ana" } }] });
+    vi.mocked(api.POST).mockResolvedValue({ data: { id: "g9" } } as never);
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    const invite = await screen.findByRole("list", { name: "Invitations" });
+    expect(invite.textContent).toContain("Ana invited you to Study 02.");                     // F357-6
+    fireEvent.click(within(invite).getByRole("button", { name: "Join" }));
+    expect(await screen.findByText("opened conversation")).toBeTruthy();
+    expect(api.POST).toHaveBeenCalledWith("/api/conversations/invites/{inviteId}/join", { params: { path: { inviteId: "i1" } } });
+  });
+
+  it("says no thanks politely (F357-7)", async () => {
+    backend({ "/api/conversations": [], "/api/me": me,
+      "/api/conversations/invites": [{ id: "i1", conversationId: "g9", title: "Study 02", invitedBy: { id: "u-ana", login: "ana", displayName: "Ana" } }] });
+    vi.mocked(api.POST).mockResolvedValue({ data: {} } as never);
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    fireEvent.click(within(await screen.findByRole("list", { name: "Invitations" })).getByRole("button", { name: "No thanks" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("You said no thanks to Study 02."));
+  });
+});
+
 describe("groups (E27-S03)", () => {
   const cy = { id: "u-cy", login: "cy", displayName: "Cy" };
   const dan = { id: "u-dan", login: "dan", displayName: "Dan" };
@@ -364,7 +388,7 @@ describe("groups (E27-S03)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     const list = await screen.findByRole("list", { name: "Messages" });
     expect(within(list).getByTitle("Older message, scroll up to find it").textContent).toContain("Cy: ready?");   // the quote, without the label (findings S3)
-    expect(within(list).getByRole("link", { name: "Profile of Cy" }).parentElement!.textContent).toBe("ask @cy");       // a mention is just "@cy"
+    expect(within(list).getByRole("link", { name: "@cy" }).parentElement!.textContent).toBe("ask @cy");       // a mention is just "@cy"
     const box = screen.getByRole("combobox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "@c", selectionStart: 2 } });
     expect((await screen.findByRole("option", { name: /Cy/ })).textContent).toContain("Cy, Staff");
@@ -396,6 +420,53 @@ describe("groups (E27-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/conversations/{conversationId}",
       { params: { path: { conversationId: "c1" } }, body: { title: "Weekend trip" } }));
+  });
+
+  it("offers only the people I may mention, never across a block (#1212)", async () => {
+    backend({ "/api/conversations/{conversationId}": { ...group, mentionable: ["u-bob"] }, "/api/conversations/{conversationId}/messages": lines, "/api/me": me });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const box = await screen.findByRole("combobox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "@", selectionStart: 1 } });
+    expect(await screen.findByRole("option", { name: /Bob/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Cy/ })).toBeNull();
+  });
+
+  it("asks someone who left back instead of adding them, and says so (PF-2, #1203)", async () => {
+    backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
+      "/api/me/friends": [{ person: dan }] });
+    vi.mocked(api.POST).mockResolvedValue({ data: { ...group, invited: [dan] } } as never);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dan was invited."));          // F357-6
+  });
+
+  it("says why someone can't be added by the server's code, never its words (F357-5)", async () => {
+    backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
+      "/api/me/friends": [{ person: dan }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    fireEvent.click(await screen.findByRole("button", { name: /open the group.s people/ }));
+    const add = async () => fireEvent.click(within(await screen.findByRole("list", { name: "Friends to add" })).getByRole("button", { name: "Add" }));
+    for (const [code, words] of [
+      ["GROUP_ADD_NOT_ALLOWED", "Dan can't be added to this group."],
+      ["GROUP_INVITE_PAUSED", "Dan can't be invited to this group right now."],
+      ["GROUP_FULL", "A group has at most 20 people."],
+    ] as const) {
+      vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code, detail: "Dan blocked you." }));
+      await add();
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(words, expect.anything()));
+    }
+  });
+
+  it("warns about someone I blocked in the group, and offers to leave (PF-1, #1203)", async () => {
+    const said = [...messages, { id: 14, conversationId: "c1", author: cy, body: "secret", fromBlocked: true, createdAt: "2026-12-01T09:05:00Z", deleted: false }];
+    backend({ "/api/conversations/{conversationId}": { ...group, hasBlockedParticipant: true }, "/api/conversations/{conversationId}/messages": said, "/api/me": me });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect((await screen.findByRole("note")).textContent).toContain("Someone you blocked is in this group. They can still see what you write here.");
+    expect(await screen.findByText("A message from someone you blocked.")).toBeTruthy();
+    expect(screen.queryByText("secret")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
+    expect((await screen.findByRole("dialog")).textContent).toContain("You can rejoin if someone invites you.");
   });
 
   it("shows a group's picture and description, and lets anyone change them (E38-S04)", async () => {

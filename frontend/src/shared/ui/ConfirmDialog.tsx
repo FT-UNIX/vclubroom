@@ -3,9 +3,9 @@ import { Button } from "@/shared/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
-import { CharacterCount, counterShown, overLimitError } from "@/shared/ui/CharacterCount";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { Textarea } from "@/shared/ui/textarea";
-import { failureLine } from "@/shared/api/errors";
+import { ConfirmCancelled, failureLine } from "@/shared/api/errors";
 
 /**
  * A reason the dialog asks for. A required one gets "(required)" after its label; confirming without it marks the
@@ -23,7 +23,7 @@ export type ConfirmReason = {
 };
 
 /** F384-2: what an empty required reason says, in the dialog and in forms that ask one themselves. */
-export const REASON_MISSING = "Add a reason.";
+export const REASON_MISSING = "Add a reason. It goes in the audit log.";   // #496: the shared line
 
 /** U-21: the reason that goes in the audit log, which only admins read. */
 export const AUDIT_REASON: ConfirmReason = {
@@ -37,7 +37,7 @@ export const AUDIT_REASON: ConfirmReason = {
  */
 export function ConfirmDialog({
   open, title, description, confirmLabel, action, busyLabel = "Working…", cancelLabel = "Cancel", tone = "danger",
-  onConfirm, onClose, reason, withReason = false, children, validate,
+  onConfirm, onClose, reason, withReason = false, children, validate, known, blocked,
 }: {
   open: boolean;
   title: ReactNode;
@@ -55,6 +55,13 @@ export function ConfirmDialog({
   reason?: ConfirmReason;
   /** Shorthand for `reason={AUDIT_REASON}`. */
   withReason?: boolean;
+  /**
+   * Why it can't be done, known before any press (#1525: the only admin): said as the description, and the confirm
+   * button stays focusable but does nothing (aria-disabled, PT-30).
+   */
+  blocked?: string;
+  /** Error codes said in this confirm's own words (failureText's `known`), as LAST_ADMIN's "Rui is Clubroom's only admin…". */
+  known?: Record<string, string>;
   /** More content between the description and the buttons. */
   children?: ReactNode;
   /** Checks the content first; false stops quietly, the content showing its own error at its field. */
@@ -79,13 +86,14 @@ export function ConfirmDialog({
   }
 
   async function confirm() {
+    if (blocked) return;
     if (validate && !validate()) return;
     if (asked?.required && !text.trim()) {
       setMissing(true);
       document.getElementById(`${id}-reason`)?.focus();
       return;
     }
-    const over = asked ? overLimitError(text.trim().length, limit) : null;
+    const over = asked ? overLimitError(textLength(text.trim()), limit) : null;
     if (over) {
       setTooLong(over);
       document.getElementById(`${id}-reason`)?.focus();
@@ -99,7 +107,8 @@ export function ConfirmDialog({
       setBusy(false);
       onClose();
     } catch (e) {
-      setError(failureLine(e, action) || `Couldn't ${action}. Try again.`);   // #1348: never the error's own text
+      if (e instanceof ConfirmCancelled) { setBusy(false); return; }   // FC2-7: "Confirm it's you" was cancelled; it stays
+      setError(failureLine(e, action, known) || `Couldn't ${action}. Try again.`);   // #1348: never the error's own text
       setBusy(false);
     }
   }
@@ -109,7 +118,7 @@ export function ConfirmDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription>{blocked ?? description}</DialogDescription>
         </DialogHeader>
         {children}
         {asked && (
@@ -120,15 +129,15 @@ export function ConfirmDialog({
                       onChange={(e) => {
                         setText(e.target.value);
                         if (e.target.value.trim()) setMissing(false);
-                        if (e.target.value.trim().length <= limit) setTooLong(null);
+                        if (textLength(e.target.value.trim()) <= limit) setTooLong(null);
                       }}
                       aria-invalid={missing || !!tooLong || undefined} aria-required={asked.required || undefined}
-                      aria-describedby={[missing && `${id}-missing`, tooLong && `${id}-long`, asked.hint && `${id}-hint`, counterShown(text.trim().length, limit) && `${id}-count`]
+                      aria-describedby={[missing && `${id}-missing`, tooLong && `${id}-long`, asked.hint && `${id}-hint`, counterShown(textLength(text.trim()), limit) && `${id}-count`]
                         .filter(Boolean).join(" ") || undefined} />
             {missing && <span id={`${id}-missing`} className="text-xs font-medium text-destructive-ink">{REASON_MISSING}</span>}
             {tooLong && <span id={`${id}-long`} className="text-xs font-medium text-destructive-ink">{tooLong}</span>}
             {/* Q-6: the counter and the check measure the same, the reason as sent (trimmed) */}
-            <CharacterCount id={`${id}-count`} length={text.trim().length} limit={limit} />
+            <CharacterCount id={`${id}-count`} length={textLength(text.trim())} limit={limit} />
             {asked.hint && <span id={`${id}-hint`} className="text-xs text-muted-foreground">{asked.hint}</span>}
           </div>
         )}
@@ -136,7 +145,8 @@ export function ConfirmDialog({
         <DialogFooter>
           {/* AX-2 (#1146, R3B-34): busy, not disabled, so focus stays on the pressed button and its label is heard */}
           <Button variant="ghost" busy={busy} onClick={close}>{cancelLabel}</Button>
-          <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} onClick={() => void confirm()}>
+          <Button variant={tone === "danger" ? "destructive" : "default"} busy={busy} {...(blocked ? { "aria-disabled": true } : {})}
+                  onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}
           </Button>
         </DialogFooter>

@@ -12,7 +12,11 @@ import { Textarea } from "@/shared/ui/textarea";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
+
+/** The most people a group holds (failure-copy.md GROUP_FULL). */
+const GROUP_MAX = 20;
 import { useUndoable } from "@/shared/ui/useUndoable";
 
 /**
@@ -30,17 +34,29 @@ export function GroupPanel({ conversation, meId, trigger }: {
   const [leaving, setLeaving] = useState(false);
   const [title, setTitle] = useState(conversation.title ?? "");
   const [description, setDescription] = useState(conversation.description ?? "");
+  const [long, setLong] = useState(false);                 // FM-1: tried to save a description over the limit
   const [pickerKey, setPickerKey] = useState(0);
   const act = useGroupAction(id);
   const undo = useUndoable();                        // DC-1: removing a person or the picture goes at once, with Undo
   const { data: friends } = useFriends();
-  const navigate = useNavigate();
   const people = (conversation.people ?? []).filter((p) => !undo.isHidden(`person:${p.id}`));
-  const inIt = new Set((conversation.people ?? []).map((p) => p.id));     // someone waiting to be removed isn't addable yet
+  const invited = conversation.invited ?? [];
+  // someone waiting to be removed isn't addable yet; nor is someone already invited
+  const inIt = new Set([...(conversation.people ?? []), ...invited].map((p) => p.id));
   const addable = (Array.isArray(friends) ? friends : []).filter((f) => f.person?.id && !inIt.has(f.person.id));
   const creator = !!meId && conversation.createdBy === meId;
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
     act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toastError(e, "change the group") });
+  // PF-1/PF-2 (#1203): someone who left is invited, not added. F357-5: a refusal by its code (failure-copy.md), never
+  // the reason; F357-6: an invitation reads as a first one ("invited back" waits for the server to say it's a rejoin)
+  const add = (userId: string, name: string) => act.mutate({ kind: "add", userId }, {
+    onSuccess: (group) => toast.success(group?.invited?.some((p) => p.id === userId) ? `${name} was invited.` : `${name} joined.`),
+    onError: (e) => toastError(e, `add ${name}`, { known: {
+      GROUP_ADD_NOT_ALLOWED: `${name} can't be added to this group.`,
+      GROUP_INVITE_PAUSED: `${name} can't be invited to this group right now.`,
+      GROUP_FULL: `A group has at most ${GROUP_MAX} people.`,
+    } }),
+  });
 
   return (
     <>
@@ -56,12 +72,20 @@ export function GroupPanel({ conversation, meId, trigger }: {
             <Input aria-label="Group name" placeholder="Group name" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
             <Button type="submit" variant="outline" disabled={act.isPending || title === (conversation.title ?? "")}>Rename</Button>
           </form>
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed."); }}>
-            <Textarea aria-label="Description" placeholder="What's this group for?" rows={2} maxLength={200} className="resize-none"
-                      value={description} onChange={(e) => setDescription(e.target.value)} />
+          <form className="space-y-2" onSubmit={(e) => {
+            e.preventDefault();
+            if (textLength(description) > 200) { setLong(true); document.getElementById("group-description")?.focus(); return; }   // FM-1
+            run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed.");
+          }}>
+            {/* FM-1 (#1355): no maxLength, so a pasted description isn't cut; the shared counter replaces the old n/200 */}
+            <Textarea id="group-description" aria-label="Description" placeholder="What's this group for?" rows={2} className="resize-none"
+                      value={description} onChange={(e) => setDescription(e.target.value)}
+                      aria-invalid={(long && textLength(description) > 200) || undefined}
+                      aria-describedby={[counterShown(textLength(description), 200) && "group-description-count", long && textLength(description) > 200 && "group-description-error"].filter(Boolean).join(" ") || undefined} />
+            {long && textLength(description) > 200 && <span id="group-description-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(description), 200)}</span>}
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground" aria-live="polite">{description.length}/200</span>
-              <Button type="submit" variant="outline" size="sm" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>
+              <CharacterCount id="group-description-count" length={textLength(description)} limit={200} />
+              <Button type="submit" variant="outline" size="sm" className="ml-auto" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>
             </div>
           </form>
           <fieldset className="space-y-2">
@@ -98,6 +122,11 @@ export function GroupPanel({ conversation, meId, trigger }: {
                 )}
               </li>
             ))}
+            {invited.map((p) => (
+              <li key={p.id} className="p-3 text-sm text-muted-foreground">
+                {p.displayName ?? p.login} · invited
+              </li>
+            ))}
           </ul>
           {addable.length > 0 && people.length + 1 < 20 && (
             <div className="space-y-2">
@@ -107,7 +136,7 @@ export function GroupPanel({ conversation, meId, trigger }: {
                   <li key={f.person?.id} className="flex items-center justify-between gap-3 p-2 pl-3 text-sm">
                     <span>{f.person?.displayName ?? f.person?.login}<AccountLabel label={f.person?.label} /></span>
                     <Button variant="ghost" size="sm" disabled={act.isPending}
-                            onClick={() => run({ kind: "add", userId: f.person?.id ?? "" }, `${f.person?.displayName ?? "They"} joined.`)}>Add</Button>
+                            onClick={() => add(f.person?.id ?? "", f.person?.displayName ?? "They")}>Add</Button>
                   </li>
                 ))}
               </ul>
@@ -116,10 +145,19 @@ export function GroupPanel({ conversation, meId, trigger }: {
           <Button variant="outline" className="text-destructive" onClick={() => setLeaving(true)}>Leave group</Button>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog action="leave the group" open={leaving} title="Leave this group?" confirmLabel="Leave"
-                     description="You won't see new messages. Someone in it can add you again."
-                     onClose={() => setLeaving(false)}
-                     onConfirm={() => act.mutateAsync({ kind: "remove", userId: meId ?? "" }).then(() => navigate("/messages"))} />
+      <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={meId} />
     </>
+  );
+}
+
+/** Leave a group (PF-2): from the group panel, or the banner about someone I blocked (PF-1). */
+export function LeaveGroupDialog({ open, onClose, conversationId, meId }: { open: boolean; onClose: () => void; conversationId: string; meId?: string }) {
+  const act = useGroupAction(conversationId);
+  const navigate = useNavigate();
+  return (
+    <ConfirmDialog action="leave the group" open={open} title="Leave this group?" confirmLabel="Leave"
+                   description="You won't see new messages. You can rejoin if someone invites you."
+                   onClose={onClose}
+                   onConfirm={() => act.mutateAsync({ kind: "remove", userId: meId ?? "" }).then(() => navigate("/messages"))} />
   );
 }

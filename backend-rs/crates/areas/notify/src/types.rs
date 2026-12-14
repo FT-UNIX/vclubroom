@@ -75,6 +75,7 @@ types! {
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
+    ClubMembershipRemoved = (true, true),
     FortyTwoAppRejected = (true, true),
 }
 
@@ -132,7 +133,8 @@ impl Type {
             | Self::ClubApproved
             | Self::ClubRejected
             | Self::ClubArchived
-            | Self::ClubRevived => Group::Clubs,
+            | Self::ClubRevived
+            | Self::ClubMembershipRemoved => Group::Clubs,
             Self::EventScheduled
             | Self::EventUpdated
             | Self::EventCancelled
@@ -197,6 +199,7 @@ impl Type {
                 | Self::FtLoginHiddenByAdmin
                 | Self::FtLoginShownByAdmin
                 | Self::ClubroomNameAssigned
+                | Self::ClubMembershipRemoved
         ) || self.admin()
     }
 
@@ -221,6 +224,13 @@ impl Type {
         n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_")
     }
 
+    /// #1543: its link holds a secret (a login or reset token): cleared once the email went or stopped, and its
+    /// outbox row isn't kept.
+    #[must_use]
+    pub const fn carries_secret(self) -> bool {
+        matches!(self, Self::PasswordResetLink | Self::SignInLink)
+    }
+
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).
     #[must_use]
     pub fn support(self) -> bool {
@@ -231,9 +241,35 @@ impl Type {
     /// and the confirmation of a ticket you just sent).
     #[must_use]
     pub const fn pushable(self) -> bool {
+        // #1142: a club removal is locked (bell and email) but never pushed: the lock screen shows no such news.
         !matches!(
             self,
-            Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived | Self::FortyTwoAppRejected
+            Self::PasswordResetLink
+                | Self::SignInLink
+                | Self::SupportTicketReceived
+                | Self::ClubMembershipRemoved
+                | Self::FortyTwoAppRejected
+        )
+    }
+
+    /// #541: whether its push body is Clubroom's own words and names only, nothing anyone wrote (push.md: content
+    /// goes, names stay). It stays on the lock screen with "Show message text in push" off; every other body is
+    /// replaced then, or dropped (`hidden::drops_body`).
+    #[must_use]
+    pub const fn body_is_ours(self) -> bool {
+        matches!(
+            self,
+            Self::AccessTokenExpiring
+                | Self::TwoFactorReset
+                | Self::TwoFactorLockouts
+                | Self::SignInMethodChanged
+                | Self::AccessRestored
+                | Self::AccountMerged
+                | Self::ClubroomNameAssigned
+                | Self::FtLoginShownAgain
+                | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ProfilePictureRemoved
         )
     }
 
@@ -293,7 +329,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 47);
+        assert_eq!(Type::ALL.len(), 48);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -348,7 +384,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (24, 4)); // #1363: the 42 app notice never pushes
+        assert_eq!((on, never.len()), (24, 5)); // #1142: a club removal, #1363: the 42 app notice: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

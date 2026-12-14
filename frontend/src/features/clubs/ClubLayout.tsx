@@ -17,6 +17,7 @@ import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
 import { ArchivedBanner } from "./ArchivedBanner";
 import { visibleSettingsTabs } from "./settingsTabs";
+import { settingsTitle } from "./settingsTabs";
 import { NoChannels } from "./NoChannels";
 
 type Viewer = { membership: MembershipView | undefined; admin: boolean };
@@ -46,7 +47,9 @@ export function ClubLayout() {
   // E58-S01: a chat channel takes the height left under the club's header; only its messages scroll
   const chat = useInChatLayout();
   const rest = pathname.slice(`/c/${slug}/`.length);
-  const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
+  // round 11: a settings page names itself too, "Invite links · Robot Lab · Clubroom"
+  const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label
+    ?? (rest.startsWith("settings") ? settingsTitle(rest) : "Home");
   const inChannel = rest.startsWith("s/");
   // TL-07 (#1089): a chat on a short screen gets the phone's layout at every width: the back link, not the club's
   // header and tabs, so the messages and the composer keep the height
@@ -158,7 +161,7 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
       <header className="flex min-h-14 items-center gap-3 rounded-xl border bg-card px-4 py-1.5">
         <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} shape="square" />
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          <h1 className="truncate text-lg font-semibold">{club.name}</h1>
+          <h1 data-club-title tabIndex={-1} className="truncate text-lg font-semibold outline-hidden">{club.name}</h1>
           {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           <MemberLine club={club} />
         </div>
@@ -181,7 +184,7 @@ function ClubHeader({ club, canManage, compact }: { club: Club; canManage: boole
         </div>
         <div className="min-w-0 flex-1 space-y-1 pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-[34px] leading-none font-normal break-words sm:text-[44px]">{club.name}</h1>
+            <h1 data-club-title tabIndex={-1} className="font-display text-[34px] leading-none font-normal break-words outline-hidden sm:text-[44px]">{club.name}</h1>
             {/* Members don't need to read "Active": only a club that isn't open says so. */}
             {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           </div>

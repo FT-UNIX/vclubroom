@@ -5,6 +5,12 @@ import { cn } from "@/shared/lib/utils";
 import { HIT_AREA_44 } from "@/shared/ui/hitArea";
 import { ReactionPicker } from "@/shared/ui/ReactionBar";
 
+/** Apple devices, where the shortcut is ⌘E and Ctrl+E means end of line. */
+export const appleKeys = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** R7F-10: what the emoji shortcut is called here, Cmd+E on Apple devices (AO-2, PT-11). */
+const EMOJI_SHORTCUT = appleKeys() ? "Meta+E" : "Control+E";
+
 /** The emoji popover's height with its search and tabs: less room above the button than this, and it's a sheet. */
 const POPOVER_ROOM_PX = 440;
 
@@ -64,9 +70,13 @@ const iconButton = "inline-flex size-9 pointer-coarse:size-11 shrink-0 items-cen
 
 export type EmojiInsert = (emoji: string, options: { focus: boolean }) => void;
 
-/** Ctrl+E (⌘E on a Mac) opens the composer's emoji picker. */
-function isEmojiShortcut(event: KeyboardEvent) {
-  return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "e";
+/**
+ * Ctrl+E (⌘E on Apple devices) opens the composer's emoji picker. Only the platform's own key: on a Mac, Ctrl+E is the
+ * text field's end of line and keeps that meaning.
+ */
+export function isEmojiShortcut(event: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "key">, apple = appleKeys()) {
+  const modifier = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "e";
 }
 
 /**
@@ -142,7 +152,7 @@ export function ComposerFrame({ onSubmit, attach, tray, onEmoji, ready, waiting,
           {attach}
           <div ref={fieldBox} className="min-w-0 flex-1">{children}</div>
           {onEmoji && (
-            <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts="Control+E" aria-expanded={!!picker}
+            <button ref={button} type="button" aria-label="Add an emoji" aria-keyshortcuts={EMOJI_SHORTCUT} aria-expanded={!!picker}
                     onClick={() => (picker ? close("outside") : open())} className={cn(HIT_AREA_44, iconButton)}>
               <SmilePlusIcon aria-hidden="true" className="size-[18px]" />
             </button>

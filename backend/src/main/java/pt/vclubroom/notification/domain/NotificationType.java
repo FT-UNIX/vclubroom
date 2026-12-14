@@ -48,6 +48,7 @@ public enum NotificationType {
     EVENT_HOST_CHANGED(true, true),             // #1215 (MO-4): you now host an event its host can't (sent by Rust)
     GROUP_INVITED(true, false),                 // #1203 (PF-2): someone asks you back into a group you left
     GROUP_REMOVED(true, false),                 // #1203: whoever started a group removed you (never says who)
+    CLUB_MEMBERSHIP_REMOVED(true, true),                 // #1142, #1185: you were removed from a club (locked; bell and email, no push)
     FORTY_TWO_APP_REJECTED(true, true);         // #1363, admins: 42 refuses Clubroom's app (its secret); locked, never pushed
 
     private final boolean defaultInApp;
@@ -68,7 +69,7 @@ public enum NotificationType {
     public Group group() {
         return switch (this) {
             case NEW_POST, NEW_COMMENT, NEW_REPLY, JOIN_REQUEST_RECEIVED, JOIN_REQUEST_DECIDED, OWNERSHIP_INVITATION_RECEIVED,
-                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED -> Group.CLUBS;
+                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED, CLUB_MEMBERSHIP_REMOVED -> Group.CLUBS;
             case EVENT_SCHEDULED, EVENT_UPDATED, EVENT_CANCELLED, EVENT_REMINDER, EVENT_HOST_CHANGED -> Group.EVENTS;
             case NEW_DIRECT_MESSAGE, DIRECT_MESSAGE_MENTION, GROUP_INVITED, GROUP_REMOVED -> Group.MESSAGES;
             case GOAL_DUE_SOON -> Group.GOALS;
@@ -85,12 +86,23 @@ public enum NotificationType {
      * an ownership offer, and SM-6's admin actions on your account (#1328).
      */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
-        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
         || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
         || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED || admin(); }
 
     /** #1363: about Clubroom itself, for its admins (the FORTY_TWO_APP_ family, #1361's expiry notices too). */
     public boolean admin() { return name().startsWith("FORTY_TWO_APP_"); }
+
+    /**
+     * Whether Busy holds it back (focus-and-catch-up FC-3, #1178's R4D-14), as the Rust dispatcher decides: through are
+     * security notices and the locked types, what answers your own request (a join request decided, a club you asked
+     * for rejected), a Help &amp; feedback reply and the confirmation of a request just sent.
+     */
+    public boolean heldByBusy() {
+        boolean answersYou = this == JOIN_REQUEST_DECIDED || this == CLUB_REJECTED || this == SUPPORT_TICKET_REPLIED
+            || this == SUPPORT_TICKET_RECEIVED;
+        return !answersYou && !security() && !locked();
+    }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }

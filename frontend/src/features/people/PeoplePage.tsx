@@ -149,8 +149,8 @@ function FriendsTab({ friends }: { friends: ReturnType<typeof useFriends> }) {
   );
 }
 
-function PersonAvatar({ person, presence, size = 40 }: { person?: Person; presence?: Presence; size?: number }) {
-  return <PresenceAvatar name={person?.displayName ?? person?.login ?? "?"} url={person?.avatarUrl} presence={presence} size={size} />;
+function PersonAvatar({ person, presence, size = 40, withLine = false }: { person?: Person; presence?: Presence; size?: number; withLine?: boolean }) {
+  return <PresenceAvatar name={person?.displayName ?? person?.login ?? "?"} url={person?.avatarUrl} presence={presence} size={size} withLine={withLine} />;
 }
 
 /** Name, @login and a line under: one person at the start of a row, linking to their profile. `wrap` lets the line take
@@ -176,7 +176,7 @@ function FriendRow({ person, presence }: { person: Person; presence?: Presence }
   const block = useBlock();
   const queryClient = useQueryClient();
   return (
-    <PersonRow avatar={<PersonAvatar person={person} presence={presence} />} name={name} login={person.login} line={presenceLine(presence)}
+    <PersonRow avatar={<PersonAvatar person={person} presence={presence} withLine />} name={name} login={person.login} line={presenceLine(presence)}
                tags={<AccountLabel label={person.label} className="ml-0" />} actions={<>
       <MessageButton userId={person.id!} friend name={name} className="max-sm:hidden" />
       <MessageButton userId={person.id!} friend iconOnly name={name} className="sm:hidden" />

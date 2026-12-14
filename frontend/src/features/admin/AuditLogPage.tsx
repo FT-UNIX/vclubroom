@@ -11,6 +11,7 @@ import { useSearchParams } from "@/shared/navigation";
 import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, useAuditLog, usePeopleNames } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { ChoiceSelect } from "@/shared/ui/select";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * AU-6 (#1064): actions whose enum doesn't read as words get their own. Anything else, "CLUB_APPROVED" → "Club
@@ -105,7 +106,7 @@ export function AuditLogPage() {
                  onChange={(e) => set({ to: e.target.value ? dayEnd(e.target.value) : undefined })} />
         </label>
       </div>
-      {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
+      {isPending ? <Loading label="Loading the audit log…"><Skeleton className="h-40" /></Loading> : isError && !data ? (
         <ErrorState what="the audit log" onRetry={refetch} retrying={isRefetching} />
       ) : entries.length === 0 && (filtered || person) ? (
         // AD-3 (#1430): the filters hid everything, not an empty log

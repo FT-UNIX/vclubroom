@@ -13,10 +13,12 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Conversation, type DirectMessage, useConversations } from "./api";
+import { GroupInvites } from "./GroupInvites";
 import { ConversationAvatar } from "./ConversationAvatar";
 import { conversationName, othersIn } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
 import { PeopleButton } from "./PeopleButton";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review), and
@@ -94,6 +96,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
           <NewMessageButton />
         </div>
       </div>
+      <GroupInvites />
       {conversations.length >= SEARCH_FROM && (
         <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
@@ -102,7 +105,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
         </label>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
-        {isPending ? <Skeleton className="mx-3 h-40" /> : isError && !data ? (
+        {isPending ? <Loading label="Loading messages…"><Skeleton className="mx-3 h-40" /></Loading> : isError && !data ? (
           <ErrorState what="your conversations" onRetry={refetch} retrying={isRefetching} />
         ) : conversations.length === 0 ? (
           // PM-6: a new account, no Chats label (there's no list); People in the header still works

@@ -134,8 +134,8 @@ export const APPROVED_CODES: Record<string, string | null> = {
   MEMBERSHIP_NOT_ACTIVE: "You're no longer a member of this club.",
   NO_EMAIL: null,
   NO_FORTY_TWO_PICTURE: null,
-  NO_PASSWORD: "This account has no password yet: set one in Settings › Security.",
-  NO_TEMPORARY_PASSWORD: "Change your password in Settings › Security.",
+  NO_PASSWORD: "This account has no password yet: set one in Settings › Account and security › How you log in.",
+  NO_TEMPORARY_PASSWORD: "Change your password in Settings › Account and security › Change password.",
   NOT_A_MEMBER: "Join the club first.",
   NOT_AUTHOR: "Only the person who wrote this can edit it.",
   NOT_LOCAL_ACCOUNT: null,
@@ -148,6 +148,16 @@ export const APPROVED_CODES: Record<string, string | null> = {
   CONFIRMATION_MISMATCH: null,
   REASON_REQUIRED: "Add a reason. It goes in the audit log.",
   REASON_TOO_LONG: "Use 500 characters or fewer for the reason.",
+  // #1519, U-299 A: the server's words name the role or person and match failure-copy.md's rows word for word
+  ROLE_NOT_BELOW_YOU: null,
+  ROLE_WOULD_EQUAL_YOU: null,
+  MEMBER_WOULD_EQUAL_YOU: null,
+  PERMISSION_ESCALATION: "You can only give powers you have yourself.",
+  CANNOT_REMOVE_SELF: "You can't remove yourself. To leave, use Leave club in the club's menu.",
+  ROLE_NOT_ASSIGNABLE: "You can't give that role.",
+  GROUP_GIVES_MORE_THAN_YOU_HAVE: null,   // names the group, as failure-copy.md's row
+  SPACE_READ_DENIED: "You don't have access to this space. Ask an owner if you need it.",   // never the space's name
+  JOIN_REQUEST_TOO_SOON: null,            // names the club and the date
   COMMUNITY_EVENT_LIMIT: "You have 2 upcoming Community events. One has to end or be cancelled first.",
   ACCOUNT_DISABLED: "This account is disabled, so it can't own a club.",
   STATUS_INVALID: null,

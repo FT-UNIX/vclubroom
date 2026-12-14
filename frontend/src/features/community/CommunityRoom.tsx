@@ -38,6 +38,11 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   // #1084 (LU-20): once listening, the history asks again, for what was said before the subscription
   useTopic<RoomMessage>(topic.id ? `/topic/community/${topic.id}/messages` : null, (envelope) => keep(envelope.payload),
     { resync: () => void refetch() });
+  // #1255: new and edited messages come per reader on /user/queue/community (so a block keeps them away from both
+  // sides), naming their room; deletions stay on the room's topic. Both may carry a message: keep() keeps one per id.
+  useTopic<RoomMessage & { topicId?: string }>(topic.id ? "/user/queue/community" : null, ({ type, payload }) => {
+    if ((type === "message.created" || type === "message.updated") && payload?.topicId === topic.id) keep(payload);
+  }, { resync: () => void refetch() });
 
   // History pages come newest page first; each page is oldest first. Live copies replace their history copies.
   const messages = useMemo(() => {

@@ -52,6 +52,14 @@ describe("JoinRequestsPage", () => {
     expect(toast.success).toHaveBeenCalledWith("Sam Student is now a member.");
   });
 
+  it("says when the club removed them before, and why for those who moderate (#1519, CM2-10)", async () => {
+    const back = { ...sam, id: "r2", removedAt: "2026-12-03T10:00:00Z", removalReason: "Broke the club's rules" };
+    backend(approver, [back], []);
+    renderPage();
+    const card = (await screen.findByText("Sam Student")).closest('[data-slot="card"]') as HTMLElement;
+    expect(within(card).getByText((_, el) => el?.tagName === "P" && el.textContent === "Removed on 3 Dec 2026: broke the club's rules")).toBeTruthy();
+  });
+
   it("declines a request with Undo (E57-S03)", async () => {
     backend(approver, [sam], []);
     renderPage();

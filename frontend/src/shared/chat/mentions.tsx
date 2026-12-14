@@ -3,6 +3,7 @@ import { AccountLabel, type AccountLabelValue } from "@/shared/ui/AccountLabel";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { cn } from "@/shared/lib/utils";
 import { LinkedText } from "@/shared/ui/LinkedText";
+import { useAnnounceCount } from "@/shared/lib/announce";
 
 /** E38-S03: a mention travels as <@user-id>, so it always shows the person's current name. */
 const TOKEN = /<@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/g;
@@ -35,7 +36,8 @@ export function MessageText({ body, mentions, myId }: { body: string; mentions?:
         // The link role (AA in both themes; mentions are links to profiles): mine stronger (design review).
         const look = cn("rounded px-0.5 text-link", part === myId ? "bg-link/20 font-semibold" : "bg-link/10 font-medium");
         return who
-          ? <PersonLink key={i} login={who.login} name={who.displayName ?? who.login} className={look}>@{who.login}</PersonLink>
+          ? <PersonLink key={i} login={who.login} name={who.displayName ?? who.login} className={look}
+                        description={part === myId ? "mentions you" : who.displayName ?? who.login}>@{who.login}</PersonLink>
           : <span key={i} className={look}>@someone</span>;
       })}
     </>
@@ -60,6 +62,7 @@ export function useMentionPicker(people: Mentionable[]) {
   const q = open?.query.toLowerCase() ?? "";
   const options = open ? people.filter((p) => p.login?.toLowerCase().startsWith(q)
     || (p.displayName ?? "").toLowerCase().split(/\s+/).some((word) => word.startsWith(q))).slice(0, 6) : [];
+  useAnnounceCount(options.length);
 
   /** Call on every change with the new text and caret. */
   function changed(text: string, caret: number) {

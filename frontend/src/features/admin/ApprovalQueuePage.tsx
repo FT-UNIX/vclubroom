@@ -12,6 +12,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type AdminClub, useAdminClubs, useApproveClub, useRejectClub } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 /**
  * /admin/approvals (E04-S02-T4): pending club requests, oldest first, to approve or reject with a reason. The
@@ -24,7 +25,7 @@ export function ApprovalQueuePage() {
   return (
     <>
       <PageHeader title="Club approvals" description="Requests are listed oldest first." />
-      {isPending && <Skeleton className="h-32" />}
+      {isPending && <Loading label="Loading club requests…"><Skeleton className="h-32" /></Loading>}
       {isError && <ErrorState what="the requests" onRetry={refetch} retrying={isRefetching} />}
       {data?.items?.length === 0 && (
         <EmptyState icon={InboxIcon} title="Nothing to review" description="New club requests appear here." />
@@ -83,7 +84,7 @@ function RejectDialog({ club, onClose }: { club: AdminClub | null; onClose: () =
   const shown = useLastNonNull(club);                          // keeps the name while the dialog fades out
   return (
     <ConfirmDialog action="turn down the club" open={club !== null} onClose={onClose} title={`Turn down ${shown?.name}?`}
-                   description="This is final."
+                   description="The founder sees your reason and can change the request and ask again."
                    reason={{ label: "Reason", hint: "The founder sees it in “My requests”.", required: true }}
                    confirmLabel="Turn down" busyLabel="Turning down…"
                    onConfirm={(reason) => {

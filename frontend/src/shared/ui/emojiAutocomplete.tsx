@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { type CustomEmojiItem, EmojiGlyph, useCustomEmoji } from "./customEmoji";
+import { useAnnounceCount } from "@/shared/lib/announce";
 
 /**
  * ":" autocomplete for the place's custom emoji (E39-S03), like mentions: after ":" and 2 characters, up to 6 of the
@@ -30,6 +31,7 @@ export function useEmojiAutocomplete<T extends HTMLTextAreaElement | HTMLInputEl
       .slice(0, 6)
     : [];
   const open = options.length > 0;
+  useAnnounceCount(options.length);
 
   function pick(item: CustomEmojiItem) {
     if (!query) return;

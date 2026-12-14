@@ -137,6 +137,29 @@ pub async fn club_by_slug(conn: &mut PgConnection, slug: &ClubSlug) -> sqlx::Res
 - The schema stays Flyway's until S12. Constraints live in the database: a rule Java enforced only in an entity
   annotation gets a migration that adds the matching `CHECK` or `UNIQUE`, raised with the coordinator when found.
 
+### Message keys (decided in E61-S09)
+
+Conversations, club chat and community rooms keep the key they have: one `bigint` per message from its table's own
+sequence (`bigserial` or `generated always as identity`), the database's default on insert. There is no bucket and no
+id made by the service.
+
+- **Order and paging.** A message's id orders it within its conversation, channel or room: every page is a keyset
+  query on `(conversation_id | channel_id | room, id desc)` with `id < :before`, the index each table already has.
+  Clients keep using the numbers they have today: cursors, `lastSeenMessageId`, reply targets and realtime
+  payloads are unchanged, so a port changes no client.
+- **Several writers.** Java and every Rust instance take ids from the same sequence, so ids never clash while both
+  backends write. An id is taken when the row is inserted, so ids follow insert order, though two concurrent sends
+  may commit in the other order; readers page by id and realtime pushes carry the id, so a client that missed one
+  fetches it on its next page. Equal times sort by id, never by `created_at` alone.
+- **Retries.** Idempotence is the `(channel, author, client_nonce)` unique index, not the id: a retried send finds
+  its row instead of making a second one. Club chat always has a nonce; conversations and community rooms have one
+  when the client sends it (older clients don't), so only those sends are retry-safe.
+- **Why no buckets.** A Discord-style `(channel, bucket, snowflake)` key serves a wide-column store, which this
+  isn't. In PostgreSQL the per-channel B-tree index pages a channel in O(log n) whatever its age, and the volume is
+  far from where one table strains (a few million messages a year). If a table ever needs it (around 100 million
+  rows, or retention that drops old messages), it is range-partitioned by id: the id stays the key and the sort, and
+  no client sees the change.
+
 ## 5. Types: make invalid states unrepresentable
 
 - **IDs** are newtypes in `domain::ids` (`UserId(Uuid)`, `ClubId(Uuid)`; nearly every key in the schema is a UUID). They

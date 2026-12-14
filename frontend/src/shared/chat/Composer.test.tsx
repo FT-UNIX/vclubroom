@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, messageKeys } from "./Composer";
+import { COMPOSER_FIELD, ComposerFrame, insertAtCaret, isEmojiShortcut, messageKeys } from "./Composer";
 
 // The full picker, cut down to two emoji: what matters here is what the composer does with a pick.
 vi.mock("emoji-picker-react", () => ({
@@ -157,5 +157,19 @@ describe("the chat composer (E58-S04)", () => {
     fireEvent.click(button);
     const sheet = await screen.findByRole("dialog", { name: "Pick an emoji" });
     expect(sheet.hasAttribute("data-emoji-sheet")).toBe(true);
+  });
+});
+
+describe("the emoji shortcut (R7F-10)", () => {
+  const key = (mods: { ctrlKey?: boolean; metaKey?: boolean }) => ({ ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, key: "e", ...mods });
+
+  it("is ⌘E on Apple devices, where Ctrl+E stays end of line", () => {
+    expect(isEmojiShortcut(key({ metaKey: true }), true)).toBe(true);
+    expect(isEmojiShortcut(key({ ctrlKey: true }), true)).toBe(false);
+  });
+
+  it("is Ctrl+E elsewhere", () => {
+    expect(isEmojiShortcut(key({ ctrlKey: true }), false)).toBe(true);
+    expect(isEmojiShortcut(key({ metaKey: true }), false)).toBe(false);
   });
 });

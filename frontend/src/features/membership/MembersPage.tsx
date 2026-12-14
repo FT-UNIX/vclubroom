@@ -1,9 +1,9 @@
 import { LockIcon } from "lucide-react";
 import { NoResults } from "@/shared/ui/NoResults";
-import { useState } from "react";
+import { useId, useState, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
-import { ApiError } from "@/shared/api/errors";
+import { ApiError, failureLine } from "@/shared/api/errors";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { formatDate } from "@/shared/lib/dates";
 import { useDebounce } from "@/shared/lib/useDebounce";
@@ -11,7 +11,8 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
-import { useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
@@ -21,10 +22,10 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useBlockMember, useMyMembership, useRemoveMember, useRoles } from "./api";
 import { can } from "./can";
+import { membershipKeys } from "./keys";
 import { RemoveWithReasonDialog } from "@/features/reports";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { Checkbox } from "@/shared/ui/checkbox";
-import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { JoinButton } from "./JoinButton";
 import { useMe } from "@/features/auth";
@@ -50,24 +51,25 @@ export function MembersPage() {
   const active = club.status === undefined || club.status === "ACTIVE";
   const canRemove = active && can(membership, "MEMBER_REMOVE");
   const canAssign = active && can(membership, "ROLE_MANAGE");
-  // MB-1 (#1079): the server only lets me act on someone whose roles are all within my permissions (as the Roles
-  // dialog's `within`); owners always can. Until the roles are in, nobody's buttons show. F1079-1: Roles… too.
+  // #1519 (U-299 A, CS-U1): the server says whom I can act on (strictly below me), so the page and the server agree
+  const removable = (member: Member) => canRemove && !!member.canRemove && member.userId !== me?.id;   // never my own row
+  const assignable = (member: Member) => canAssign && !!member.canChangeRoles;
+  // The roles are read only for the wording of a row I can't act on: above me, or at my level
   const { data: roles } = useRoles(clubId, (canRemove || canAssign) && !membership?.owner);
-  function actsOn(member: Member) {
-    if (member.owner || member.userId === me?.id) return false;
-    if (membership?.owner) return true;
+  function withinMine(member: Member) {
     const held = new Set(membership?.permissions ?? []);
     const byId = new Map((roles ?? []).map((role) => [role.id, role]));
-    return !!roles && (member.roles ?? []).every((role) => {
-      const full = byId.get(role.id);
-      return !!full && (full.permissions ?? []).every((p) => held.has(p));
-    });
+    return (member.roles ?? []).every((role) => (byId.get(role.id)?.permissions ?? []).every((p) => held.has(p)));
   }
-  const removable = (member: Member) => canRemove && actsOn(member);
-  const assignable = (member: Member) => canAssign && actsOn(member);
-  /** Why a manager sees no buttons on a row (R2C-1, from the club management branch): someone who can do more. */
-  const above = (member: Member) => (canAssign || canRemove) && !member.owner && member.userId !== me?.id
-    && !membership?.owner && !!roles && !actsOn(member);
+  /** Why a manager sees no buttons on a row (R2C-1, CS-U1): someone who can do more, or as much. */
+  const hint = (member: Member) => {
+    if (!(canAssign || canRemove) || member.owner || member.userId === me?.id || membership?.owner || !roles) return null;
+    if (removable(member) || assignable(member)) return null;
+    // the checklist's level line (MEMBER_ABOVE_YOU's words), so the card says why before anyone presses
+    return withinMine(member)
+      ? `${(member.displayName ?? member.login ?? "They").split(" ")[0]} has the same powers as you, so only an owner can change their roles or remove them.`
+      : "Has powers you don't have";
+  };
   const members = data?.pages.flatMap((page) => page.items ?? []) ?? [];
   const total = data?.pages[0]?.totalElements ?? 0;
 
@@ -102,7 +104,7 @@ export function MembersPage() {
                   <Badge key={role.id} variant={role.system ? "default" : "secondary"}>{role.name}</Badge>
                 ))}
               </div>
-              {above(member) && <span className="text-xs text-muted-foreground">Has powers you don't have</span>}
+              {hint(member) && <span className="text-xs text-muted-foreground">{hint(member)}</span>}
               {assignable(member) && (
                 <Button variant="ghost" size="sm" aria-label={`Roles of ${member.displayName}`} onClick={() => setAssigning(member)}>
                   Roles
@@ -159,6 +161,18 @@ function BlockMemberDialog({ clubId, clubName, member, onClose }: {
   );
 }
 
+/** CM2-10 (#1519, #1548): why someone is removed. The first is a plain removal; the other two are moderation. */
+const REMOVAL_REASONS = [
+  { value: "left", label: "They asked to leave or stopped coming", moderation: false },
+  { value: "rules", label: "Broke the club's rules", moderation: true },
+  { value: "spam", label: "Spam or a fake account", moderation: true },
+] as const;
+
+/**
+ * CM2-10: Remove asks why, with no default (PT-30: Remove stays enabled, and without a choice says "Choose why.").
+ * The choice says what it means right under it, and that they'll see it; a moderation removal turns off their invite
+ * links and makes them ask to join again.
+ */
 function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   clubId: string;
   clubName?: string;
@@ -168,12 +182,40 @@ function RemoveMemberDialog({ clubId, clubName, member, onClose }: {
   const remove = useRemoveMember(clubId);
   const queryClient = useQueryClient();
   const shown = useLastNonNull(member);                        // keeps the name while the dialog fades out
+  const [why, setWhy] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  const whyId = useId();
+  const chosen = REMOVAL_REASONS.find((r) => r.value === why);
+  const first = (shown?.displayName ?? shown?.login ?? "They").split(" ")[0];
+  const close = () => { setWhy(null); setMissing(false); onClose(); };
   return (
-    <RemoveWithReasonDialog action={`remove ${shown?.displayName ?? "them"}`} open={member !== null} onClose={onClose} title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`}
-                   description="What they posted stays. They can join again (with approval, if the club asks for it)."
-                   confirmLabel="Remove"
-                   onConfirm={(removal) => remove.mutateAsync({ userId: member?.userId ?? "", removal })
-                     .then(() => { toast.success(`${shown?.displayName} was removed.`); }, refreshIfAbove(queryClient, clubId))} />
+    <ConfirmDialog action={`remove ${shown?.displayName ?? "them"}`} open={member !== null} onClose={close} tone="danger"
+                   title={`Remove ${shown?.displayName} from ${clubName ?? "the club"}?`} description="What they posted stays."
+                   confirmLabel="Remove" busyLabel="Removing…"
+                   validate={() => {
+                     if (chosen) return true;
+                     setMissing(true);
+                     document.getElementById(whyId)?.querySelector<HTMLElement>("[role=radio]")?.focus();
+                     return false;
+                   }}
+                   onConfirm={() => remove.mutateAsync({
+                     userId: member?.userId ?? "",
+                     removal: { moderation: chosen?.moderation ?? true, reason: chosen?.label },
+                   }).then(() => { toast.success(`${shown?.displayName} was removed.`); setWhy(null); }, refreshIfAbove(queryClient, clubId))}>
+      <RadioFieldset legend="Why?" value={why} id={whyId} onValueChange={(next) => { setWhy(next as string); setMissing(false); }}
+                     aria-invalid={missing || undefined} aria-describedby={missing ? `${whyId}-missing` : chosen ? `${whyId}-means` : undefined}>
+        {REMOVAL_REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
+      </RadioFieldset>
+      {missing && <p id={`${whyId}-missing`} role="alert" className="text-sm text-destructive-ink">Choose why.</p>}
+      {chosen && (
+        <p id={`${whyId}-means`} className="text-sm">
+          {chosen.moderation
+            ? "Their invite links stop working, and they'll need to ask to join again (approvers see why)."
+            : "They can join again like anyone."}
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">{first} will see the reason you choose.</p>
+    </ConfirmDialog>
   );
 }
 
@@ -202,13 +244,27 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
     setChosen(next);
   }
 
+  // CS-U3: a refusal (MEMBER_WOULD_EQUAL_YOU: "That would give Rui every power you have…") stays in the dialog, under
+  // the list, and takes focus; it never hides behind the modal as a toast
+  const [failed, setFailed] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const failedId = useId();
+  // the line takes focus once it's on screen, after the dialog's own focus handling
+  useEffect(() => { if (failed) document.getElementById(failedId)?.focus(); }, [failed, failedId]);
+
   function onSave() {
+    setFailed(null);
     assign.mutate({ userId: member.userId!, roleIds: [...chosen].filter((id): id is string => !!id) }, {
       onSuccess: () => {
         toast.success(`Roles of ${member.displayName} saved.`);
         onClose();
       },
-      onError: (error) => toastError(error, "save the roles"),
+      onError: (error) => {
+        setFailed(failureLine(error, "save the roles") || "Couldn't save the roles. Try again.");
+        // a stale page: the rows (MEMBER_ABOVE_YOU) or the roles on offer (ROLE_NOT_ASSIGNABLE) are read again
+        if (error instanceof ApiError && error.code === "MEMBER_ABOVE_YOU") void queryClient.invalidateQueries({ queryKey: ["club", clubId] });
+        if (error instanceof ApiError && error.code === "ROLE_NOT_ASSIGNABLE") void queryClient.invalidateQueries({ queryKey: membershipKeys.roles(clubId) });
+      },
     });
   }
 
@@ -238,9 +294,10 @@ function AssignRolesDialog({ clubId, member, held, onClose }: {
               })}
             </fieldset>
           )}
+        {failed && <p id={failedId} tabIndex={-1} role="alert" className="text-sm text-destructive-ink">{failed}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={assign.isPending || custom.length === 0} onClick={onSave}>Save roles</Button>
+          <Button disabled={custom.length === 0} busy={assign.isPending} onClick={onSave}>Save roles</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

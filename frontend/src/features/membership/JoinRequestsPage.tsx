@@ -1,7 +1,7 @@
 import { InboxIcon, LockIcon } from "lucide-react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatRelative } from "@/shared/lib/dates";
+import { formatDate, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -18,6 +18,10 @@ import { failedLoad } from "@/shared/ui/failedLoad";
  * reads it directly, because importing useCurrentClub from the clubs feature would create an import cycle
  * (clubs already imports membership for the join button).
  */
+
+/** CM2-10's own choices read on as a sentence ("broke the club's rules"); a rule or someone's words stay as written. */
+const asReason = (reason: string) => (/^(Broke the club's rules|Spam or a fake account)$/.test(reason) ? reason[0]!.toLowerCase() + reason.slice(1) : reason);
+
 export function JoinRequestsPage() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
@@ -87,6 +91,12 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
             {request.requester?.login && <span className="text-muted-foreground"> @{request.requester.login}</span>}
           </p>
           {request.createdAt && <p className="text-xs text-muted-foreground">Asked <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></p>}
+          {/* #1519 (CM2-10, JR-1): removed before, with why for approvers who moderate: "Removed on 3 Dec: broke the club's rules" */}
+          {request.removedAt && (
+            <p className="text-xs text-muted-foreground">
+              Removed on {formatDate(request.removedAt)}{request.removalReason && <>: <span dir="auto">{asReason(request.removalReason)}</span></>}
+            </p>
+          )}
           {request.message && <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground">{request.message}</blockquote>}
         </div>
         <div className="flex gap-2">

@@ -41,15 +41,43 @@ describe("AdminClubsPage", () => {
     expect((screen.getByRole("button", { name: "Make owner" }) as HTMLButtonElement).disabled).toBe(true);   // pick someone first
   });
 
-  it("restores a club archived less than 30 days ago, and only then (CM2-7, #1206)", async () => {
-    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
+  it("makes the picked member an owner with a reason for the audit log (#496)", async () => {
+    const ana = { id: "u-ana", login: "ana", displayName: "Ana Silva" };
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/clubs/{clubId}/members"
+      ? { items: [{ userId: ana.id, login: ana.login, displayName: ana.displayName }] }
+      : { items: [{ ...chess, ownerless: true }], page: 0, size: 100, totalElements: 1 } })) as never);
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TestRouter url="/admin/clubs?ownerless=1"><AdminClubsPage /></TestRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Find an owner" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search the club's members" }), { target: { value: "ana" } });
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Ana Silva/ }));
+    expect(within(dialog).getByText("They get every power in the club. Ana and Chess Club's owners are told.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Make owner" }));
+    expect(await within(dialog).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText(/^Reason/), { target: { value: "Nobody owns it after the founder left" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Make owner" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/clubs/{clubId}/owners",
+      { params: { path: { clubId: "c1" } }, body: { userId: "u-ana", reason: "Nobody owns it after the founder left" } }));
+  });
+
+  it("restores a club the server says can still be restored, and only then (CM2-7, AD-1, #1206)", async () => {
+    const recent = { ...chess, id: "c2", name: "Robot Lab", status: "ARCHIVED", restoreUntil: new Date(Date.now() + 28 * 86_400_000).toISOString(),
+      eras: [{ number: 1, endedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }] };
     const old = { ...chess, id: "c3", name: "Go Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: "2026-01-01T10:00:00Z" }] };
-    vi.mocked(api.GET).mockResolvedValue({ data: { items: [recent, old], page: 0, size: 100, totalElements: 2 } } as never);
+    // AD-1: a recent era end alone isn't enough; without the server's restoreUntil there is no Restore
+    const unsaid = { ...chess, id: "c4", name: "Art Club", status: "ARCHIVED", eras: [{ number: 1, endedAt: new Date(Date.now() - 86_400_000).toISOString() }] };
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [recent, old, unsaid], page: 0, size: 100, totalElements: 3 } } as never);
     vi.mocked(api.POST).mockResolvedValue({ data: { ...recent, status: "ACTIVE" } } as never);
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><AdminClubsPage /></TestRouter></QueryClientProvider>);
 
     const buttons = await screen.findAllByRole("button", { name: "Restore…" });
-    expect(buttons).toHaveLength(1);                                             // Go Club is past the 30 days
+    expect(buttons).toHaveLength(1);                                             // Go Club is past the 30 days; Art Club unsaid
     expect(buttons[0]!.getAttribute("aria-describedby")).toBe("restore-until-c2");
     expect(document.getElementById("restore-until-c2")!.textContent).toMatch(/^Until (today|tomorrow|\w{3} \d{1,2} \w{3}( \d{4})?)$/);   // WQ-14, shown
     fireEvent.click(buttons[0]!);
@@ -69,7 +97,7 @@ describe("AdminClubsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Archive…" }));
     const confirm = screen.getByRole("button", { name: "Archive club" }) as HTMLButtonElement;
     fireEvent.click(confirm);                                                     // a reason is required
-    expect(await screen.findByText("Add a reason.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason (required)"), { target: { value: " Inactive for a year " } });
     fireEvent.click(confirm);
 

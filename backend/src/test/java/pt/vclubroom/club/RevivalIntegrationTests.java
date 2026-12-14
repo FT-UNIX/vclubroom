@@ -72,6 +72,9 @@ class RevivalIntegrationTests {
     @Autowired
     TransactionTemplate tx;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private UUID admin;
     private UUID founder;
     private UUID carol;
@@ -126,6 +129,26 @@ class RevivalIntegrationTests {
         tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
         send(post("/api/clubs/{id}/join", clubId), carol, "{}").andExpect(status().isCreated());
         clubs.archive(new Actor(admin, true), clubId, "The founders graduated");
+    }
+
+    /** #1142 (design lead): someone blocked from the club can't ask to revive it nor be approved; the queue and the page say so. */
+    @Test
+    void someoneBlockedCantReviveTheClub() throws Exception {
+        String block = "insert into membership.club_blocks (club_id, user_id, blocked_by, blocked_at) values (?, ?, ?, now())";
+        String davesRequest = requestRevival(dave);
+        jdbc.update(block, clubId, dave, founder);                                         // blocked after asking
+        read("/api/admin/revival-requests", admin)
+            .andExpect(jsonPath("$.items[?(@.id == '" + davesRequest + "')].requesterBlocked", contains(true)));
+        send(post("/api/admin/revival-requests/{id}/approve", davesRequest), admin, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"))
+            .andExpect(jsonPath("$.detail", startsWith("You can't revive ")));
+
+        jdbc.update(block, clubId, carol, founder);
+        send(post("/api/clubs/{id}/revival-requests", clubId), carol, "{\"motivation\":\"Again\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"));
+        read("/api/clubs/{id}", carol, clubId).andExpect(jsonPath("$.blocked").value(true));
+        read("/api/clubs/{id}", founder, clubId).andExpect(jsonPath("$.blocked").value(false))
+            .andExpect(jsonPath("$.status").value("ARCHIVED"));
     }
 
     @Test
