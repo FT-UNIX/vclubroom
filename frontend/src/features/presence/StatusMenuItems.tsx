@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { CircleIcon, MessageSquareQuoteIcon } from "lucide-react";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/shared/ui/dropdown-menu";
 import { type BusyDuration, busyUntilText, type MyStatus, useMyStatus, useSaveStatus } from "./api";
@@ -5,7 +6,7 @@ import { toastError } from "@/shared/ui/toastError";
 
 const MODES = [
   { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
-  { mode: "BUSY", label: "Busy", hint: "People see you're Busy. Phone notifications and emails wait, except security notices, Help & feedback replies and events you're going to.", className: "text-rose-500" },
+  { mode: "BUSY", label: "Busy", hint: "People see you're Busy. Phone notifications and emails wait, except security notices, Help & feedback replies, events you're going to and things waiting on your decision.", className: "text-rose-500" },
   { mode: "INVISIBLE", label: "Invisible", hint: "You'll look offline. Your status is hidden too.", className: "text-muted-foreground" },
 ] as const;
 
@@ -49,14 +50,17 @@ export function StatusMenuItems({ onEditCustomStatus, onChooseBusyDate }: {
       {current === "BUSY" && (
         <div role="group" aria-label="Busy for how long" className="flex flex-wrap gap-1 px-2 pb-2 pl-8">
           {BUSY_FOR.map((b) => (
-            <DropdownMenuItem key={b.duration} onClick={() => choose({ mode: "BUSY", text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, duration: b.duration })}
-                              className="rounded-full border px-2.5 py-1 text-xs">
-              {b.label}
-            </DropdownMenuItem>
+            <Fragment key={b.duration}>
+              {/* F378-2 (FC-2 :11): "Choose a date…" comes before "Until I turn it off" */}
+              {b.duration === "UNTIL_TURNED_OFF" && onChooseBusyDate && (
+                <DropdownMenuItem onClick={onChooseBusyDate} className="rounded-full border px-2.5 py-1 text-xs">Choose a date…</DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => choose({ mode: "BUSY", text: status?.text, emoji: status?.emoji, expiresAt: status?.expiresAt, duration: b.duration })}
+                                className="rounded-full border px-2.5 py-1 text-xs">
+                {b.label}
+              </DropdownMenuItem>
+            </Fragment>
           ))}
-          {onChooseBusyDate && (
-            <DropdownMenuItem onClick={onChooseBusyDate} className="rounded-full border px-2.5 py-1 text-xs">Choose a date…</DropdownMenuItem>
-          )}
         </div>
       )}
       <DropdownMenuItem onClick={onEditCustomStatus}>
