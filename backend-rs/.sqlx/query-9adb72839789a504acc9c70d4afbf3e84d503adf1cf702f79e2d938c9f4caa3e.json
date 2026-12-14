@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.conversations (id, kind, title, created_by, created_at) VALUES ($1, 'GROUP', $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9adb72839789a504acc9c70d4afbf3e84d503adf1cf702f79e2d938c9f4caa3e"
+}

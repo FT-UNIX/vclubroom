@@ -33,7 +33,7 @@ class ClubDetailsAssembler {
                     e.endedAt(), e.endReason()))
                 .toList(),
             club.restoreUntil(clock.instant()), club.archivedBy() == null ? null : club.archivedBy().name(),
-            club.archiveReason());
+            club.archiveReason(), null);
     }
 
     private static String url(Map<UUID, MediaView> media, UUID id) {

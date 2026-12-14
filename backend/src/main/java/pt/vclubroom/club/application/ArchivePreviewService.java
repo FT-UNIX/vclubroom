@@ -68,9 +68,11 @@ public class ArchivePreviewService {
               (select count(*) from membership.join_requests where club_id = :club and status = 'PENDING') as requests,
               (select count(*) from membership.ownership_invitations
                 where club_id = :club and status = 'PENDING' and expires_at > :now) as invitations,
-              (select count(*) from goals.goals where club_id = :club and archived_at is null
-                and (ends_on is null
-                     or ends_on >= ((cast(:now as timestamptz) at time zone 'Europe/Lisbon') - interval '4 hours')::date)) as goals""", p);
+              (select count(*) from goals.goals g where g.club_id = :club and g.archived_at is null
+                and (not exists (select 1 from goals.items i where i.goal_id = g.id)
+                     or exists (select 1 from goals.items i where i.goal_id = g.id and (i.due_on is null
+                       or i.due_on >= ((cast(:now as timestamptz) at time zone 'Europe/Lisbon') - interval '4 hours')::date)))
+              ) as goals""", p);   // still running: as goals.rs ended(), not every item due with the last one's day over
         List<UUID> owners = jdbc.queryForList("""
             select m.user_id from membership.memberships m
             join membership.membership_roles mr on mr.membership_id = m.id

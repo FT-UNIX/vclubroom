@@ -36,6 +36,8 @@ type Fonts = Awaited<ReturnType<typeof assets>>["fonts"];
 function render(element: React.ReactElement, fonts: Fonts) {
   return new ImageResponse(element, {
     ...OG_SIZE,
+    // #1467: an hour, as the share card: a renamed club, or one no longer public, doesn't linger in caches
+    headers: { "Cache-Control": "public, max-age=3600" },
     fonts: [
       { name: "Jersey 10", data: fonts.display, weight: 400, style: "normal" },
       { name: "Figtree", data: fonts.body, weight: 400, style: "normal" },

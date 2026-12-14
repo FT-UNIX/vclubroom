@@ -102,16 +102,18 @@ public class SignInMethodsService {
 
     /**
      * Sets a first password (proof: a recent sign-in) or changes it (proof: the current one). Other browsers are logged
-     * out on a change; this one stays.
+     * out on a change, and on a first password unless logOutOthers is false (#1188, SD-1: on by default, since a
+     * forgotten session on a shared computer could otherwise go on); this one stays.
      */
     @Transactional
-    public SignInMethods setPassword(UUID userId, String currentPassword, String newPassword, Instant signedInAt, String keptSessionId) {
+    public SignInMethods setPassword(UUID userId, String currentPassword, String newPassword, Instant signedInAt, String keptSessionId,
+                                     boolean logOutOthers) {
         User user = load(userId);
         boolean first = user.passwordHash() == null;
         prove(user, currentPassword, signedInAt);
         Instant now = clock.instant();
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);   // WEAK_PASSWORD, PASSWORD_TOO_LONG
-        if (!first) {
+        if (!first || logOutOthers) {
             sessions.revokeAllExcept(userId, keptSessionId);
         }
         events.publishEvent(new SignInMethodChanged(userId, first ? "PASSWORD_SET" : "PASSWORD_CHANGED", user.ftLogin(), now));

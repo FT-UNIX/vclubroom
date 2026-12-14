@@ -6,5 +6,6 @@ export { can } from "./can";
 export { JoinButton } from "./JoinButton";
 
 export { OwnershipInvitations } from "./OwnershipInvitations";
+export { useMyInvitations } from "./api";
 
 export { UserPicker } from "./UserPicker";

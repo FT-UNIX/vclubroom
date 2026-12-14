@@ -1,5 +1,6 @@
 package pt.vclubroom.identity;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -44,6 +45,9 @@ class AdminUserIntegrationTests {
     @Autowired
     UserProvisioningService provisioning;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private ResultActions create(String json) throws Exception {
         return mvc.perform(post("/api/admin/users").with(user(ADMIN, true)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content(json));
@@ -59,6 +63,57 @@ class AdminUserIntegrationTests {
     private ResultActions change(String userId, String json) throws Exception {
         return mvc.perform(patch("/api/admin/users/{id}", userId).with(user(ADMIN, true)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Autowired
+    pt.vclubroom.identity.application.LocalAccountService accounts;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    /** #1525: an admin's password is reset by nobody but the owner, and nobody resets their own here. */
+    @Test
+    void anAdminsPasswordAndYourOwnArentResetHere() throws Exception {
+        String id = account("rui-" + TestRequests.suffix(), "temporary-123");
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"Helps run Clubroom\"}").andExpect(status().isOk());
+        var reset = "{\"temporaryPassword\":\"another-temp-456\",\"reason\":\"Locked out\"}";   // #496
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ADMIN_ACCOUNT"))
+            .andExpect(jsonPath("$.detail").value("Nina Partner is an admin, so their password can only be reset by Clubroom's owner."));
+        mvc.perform(post("/api/admin/users/{id}/password", ADMIN).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset))
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CANNOT_CHANGE_SELF"));
+        change(id, "{\"platformRole\":\"USER\",\"reason\":\"Back to the team\"}").andExpect(status().isOk());
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(reset)).andExpect(status().is2xxSuccessful());
+    }
+
+    /**
+     * #1525: the last active admin can't be demoted or disabled. Shown inside one transaction where every other admin is
+     * disabled for a moment, then rolled back (the test database has many admins).
+     */
+    @Test
+    void theLastAdminStaysOne() throws Exception {
+        UUID rui = UUID.fromString(account("rui-" + TestRequests.suffix(), "temporary-123"));
+        change(rui.toString(), "{\"platformRole\":\"ADMIN\",\"reason\":\"Helps run Clubroom\"}").andExpect(status().isOk());
+        var actor = new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true);
+        String login = jdbc.queryForObject("select login from identity.users where id = ?", String.class, rui);
+        org.assertj.core.api.Assertions.assertThat(accounts.list(login, 0, 20).items().getFirst().onlyAdmin())
+            .as("#1525 (AC-10): other admins exist").isFalse();
+        tx.executeWithoutResult(status -> {
+            jdbc.update("update identity.users set status = 'DISABLED' where platform_role = 'ADMIN' and id <> ?", rui);
+            org.assertj.core.api.Assertions.assertThat(accounts.list(login, 0, 20).items().getFirst().onlyAdmin())
+                .as("#1525 (AC-10): the console knows before anyone presses").isTrue();
+            for (var attempt : List.<Runnable>of(
+                () -> accounts.update(actor, rui, pt.vclubroom.identity.api.PlatformRole.USER, null),
+                () -> accounts.update(actor, rui, null, pt.vclubroom.identity.domain.UserStatus.DISABLED))) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(attempt::run)
+                    .hasMessage("Nina Partner is Clubroom's only admin. Make someone else an admin first.");
+            }
+            status.setRollbackOnly();
+        });
+        change(rui.toString(), "{\"platformRole\":\"USER\",\"reason\":\"Done\"}").andExpect(status().isOk());   // others exist again
     }
 
     private String xsrfToken() throws Exception {
@@ -88,7 +143,11 @@ class AdminUserIntegrationTests {
     @Test
     void adminsCreateLocalAccountsThatCanLogIn() throws Exception {
         String login = "nina-" + TestRequests.suffix();
-        create("{\"username\":\"" + login.toUpperCase() + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true}")
+        // #1251 (R9A-1): an admin from the start says why
+        create("{\"username\":\"" + login + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        create("{\"username\":\"" + login.toUpperCase() + "\",\"displayName\":\"Nina\",\"temporaryPassword\":\"temporary-123\",\"admin\":true,"
+                + "\"reason\":\"Runs the club fair\"}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.login").value(login))                                // stored in lowercase
             .andExpect(jsonPath("$.provider").value("LOCAL"))
@@ -121,9 +180,20 @@ class AdminUserIntegrationTests {
             .andExpect(jsonPath("$.detail").value("This account is disabled. If you think that's a mistake, tell us."));
         login(login, "wrong-password-1").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
 
-        change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isOk());
+        // #1251 (R9A-10/11): Enable and Make admin say why too
+        change(id, "{\"status\":\"ACTIVE\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        change(id, "{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}").andExpect(status().isOk());
         Cookie again = session(login, "temporary-123");
-        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"" + "x".repeat(501) + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
+        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"" + "x".repeat(500) + "\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"Pressed twice\"}").andExpect(status().isOk());   // changes nothing
+        // Each change is its own entry, with its reason; a press that changed nothing writes none
+        assertThat(jdbc.queryForList("select action || ':' || coalesce(details->>'reason', 'null') from audit.entries where target_id = ? order by at",
+            String.class, id)).containsExactly("USER_CREATED:null", "ACCOUNT_DISABLED:Left the school", "ACCOUNT_ENABLED:Came back",
+            "ADMIN_GRANTED:" + "x".repeat(500));
         me(again).andExpect(status().isUnauthorized());                                 // the session held the old role
         login(login, "temporary-123").andExpect(jsonPath("$.admin").value(true));
 
@@ -163,14 +233,19 @@ class AdminUserIntegrationTests {
 
         mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\"}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));   // #1251: says why
+        mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\",\"reason\":\"Locked out\"}"))
             .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("select details->>'reason' from audit.entries where action = 'USER_PASSWORD_RESET' and target_id = ?",
+            String.class, id)).isEqualTo("Locked out");
         me(laptop).andExpect(status().isUnauthorized());
         me(session(login, "fresh-start-1")).andExpect(jsonPath("$.passwordChangeRequired").value(true));   // #1267: a reset too
 
         UUID student = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "stud-" + TestRequests.suffix(), null,
             "A Student", null, 2024, "march", false, false, List.of("Lisboa"), List.of())).id();
         mvc.perform(post("/api/admin/users/{id}/password", student).with(user(ADMIN, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"fresh-start-1\",\"reason\":\"Locked out\"}"))
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("NOT_LOCAL_ACCOUNT"));
     }
 
@@ -187,7 +262,7 @@ class AdminUserIntegrationTests {
         changeOwnPassword(session, "a".repeat(72), "b".repeat(80)).andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
         mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"%s\"}".formatted("c".repeat(73))))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"temporaryPassword\":\"%s\",\"reason\":\"Locked out\"}".formatted("c".repeat(73))))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
     }
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
@@ -58,11 +58,23 @@ describe("StatusMenuItems", () => {
     </QueryClientProvider>);
 
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Busy/ }));
-    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "BUSY", duration: "UNTIL_4AM" } }));   // U-18: until the day ends
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "BUSY" } }));   // FC-1: no duration unless one is picked
     expect(await screen.findByRole("menuitem", { name: "For 1 hour" })).toBeTruthy();                                                // then: how long
 
     fireEvent.click(screen.getByRole("menuitem", { name: /Set a custom status/ }));
     expect(onEdit).toHaveBeenCalled();
+  });
+
+  it("offers Choose a date… before Until I turn it off (F378-2)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { mode: "BUSY" } } as never);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <DropdownMenu open><DropdownMenuTrigger>menu</DropdownMenuTrigger><DropdownMenuContent>
+        <StatusMenuItems onEditCustomStatus={() => {}} onChooseBusyDate={() => {}} />
+      </DropdownMenuContent></DropdownMenu>
+    </QueryClientProvider>);
+    const group = await screen.findByRole("group", { name: "Busy for how long" });
+    const names = within(group).getAllByRole("menuitem").map((item) => item.textContent);
+    expect(names.slice(-2)).toEqual(["Choose a date…", "Until I turn it off"]);
   });
 
   it("saves a custom status that clears later", async () => {
@@ -75,5 +87,23 @@ describe("StatusMenuItems", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.PUT).toHaveBeenLastCalledWith("/api/me/status",
       { body: expect.objectContaining({ text: "Exams", emoji: "📚", expiresAt: expect.any(String) }) }));
+  });
+
+  it("keeps Invisible or Busy, waits for the status, and stays open with the text when saving fails (R7E-2, #1221)", async () => {
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.GET).mockReturnValue(new Promise((resolve) => { answer = resolve; }) as never);
+    vi.mocked(api.PUT).mockRejectedValue(new Error("Couldn't save your status."));
+    const onClose = vi.fn();
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CustomStatusDialog open onClose={onClose} /></QueryClientProvider>);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();          // nothing to save before the status is in
+    await act(async () => answer({ data: { mode: "INVISIBLE", text: "Exams" } }));
+    const box = await screen.findByRole("textbox", { name: "Status text" });
+    expect((box as HTMLInputElement).value).toBe("Exams");
+    fireEvent.change(box, { target: { value: "Exams week" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: expect.objectContaining({ mode: "INVISIBLE", text: "Exams week" }) }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false));
+    expect(onClose).not.toHaveBeenCalled();
+    expect((screen.getByRole("textbox", { name: "Status text" }) as HTMLInputElement).value).toBe("Exams week");
   });
 });

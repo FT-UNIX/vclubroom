@@ -1,4 +1,5 @@
-import { ArchiveIcon, SearchXIcon } from "lucide-react";
+import { ArchiveIcon, ChevronLeftIcon, SearchXIcon } from "lucide-react";
+import { useShortScreen } from "@/shared/lib/visualViewport";
 import { useOutletContext, useParams } from "@/shared/navigation";
 import { ChatRoom, useChatUnread } from "@/features/chat";
 import { ChannelFeed } from "@/features/forum";
@@ -14,6 +15,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL } from "@/shared/chat";
 import { cn } from "@/shared/lib/utils";
 import { ApiError } from "@/shared/api/errors";
+import { PublicSpaceNote } from "./PublicSpaceNote";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 
 /**
@@ -22,7 +24,8 @@ import { usePageTitle } from "@/shared/lib/usePageTitle";
  * clubs imports spaces for the sidebar).
  */
 export function ChannelPage() {
-  const club = useOutletContext<{ id?: string; slug?: string; name?: string }>();
+  const club = useOutletContext<{ id?: string; slug?: string; name?: string; status?: string; joinPolicy?: string; hidden?: boolean }>();
+  const short = useShortScreen();
   const { spaceSlug, channelSlug } = useParams();
   const { data: spaces, isError, refetch, isRefetching } = useClubSpaces(club.id ?? "");
   const find = (list?: typeof spaces) => list?.flatMap((space) => (space.channels ?? []).map((channel) => ({ ...channel, archived: channel.archived || space.archived })))
@@ -63,10 +66,17 @@ export function ChannelPage() {
   const channel = { ...base, archived, canWrite: base.canWrite && !archived };
   return (
     <div className={cn(channel.type === "CHAT" ? cn(FILL, "gap-2") : "space-y-4")}>
-      <header className={cn("flex flex-wrap items-center gap-2", channel.type === "CHAT" ? "shrink-0" : "border-b pb-3")}>
-        <ChannelIcon type={channel.type} className="size-5 text-muted-foreground" />
-        <h2 className="text-lg font-semibold">{channel.name}</h2>
-        <span className="text-sm text-muted-foreground">in {channel.spaceName}</span>
+      {/* PW-69 (#1074): in a chat on a phone (or a short screen), the back link, the name and the space are one 48 px row */}
+      <header className={cn("flex items-center gap-2", channel.type === "CHAT" ? "min-h-12 shrink-0" : "flex-wrap border-b pb-3")}>
+        {channel.type === "CHAT" && club.slug && (
+          <Link to={`/c/${club.slug}/channels`} aria-label={`${club.name ?? "The club"} · Channels`}
+                className={cn("-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", !short && "md:hidden")}>
+            <ChevronLeftIcon aria-hidden="true" className="size-5" />
+          </Link>
+        )}
+        <ChannelIcon type={channel.type} className="size-5 shrink-0 text-muted-foreground" />
+        <h2 className={cn("text-lg font-semibold wrap-anywhere", channel.type === "CHAT" && "min-w-0 truncate")}>{channel.name}</h2>
+        <span className={cn("text-sm text-muted-foreground", channel.type === "CHAT" && "min-w-0 truncate")}>in {channel.spaceName}</span>
         {!channel.canWrite && !channel.archived && <Badge variant="secondary">Read-only</Badge>}
       </header>
       {channel.archived && (
@@ -75,6 +85,10 @@ export function ChannelPage() {
           This channel is archived. You can read it, but nothing new can be posted.
         </p>
       )}
+      {!channel.archived && (() => {
+        const space = spaces.find((s) => s.slug === spaceSlug);
+        return <PublicSpaceNote club={club} spaceId={space?.id} readLevel={space?.readLevel} channelName={channel.name} />;
+      })()}
       {channel.type === "CHAT"
         // One room per channel (#951): its own sent nonces and announcements, never the last channel's
         ? <ChatRoom key={channel.id} channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />

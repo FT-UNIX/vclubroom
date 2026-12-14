@@ -1,10 +1,24 @@
 import "server-only";
+import { cache } from "react";
 import { communityKeys } from "@/features/community/keys";
 import { conversationKeys } from "@/features/conversations/keys";
 import { friendKeys } from "@/features/friends/keys";
 import { profileKeys } from "@/features/profiles/keys";
 import { friendRequestsKey } from "@/shared/api/friendRequestsKey";
+import { serverApi } from "./api";
 import { type Prefetch, prefetch } from "./prefetch";
+
+type Profile = { person?: { displayName?: string; login?: string } };
+
+/** A profile, asked once per request for its metadata and its page (R7F-21). Undefined when the API refuses it. */
+export const profileOf = cache(async (login: string): Promise<Profile | undefined> => {
+  try {
+    const api = await serverApi();
+    return (await api.GET("/api/users/by-login/{login}/profile", { params: { path: { login } } })).data as Profile | undefined;
+  } catch {
+    return undefined;
+  }
+});
 
 /**
  * The first queries of the people pages (E43-S06): Community, a thread, Messages, a conversation, People and a
@@ -31,7 +45,7 @@ const QUERIES = {
     [friendRequestsKey, async (api) => (await api.GET("/api/me/friend-requests")).data],
   ],
   profile: ({ login }: { login: string }): Prefetch[] => [
-    [profileKeys.byLogin(login), async (api) => (await api.GET("/api/users/by-login/{login}/profile", { params: { path: { login } } })).data],
+    [profileKeys.byLogin(login), () => profileOf(login)],   // undefined (refused) leaves it to the browser
   ],
 };
 

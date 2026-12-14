@@ -25,6 +25,7 @@ import pt.vclubroom.membership.persistence.InviteLinkRepository;
 import pt.vclubroom.membership.persistence.JoinRequestRepository;
 import pt.vclubroom.membership.persistence.MembershipRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
@@ -50,11 +51,13 @@ public class InviteLinkService {
     private final ClubAuthorization authorization;
     private final ClubCatalog clubs;
     private final UserDirectory users;
+    private final ClubBlocks blocks;
     private final Clock clock;
 
     InviteLinkService(InviteLinkRepository links, MembershipRepository memberships, JoinRequestRepository joinRequests,
                       MembershipAdmission admission, ClubAuthorization authorization, ClubCatalog clubs,
-                      UserDirectory users, Clock clock) {
+                      UserDirectory users, Clock clock, ClubBlocks blocks) {
+        this.blocks = blocks;
         this.links = links;
         this.memberships = memberships;
         this.joinRequests = joinRequests;
@@ -115,7 +118,8 @@ public class InviteLinkService {
             case PENDING_APPROVAL -> "PENDING";
             case ARCHIVED -> "ARCHIVED";
             case REJECTED -> "CLUB_NOT_ACTIVE";
-            case ACTIVE -> removed(club.id(), actor.userId()) ? "REMOVED" : "ACTIVE";
+            // #1142: blocked reads as removed, never as "blocked".
+            case ACTIVE -> removed(club.id(), actor.userId()) || blocks.isBlocked(club.id(), actor.userId()) ? "REMOVED" : "ACTIVE";
         };
         String inviter = memberships.existsActive(club.id(), link.createdBy())
             ? users.findById(link.createdBy()).map(UserSummary::displayName).orElse(null) : null;
@@ -175,6 +179,9 @@ public class InviteLinkService {
             case REVOKED -> throw new BusinessRuleException("INVITE_LINK_REVOKED", "This invite link was turned off.");
             case ACTIVE -> { }
         }
+        if (blocks.isBlocked(club.id(), actor.userId())) {                     // #1142 (AM-8)
+            throw new ForbiddenException("CLUB_BLOCKED", "You can't join " + club.name() + ".");
+        }
         if (removed(club.id(), actor.userId())) {
             throw new BusinessRuleException("INVITE_LINK_AFTER_REMOVAL",
                 "You were removed from this club, so an invite link can't bring you back. You can ask to join instead.");
@@ -186,10 +193,12 @@ public class InviteLinkService {
         return membership.id();
     }
 
-    /** Whether their latest membership of the club ended in a removal (#376: there's no ban, so this is the guard). */
+    /**
+     * Whether their latest membership of the club ended in a removal for moderation (CF-2): a plain removal lets an
+     * invite link bring them back like anyone. Blocks (#1142) are checked separately.
+     */
     private boolean removed(UUID clubId, UUID userId) {
-        return memberships.findStatusesLatestFirst(clubId, userId).stream().findFirst()
-            .map(status -> status == pt.vclubroom.membership.domain.MembershipStatus.REMOVED).orElse(false);
+        return memberships.removedLast(clubId, userId);                     // shared with JoinService (#1519)
     }
 
     /**

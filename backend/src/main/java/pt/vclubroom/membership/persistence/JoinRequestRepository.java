@@ -27,6 +27,9 @@ public interface JoinRequestRepository extends JpaRepository<JoinRequest, UUID> 
            """)
     Optional<JoinRequest> findPending(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
 
+    /** #1519: someone's latest request to a club, whatever became of it (the cooldown after a rejection). */
+    Optional<JoinRequest> findFirstByClubIdAndUserIdOrderByCreatedAtDesc(UUID clubId, UUID userId);
+
     /** A club's queue, oldest first (first come, first served). */
     List<JoinRequest> findByClubIdAndStatusOrderByCreatedAtAsc(UUID clubId, JoinRequestStatus status);
 

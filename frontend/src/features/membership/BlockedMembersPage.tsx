@@ -1,5 +1,5 @@
 import { BanIcon, LockIcon } from "lucide-react";
-import { formatRelative } from "@/shared/lib/dates";
+import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { useOutletContext } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -10,6 +10,9 @@ import { useUndoable } from "@/shared/ui/useUndoable";
 import { type BlockedMember, useBlockedMembers, useMyMembership, useUnblockMember } from "./api";
 import { can } from "./can";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
+
+/** "Carol" from Carol Silva. */
+const firstName = (name: string) => name.split(" ")[0];
 
 /**
  * Club settings › Blocked (MEMBER_REMOVE, #1185, U-160 A): who was removed and blocked, newest first, with Unblock.
@@ -41,8 +44,13 @@ export function BlockedMembersPage() {
 
   // WQ-2 (PT-1): Undo for 10 s, since blocking again needs the member menu, which they're no longer in
   const onUnblock = (person: BlockedMember) => undo.run(person.userId ?? "", {
+    action: `unblock ${person.displayName}`,
     message: `${person.displayName} can join again.`,
     commit: () => unblock.mutateAsync(person.userId ?? ""),
+    // CB-3: a page from before the blocker outranked me; the list reloads either way (useUnblockMember)
+    known: person.blockedBy?.name ? {
+      BLOCK_OUTRANKED: `${person.blockedBy.name} blocked them, so only ${firstName(person.blockedBy.name)} or someone with a higher role can unblock them.`,
+    } : undefined,
   });
   const shown = blocked.filter((person) => !undo.isHidden(person.userId ?? ""));
 
@@ -62,14 +70,22 @@ export function BlockedMembersPage() {
                 <div className="min-w-0 flex-1">
                   {/* PH-4: the name alone on line one; @login and when on line two */}
                   <p className="truncate text-sm font-medium">{person.displayName}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    @{person.login}{person.blockedAt && <> · Blocked {formatRelative(person.blockedAt)}</>}
+                  {/* CB-3: by whom, with their role; once the blocker left the club, just when */}
+                  <p className="text-xs text-muted-foreground">
+                    @{person.login}{person.blockedAt && <> · Blocked <time suppressHydrationWarning dateTime={person.blockedAt} title={formatDateTime(person.blockedAt)}>{formatRelative(person.blockedAt)}</time></>}
+                    {person.blockedBy?.name && <> by {person.blockedBy.name}{person.blockedBy.role && ` (${person.blockedBy.role})`}</>}
                   </p>
+                  {person.reason && <p className="text-xs break-words text-muted-foreground">Reason: <span dir="auto">{person.reason}</span></p>}
+                  {person.canUnblock === false && person.blockedBy?.name && (
+                    <p className="text-xs text-muted-foreground">{firstName(person.blockedBy.name)} or someone with a higher role can unblock them.</p>
+                  )}
                 </div>
-                <Button variant="outline" size="sm" aria-label={`Unblock ${person.displayName}`} className="pointer-coarse:min-h-11"
-                        onClick={() => onUnblock(person)}>
-                  Unblock
-                </Button>
+                {person.canUnblock !== false && (
+                  <Button variant="outline" size="sm" aria-label={`Unblock ${person.displayName}`} className="pointer-coarse:min-h-11"
+                          onClick={() => onUnblock(person)}>
+                    Unblock
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
