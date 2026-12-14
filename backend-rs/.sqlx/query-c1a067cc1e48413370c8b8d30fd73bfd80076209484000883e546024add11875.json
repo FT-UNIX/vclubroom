@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.settings (user_id, from_club_members) VALUES ($1, $2)\n         ON CONFLICT (user_id) DO UPDATE SET from_club_members = EXCLUDED.from_club_members",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1a067cc1e48413370c8b8d30fd73bfd80076209484000883e546024add11875"
+}

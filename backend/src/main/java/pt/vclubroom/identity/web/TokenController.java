@@ -26,7 +26,10 @@ class TokenController {
 
     private final AccessTokenService tokens;
 
-    TokenController(AccessTokenService tokens) {
+    private final pt.vclubroom.identity.application.IdentityConfirmation confirmation;
+
+    TokenController(AccessTokenService tokens, pt.vclubroom.identity.application.IdentityConfirmation confirmation) {
+        this.confirmation = confirmation;
         this.tokens = tokens;
     }
 
@@ -38,8 +41,12 @@ class TokenController {
     /** The response holds the token's value: the only time it is shown. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    CreatedToken create(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody CreateTokenRequest request) {
-        return tokens.create(me.userId(), request.name(), request.scopes(), request.expiresAt());
+    CreatedToken create(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody CreateTokenRequest request,
+                        jakarta.servlet.http.HttpServletRequest http) {
+        confirmation.requireFresh(IdentityConfirmationController.lastProof(http));                // #1188 (SD-2, DE-1)
+        CreatedToken created = tokens.create(me.userId(), request.name(), request.scopes(), request.expiresAt());
+        confirmation.tell(me.userId(), "TOKEN_CREATED", request.name());
+        return created;
     }
 
     @DeleteMapping("/{tokenId}")

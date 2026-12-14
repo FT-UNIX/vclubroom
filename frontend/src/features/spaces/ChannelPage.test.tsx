@@ -55,6 +55,22 @@ describe("ChannelPage", () => {
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
   });
 
+  it("keeps a chat's back link in its own header row, on a desktop too when the screen is short (PW-69, F437-4)", async () => {
+    backend();
+    renderChannel("/c/chess/s/general/lounge");
+    const back = await screen.findByRole("link", { name: "The club · Channels" });
+    expect(back.getAttribute("href")).toBe("/c/chess/channels");
+    expect(back.className).toContain("md:hidden");               // a tall desktop has the club's own rail
+    cleanup();
+    document.documentElement.dataset.short = "";                 // a landscape phone or a short window
+    try {
+      renderChannel("/c/chess/s/general/lounge");
+      expect((await screen.findByRole("link", { name: "The club · Channels" })).className).not.toContain("md:hidden");
+    } finally {
+      delete document.documentElement.dataset.short;
+    }
+  });
+
   it("opens an archived channel read-only, so links and notifications into it don't dead-end (E47-S03)", async () => {
     const old = { ...lounge, id: "c3", name: "Old lounge", slug: "old-lounge", archived: true, canWrite: false };
     vi.mocked(api.GET).mockImplementation(((path: string, init: { params: { query?: { includeArchived?: boolean } } }) => {

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT type, data, dedup_key FROM notification.notifications WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "type",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "data",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "data"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "dedup_key",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "dedup_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b1fcb99346be80b41c1807e7d9cfc93427fea33eae4f6135a5b9e887faf26f3a"
+}

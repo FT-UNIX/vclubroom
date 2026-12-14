@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { communityKeys as keys } from "./keys";
+import { withoutDraft, writeDraft } from "@/shared/chat/placeDrafts";
 
 export type Topic = components["schemas"]["TopicView"];
 export type AdminTopic = components["schemas"]["AdminTopicView"];
@@ -35,11 +36,8 @@ export function useCommunityPosts(topic: string, following = false) {
 export function useCommunityThread(postId: string) {
   return useQuery({
     queryKey: keys.thread(postId),
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/community/posts/{postId}", { params: { path: { postId } } });
-      if (error) throw new Error((error as { detail?: string }).detail ?? "This post doesn't exist any more.");
-      return data as CommunityThread;
-    },
+    // the client throws ApiError with the status, so the page can tell "isn't available" from a failed load (NX-3)
+    queryFn: async () => (await api.GET("/api/community/posts/{postId}", { params: { path: { postId } } })).data as CommunityThread,
     retry: false,
   });
 }
@@ -50,12 +48,16 @@ export type NewPost = { topicId?: string; body: string; mediaIds: string[]; repl
 export function usePublish() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (post: NewPost) => {
-      const { data, error } = await api.POST("/api/community/posts", { body: post });
+    mutationFn: async (variables: NewPost & { draft?: string }) => {
+      const { data, error } = await api.POST("/api/community/posts", { body: withoutDraft(variables) });
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't post.");
       return data as CommunityPost;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+    // FUB-1 (#1359 review): the draft it came from goes here, so leaving the page mid-send still clears it
+    onSuccess: (_post, { draft }) => {
+      if (draft) writeDraft(draft, "");
+      return queryClient.invalidateQueries({ queryKey: keys.all });
+    },
   });
 }
 

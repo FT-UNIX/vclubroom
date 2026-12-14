@@ -33,6 +33,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
     markRead(channel.id);
     return () => markRead(channel.id ?? "");
   }, [channel.id, viewingHistory, markRead]);
+  // load-state: the pinned strip is extra; the feed is guarded
   const { data: pinned = [] } = usePinnedPosts(viewingHistory ? "" : channel.id ?? "");
   const shownPinned = viewingHistory ? [] : pinned;
   const pinnedIds = new Set(shownPinned.map((post) => post.id));

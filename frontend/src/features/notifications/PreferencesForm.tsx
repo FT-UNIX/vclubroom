@@ -1,71 +1,44 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
+import { failedLoad } from "@/shared/ui/failedLoad";
 import {
   type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
 } from "./api";
+import { usePushDevices } from "./push";
+import { LABELS } from "./labels";
+import { toastError } from "@/shared/ui/toastError";
 
 type Type = NonNullable<Preference["type"]>;
 
+
 /**
- * What each type is about, in the words of the person receiving it. Types not listed read as their own name. Keyed by
- * name, so a label can land before its type does (GOAL_DUE_SOON comes with E36-S02).
+ * What each area is called and covers (E34-S05, U-09). Every group the server can send has one (a Record, so a new
+ * group fails the type check), and the page shows them in the server's order (#1328), each only when it has rows.
+ * Badges stay hidden (F407-1).
  */
-const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined> = {
-  CLUB_APPROVED: { label: "A club I asked for is approved" },
-  CLUB_REJECTED: { label: "A club I asked for is not approved" },
-  CLUB_ARCHIVED: { label: "A club I'm in is archived" },
-  CLUB_REVIVED: { label: "A club I was in is revived" },
-  CLUB_CREATION_SUBMITTED: { label: "Someone asks for a new club", adminOnly: true },
-  CLUB_REVIVAL_REQUESTED: { label: "Someone asks to revive a club", adminOnly: true },
-  JOIN_REQUEST_RECEIVED: { label: "Someone asks to join a club I approve requests for" },
-  JOIN_REQUEST_DECIDED: { label: "My request to join is answered" },
-  OWNERSHIP_INVITATION_RECEIVED: { label: "I'm invited to co-own a club" },
-  OWNERSHIP_CHANGED: { label: "I become, or stop being, an owner" },
-  NEW_POST: { label: "New posts in my clubs" },
-  NEW_COMMENT: { label: "Comments on my posts" },
-  NEW_REPLY: { label: "Replies to my comments" },
-  REPORT_RECEIVED: { label: "A report comes in for a club I moderate (or for admins)" },
-  REPORT_HANDLED: { label: "A report I made is dealt with" },
-  EVENT_SCHEDULED: { label: "New events in my clubs" },
-  EVENT_UPDATED: { label: "An event I answered changes" },
-  EVENT_CANCELLED: { label: "An event I answered is cancelled" },
-  EVENT_REMINDER: { label: "Reminders before events I'm going to" },
-  NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
-  DIRECT_MESSAGE_MENTION: { label: "Someone mentions me in a group conversation" },
-  GROUP_INVITED: { label: "Someone asks me back into a group conversation" },
-  GROUP_REMOVED: { label: "I'm removed from a group conversation" },
-  FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
-  FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
-  COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
-  COMMUNITY_RULES_UPDATED: { label: "The community rules change" },
-  PROFILE_PICTURE_REMOVED: { label: "An admin removes my profile picture" },
-  GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
-  SUPPORT_TICKET_RECEIVED: { label: "A ticket I sent is received" },
-  SUPPORT_TICKET_REPLIED: { label: "The team answers one of my tickets" },
-  SUPPORT_TICKET_UPDATED: { label: "One of my tickets changes status" },
-  SUPPORT_TICKET_CLOSED: { label: "One of my tickets is closed" },
-  ACCESS_TOKEN_EXPIRING: { label: "One of my tokens expires within a week" },
-  TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
+export const AREAS: Record<PreferenceGroup, { title: string; about: string; hidden?: boolean }> = {
+  CLUBS: { title: "Clubs", about: "Posts, replies, join requests, owners and club news" },
+  EVENTS: { title: "Events", about: "New events, changes, reminders" },
+  MESSAGES: { title: "Messages", about: "Direct and group messages, mentions" },
+  GOALS: { title: "Goals", about: "Things due" },
+  PEOPLE: { title: "People", about: "Community" },
+  BADGES: { title: "Badges", about: "Badges you earn", hidden: true },
+  MODERATION: { title: "Moderation", about: "Reports to review, and what happened to yours" },
+  ACCOUNT: { title: "Account", about: "Help & feedback requests, tokens, security" },
+  ADMIN: { title: "Admin", about: "Clubs to approve, revivals, two-factor lockouts" },
 };
 
-/** The six areas (E34-S05, U-09), in the order the page shows them, with what each covers. */
-const AREAS: { group: PreferenceGroup; title: string; about: string }[] = [
-  { group: "CLUBS", title: "Clubs", about: "Posts, replies, join requests, reports" },
-  { group: "EVENTS", title: "Events", about: "New events, changes, reminders" },
-  { group: "MESSAGES", title: "Messages", about: "Direct messages" },
-  { group: "GOALS", title: "Goals", about: "Reminders and finished goals" },
-  { group: "PEOPLE", title: "People", about: "Friends and the community" },
-  { group: "ACCOUNT", title: "Account", about: "Support tickets, tokens, security" },
-];
-
 /** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
+// N-1: a table cell from 480 px; below it, a 44 px row with the switch and its visible name
+const CELL = "text-center max-[480px]:flex max-[480px]:min-h-11 max-[480px]:items-center max-[480px]:gap-2 max-[480px]:text-left";
+const CELL_LABEL = "text-sm min-[480px]:hidden";
+
 function areaOf(p: Preference): PreferenceGroup {
   if (p.group) return p.group;
   const t = p.type ?? "";
@@ -73,7 +46,7 @@ function areaOf(p: Preference): PreferenceGroup {
   if (t.startsWith("GOAL_")) return "GOALS";
   if (t === "NEW_DIRECT_MESSAGE" || t === "DIRECT_MESSAGE_MENTION" || t === "GROUP_INVITED" || t === "GROUP_REMOVED") return "MESSAGES";
   if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
-  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
+  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_") || t.startsWith("ADMIN_RIGHTS_")) return "ACCOUNT";
   return "CLUBS";
 }
 
@@ -81,19 +54,31 @@ const labelOf = (type: Type) => LABELS[type]?.label
   ?? type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
 
 function defaults(p: Preference): string {
-  if (p.defaultInApp && p.defaultEmail) return "Default: in-app and email";
-  if (p.defaultInApp) return "Default: in-app only";
-  return p.defaultEmail ? "Default: email only" : "Default: off";
+  const on = [p.defaultInApp && "in-app", p.defaultEmail && "email", p.pushable && p.defaultPush && "push"].filter(Boolean) as string[];
+  if (on.length === 0) return "Default: off";
+  if (on.length === 1) return `Default: ${on[0]} only`;
+  return `Default: ${on.slice(0, -1).join(", ")} and ${on.at(-1)}`;
 }
 
-const isDefault = (p: Preference) => p.inApp === p.defaultInApp && p.email === p.defaultEmail;
+const isDefault = (p: Preference) => p.inApp === p.defaultInApp && p.email === p.defaultEmail && (!p.pushable || !!p.push === !!p.defaultPush);
 
-type Channel = "inApp" | "email";
+type Channel = "inApp" | "email" | "push";
+const CHANNELS: { channel: Channel; name: string }[] = [
+  { channel: "inApp", name: "In app" }, { channel: "email", name: "Email" }, { channel: "push", name: "Push" },
+];
 
-/** All on, all off, or some of each, for one channel of an area. */
-function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" {
-  const on = rows.filter((p) => p[channel]).length;
-  return on === rows.length ? "on" : on === 0 ? "off" : "some";
+/** All on, all off, or some of each, for one channel of an area (push counts only the types that can push). */
+function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" | "none" {
+  const counted = channel === "push" ? rows.filter((p) => p.pushable) : rows;
+  if (counted.length === 0) return "none";
+  const on = counted.filter((p) => p[channel]).length;
+  return on === counted.length ? "on" : on === 0 ? "off" : "some";
+}
+
+/** One type's choices, with some changed; push only for a type that can push (an older server leaves it as it was). */
+function choice(p: Preference, change: Partial<Record<Channel, boolean>>): PreferenceChoice {
+  const { push, ...rest } = { inApp: !!p.inApp, email: !!p.email, push: !!p.push, ...change };
+  return { type: p.type!, ...rest, ...(p.pushable ? { push } : {}) };
 }
 
 /**
@@ -102,25 +87,41 @@ function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" {
  */
 export function PreferencesForm() {
   const { data: me } = useMe();
-  const { data: preferences } = usePreferences();
+  const preferencesQuery = usePreferences();
+  const preferences = preferencesQuery.data;
   const save = useSavePreferences();
   const saveGroup = useSavePreferenceGroup();
   const [open, setOpen] = useState<ReadonlySet<PreferenceGroup>>(new Set());
+  const [saved, setSaved] = useState("");
+  const { data: devices } = usePushDevices();
+  const pushOnSomewhere = (devices?.length ?? 0) > 0;
 
+  // PT-18, #1137: a failed load says so, with Try again, before any spinner or empty state
+  const failed = failedLoad([preferencesQuery], "your notification settings");
+  if (failed) return failed;
   if (!preferences) return <Skeleton className="h-64 w-full" />;
   const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
-  const onError = (error: Error) => toast.error(error.message);
+  // PU-4: a polite "Saved." after each switch; a failure says so, in our words (#452; the switch has rolled back by then)
+  const onError = (error: Error) => { setSaved(""); toastError(error, "save your preferences"); };
+  const onSuccess = () => setSaved((now) => (now === "Saved." ? "Saved. " : "Saved."));   // changes, so it's read again
 
   function choose(choices: PreferenceChoice[]) {
-    save.mutate(choices, { onError });
+    save.mutate(choices, { onError, onSuccess });
   }
 
   return (
     <div className="space-y-4">
-      {AREAS.map(({ group, title, about }) => {
+      <p role="status" className="sr-only">{saved}</p>
+      {/* SM-6 (N-2): what no switch here turns off */}
+      <p className="text-sm text-muted-foreground">
+        Security notifications always reach you in Clubroom and by email: new logins, password and two-factor changes, changes to how you log in, changes an admin makes to your account, and invitations to co-own a club.
+      </p>
+      {[...new Set(visible.map(areaOf))].map((group) => {
+        const area = AREAS[group];
+        if (!area || area.hidden) return null;
+        const { title, about } = area;
         const rows = visible.filter((p) => areaOf(p) === group);
-        if (rows.length === 0) return null;
         const expanded = open.has(group);
         const listId = `kinds-${group.toLowerCase()}`;
         return (
@@ -131,15 +132,16 @@ export function PreferencesForm() {
                 <p className="text-sm text-muted-foreground">{about}</p>
               </div>
               <div className="flex gap-4">
-                {(["inApp", "email"] as const).map((channel) => {
+                {CHANNELS.map(({ channel, name }) => {
                   const state = stateOf(rows, channel);
-                  const name = channel === "inApp" ? "In app" : "Email";
+                  if (state === "none") return null;
                   return (
                     <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
                       <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
-                              checked={state === "on"} disabled={saveGroup.isPending}
-                              onCheckedChange={() => saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
-                      <span>{name}{state === "some" && <span className="block font-mono text-[11px] font-normal text-muted-foreground">some</span>}</span>
+                              // DZ-3 (FC2-5): aria-disabled while saving, so focus stays; presses wait for the answer
+                              checked={state === "on"} aria-disabled={saveGroup.isPending || undefined}
+                              onCheckedChange={() => !saveGroup.isPending && saveGroup.mutate({ group, [channel]: state !== "on" }, { onError, onSuccess })} />
+                      <span>{name}{state === "some" && <span className="block text-xs font-normal text-muted-foreground">some</span>}</span>
                     </label>
                   );
                 })}
@@ -156,44 +158,65 @@ export function PreferencesForm() {
               Fine-tune each kind ({rows.length})
             </button>
             {expanded && (
-              <table id={listId} className="mt-2 w-full text-sm">
+              <>
+              {/* N-1: below 480 px each kind is a block, its label first, then three labelled 44 px switches; a table from 480 px */}
+              <table id={listId} className="mt-2 w-full text-sm max-[480px]:block">
                 <caption className="sr-only">{title}: each kind</caption>
-                <thead className="text-xs text-muted-foreground">
+                <thead className="text-xs text-muted-foreground max-[480px]:hidden">
                 <tr>
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
                   <th scope="col" className="w-16 font-normal">In app</th>
                   <th scope="col" className="w-16 font-normal">Email</th>
+                  <th scope="col" className="w-16 font-normal">Push</th>
                 </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody className="divide-y max-[480px]:block">
                 {rows.map((p) => {
                   const type = p.type!;
                   const label = labelOf(type);
                   return (
-                    <tr key={type}>
-                      <th scope="row" className="py-2 pr-2 text-left font-normal">
+                    <tr key={type} className="max-[480px]:grid max-[480px]:grid-cols-3 max-[480px]:gap-x-2 max-[480px]:py-2">
+                      <th scope="row" className="py-2 pr-2 text-left font-normal max-[480px]:col-span-3 max-[480px]:block max-[480px]:pt-0">
                         <span className="flex flex-wrap items-center gap-2">{label}{!isDefault(p) && <Badge variant="secondary">Changed</Badge>}</span>
                         <span className="block text-xs text-muted-foreground">{defaults(p)}</span>
                       </th>
-                      <td className="text-center">
+                      <td className={CELL}>
                         <Switch aria-label={`${label}: in-app`} checked={!!p.inApp}
-                                onCheckedChange={(on) => choose([{ type, inApp: on, email: !!p.email }])} />
+                                onCheckedChange={(on) => choose([choice(p, { inApp: on })])} />
+                        <span aria-hidden="true" className={CELL_LABEL}>In app</span>
                       </td>
-                      <td className="text-center">
+                      <td className={CELL}>
                         <Switch aria-label={`${label}: email`} checked={!!p.email}
-                                onCheckedChange={(on) => choose([{ type, inApp: !!p.inApp, email: on }])} />
+                                onCheckedChange={(on) => choose([choice(p, { email: on })])} />
+                        <span aria-hidden="true" className={CELL_LABEL}>Email</span>
+                      </td>
+                      <td className={CELL}>
+                        {/* PU-3: a few types are email only, never pushed */}
+                        {p.pushable
+                          ? <>
+                              <Switch aria-label={`${label}: push`} checked={!!p.push} onCheckedChange={(on) => choose([choice(p, { push: on })])} />
+                              <span aria-hidden="true" className={CELL_LABEL}>Push</span>
+                            </>
+                          : <span className="text-xs text-muted-foreground"><span className="min-[480px]:hidden">Push: </span><span>Email only</span></span>}
                       </td>
                     </tr>
                   );
                 })}
                 </tbody>
               </table>
+              {/* NP-2: one line under the table, not an 11 px note in the Push header (TO REVIEW: the first sentence) */}
+              {!pushOnSomewhere && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Push applies once a device has push on. <a href="#this-device" className="text-link underline underline-offset-4">Turn on push on this device</a>
+                </p>
+              )}
+              </>
             )}
           </section>
         );
       })}
       <Button variant="outline" size="sm" disabled={changed.length === 0 || save.isPending}
-              onClick={() => choose(changed.map((p) => ({ type: p.type!, inApp: !!p.defaultInApp, email: !!p.defaultEmail })))}>
+              onClick={() => choose(changed.map((p) => choice(p, { inApp: !!p.defaultInApp, email: !!p.defaultEmail, push: !!p.defaultPush })))}>
         Restore the defaults
       </Button>
     </div>

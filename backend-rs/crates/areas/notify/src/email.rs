@@ -109,6 +109,12 @@ struct Due {
     attempts: i32,
 }
 
+/// #1543: a link written after our address must be one of our paths: "/…", never "//host…" (which would read as
+/// another site) or anything else.
+fn ours(link: Option<&String>) -> Option<&String> {
+    link.filter(|l| l.starts_with('/') && !l.starts_with("//"))
+}
+
 /// The email for a row, as Java writes it. A security email (one nobody can turn off) doesn't offer to choose which
 /// emails come, and has no `List-Unsubscribe`; it says where to tell us instead (#1019).
 fn compose(due: &Due, to: &str, links: &Links) -> Email {
@@ -125,7 +131,8 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         text.push_str(body);
         text.push_str("\n\n");
     }
-    if let Some(link) = &due.link {
+    // #1543: only a path of ours ("/…", never "//host…") is written after our address
+    if let Some(link) = ours(due.link.as_ref()) {
         text.push_str(if support { "Your request: " } else { "Open: " });
         text.push_str(&links.public_url);
         text.push_str(link);
@@ -142,7 +149,7 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
         if support {
             // #1352 (RC-1, help-requests): one whole sentence, and the page to answer on.
             text.push_str("--\nReplies to this email aren't read.");
-            if let Some(link) = &due.link {
+            if let Some(link) = ours(due.link.as_ref()) {
                 text.push_str(" Answer on the request page: ");
                 text.push_str(&links.public_url);
                 text.push_str(link);
@@ -159,7 +166,16 @@ fn compose(due: &Due, to: &str, links: &Links) -> Email {
     Email {
         to: to.to_owned(),
         sender: if support { Sender::Support } else { Sender::Default },
-        subject: format!("{} {}", if support { "[Clubroom Support]" } else { "[Clubroom]" }, due.title),
+        // #1142: a club removal's subject is its title without the full stop.
+        subject: format!(
+            "{} {}",
+            if support { "[Clubroom Support]" } else { "[Clubroom]" },
+            if due.kind == Some(Type::ClubMembershipRemoved) {
+                due.title.trim_end_matches('.')
+            } else {
+                due.title.as_str()
+            }
+        ),
         text,
         unsubscribe: (!locked).then(|| links.settings()),
     }
@@ -173,7 +189,7 @@ fn compose_admin(due: &Due, to: &str, links: &Links) -> Email {
         text.push_str("\n\n");
     }
     text.push_str("Logging in with a password still works for people who set one.\n\n");
-    if let Some(link) = &due.link {
+    if let Some(link) = ours(due.link.as_ref()) {
         text.push_str("Check the 42 app: ");
         text.push_str(&links.public_url);
         text.push_str(link);
@@ -282,7 +298,9 @@ async fn mark(
         Outcome::Sent => {
             sqlx::query!(
                 "UPDATE notification.notifications
-                 SET email_sent_at = $2, email_last_error = NULL, email_claimed_until = NULL WHERE id = $1",
+                 SET email_sent_at = $2, email_last_error = NULL, email_claimed_until = NULL,
+                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
+                 WHERE id = $1",
                 due.id,
                 now
             )
@@ -293,7 +311,8 @@ async fn mark(
         Outcome::Refused(reason) if !guard => {
             sqlx::query!(
                 "UPDATE notification.notifications
-                 SET email_requested = false, email_refused_at = $2, email_last_error = $3, email_claimed_until = NULL
+                 SET email_requested = false, email_refused_at = $2, email_last_error = $3, email_claimed_until = NULL,
+                     link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
                  WHERE id = $1",
                 due.id,
                 now,
@@ -310,14 +329,16 @@ async fn mark(
             sqlx::query!(
                 "UPDATE notification.notifications
                  SET email_attempts = $2, email_failed_at = $3, email_last_error = $4, email_next_attempt_at = $5,
-                     email_refused_at = coalesce($6, email_refused_at), email_claimed_until = NULL
+                     email_refused_at = coalesce($6, email_refused_at), email_claimed_until = NULL,
+                     link = CASE WHEN $7 AND type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
                  WHERE id = $1",
                 due.id,
                 failed,
                 now,
                 reason,
                 now + wait_after(failed),
-                refused
+                refused,
+                failed >= MAX_ATTEMPTS // the last try: a secret link is cleared now, as on success
             )
             .execute(pool)
             .await?;
@@ -329,7 +350,9 @@ async fn mark(
 
 async fn stop(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE notification.notifications SET email_requested = false, email_claimed_until = NULL WHERE id = $1",
+        "UPDATE notification.notifications SET email_requested = false, email_claimed_until = NULL,
+             link = CASE WHEN type IN ('PASSWORD_RESET_LINK', 'SIGN_IN_LINK') THEN NULL ELSE link END
+         WHERE id = $1",
         id
     )
     .execute(pool)
@@ -445,6 +468,16 @@ mod tests {
         );
     }
 
+    /// #1543: only our own paths follow our address; anything else is left out of the email.
+    #[test]
+    fn only_our_paths_are_linked() {
+        let links = Links { public_url: "https://club.example".into() };
+        let text = |link: &str| compose(&due(Type::NewPost, Some("Hi"), Some(link)), "a@x.org", &links).text;
+        assert!(text("/posts/1").contains("Open: https://club.example/posts/1"));
+        assert!(!text("//evil.example/x").contains("Open:"));
+        assert!(!text("https://evil.example").contains("Open:"));
+    }
+
     #[test]
     fn waits_add_up_to_about_two_hours() {
         assert_eq!(wait_after(1), time::Duration::minutes(1));
@@ -527,6 +560,28 @@ mod tests {
             let email = compose(&due(kind, None, None), "a@x.org", &links);
             assert_eq!(email.unsubscribe, None, "{kind:?}");
             assert!(!email.text.contains("Choose which emails"), "{kind:?}");
+        }
+    }
+
+    /// #1543: the SQL above clears links of the secret-carrying types by name; each list is `Type::carries_secret()`.
+    #[test]
+    fn the_queries_clear_exactly_the_secret_types() {
+        let want: std::collections::BTreeSet<String> =
+            Type::ALL.iter().filter(|t| t.carries_secret()).map(|t| t.name()).collect();
+        let source = include_str!("email.rs");
+        let needle = ["type IN", " ("].concat();
+        let lists: Vec<&str> = source
+            .match_indices(&needle)
+            .map(|(at, found)| {
+                let rest = &source[at + found.len()..];
+                &rest[..rest.find(')').unwrap_or(0)]
+            })
+            .collect();
+        assert_eq!(lists.len(), 4, "every query that clears a link");
+        for list in lists {
+            let got: std::collections::BTreeSet<String> =
+                list.split(',').map(|n| n.trim().trim_matches('\'').to_owned()).collect();
+            assert_eq!(got, want, "{list}");
         }
     }
 }

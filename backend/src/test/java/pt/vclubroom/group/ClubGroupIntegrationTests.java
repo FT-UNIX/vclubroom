@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -133,7 +134,9 @@ class ClubGroupIntegrationTests {
         mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(bob, false)))
             .andExpect(jsonPath("$[0].name").value("Board"))
             .andExpect(jsonPath("$[0].slug").value("board"))
-            .andExpect(jsonPath("$[0].memberCount").value(1));
+            .andExpect(jsonPath("$[0].memberCount").value(1))
+            .andExpect(jsonPath("$[0].mine").value(false));                                  // #1367 (R2C-21)
+        mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(ada, false))).andExpect(jsonPath("$[0].mine").value(true));
         mvc.perform(get("/api/clubs/{id}/groups/{g}/members", clubId, board).with(user(bob, false)))
             .andExpect(jsonPath("$[*].user.displayName", contains("Ada Lopes")));
         mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(UUID.randomUUID(), false)))
@@ -167,5 +170,115 @@ class ClubGroupIntegrationTests {
             "select cardinality(read_group_ids) + cardinality(write_group_ids) from space.spaces where id = ?", Integer.class, boardRoom)).isZero());
         visibleSpaces(bob).andExpect(jsonPath("$[*].name", not(hasItem("Board room"))));                    // fails closed
         visibleSpaces(founder).andExpect(jsonPath("$[*].name", hasItem("Board room")));                     // owners see every space
+    }
+
+    /** A role with these permissions, given to {@code who}. */
+    private void give(UUID who, String... permissions) throws Exception {
+        String list = String.join("\",\"", permissions);
+        String role = JsonPath.read(send(post("/api/clubs/{id}/roles", clubId), founder,
+            "{\"name\":\"Role " + TestRequests.suffix() + "\",\"permissions\":[\"" + list + "\"]}").andReturn().getResponse().getContentAsString(), "$.id");
+        send(put("/api/clubs/{id}/members/{userId}/roles", clubId, who), founder, "{\"roleIds\":[\"" + role + "\"]}")
+            .andExpect(status().is2xxSuccessful());
+    }
+
+    /**
+     * #1519: GROUP_MANAGE doesn't open a private space: who isn't let in by it already can't add anyone (themselves
+     * included) to the group behind it, take anyone out or delete it; SPACE_MANAGE, or reading it already, can. Taking
+     * someone out also needs every permission they hold (BR-14b).
+     */
+    @Test
+    void groupManagersCantOpenASpaceTheyDontSee() throws Exception {
+        String board = createGroup("Board");
+        String open = createGroup("Helpers");
+        AccessRule boardOnly = AccessRule.groups(List.of(UUID.fromString(board)));
+        spaces.save(Space.create(clubId, "Board room", null, 1, boardOnly, boardOnly, Instant.now()));
+        give(ada, "GROUP_MANAGE");
+
+        for (var attempt : List.of(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, ada),
+                                   put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, bob),
+                                   delete("/api/clubs/{id}/groups/{g}", clubId, board))) {
+            send(attempt, ada, "").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GROUP_GIVES_MORE_THAN_YOU_HAVE"))
+                .andExpect(jsonPath("$.detail").value("Board opens spaces you can't see, so only an owner or someone who can see every space it opens can change it."));
+        }
+        visibleSpaces(ada).andExpect(jsonPath("$[*].name", not(hasItem("Board room"))));
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, open, bob), ada, "").andExpect(status().isNoContent());   // names no space
+        mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(ada, false)))                       // the page shows it read only
+            .andExpect(jsonPath("$[?(@.name == 'Board')].canEdit", contains(false)))
+            .andExpect(jsonPath("$[?(@.name == 'Helpers')].canEdit", contains(true)));
+        mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(bob, false)))
+            .andExpect(jsonPath("$[*].canEdit", everyItem(org.hamcrest.Matchers.is(false))));
+
+        // In the group (so reading the room), she manages it like anyone who sees it
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, ada), founder, "").andExpect(status().isNoContent());
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, bob), ada, "").andExpect(status().isNoContent());
+        // ...but not over someone holding more than she does
+        give(bob, "GROUP_MANAGE", "MEMBER_REMOVE");
+        send(delete("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, bob), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"));
+        send(delete("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, bob), founder, "").andExpect(status().isNoContent());
+
+        // Managing spaces doesn't open it either (only reading it, or SPACE_ACCESS_ALL)
+        UUID carla = person("Carla Space");
+        send(post("/api/clubs/{id}/join", clubId), carla, "{}").andExpect(status().isCreated());
+        give(carla, "GROUP_MANAGE", "SPACE_MANAGE");
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, carla), carla, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("GROUP_GIVES_MORE_THAN_YOU_HAVE"));
+        UUID dan = person("Dan All");
+        send(post("/api/clubs/{id}/join", clubId), dan, "{}").andExpect(status().isCreated());
+        give(dan, "GROUP_MANAGE", "SPACE_ACCESS_ALL");
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, bob), dan, "").andExpect(status().isNoContent());
+    }
+
+    /**
+     * #1519: an archived space (or club) doesn't lock its owner out of the group its rules name: who may change a
+     * group is judged on the rules, not on whether the space still takes writing.
+     */
+    @Test
+    void archivingDoesntLockTheOwnerOutOfTheirGroups() throws Exception {
+        String board = createGroup("Board");
+        AccessRule boardOnly = AccessRule.groups(List.of(UUID.fromString(board)));
+        Space room = Space.create(clubId, "Old board room " + TestRequests.suffix(), null, 1, AccessRule.clubMembers(), boardOnly, Instant.now());
+        room.archive(Instant.now());
+        spaces.save(room);
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, ada), founder, "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/clubs/{id}/groups", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$[?(@.name == 'Board')].canEdit", contains(true)));
+        jdbc.update("update club.clubs set status = 'ARCHIVED' where id = ?", clubId);
+        assertThat(grants.holdsWhatItGives(clubId, UUID.fromString(board), new pt.vclubroom.shared.security.Actor(founder, false))).isTrue();
+        assertThat(grants.holdsWhatItGives(clubId, UUID.fromString(board), new pt.vclubroom.shared.security.Actor(ada, false))).isTrue();
+    }
+
+    @Autowired
+    pt.vclubroom.group.api.GroupGrants grants;
+
+    /**
+     * #1519: SPACE_MANAGE doesn't open a group-only space either. A manager outside it can't change its rule, rename,
+     * move or archive it, nor its channels; once in the group, they can.
+     */
+    @Test
+    void spaceManagersCantOpenASpaceTheyDontSee() throws Exception {
+        String board = createGroup("Board");
+        AccessRule boardOnly = AccessRule.groups(List.of(UUID.fromString(board)));
+        Space room = Space.create(clubId, "Board room " + TestRequests.suffix(), null, 1, boardOnly, boardOnly, Instant.now());
+        UUID channel = room.addChannel(pt.vclubroom.space.api.ChannelType.FORUM, "minutes", Instant.now()).id();
+        UUID space = spaces.save(room).id();
+        give(ada, "SPACE_MANAGE");
+
+        String everyone = "{\"readRule\":{\"level\":\"CLUB_MEMBERS\",\"groupIds\":[]},\"writeRule\":{\"level\":\"CLUB_MEMBERS\",\"groupIds\":[]}}";
+        for (var attempt : List.of(patch("/api/spaces/{id}", space).content(everyone),
+                                   patch("/api/spaces/{id}", space).content("{\"name\":\"Ours now\"}"),
+                                   patch("/api/spaces/{id}", space).content("{\"position\":0}"),
+                                   post("/api/spaces/{id}/archive", space).content("{}"),
+                                   post("/api/spaces/{id}/channels", space).content("{\"type\":\"CHAT\",\"name\":\"backdoor\"}"),
+                                   patch("/api/channels/{id}", channel).content("{\"name\":\"renamed\"}"),
+                                   patch("/api/channels/{id}", channel).content("{\"position\":0}"),
+                                   post("/api/channels/{id}/archive", channel).content("{}"))) {
+            mvc.perform(attempt.with(user(ada, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SPACE_READ_DENIED"));
+        }
+        visibleSpaces(ada).andExpect(jsonPath("$[*].name", not(hasItem(room.name()))));
+
+        send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, ada), founder, "").andExpect(status().isNoContent());
+        send(patch("/api/channels/{id}", channel), ada, "{\"name\":\"notes\"}").andExpect(status().isNoContent());
     }
 }

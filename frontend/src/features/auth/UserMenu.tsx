@@ -9,7 +9,7 @@ const load = () => import("./UserMenuContent");
 const Menu = lazy(() => load().then((m) => ({ default: m.UserMenuContent })));
 
 /** The avatar's look, shared with the menu's own trigger (UserMenuContent.tsx). */
-export const ACCOUNT_TRIGGER_CLASS = `rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${HIT_AREA_44}`;
+export const ACCOUNT_TRIGGER_CLASS = `rounded-full outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring ${HIT_AREA_44}`;
 
 /** The avatar with its presence badge (E44-S01): the badges belong to the avatar, inside this span, not the 44 px box. */
 export function AccountAvatar({ me }: { me: Me }) {
@@ -29,7 +29,7 @@ export function UserMenu({ me }: { me: Me }) {
       load={load}
       menu={<Menu me={me} defaultOpen />}
       trigger={(props) => (
-        <button {...props} aria-label={`Account menu, ${presence.label}`} className={ACCOUNT_TRIGGER_CLASS}>
+        <button {...props} data-account-menu="" aria-label={`Account menu, ${presence.label}`} className={ACCOUNT_TRIGGER_CLASS}>
           <AccountAvatar me={me} />
         </button>
       )}

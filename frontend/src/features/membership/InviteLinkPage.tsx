@@ -1,8 +1,9 @@
 import { CopyIcon, LinkIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { rememberReturnTo, useMe } from "@/features/auth";
 import { ApiError } from "@/shared/api/errors";
+import { arriveThenSay } from "@/shared/lib/arriveThenSay";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { Link, useNavigate, useParams } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -12,6 +13,12 @@ import { Duck } from "@/shared/ui/Duck";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useInviteLinkPreview, useJoinThroughInviteLink, usePublicInvite } from "./api";
+import { joinedLine } from "./JoinButton";
+import { copyText } from "@/shared/lib/copyText";
+
+/** A link's states that no longer let anyone in, and the join errors that mean the same (G-2). */
+const DEAD = ["EXPIRED", "USED_UP", "REVOKED"];
+const DEAD_CODES = ["INVITE_LINK_EXPIRED", "INVITE_LINK_REVOKED", "INVITE_LINK_USED_UP", "INVITE_LINK_NOT_FOUND"];
 
 type ShownClub = { name: string; slug?: string; pictureUrl?: string | null; tagline?: string | null; memberCount?: number | null };
 
@@ -24,15 +31,18 @@ type ShownClub = { name: string; slug?: string; pictureUrl?: string | null; tagl
 export function InviteLinkPage() {
   const { token = "" } = useParams();
   const { data: me, isPending } = useMe();
-  usePageTitle("Invite");
   if (isPending) return <FullPageSpinner />;
+  // G-6: each view names the tab itself ("Join Robot Lab", or "Invite link" for a dead or failed link); a title set
+  // here would win over theirs, since a parent's effect runs after its children's.
   return me ? <MemberInvite token={token} /> : <VisitorInvite token={token} />;
 }
 
 function VisitorInvite({ token }: { token: string }) {
-  const { data: invite, isPending, isError } = usePublicInvite(token, true);
+  const { data: invite, isPending, isError, refetch, isRefetching } = usePublicInvite(token, true);
+  const dead = !isPending && !isError && (invite.state === "UNAVAILABLE" || !invite.club);
+  usePageTitle(isPending || isError || dead || !invite.club ? "Invite link" : `Join ${invite.club.name}`);
   if (isPending) return <FullPageSpinner />;
-  if (isError) return <CouldNotOpen />;
+  if (isError) return <CouldNotOpen onRetry={() => void refetch()} retrying={isRefetching} />;
   if (invite.state === "UNAVAILABLE" || !invite.club) return <DeadLink />;
   const club = invite.club;
   const logIn = () => {
@@ -58,16 +68,21 @@ function VisitorInvite({ token }: { token: string }) {
 }
 
 function MemberInvite({ token }: { token: string }) {
-  const { data: invite, isPending, error } = useInviteLinkPreview(token);
+  const { data: invite, isPending, error, refetch, isRefetching } = useInviteLinkPreview(token);
   const join = useJoinThroughInviteLink(token);
   const navigate = useNavigate();
+  const [diedMeanwhile, setDiedMeanwhile] = useState(false);     // G-2: the link stopped working while the page was open
+  const [joinFailed, setJoinFailed] = useState(false);
+  const state = invite?.state ?? "ACTIVE";
+  // G-1: a member is told they're in whatever the link's state, so an old pinned link never reads as "dead" to them
+  const dead = diedMeanwhile || (!invite?.alreadyMember && DEAD.includes(state)) || !invite?.clubName;
+  usePageTitle(isPending || error || dead ? "Invite link" : `Join ${invite?.clubName}`);
   if (isPending) return <FullPageSpinner />;
   if (error || !invite) {
     if (error instanceof ApiError && error.status === 404) return <DeadLink />;
-    return <CouldNotOpen />;
+    return <CouldNotOpen onRetry={() => void refetch()} retrying={isRefetching} />;
   }
-  const state = invite.state ?? "ACTIVE";
-  if (["EXPIRED", "USED_UP", "REVOKED"].includes(state) || !invite.clubName) return <DeadLink />;
+  if (dead || !invite.clubName) return <DeadLink />;
   const club: ShownClub = { name: invite.clubName, slug: invite.clubSlug, pictureUrl: invite.pictureUrl, tagline: invite.tagline, memberCount: invite.memberCount };
   const clubPage = `/c/${invite.clubSlug}`;
   return (
@@ -79,19 +94,34 @@ function MemberInvite({ token }: { token: string }) {
         </>
       ) : state === "PENDING" ? <p>{club.name} opens soon. We'll let you in when it's approved.</p>
         : state === "ARCHIVED" ? <Archived club={club} />
-        : state === "BLOCKED" ? <p>You can't join {club.name}.</p>
+        : state === "BLOCKED" ? <><p>You can't join {club.name}.</p><BrowseClubs /></>          // G-5: a way on
         : state === "REMOVED" ? (
           <>
             <p>You were removed from this club, so an invite link can't bring you back. You can ask to join from its page.</p>
-            <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See {club.name}</Link>
+            {/* G-4: only with an address, as Archived does */}
+            {club.slug && <Link to={`/clubs/${club.slug}/about`} className={buttonVariants({ variant: "outline", className: "w-full" })}>See {club.name}</Link>}
           </>
         )
-        : state !== "ACTIVE" ? <p>This club isn't accepting members right now.</p>
+        : state !== "ACTIVE" ? <><p>This club isn't accepting members right now.</p><BrowseClubs /></>
         : (
-          <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => join.mutate(undefined, {
-            onSuccess: (joined) => { toast.success(`Welcome to ${club.name}!`); navigate(joined?.landingPath || clubPage, { replace: true }); },
-            onError: (e) => toast.error(e.message),
-          })}>Join {club.name}</Button>
+          <>
+            <Button size="lg" className="w-full" disabled={join.isPending || join.isSuccess} onClick={() => {
+              setJoinFailed(false);
+              join.mutate(undefined, {
+                // AX-8: on the club's page first, then "Joined Go Club." once its name is there to land on (F388-3)
+                onSuccess: (joined) => { navigate(joined?.landingPath || clubPage, { replace: true }); arriveThenSay(() => toast.success(joinedLine(club.name ?? ""))); },
+                // G-2: never the server's words. A link that died meanwhile shows the dead-link page; already a member
+                // is a success; anything else says so under the button, which stays
+                onError: (e) => {
+                  const code = e instanceof ApiError ? e.code ?? "" : "";
+                  if (DEAD_CODES.includes(code)) setDiedMeanwhile(true);
+                  else if (code === "ALREADY_MEMBER") navigate(clubPage, { replace: true });
+                  else setJoinFailed(true);
+                },
+              });
+            }}>{join.isPending ? "Joining…" : `Join ${club.name}`}</Button>
+            {joinFailed && <p role="alert" className="text-destructive-ink">Couldn't join. Try again.</p>}
+          </>
         )}
     </InviteCard>
   );
@@ -134,8 +164,18 @@ function DeadLink() {
   );
 }
 
-function CouldNotOpen() {
-  return <EmptyState icon={LinkIcon} title="Couldn't open this invite link" description="Try again." />;
+/** PM2-2 (PT-18): a failed load says so, with a Try again that loads it again. */
+function CouldNotOpen({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+  return (
+    <EmptyState icon={LinkIcon} title="Couldn't open this invite link"
+                action={<Button variant="outline" aria-disabled={retrying || undefined} onClick={() => { if (!retrying) onRetry(); }}>
+                  {retrying ? "Trying again…" : "Try again"}
+                </Button>} />
+  );
+}
+
+function BrowseClubs() {
+  return <Link to="/clubs" className={buttonVariants({ variant: "outline", className: "w-full" })}>Browse clubs</Link>;
 }
 
 /** R8B-3: Discord's and other apps' own browsers on an iPhone lose the login; Safari keeps it. */
@@ -144,8 +184,7 @@ function isIPhone(): boolean {
 }
 
 function OpenInSafari() {
-  const copy = () => navigator.clipboard.writeText(window.location.href)
-    .then(() => toast.success("Link copied."), () => toast.error("Couldn't copy the link."));
+  const copy = () => copyText(window.location.href, "Link");
   return (
     <div className="space-y-2 rounded-lg bg-muted p-3">
       <p>Opened this from Discord or another app? To stay logged in, open it in Safari: tap the compass at the bottom right.</p>

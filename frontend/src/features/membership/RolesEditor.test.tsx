@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { RolesEditor } from "./RolesEditor";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
@@ -20,9 +21,9 @@ const roles = [
   { id: "r2", name: "Member", color: "#64748b", system: true, owner: false, permissions: [], memberCount: 5 },
 ];
 
-function renderEditor(permissions: string[]) {
+function renderEditor(permissions: string[], list: object[] = roles) {
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
-    data: path === "/api/permissions" ? catalogue : path === "/api/clubs/{clubId}/roles" ? roles
+    data: path === "/api/permissions" ? catalogue : path === "/api/clubs/{clubId}/roles" ? list
       : { member: true, owner: false, roles: [], permissions },
   })) as never);
   vi.mocked(api.POST).mockResolvedValue({ data: { id: "r3", name: "Board" } } as never);
@@ -44,9 +45,9 @@ describe("RolesEditor", () => {
     expect(within(owner!).queryByRole("button")).toBeNull();
     expect(within(lead!).getByText("Manage events")).toBeTruthy();
     expect(within(member!).getByRole("button", { name: "Edit permissions" })).toBeTruthy();
-    expect(within(member!).queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(within(member!).queryByRole("button", { name: "Delete…" })).toBeNull();
 
-    fireEvent.click(within(lead!).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(lead!).getByRole("button", { name: "Delete…" }));
     expect(await screen.findByText("2 members lose it, and what it allowed.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete role" }));
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/roles/{roleId}",
@@ -65,5 +66,29 @@ describe("RolesEditor", () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/clubs/{clubId}/roles",
       { params: { path: { clubId: "c1" } }, body: { name: "Board", color: "#10b981", permissions: ["EVENT_MANAGE"] } }));
     expect(toast.success).toHaveBeenCalledWith("Board created.");
+  });
+
+  it("shows a role at my level read-only, saying only an owner changes it (CS-U2, U-299 A)", async () => {
+    const moderator = { id: "r5", name: "Moderator", color: "#10b981", system: false, owner: false, permissions: ["EVENT_MANAGE", "ROLE_MANAGE"], memberCount: 1 };
+    renderEditor(["EVENT_MANAGE", "ROLE_MANAGE"], [...roles, moderator]);
+    const said = await screen.findByText("Moderator has every power you have, so only an owner can change it.", {}, { timeout: 3000 });
+    expect(within(said.closest("li") as HTMLElement).queryByRole("button")).toBeNull();
+    expect(within(said.closest("li") as HTMLElement).getByText("Manage roles")).toBeTruthy();       // its powers still show
+    const lead = screen.getByText("Event lead").closest("li") as HTMLElement;
+    expect(within(lead).getByRole("button", { name: "Edit" })).toBeTruthy();                       // below me
+  });
+
+  it("says a refused save under the list, in the dialog (CS-U2)", async () => {
+    renderEditor(["ROLE_MANAGE", "EVENT_MANAGE"]);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "ROLE_WOULD_EQUAL_YOU",
+      detail: "Board would have every power you have, so only an owner can do that." } as never));
+    fireEvent.click(await screen.findByRole("button", { name: /New role/ }, { timeout: 3000 }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Board" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create role" }));
+    const said = await within(dialog).findByRole("alert");
+    expect(said.textContent).toBe("Board would have every power you have, so only an owner can do that.");
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

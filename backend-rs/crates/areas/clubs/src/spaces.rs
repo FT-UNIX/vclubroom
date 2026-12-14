@@ -173,6 +173,8 @@ pub async fn readable_channels(
 struct Held {
     member: bool,
     owner: bool,
+    /// #1142: blocked from the club, so nothing there is writable to them, whatever the space's rule.
+    blocked: bool,
     permissions: HashSet<String>,
 }
 
@@ -272,7 +274,7 @@ fn evaluate(space: &Space, actor: Actor, held: &Held, groups: &HashSet<Uuid>) ->
     let sees_archived = actor.admin || held.owner || held.has(actor, "SPACE_MANAGE");
     let can_read =
         (bypass || passes(Rule { level: &space.read.0, groups: &space.read.1 })) && (!space.archived || sees_archived);
-    let writable = space.club_active && !space.archived;
+    let writable = space.club_active && !space.archived && !held.blocked;
     let can_write =
         writable && (bypass || (can_read && passes(Rule { level: &space.write.0, groups: &space.write.1 })));
     let can_moderate = writable && can_read && held.has(actor, "CONTENT_MODERATE");
@@ -301,9 +303,19 @@ async fn held(conn: &mut PgConnection, user: Uuid, clubs: &[Uuid]) -> Result<Has
         user,
         clubs
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let mut held: HashMap<Uuid, Held> = HashMap::new();
+    let blocked = sqlx::query_scalar!(
+        "SELECT club_id FROM membership.club_blocks WHERE user_id = $1 AND club_id = ANY($2)",
+        user,
+        clubs
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for club in blocked {
+        held.entry(club).or_default().blocked = true;
+    }
     for r in rows {
         let h = held.entry(r.club_id).or_default();
         h.member = true;
@@ -349,7 +361,24 @@ mod tests {
     }
 
     fn member(permissions: &[&str]) -> Held {
-        Held { member: true, owner: false, permissions: permissions.iter().map(|p| (*p).to_owned()).collect() }
+        Held {
+            member: true,
+            owner: false,
+            blocked: false,
+            permissions: permissions.iter().map(|p| (*p).to_owned()).collect(),
+        }
+    }
+
+    /// #1142 (#493): someone blocked from the club still reads its public spaces, but writes nowhere in it.
+    #[test]
+    fn a_club_block_leaves_public_spaces_readable_and_nothing_writable() {
+        let none = HashSet::new();
+        let mut open = space("PUBLIC", vec![], false);
+        open.write = ("PUBLIC".to_owned(), vec![]);
+        let blocked = Held { blocked: true, ..Held::default() };
+        assert!(evaluate(&open, person(false), &Held::default(), &none).can_write, "public write: anyone logged in");
+        let seen = evaluate(&open, person(false), &blocked, &none);
+        assert!(seen.can_read && !seen.can_write, "blocked: reads, can't write");
     }
 
     #[test]
@@ -379,7 +408,7 @@ mod tests {
         let archived = space("PUBLIC", vec![], true);
         assert!(!evaluate(&archived, person(false), &member(&[]), &none).can_read);
         assert!(evaluate(&archived, person(false), &member(&["SPACE_MANAGE"]), &none).can_read);
-        let owner = Held { member: true, owner: true, permissions: HashSet::new() };
+        let owner = Held { member: true, owner: true, ..Held::default() };
         let seen = evaluate(&archived, person(false), &owner, &none);
         assert!(seen.can_read && !seen.can_write && !seen.can_moderate, "archived: read-only");
         assert!(evaluate(&archived, person(true), &Held::default(), &none).can_read);

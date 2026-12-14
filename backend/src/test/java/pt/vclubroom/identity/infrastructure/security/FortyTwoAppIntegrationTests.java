@@ -42,7 +42,7 @@ class FortyTwoAppIntegrationTests {
     @Autowired
     FortyTwoApp app;
 
-    @Autowired
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
     FortyTwoAppCheck probe;
 
     @Autowired
@@ -62,7 +62,7 @@ class FortyTwoAppIntegrationTests {
 
     @BeforeEach
     void forget() {
-        redis.delete(java.util.List.of("fortytwo-app", "fortytwo-app:rejected-logins", "fortytwo-app:alerted"));
+        redis.delete(java.util.List.of("fortytwo-app", "fortytwo-app:check-now", "fortytwo-app:alerted"));
     }
 
     /** LG-1: a callback with no login under way (the session's gone) says expired, not a bare error. */
@@ -74,20 +74,41 @@ class FortyTwoAppIntegrationTests {
             .andExpect(header().string("Location", "/login?error=expired"));     // nothing saved to match it against
     }
 
-    /** LG-3, LG-6: three app_rejected logins in 5 minutes trip it; cancelled ones never count. */
+    /**
+     * LG-3, LG-6: a refused login only brings the check forward, once a minute; the check's answer sets the state, so
+     * callbacks claiming invalid_client (anyone can send one, with a state from their own login start) change nothing
+     * while 42 accepts the app. Cancelled logins don't even do that.
+     */
     @Test
-    void threeRefusedLoginsTripItAndAdminsAreToldOnce() {
+    void refusedLoginsOnlyRunTheCheckAndItsAnswerDecides() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.doAnswer(call -> {
+            if ("fortytwo-app-check".equals(Thread.currentThread().getName())) {
+                checks.incrementAndGet();                                       // not the 5-minute one
+            }
+            probe.record(FortyTwoApp.State.WORKING);                            // what 42's token endpoint said
+            return java.util.Optional.of(FortyTwoApp.State.WORKING);
+        }).when(probe).check();
+        probe.record(FortyTwoApp.State.WORKING);
         for (int i = 0; i < 5; i++) {
             probe.loginFailed("cancelled");
         }
-        probe.loginFailed("app_rejected");
-        probe.loginFailed("app_rejected");
-        assertThat(app.status()).isEmpty();
-        probe.loginFailed("app_rejected");
-        assertThat(app.status()).get().extracting(FortyTwoApp.Status::state).isEqualTo(FortyTwoApp.State.REFUSED);
-        probe.loginFailed("app_rejected");
-        assertThat(events.stream(FortyTwoAppRefused.class)).hasSize(1);
+        assertThat(redis.hasKey("fortytwo-app:check-now")).isFalse();
+        for (int i = 0; i < 3; i++) {
+            probe.loginFailed("app_rejected");                                  // what the failure handler reports
+        }
+        await().atMost(Duration.ofSeconds(10)).until(() -> checks.get() >= 1);
+        Thread.sleep(500);                                                      // a second check would have started by now
+        assertThat(checks.get()).isEqualTo(1);                                  // once a minute, however many came in
+        assertThat(app.status()).get().extracting(FortyTwoApp.Status::state).isEqualTo(FortyTwoApp.State.WORKING);
+        assertThat(events.stream(FortyTwoAppRefused.class)).isEmpty();
+    }
 
+    /** LG-2: a refusal the check sees tells admins once an hour, however often it flips. */
+    @Test
+    void adminsAreToldOfARefusalOnceAnHour() {
+        probe.record(FortyTwoApp.State.REFUSED);
+        assertThat(events.stream(FortyTwoAppRefused.class)).hasSize(1);
         probe.record(FortyTwoApp.State.DOWN);
         probe.record(FortyTwoApp.State.REFUSED);                                 // within the hour: no second alert
         assertThat(events.stream(FortyTwoAppRefused.class)).hasSize(1);
