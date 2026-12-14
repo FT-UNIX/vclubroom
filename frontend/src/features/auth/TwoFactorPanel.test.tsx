@@ -170,7 +170,7 @@ describe("TwoFactorPanel", () => {
     // SS-2: the action's own question and what it does, before what the dialog asks
     const asked = await screen.findByRole("dialog");
     expect(within(asked).getByRole("heading", { name: "Turn off two-factor login?" })).toBeTruthy();
-    expect(await within(asked).findByText("After this, your password alone logs you in. Confirm it's you to turn it off. Enter your password.")).toBeTruthy();
+    expect(await within(asked).findByText("After this, your password alone logs you in. Enter your password.")).toBeTruthy();
     await confirmWith("s3cret", "000000");
     expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toBe("That code didn't work. Try again.");
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Code"), { target: { value: "654321" } });

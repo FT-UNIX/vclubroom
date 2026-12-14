@@ -65,5 +65,5 @@ export function useTurnOffTwoFactor() {
       await api.DELETE("/api/me/two-factor", { body: { code: code ?? "", password } });
       return [];
     }, { askFirst: true, code: true, resume: { form: "two-factor-off", action: "Turn off", section: "two-factor" },
-         title: "Turn off two-factor login?", consequence: "After this, your password alone logs you in. Confirm it's you to turn it off." }));   // SS-2
+         title: "Turn off two-factor login?", consequence: "After this, your password alone logs you in." }));   // SS-2
 }
