@@ -59,6 +59,21 @@ describe("JoinButton", () => {
     expect(screen.queryByRole("button", { name: /Join/ })).toBeNull();
   });
 
+  it("offers a visitor Log in to join only on a club that can be joined (#1616)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me"
+      ? Promise.reject(new ApiError(401, { status: 401, code: "UNAUTHENTICATED" })) : Promise.reject(new Error(`unexpected GET ${path}`))) as never);
+    renderButton(open);
+    expect(await screen.findByRole("button", { name: "Log in to join" })).toBeTruthy();
+    cleanup();
+    for (const status of ["ARCHIVED", "PENDING_REVIEW"]) {
+      renderButton({ ...open, status });
+      await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/me"));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.queryByRole("button", { name: "Log in to join" })).toBeNull();
+      cleanup();
+    }
+  });
+
   it("joins an open club in one click", async () => {
     backend(visitor, member);
     vi.mocked(api.POST).mockResolvedValue({ data: { status: "JOINED", membershipId: "m1" } } as never);
@@ -354,7 +369,7 @@ describe("JoinButton", () => {
     backend(member);
     dialog = await openDialog();
     expect(await within(dialog).findByText("Your RSVP to Blitz night is removed (the host sees you're not going).")).toBeTruthy();
-    expect(within(dialog).getByText("Your progress on Run 5k is kept for 30 days in case you come back. Badges you earned stay.")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on Run 5k is removed. Badges you earned stay.")).toBeTruthy();
     cleanup();
 
     leaving = {
@@ -364,7 +379,20 @@ describe("JoinButton", () => {
     backend({ ...member, owner: true });
     dialog = await openDialog();
     expect(await within(dialog).findByText("Your 5 upcoming RSVPs are removed (the hosts see you're not going): A, B, C and 2 more.")).toBeTruthy();
-    expect(within(dialog).getByText("Your progress on 2 goals is kept for 30 days in case you come back. Badges you earned stay.")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on 2 goals is removed. Badges you earned stay.")).toBeTruthy();
     expect(within(dialog).getByText(/If you're its only owner, invite a co-owner or transfer ownership in/)).toBeTruthy();
+  });
+
+  it("says only what's true when the leave summary fails to load (LM-1, #1549)", async () => {
+    backend(member);
+    const answer = vi.mocked(api.GET).getMockImplementation() as unknown as (path: string, init: unknown) => Promise<unknown>;
+    vi.mocked(api.GET).mockImplementation(((path: string, init: unknown) => path === "/api/clubs/{clubId}/my-upcoming-rsvps"
+      ? Promise.reject(new ApiError(500, { status: 500 } as never)) : answer(path, init)) as never);
+    renderButton(open);
+    fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Your upcoming RSVPs are removed. Your messages, posts and badges stay.")).toBeTruthy();
+    expect(within(dialog).queryByText(/progress|kept for 30 days|You host|passes to/)).toBeNull();
   });
 });

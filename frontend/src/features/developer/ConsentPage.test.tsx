@@ -138,7 +138,7 @@ describe("ConsentPage", () => {
   it.each([
     [400, "This request has expired: go back to the app and log in again."],
     [404, "This request has expired: go back to the app and log in again."],
-    [502, "Couldn't answer. Try again."],
+    [502, "Couldn't answer this app. Try again."],                                      // RE-1 (#1586): failureText's words
   ])("says an answer's failure apart: %s (E1026-2)", async (status, text) => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status }));
     renderConsent();
@@ -150,7 +150,7 @@ describe("ConsentPage", () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     renderConsent();
     fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't answer. Try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't answer this app. Try again.");
   });
 
   it("asks \"Confirm it's you\" when the last proof is old, then sends the answer again (#1188-1)", async () => {
