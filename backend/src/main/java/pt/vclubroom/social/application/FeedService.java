@@ -149,9 +149,10 @@ public class FeedService {
         return new FeedPage(items, next);
     }
 
-    /** A post's excerpt as it was made when posted (Rust's posts::excerpt): up to 140 characters, else 137 and "...". */
+    /** A post's excerpt as it was made when posted (Rust's posts::excerpt): up to 140 characters, else 139 and "…" (PT-12). */
     static String excerpt(String body) {
-        return body == null || body.length() <= 140 ? body : body.substring(0, 137) + "...";
+        return body == null || body.codePointCount(0, body.length()) <= 140 ? body
+            : body.substring(0, body.offsetByCodePoints(0, 139)) + "…";              // never half an emoji
     }
 
     /** Friends who share their activity (no row: they do, as decided). */

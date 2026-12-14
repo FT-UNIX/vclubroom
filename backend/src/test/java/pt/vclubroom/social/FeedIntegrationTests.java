@@ -214,7 +214,7 @@ class FeedIntegrationTests {
             theirs[0]);
         feed(me).andExpect(jsonPath("$.items[*].title", hasItem("Edited " + tag)))
             .andExpect(jsonPath("$.items[?(@.title == 'Edited " + tag + "')].excerpt").value(
-                org.hamcrest.Matchers.contains("x".repeat(137) + "...")))
+                org.hamcrest.Matchers.contains("x".repeat(139) + "…")))
             .andExpect(jsonPath("$.items[*].title", not(hasItem("Call me " + tag))))
             .andExpect(jsonPath("$.items[*].title", not(hasItem("Gone " + tag))))
             .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(0)));
