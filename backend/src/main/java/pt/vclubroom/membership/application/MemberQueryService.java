@@ -34,6 +34,8 @@ import pt.vclubroom.shared.web.PageResponse;
 @Transactional(readOnly = true)
 public class MemberQueryService {
 
+    private static final java.time.ZoneId LISBON = java.time.ZoneId.of("Europe/Lisbon");   // OW-6: the club day's zone
+
     private final MembershipRepository memberships;
     private final ClubRoleRepository roles;
     private final JoinRequestRepository joinRequests;
@@ -63,10 +65,13 @@ public class MemberQueryService {
         this.users = users;
     }
 
-    /** Public facts of the club page. A club that does not exist (or has no members yet) gives 0 and no owners. */
+    /**
+     * Public facts of the club page. A club that does not exist (or has no members yet) gives 0 and no owners. Disabled
+     * owners aren't listed (#1253, OW-1): they can't act for the club, and Step down mustn't count on them.
+     */
     public MemberSummary summary(UUID clubId) {
         List<UUID> ownerIds = roles.findSystemRole(clubId, SystemRole.OWNER)
-            .map(owner -> memberships.findActiveWithRole(clubId, owner.id()).stream().map(Membership::userId).toList())
+            .map(owner -> memberships.findEnabledActiveUserIdsWithRole(clubId, owner.id()))
             .orElse(List.of());
         List<UserSummary> owners = users.findByIds(ownerIds).values().stream()
             .sorted(Comparator.comparing(UserSummary::displayName, String.CASE_INSENSITIVE_ORDER))
@@ -91,7 +96,10 @@ public class MemberQueryService {
         return members(clubId, actor, query, roleId, page, size, false);
     }
 
-    /** excludeBlocked (#1212): for pickers, nobody with a block with me, either way (the list itself shows everyone). */
+    /**
+     * excludeBlocked (#1212): for pickers, nobody with a block with me, either way, and (#1253, R9H-2) no disabled
+     * account, who can't take what's offered (the list itself shows everyone).
+     */
     public PageResponse<MemberView> members(UUID clubId, Actor actor, String query, UUID roleId, int page, int size,
                                             boolean excludeBlocked) {
         if (!actor.admin() && !memberships.existsActive(clubId, actor.userId())) {
@@ -105,6 +113,10 @@ public class MemberQueryService {
         if (excludeBlocked) {
             hidden.addAll(blocks.blockedBy(actor.userId()));
             hidden.addAll(blocks.blockersOf(actor.userId()));
+            hidden.addAll(jdbc.queryForList("""
+                select d.user_id from membership.disabled_accounts d
+                join membership.memberships m on m.user_id = d.user_id and m.club_id = ? and m.status = 'ACTIVE'""",
+                UUID.class, clubId));
         }
         boolean aboveAll = actor.admin() || authorization.isOwner(clubId, actor.userId());
         java.util.Set<ClubPermission> mine = authorization.permissionsOf(clubId, actor);
@@ -152,7 +164,8 @@ public class MemberQueryService {
             // #1519: removed from an OPEN club, they ask ("Ask to join…", not "Join club")
             clubs.findById(clubId).map(c -> c.joinPolicy() == pt.vclubroom.club.api.JoinPolicy.OPEN).orElse(false)
                 && !memberships.existsActive(clubId, actor.userId()) && memberships.removedLast(clubId, actor.userId()),
-            clubBlocks.isBlocked(clubId, actor.userId()));
+            clubBlocks.isBlocked(clubId, actor.userId()),
+            held.stream().anyMatch(ClubRole::isOwner) ? coOwners(clubId, actor.userId()) : List.of());
     }
 
     /** #1142: who is blocked from the club, newest first, for those who may remove members. */
@@ -176,6 +189,25 @@ public class MemberQueryService {
                 p == null ? null : p.avatarUrl(), b.blockedBy() == null ? null : blockers.get(b.blockedBy()), b.blockedAt(),
                 b.reason(), b.blockedBy() == null || covered.get(b.blockedBy()));
         }).toList();
+    }
+
+    /**
+     * #1253: the other enabled owners (OW-1) and the Lisbon day each last logged in (OW-6), read from identity.users as
+     * the timeline is read from history.
+     */
+    private List<MembershipView.CoOwner> coOwners(UUID clubId, UUID me) {
+        return jdbc.query("""
+            select m.user_id, u.last_login_at from membership.memberships m
+            join membership.membership_roles mr on mr.membership_id = m.id
+            join membership.club_roles r on r.id = mr.role_id and r.system_role = 'OWNER'
+            left join identity.users u on u.id = m.user_id
+            where m.club_id = ? and m.status = 'ACTIVE' and m.user_id <> ?
+              and m.user_id not in (select user_id from membership.disabled_accounts)
+            order by m.joined_at""",
+            (rs, n) -> new MembershipView.CoOwner(rs.getObject("user_id", UUID.class),
+                rs.getTimestamp("last_login_at") == null ? null
+                    : rs.getTimestamp("last_login_at").toInstant().atZone(LISBON).toLocalDate()),
+            clubId, me);
     }
 
     /** My clubs, by name, with my roles in each. */

@@ -1185,6 +1185,19 @@
         },
         "type" : "object"
       },
+      "CoOwner" : {
+        "properties" : {
+          "lastLoginOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CommentResponse" : {
         "properties" : {
           "author" : {
@@ -3143,6 +3156,12 @@
           "blocked" : {
             "type" : "boolean"
           },
+          "coOwners" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CoOwner"
+            },
+            "type" : "array"
+          },
           "member" : {
             "type" : "boolean"
           },
@@ -3464,6 +3483,47 @@
         "properties" : {
           "handle" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "NeedsYou" : {
+        "properties" : {
+          "clubApprovals" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "deletionsDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "helpWaiting" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lockedOut" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "noOwner" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "offers" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reports" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reviews" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "revivals" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -6420,6 +6480,24 @@
           }
         },
         "tags" : [ "topic-admin-controller" ]
+      }
+    },
+    "/api/admin/needs-you" : {
+      "get" : {
+        "operationId" : "counts",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NeedsYou"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "needs-you-controller" ]
       }
     },
     "/api/admin/ops" : {
