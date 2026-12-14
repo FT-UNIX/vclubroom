@@ -175,6 +175,40 @@ class AdminUserIntegrationTests {
                 "ADMIN_REMOVED|true", "ACCOUNT_ENABLED|-", "ADMIN_GRANTED|-", "ADMIN_REMOVED|-", "ACCOUNT_DISABLED|-");
     }
 
+    /**
+     * #1251 follow-ups: an account created as an admin is told as a grant; disabling an admin while echoing their current
+     * role is a plain disable; AF-10's disabledAsAdmin says the rights ended with the disable, until Enable.
+     */
+    @org.junit.jupiter.api.Test
+    void adminFollowUps() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String login = "born-" + TestRequests.suffix();
+        String created = JsonPath.read(create(("{\"username\":\"%s\",\"displayName\":\"Bea Born\",\"email\":\"%s@example.test\","
+                + "\"temporaryPassword\":\"temporary-123\",\"admin\":true,\"reason\":\"Runs the fair\"}").formatted(login, login))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title || '|' || body from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+                String.class, UUID.fromString(watcher)))
+            .contains("An admin made Bea Born an admin|Reason: “Runs the fair”"));
+
+        change(created, "{\"platformRole\":\"ADMIN\",\"status\":\"DISABLED\",\"reason\":\"Left\"}")   // the role is theirs already
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"))
+            .andExpect(jsonPath("$.role").value("USER")).andExpect(jsonPath("$.disabledAsAdmin").value(true));
+        change(created, "{\"status\":\"ACTIVE\",\"reason\":\"Back\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.disabledAsAdmin").value(false));
+        change(created, "{\"status\":\"DISABLED\",\"reason\":\"Left again\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.disabledAsAdmin").value(false));                     // a member this time
+        change(created, "{\"platformRole\":\"ADMIN\",\"reason\":\"Needed\"}")     // no admin rights while disabled
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
+            .andExpect(jsonPath("$.detail").value("Bea Born's account is disabled. Enable it first, then make them an admin."));
+        change(created, "{\"status\":\"ACTIVE\",\"reason\":\"Back again\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.role").value("USER"));                              // still a member
+        assertThat(jdbc.queryForObject("""
+            select details ->> 'reason' from audit.entries where action = 'USER_CREATED' and target_id = ?""", String.class, created))
+            .isEqualTo("Runs the fair");                                              // created as an admin: why is kept
+    }
+
     private String xsrfToken() throws Exception {
         return mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
     }

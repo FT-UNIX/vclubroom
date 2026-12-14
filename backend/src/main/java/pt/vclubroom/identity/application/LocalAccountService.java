@@ -55,14 +55,14 @@ public class LocalAccountService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final SessionRevocationService sessions;
+    private final CredentialRevocation revocation;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
     private final org.springframework.context.ApplicationEventPublisher events;
     private final PasswordCheck passwordCheck;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
-                        TwoFactorRepository twoFactors,
-                        Clock clock,
+                        CredentialRevocation revocation, TwoFactorRepository twoFactors, Clock clock,
                         org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names,
                         PasswordCheck passwordCheck) {
         this.passwordCheck = passwordCheck;
@@ -71,6 +71,7 @@ public class LocalAccountService {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
+        this.revocation = revocation;
         this.twoFactors = twoFactors;
         this.clock = clock;
     }
@@ -173,6 +174,12 @@ public class LocalAccountService {
         User user = load(userId);
         boolean demotes = role != null && role != PlatformRole.ADMIN && user.isAdmin();
         boolean disables = status == UserStatus.DISABLED && user.status() != UserStatus.DISABLED && user.isAdmin();
+        UserStatus after = status != null ? status : user.status();
+        if (role == PlatformRole.ADMIN && !user.isAdmin() && after != UserStatus.ACTIVE) {   // the code review: no admin rights
+            String name = user.displayName() == null || user.displayName().isBlank() ? "@" + user.handle() : user.displayName();
+            throw new BusinessRuleException("ACCOUNT_DISABLED",                              // on an account that can't use them
+                name + "'s account is disabled. Enable it first, then make them an admin.");
+        }
         if (demotes || disables) {
             requireAnotherAdmin(admin, user);
         }
@@ -216,7 +223,10 @@ public class LocalAccountService {
         };
     }
 
-    /** A new temporary password for a local account, which they change after logging in (#1267); its sessions end. */
+    /**
+     * A new temporary password for a local account, which they change after logging in (#1267); its sessions, tokens
+     * and app access end, as with Restore access (#1399).
+     */
     @Transactional
     public void resetPassword(Actor admin, UUID userId, String temporaryPassword) {
         if (admin.userId().equals(userId)) {                                    // #1525: your own goes through Settings
@@ -229,6 +239,7 @@ public class LocalAccountService {
         }
         user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
+        revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.ADMIN_RESET);   // DE-1: its own opener
     }
 
     /**
@@ -244,9 +255,13 @@ public class LocalAccountService {
         }
     }
 
-    /** The owner of a local account; their other browsers are logged out, this one stays. */
+    /**
+     * The owner of a local account; their other browsers are logged out, this one stays. With {@code removeAccess}
+     * (#1399, DE-1b) their tokens and app access end too.
+     */
     @Transactional
-    public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId) {
+    public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId,
+                                  boolean removeAccess) {
         User user = load(userId);
         if (user.passwordHash() == null) {
             throw new BusinessRuleException("NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.");
@@ -258,7 +273,12 @@ public class LocalAccountService {
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
-        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant()));   // E37-S01
+        CredentialRevocation.Kept kept = removeAccess ? CredentialRevocation.Kept.NOTHING : revocation.kept(userId);
+        if (removeAccess) {
+            revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.CHANGED);
+        }
+        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(),
+            clock.instant(), kept.tokens(), kept.apps(), kept.calendarLink()));                                 // E37-S01
     }
 
     private User load(UUID userId) {
@@ -312,6 +332,7 @@ public class LocalAccountService {
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
             u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride(),
             u.handle(), u.ftLoginOverride(), mergedInto,
-            u.isAdmin() && u.status() == UserStatus.ACTIVE && activeAdmins == 1);                // #1525 (AC-10)
+            u.isAdmin() && u.status() == UserStatus.ACTIVE && activeAdmins == 1,                 // #1525 (AC-10)
+            u.status() == UserStatus.DISABLED && u.disabledAsAdmin());
     }
 }

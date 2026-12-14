@@ -120,6 +120,8 @@ export function LoginPage() {
           </div>
           <LocalLoginForm returnTo={returnTo} focusPassword={!!failure?.focusPassword} />
           <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="text-link underline underline-offset-4">Contact support</Link></p>
+          {/* #1593: what logging in shares, before anyone does (privacy-page.md: linked from Log in) */}
+          <p className="text-center text-sm text-muted-foreground"><Link to="/privacy" className="text-link underline underline-offset-4">Privacy</Link></p>
         </CardContent>
       </Card>
     </div>
