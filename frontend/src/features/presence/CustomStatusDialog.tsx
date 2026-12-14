@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
@@ -6,6 +6,7 @@ import { QUICK_REACTIONS } from "@/shared/ui/ReactionBar";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { type MyStatus, useMyStatus, useSaveStatus } from "./api";
 import { toastError } from "@/shared/ui/toastError";
+import { useDiscardGuard } from "@/shared/ui/discardGuard";
 
 const CLEAR_AFTER = [
   { id: "30m", label: "30 minutes", ms: 30 * 60_000 },
@@ -33,28 +34,37 @@ function expiry(choice: (typeof CLEAR_AFTER)[number]["id"]): string | undefined 
  */
 export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data: status, isError, refetch } = useMyStatus(open);
+  // PT-33 (#1638): a new status isn't dropped without asking
+  const [changed, setChanged] = useState(false);
+  const close = () => { setChanged(false); onClose(); };
+  const guard = useDiscardGuard({ changed, line: "Your new status won't be saved.", close });
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <>
+    <Dialog open={open} onOpenChange={guard.onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Custom status</DialogTitle>
           <DialogDescription>Tell people what you're up to. It shows on your profile and next to your name.</DialogDescription>
         </DialogHeader>
-        {status ? <StatusForm status={status} onClose={onClose} />
+        {status ? <StatusForm status={status} onClose={close} onChanged={setChanged} />
           : isError ? <p role="alert" className="text-sm">Couldn't load your status. <Button variant="link" className="h-auto p-0" onClick={() => void refetch()}>Try again</Button></p>
           : <div aria-busy="true" className="h-32 animate-pulse rounded-md bg-muted" />}
       </DialogContent>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }
 
 /** Mounted once the status is in, so the fields start from it. */
-function StatusForm({ status, onClose }: { status: MyStatus; onClose: () => void }) {
+function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose: () => void; onChanged: (changed: boolean) => void }) {
   const save = useSaveStatus();
   const saving = save.isPending;
   const [text, setText] = useState(status.text ?? "");
   const [emoji, setEmoji] = useState(status.emoji ?? "");
   const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
+  const changed = text.trim() !== (status.text ?? "").trim() || emoji !== (status.emoji ?? "") || clear !== "today";
+  useEffect(() => onChanged(changed), [changed, onChanged]);
   // the mode stays what it is (Invisible, Busy and its end); only the custom part changes
   const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, { onSuccess: onClose, onError: (e) => toastError(e, "save your status") });
   return (
