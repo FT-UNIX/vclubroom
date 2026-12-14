@@ -74,6 +74,8 @@ public class MemberService {
         }
     }
 
+    /** A removal that says nothing more; its own transaction, as the call below is to this object, not its proxy. */
+    @Transactional
     public void remove(Actor actor, UUID clubId, UUID userId) {
         remove(actor, clubId, userId, null, null, null);
     }
