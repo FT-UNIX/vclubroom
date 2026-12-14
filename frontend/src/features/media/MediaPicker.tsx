@@ -1,10 +1,12 @@
-import { FileAudioIcon, FileVideoIcon, PaperclipIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon, FileAudioIcon, FileVideoIcon, PaperclipIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { failureLine } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
-import { type MediaPurpose, uploadMedia } from "./uploadMedia";
+import { ANY_ACCEPT, ANY_HINT, IMAGE_ACCEPT, kindOf, PICTURE_HINT, problemWith, tooBig, wrongType } from "./limits";
+import { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
 
-/** Client-side copy of the backend's limits (app.media.limits, R-12), to refuse early; the backend checks again. */
-const MAX_BYTES = { image: 10 * 1024 * 1024, audio: 50 * 1024 * 1024, video: 90 * 1024 * 1024 };
+export { kindOf } from "./limits";
+
 const IMAGE_ONLY: MediaPurpose[] = ["CLUB_AVATAR", "CLUB_BANNER", "EVENT_COVER", "PROFILE_BANNER", "GROUP_PICTURE", "EMOJI"];
 
 export interface Item {
@@ -14,20 +16,16 @@ export interface Item {
   status: "uploading" | "ready" | "error";
   mediaId?: string;
   error?: string;
+  /** UP-1: the upload itself failed (not the file): Try again runs it again. */
+  retry?: boolean;
   previewUrl?: string;
 }
 
-export function kindOf(file: File): keyof typeof MAX_BYTES | null {
-  const prefix = file.type.split("/")[0];
-  return prefix === "image" || prefix === "audio" || prefix === "video" ? prefix : null;
-}
-
-function problemWith(file: File, purpose: MediaPurpose): string | null {
-  const kind = kindOf(file);
-  if (!kind) return "Only images, videos and audio files can be attached.";
-  if (IMAGE_ONLY.includes(purpose) && kind !== "image") return "Only images are allowed here.";
-  if (file.size > MAX_BYTES[kind]) return `Too large: ${kind}s can be up to ${Math.round(MAX_BYTES[kind] / 1024 / 1024)} MB.`;
-  return null;
+/** UP-1 (PT-32): an upload's failure in words: too big names the file, the rest is failureText's. */
+function uploadFailure(error: unknown, file: File, picturesOnly: boolean): string {
+  const kind = kindOf(file) ?? "image";
+  if (error instanceof UploadTooLarge) return tooBig(file.name, kind);
+  return failureLine(error, "upload", { MEDIA_TYPE_NOT_ALLOWED: wrongType(file.name, picturesOnly), MEDIA_TOO_LARGE: tooBig(file.name, kind) });
 }
 
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 1024 * 1024 ? 2 : 1)} MB`;
@@ -36,8 +34,10 @@ const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10
  * The uploads behind a picker (E58-S04: the chat composer's paperclip uses it too): each file goes straight to storage
  * with its own progress. onChange gets the IDs of the files that are ready, and whether uploads are still running.
  */
-export function useMediaUploads({ purpose, onChange, max }: {
+export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_ONLY.includes(purpose) }: {
   purpose: MediaPurpose; onChange: (mediaIds: string[], uploading: boolean) => void; max: number;
+  /** Only pictures (a picker with an image-only accept, or an image-only purpose). */
+  picturesOnly?: boolean;
 }) {
   const [items, setItems] = useState<Item[]>([]);
   const nextKey = useRef(0);          // not crypto.randomUUID(): it only exists on https or localhost
@@ -53,9 +53,13 @@ export function useMediaUploads({ purpose, onChange, max }: {
     onChangeRef.current(readyKey ? readyKey.split(",") : [], uploading);
   }, [readyKey, uploading]);
 
-  // Free the image previews when the picker goes away.
+  // Free the image previews when the picker goes away, and (UP-2) cancel what's still uploading.
   const previews = useRef<string[]>([]);
-  useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
+  const running = useRef(new Map<string, AbortController>());
+  useEffect(() => () => {
+    previews.current.forEach((url) => URL.revokeObjectURL(url));
+    running.current.forEach((controller) => controller.abort());
+  }, []);
 
   function patch(key: string, change: Partial<Item>) {
     setItems((current) => current.map((item) => (item.key === key ? { ...item, ...change } : item)));
@@ -63,25 +67,50 @@ export function useMediaUploads({ purpose, onChange, max }: {
 
   function addFiles(files: FileList | null) {
     const added = Array.from(files ?? []).slice(0, Math.max(max - items.length, 0)).map((file): Item => {
-      const problem = problemWith(file, purpose);
+      const problem = problemWith(file, picturesOnly);
       const previewUrl = !problem && kindOf(file) === "image" && typeof URL.createObjectURL === "function"
         ? URL.createObjectURL(file) : undefined;
       if (previewUrl) previews.current.push(previewUrl);
       return { key: String(nextKey.current++), file, progress: 0, status: problem ? "error" : "uploading", error: problem ?? undefined, previewUrl };
     });
     setItems((current) => [...current, ...added]);
-    added.filter((item) => item.status === "uploading").forEach((item) => {
-      uploadMedia(item.file, purpose, (progress) => patch(item.key, { progress }))
-        .then((mediaId) => patch(item.key, { status: "ready", progress: 100, mediaId }))
-        .catch((error: Error) => patch(item.key, { status: "error", error: error.message }));
-    });
+    added.filter((item) => item.status === "uploading").forEach(start);
   }
 
+  function start(item: Item) {
+    const controller = new AbortController();
+    running.current.set(item.key, controller);
+    uploadMedia(item.file, purpose, (progress) => patch(item.key, { progress }), controller.signal)
+      .then((mediaId) => patch(item.key, { status: "ready", progress: 100, mediaId }))
+      .catch((error: unknown) => {
+        if (isAborted(error)) return;                              // removed or closed: nothing to say
+        patch(item.key, { status: "error", error: uploadFailure(error, item.file, picturesOnly), retry: !(error instanceof UploadTooLarge) });
+      })
+      .finally(() => { if (running.current.get(item.key) === controller) running.current.delete(item.key); });
+  }
+
+  /** UP-1: one file again; the others carry on. */
+  function retry(key: string) {
+    const item = items.find((i) => i.key === key);
+    if (!item) return;
+    patch(key, { status: "uploading", progress: 0, error: undefined, retry: undefined });
+    start(item);
+  }
+
+  /** UP-2: removing a file while it uploads cancels the upload. */
   function remove(key: string) {
+    running.current.get(key)?.abort();
+    running.current.delete(key);
     setItems((current) => current.filter((item) => item.key !== key));
   }
 
-  return { items, addFiles, remove, clear: () => setItems([]), full: items.length >= max };
+  function clear() {
+    running.current.forEach((controller) => controller.abort());
+    running.current.clear();
+    setItems([]);
+  }
+
+  return { items, addFiles, remove, retry, clear, full: items.length >= max };
 }
 
 /**
@@ -89,15 +118,17 @@ export function useMediaUploads({ purpose, onChange, max }: {
  * onChange receives the IDs of the files that are ready, and whether uploads are still running
  * (a form should wait for them before submitting).
  */
-export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,video/*,audio/*", compact = false }: {
+export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, compact = false }: {
   purpose: MediaPurpose;
   onChange: (mediaIds: string[], uploading: boolean) => void;
   max?: number;
-  accept?: string;
+  /** IV14-2: pictures only, whatever the purpose allows (a Community post). The accept list follows. */
+  picturesOnly?: boolean;
   /** In a toolbar (the Community composer): on phones the button shows only its paperclip (E57-S07). */
   compact?: boolean;
 }) {
-  const { items, addFiles, remove } = useMediaUploads({ purpose, onChange, max });
+  const picturesOnly = only ?? IMAGE_ONLY.includes(purpose);
+  const { items, addFiles, remove, retry } = useMediaUploads({ purpose, onChange, max, picturesOnly });
   const input = useRef<HTMLInputElement>(null);
 
   return (
@@ -106,7 +137,7 @@ export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,vide
         ref={input}
         type="file"
         multiple
-        accept={accept}
+        accept={picturesOnly ? IMAGE_ACCEPT : ANY_ACCEPT}
         aria-label="Choose files"
         className="sr-only"
         tabIndex={-1}                                 // the button below is the control; one Tab stop, not two
@@ -117,8 +148,10 @@ export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,vide
       />
       <Button type="button" variant="outline" size="sm" disabled={items.length >= max} onClick={() => input.current?.click()}>
         <PaperclipIcon aria-hidden="true" />
-        <span className={compact ? "max-sm:sr-only" : undefined}>{IMAGE_ONLY.includes(purpose) ? "Choose an image" : "Add photos, videos or audio"}</span>
+        <span className={compact ? "max-sm:sr-only" : undefined}>{picturesOnly ? "Choose an image" : "Add photos, videos or audio"}</span>
       </Button>
+      {/* IV14-4: the limits before choosing */}
+      {!compact && <p className="text-xs text-muted-foreground">{picturesOnly ? PICTURE_HINT : ANY_HINT}</p>}
       {items.length > 0 && (
         <ul className="space-y-2">
           {items.map((item) => (
@@ -141,8 +174,18 @@ export function MediaPicker({ purpose, onChange, max = 4, accept = "image/*,vide
                   </div>
                 )}
                 {item.status === "ready" && <p className="text-xs text-muted-foreground">Uploaded</p>}
-                {item.status === "error" && <p role="alert" className="text-xs text-destructive">{item.error}</p>}
+                {item.status === "error" && (
+                  // UP-3 (PT-5): the alert icon with the words, in the readable red
+                  <p role="alert" className="flex items-start gap-1 text-xs text-destructive-ink">
+                    <CircleAlertIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" /> {item.error}
+                  </p>
+                )}
               </div>
+              {item.status === "error" && item.retry && (
+                <Button type="button" variant="outline" size="sm" aria-label={`Try again: ${item.file.name}`} onClick={() => retry(item.key)}>
+                  <RotateCwIcon aria-hidden="true" /> Try again
+                </Button>
+              )}
               <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${item.file.name}`} onClick={() => remove(item.key)}>
                 <XIcon />
               </Button>

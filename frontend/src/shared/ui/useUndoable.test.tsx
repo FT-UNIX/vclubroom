@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropHeldSends } from "@/shared/lib/heldSends";
 import { useUndoable } from "./useUndoable";
 import { lastUndoToast } from "./undoTesting";
 
@@ -12,7 +13,7 @@ function List({ commit, keepHidden }: { commit: (id: string) => Promise<unknown>
     <ul>
       {["a", "b"].filter((id) => !undo.isHidden(id)).map((id) => (
         <li key={id}>
-          {id} <button onClick={() => undo.run(id, { message: `Removed ${id}.`, keepHidden, commit: () => commit(id) })}>Remove {id}</button>
+          {id} <button onClick={() => undo.run(id, { message: `Removed ${id}.`, action: "remove it", keepHidden, commit: () => commit(id) })}>Remove {id}</button>
         </li>
       ))}
     </ul>
@@ -56,13 +57,13 @@ describe("useUndoable (E57-S03)", () => {
   });
 
   it("a failed call brings it back with the error", async () => {
-    const commit = vi.fn().mockRejectedValue(new Error("Couldn't remove it."));
+    const commit = vi.fn().mockRejectedValue(new Error("raw words"));
     render(<List commit={commit} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
     lastUndoToast(toast).expire();
 
     expect(await screen.findByRole("button", { name: "Remove a" })).toBeTruthy();
-    expect(toast.error).toHaveBeenCalledWith("Couldn't remove it.");
+    expect(toast.error).toHaveBeenCalledWith("Couldn't remove it. Try again.", expect.anything());   // #1348: the action's words
   });
 
   it("leaving the page does what's waiting at once", () => {
@@ -82,5 +83,18 @@ describe("useUndoable (E57-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove b" }));
     window.dispatchEvent(new Event("pagehide"));
     expect(commit).toHaveBeenCalledWith("b");
+  });
+
+  it("drops what's waiting, unsent, when the person changes (#1398): not on the reload's pagehide, nor when its toast goes", () => {
+    const commit = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<List commit={commit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove a" }));
+    const shown = lastUndoToast(toast);
+    dropHeldSends();
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");
+    window.dispatchEvent(new Event("pagehide"));
+    shown.expire();
+    unmount();
+    expect(commit).not.toHaveBeenCalled();
   });
 });

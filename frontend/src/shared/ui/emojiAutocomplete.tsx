@@ -71,10 +71,12 @@ export function useEmojiAutocomplete<T extends HTMLTextAreaElement | HTMLInputEl
   };
 
   const list = open ? (
-    <ul id={listId} role="listbox" aria-label="Emoji" className="max-w-sm rounded-md border bg-popover p-1 text-sm shadow-md">
+    <ul id={listId} role="listbox" aria-label="Emoji"
+        // PW-73 (#1074): capped, scrolling inside, so it never grows over the chat's header with the keyboard up
+        className="max-h-[min(40vh,calc(var(--vv-height,100dvh)*0.4))] max-w-sm overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 text-sm shadow-md">
       {options.map((item, i) => (
         <li key={item.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
-            className={cn("flex items-center gap-2 rounded px-2 py-1", i === active && "bg-accent")}
+            className={cn("flex cursor-pointer items-center gap-2 rounded px-2 py-1 pointer-coarse:min-h-11", i === active && "bg-accent")}
             onMouseDown={(event) => { event.preventDefault(); pick(item); }}>
           <EmojiGlyph item={item} className="size-8" />
           <span className="truncate font-mono">:{item.name}:</span>

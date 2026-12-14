@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TestRouter } from "@/shared/navigation/testing";
 import { failedLoad } from "./failedLoad";
 
 afterEach(cleanup);
@@ -15,7 +16,7 @@ describe("failedLoad (PT-18, #1137)", () => {
 
   it("says what couldn't load, and Try again reloads every query that failed", () => {
     const a = q({ isError: true }); const b = q({ data: [] }); const c = q({ isError: true });
-    render(<>{failedLoad([a, b, c], "join requests")}</>);
+    render(<TestRouter>{failedLoad([a, b, c], "join requests")}</TestRouter>);   // after Try again, "Tell us about it" is a link (HR-6)
     expect(screen.getByRole("heading", { name: "Couldn't load join requests" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(a.refetch).toHaveBeenCalled();

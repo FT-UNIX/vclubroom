@@ -77,8 +77,8 @@ export function useSavePreferenceGroup() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: preferenceKeys.mine,
-    mutationFn: async ({ group, inApp, email }: { group: PreferenceGroup; inApp?: boolean; email?: boolean }) =>
-      (await api.PUT("/api/me/notification-preferences/groups/{group}", { params: { path: { group } }, body: { inApp, email } })).data ?? [],
+    mutationFn: async ({ group, inApp, email, push }: { group: PreferenceGroup; inApp?: boolean; email?: boolean; push?: boolean }) =>
+      (await api.PUT("/api/me/notification-preferences/groups/{group}", { params: { path: { group } }, body: { inApp, email, push } })).data ?? [],
     onSuccess: (list) => queryClient.setQueryData(preferenceKeys.mine, list),
   });
 }
@@ -99,7 +99,7 @@ export function useSavePreferences() {
       const before = queryClient.getQueryData<Preference[]>(preferenceKeys.mine);
       queryClient.setQueryData<Preference[]>(preferenceKeys.mine, (list) => list?.map((p) => {
         const choice = choices.find((c) => c.type === p.type);
-        return choice ? { ...p, inApp: choice.inApp, email: choice.email } : p;
+        return choice ? { ...p, inApp: choice.inApp, email: choice.email, push: choice.push ?? p.push } : p;
       }));
       return { before };
     },

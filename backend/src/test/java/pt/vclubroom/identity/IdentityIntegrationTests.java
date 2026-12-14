@@ -183,6 +183,37 @@ class IdentityIntegrationTests {
             2023, "september", false, false, List.of("Lisboa"), List.of("42cursus"));
     }
 
+    /**
+     * #1510: the token counts only in the X-XSRF-TOKEN header. A page that set the cookie to a value it chose (any
+     * sibling subdomain can) and posts a plain HTML form with that value masked in _csrf, as Spring's form handling
+     * reads it, is refused, and the session stays.
+     */
+    @Test
+    void aFormFieldIsNeverTheCsrfToken() throws Exception {
+        Cookie session = sessionOf(localUser("csrf-form", PlatformRole.USER));
+        String chosen = UUID.randomUUID().toString();
+        mvc.perform(post("/api/auth/logout").cookie(session, new Cookie("XSRF-TOKEN", chosen))
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).param("_csrf", masked(chosen)))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/me").cookie(session)).andExpect(status().isOk());
+        // An attribute on the cookie, which Tomcat writes out (MockMvc's own Set-Cookie text leaves it out)
+        assertThat(mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getAttribute("SameSite"))
+            .isEqualTo("Strict");
+    }
+
+    /** How XorCsrfTokenRequestAttributeHandler masks a token for a form: random bytes, then them XOR the token. */
+    private static String masked(String token) {
+        byte[] plain = token.getBytes(StandardCharsets.UTF_8);
+        byte[] random = new byte[plain.length];
+        new java.security.SecureRandom().nextBytes(random);
+        byte[] both = new byte[plain.length * 2];
+        System.arraycopy(random, 0, both, 0, plain.length);
+        for (int i = 0; i < plain.length; i++) {
+            both[plain.length + i] = (byte) (random[i] ^ plain[i]);
+        }
+        return Base64.getUrlEncoder().encodeToString(both);
+    }
+
     /** What the SPA does: GET /api/auth/csrf, then send the cookie back with its value in X-XSRF-TOKEN. */
     private ResultActions login(String username, String password) throws Exception {
         String xsrf = xsrfToken();

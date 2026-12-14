@@ -1,104 +1,155 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { BackLink } from "@/shared/ui/BackLink";
-import { useState } from "react";
-import { Link, useParams } from "@/shared/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { formatDateTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Markdown } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
-import { type Message, useReply, useSupportLive, useTicket } from "./api";
-import { LinkedWork } from "./LinkedWork";
+import { type Message, type TicketDetails, useReopen, useReply, useSupportLive, useTicket } from "./api";
+import { isClosed, requestStatus } from "./requestStatus";
 import { TicketStatusBadge } from "./TicketStatusBadge";
 import { typeLabel } from "./ticketTypes";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
-import { failedLoad } from "@/shared/ui/failedLoad";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { toastError } from "@/shared/ui/toastError";
 import { ApiError } from "@/shared/api/errors";
+import { ErrorState } from "@/shared/ui/ErrorState";
+import { requestRef } from "./requestRef";
 
-/** One message: the team's answers render their Markdown; mine show as typed. */
+/** One message: the team's answers render their Markdown; mine show as typed. No team member's name (HF9-4). */
 function MessageItem({ message }: { message: Message }) {
   const team = message.author === "TEAM";
   return (
     <li className={cn("space-y-1 rounded-lg border p-3", team && "border-primary/40 bg-muted/40")}>
       <p className="text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{team ? "Support team" : "You"}</span>
+        <span className="font-medium text-foreground">{team ? "Clubroom team" : "You"}</span>
         {message.createdAt && ` · ${formatDateTime(message.createdAt)}`}
         {!team && !message.delivered && " · on its way to the team"}
       </p>
-      {team ? <Markdown>{message.body ?? ""}</Markdown> : <p className="whitespace-pre-wrap text-sm">{message.body}</p>}
+      {team ? <Markdown>{message.body ?? ""}</Markdown> : <p className="whitespace-pre-wrap text-sm wrap-anywhere">{message.body}</p>}
     </li>
   );
 }
 
-/** /support/:number (E17-S02, E17-S03, E18-S03): one of my tickets, the work it led to, and its conversation with the team. */
+/** The box under the conversation: a reply, an answer the team waits for, or what's still wrong when reopening (HR-7). */
+function ReplyForm({ label, send, pending, focus, onSent }: {
+  label: string; send: (body: string, done: () => void) => void; pending: boolean; focus?: boolean; onSent?: () => void;
+}) {
+  const [body, setBody] = useState("");
+  const [long, setLong] = useState(false);                 // FM-1: tried to send over the limit
+  const field = useRef<HTMLTextAreaElement>(null);
+  const over = long && textLength(body) > 5000;
+  // Waiting for you or Reopen: straight to the box, on a laptop only (a phone's keyboard would cover the answer)
+  useEffect(() => { if (focus && window.matchMedia?.("(pointer: fine)").matches) field.current?.focus(); }, [focus]);
+  return (
+    <form className="space-y-2" onSubmit={(event) => {
+      event.preventDefault();
+      if (pending) return;                                   // F399-9: aria-disabled while it sends
+      if (textLength(body) > 5000) { setLong(true); field.current?.focus(); return; }   // FM-1
+      send(body, () => { setBody(""); onSent?.(); });
+    }}>
+      <Field>
+        <FieldLabel htmlFor="reply">{label}</FieldLabel>
+        <Textarea ref={field} id="reply" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
+                  aria-invalid={over || undefined} aria-describedby={over ? "reply-count reply-error" : "reply-count"} />
+        <CharacterCount id="reply-count" length={textLength(body)} limit={5000} />
+        {over && <span id="reply-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(body), 5000)}</span>}
+      </Field>
+      <Button type="submit" disabled={!body.trim()} aria-disabled={pending || undefined}>{pending ? "Sending…" : "Send reply"}</Button>
+    </form>
+  );
+}
+
+/** Closed (HR-7): Reopen once within 14 days of Done, else Ask a new question, which says it follows this one. */
+function Closed({ request }: { request: TicketDetails }) {
+  const reopen = useReopen(request.number ?? 0);
+  const [reopening, setReopening] = useState(false);
+  const askNew = <Link to={`/support/new?follows=${request.number}`} className={buttonVariants({ variant: "outline" })}>Ask a new question</Link>;
+  if (reopening) {
+    return (
+      <ReplyForm label="What's still wrong?" focus pending={reopen.isPending}
+                 send={(body, done) => reopen.mutate(body, { onSuccess: done, onError: () => toast.error("Couldn't reopen it. Try again.") })}
+                 onSent={() => setReopening(false)} />
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">This request is closed.</p>
+      {request.status === "RESOLVED" && request.canReopen
+        ? <Button type="button" variant="outline" onClick={() => setReopening(true)}>Reopen</Button>
+        : askNew}
+    </div>
+  );
+}
+
+/** /support/:number (help-requests.md HR-7): one of my requests, where it stands, and its conversation with the team. */
 export function TicketPage() {
   const number = Number(useParams().number);
-  const ticketQuery = useTicket(number);
-  const { data: ticket, isPending, error } = ticketQuery;
+  const query = useTicket(number);
+  const { data: ticket, isPending, error } = query;
   const reply = useReply(number);
-  const [body, setBody] = useState("");
   useSupportLive();
+  const [params] = useSearchParams();
+  const sent = params.get("sent") === "1";
+  const sentLine = useRef<HTMLParagraphElement>(null);
+  const shown = !!ticket;
+  useEffect(() => { if (sent && shown) sentLine.current?.focus(); }, [sent, shown]);   // HR-3: focus goes to it
 
-  if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
-  // R3A-2, IV2-6: a failure that isn't a 404 or 403 says it couldn't load, with Try again
+  // Q399-7: offline (the load waits) or any failure but 404 and 403 is a failed load, with Try again
   const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
-  const failed = gone ? null : failedLoad(ticketQuery, "this ticket");
-  if (failed) return failed;
+  if ((isPending && query.fetchStatus === "paused") || (error && !gone)) {
+    return <ErrorState what="this request" onRetry={() => void query.refetch()} retrying={query.isRefetching} />;
+  }
+  if (isPending) return <Skeleton className="h-48 max-w-3xl" />;
   if (gone || !ticket) {
-    return <NotFoundState pageTitle="Ticket isn't available" title="This ticket isn't available."
-                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4">My tickets</Link>} />;
+    // NX-3: what isn't available, and the way back to the list
+    return <NotFoundState pageTitle="Request isn't available" title="This request isn't available."
+                       action={<Link to="/support" className="text-link text-sm underline underline-offset-4"><span aria-hidden="true">← </span>Your requests</Link>} />;
   }
 
-  function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    reply.mutate(body, {
-      onSuccess: () => setBody(""),
-      onError: (error) => toast.error(error.message),
-    });
-  }
+  const status = requestStatus(ticket);
+  const waiting = ticket.status === "WAITING_ON_REPORTER";
+  const send = (body: string, done: () => void) => reply.mutate(body, {
+    onSuccess: done,
+    onError: (error) => toastError(error, "send your reply"),
+  });
 
   return (
     <>
       <BackLink to="/support" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" aria-hidden="true" /> My tickets
+        <ArrowLeftIcon className="size-4" aria-hidden="true" /> Help & feedback
       </BackLink>
-      <div className="max-w-3xl">{/* the status sits with the ticket, not at the window's edge (#822) */}
-        <PageHeader title={ticket.title ?? ticket.ref ?? "Ticket"}
-                    description={`${ticket.ref} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
-                    actions={ticket.status && <TicketStatusBadge status={ticket.status} />} />
+      {sent && (
+        <p ref={sentLine} tabIndex={-1} role="status" className="mb-4 max-w-3xl rounded-lg border p-3 text-sm font-medium outline-hidden">
+          Request {requestRef(ticket.number)} sent. We'll answer here and by email.
+        </p>
+      )}
+      <div className="max-w-3xl space-y-2">{/* the status sits with the request, not at the window's edge (#822) */}
+        <PageHeader title={ticket.title ?? requestRef(ticket.number)}
+                    description={`${requestRef(ticket.number)} · ${typeLabel(ticket.type)}${ticket.createdAt ? ` · sent ${formatDateTime(ticket.createdAt)}` : ""}`}
+                    actions={<TicketStatusBadge {...status} />} />
+        {/* HR-10: the status line is the page's status region */}
+        <p role="status" className={cn("text-sm", waiting ? "font-medium" : "text-muted-foreground")}>{status.line}</p>
       </div>
-      <div className="max-w-3xl space-y-6">
+      <div className="mt-6 max-w-3xl space-y-6">
         <div className="space-y-3">
           <p className="whitespace-pre-wrap rounded-lg border p-4 text-sm">{ticket.description}</p>
           {ticket.pageUrl && <p className="text-sm text-muted-foreground">Page: <Link to={ticket.pageUrl} className="text-link underline underline-offset-4">{ticket.pageUrl}</Link></p>}
         </div>
-        {!!ticket.linkedWork?.length && <LinkedWork items={ticket.linkedWork} />}
-        {ticket.status === "WAITING_ON_REPORTER" && (
-          <p role="status" className="rounded-lg border border-destructive/40 p-3 text-sm">The team is waiting for your answer.</p>
-        )}
         <section aria-labelledby="conversation-heading" className="space-y-3">
           <h2 id="conversation-heading" className="text-lg font-semibold">Conversation</h2>
-          {ticket.messages?.length === 0 && <p className="text-sm text-muted-foreground">No answers yet. You'll be notified when the team writes.</p>}
+          {ticket.messages?.length === 0 && <p className="text-sm text-muted-foreground">No answers yet. We'll let you know when we write.</p>}
           <ul className="space-y-3">
             {ticket.messages?.map((m) => <MessageItem key={m.id} message={m} />)}
           </ul>
-          {ticket.canReply ? (
-            <form onSubmit={onSubmit} className="space-y-2">
-              <Field>
-                <FieldLabel htmlFor="reply">Your reply</FieldLabel>
-                <Textarea id="reply" rows={4} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
-              </Field>
-              <Button type="submit" disabled={!body.trim() || reply.isPending}>Send reply</Button>
-            </form>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              This ticket is closed. <Link to="/support/new" className="text-link underline underline-offset-4">Send a new one</Link> if you need more help.
-            </p>
-          )}
+          {isClosed(ticket.status) ? <Closed request={ticket} />
+            : ticket.canReply && <ReplyForm label={waiting ? "Your answer" : "Your reply"} focus={waiting} pending={reply.isPending} send={send} />}
         </section>
       </div>
     </>

@@ -26,7 +26,7 @@ describe("OpsCard", () => {
     expect(await screen.findByText("All caught up.", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText("1 being handled.")).toBeTruthy();
     expect(screen.getByText("12 sent in the last day · 1 waiting · 0 retrying")).toBeTruthy();
-    expect(screen.getByText(/The tracker has every ticket\./)).toBeTruthy();
+    expect(screen.getByText(/The tracker has every request\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open the tracker" }).getAttribute("href")).toBe("https://tickets.example/");
     expect(screen.getByText("No request refused by the rate limits in the last hour.")).toBeTruthy();
   });

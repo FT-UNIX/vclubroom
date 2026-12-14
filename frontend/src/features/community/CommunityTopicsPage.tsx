@@ -6,6 +6,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useAdminTopics, useModeratorAction, useModerators, useSaveTopic } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 
 /** Admin › Community (E32-S01): the Community tab's topics; add, rename and archive them. */
@@ -15,7 +16,7 @@ export function CommunityTopicsPage() {
   const save = useSaveTopic();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const onError = (e: Error) => toast.error(e.message);
+  const onError = (e: Error) => toastError(e, "save the topic");
   const moderatorsQuery = useModerators();
   const moderators = moderatorsQuery.data;
   const moderatorAction = useModeratorAction();
@@ -57,9 +58,11 @@ export function CommunityTopicsPage() {
         </p>
         <form className="flex gap-2" onSubmit={(e) => {
           e.preventDefault();
-          moderatorAction.mutate({ appoint: login.trim() }, { onSuccess: () => setLogin(""), onError });
+          const who = login.trim();
+          // CO-7 (#1064): appointing and dismissing say they're done (the person's own notice comes with #1353)
+          moderatorAction.mutate({ appoint: who }, { onSuccess: () => { setLogin(""); toast.success(`@${who} is a Community moderator.`); }, onError });
         }}>
-          <Input aria-label="Login of the new moderator" placeholder="Their login" value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
+          <Input aria-label="Login of the new moderator" placeholder="Their login" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
           <Button type="submit" disabled={!login.trim() || moderatorAction.isPending}>Appoint</Button>
         </form>
         {failedLoad(moderatorsQuery, "the moderators", { compact: true })}
@@ -67,9 +70,14 @@ export function CommunityTopicsPage() {
           <ul aria-label="Moderators" className="divide-y rounded-xl border">
             {moderators.map((m) => (
               <li key={m.person?.id} className="flex items-center justify-between gap-2 p-3 text-sm">
-                <span>{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
+                {/* PH-3: a long name wraps instead of pushing Dismiss off a phone */}
+                <span className="min-w-0 break-words">{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
                 <Button variant="outline" size="sm" disabled={moderatorAction.isPending}
-                        onClick={() => moderatorAction.mutate({ dismiss: m.person?.id ?? "" }, { onError })}>
+                        onClick={() => {
+                          const name = m.person?.displayName ?? m.person?.login ?? "They";   // F1064-3: captured before the row goes
+                          moderatorAction.mutate({ dismiss: m.person?.id ?? "" },
+                            { onSuccess: () => toast.success(`${name} ${name === "They" ? "are" : "is"} no longer a Community moderator.`), onError });
+                        }}>
                   Dismiss
                 </Button>
               </li>
