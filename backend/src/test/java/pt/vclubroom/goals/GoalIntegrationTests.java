@@ -320,6 +320,21 @@ class GoalIntegrationTests {
         await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() ->
             mvc.perform(get("/api/posts/{id}/comments", elsewhere).with(user(rui.id(), false)))
                 .andExpect(jsonPath("$.items[?(@.systemKind == 'GOAL_MILESTONE')]", hasSize(0))));
+
+        // A space only SPACE_ACCESS_ALL reads (GROUPS, no groups): a goal manager without it can't link its post;
+        // the owner, who reads every space, can
+        String hidden = forumPost(owner, clubId);
+        jdbc.update("update space.spaces set read_level = 'GROUPS', read_group_ids = '{}', write_level = 'GROUPS', write_group_ids = '{}' "
+            + "where id = (select space_id from forum.posts where id = ?)", UUID.fromString(hidden));
+        UUID role = UUID.randomUUID();
+        jdbc.update("insert into membership.club_roles (id, club_id, name, permissions, position, created_at) "
+            + "values (?, ?, 'Goal keeper', '{GOALS_MANAGE}', 5, now())", role, clubId);
+        jdbc.update("insert into membership.membership_roles (membership_id, role_id) "
+            + "select id, ? from membership.memberships where club_id = ? and user_id = ? and status = 'ACTIVE'", role, clubId, ana.id());
+        as(ana, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + hidden + "\"}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("THREAD_INVALID"));
+        as(owner, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + hidden + "\"}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.threadPostId").value(hidden));
     }
 
     /**

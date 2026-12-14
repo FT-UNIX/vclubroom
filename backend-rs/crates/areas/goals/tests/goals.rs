@@ -329,6 +329,33 @@ async fn a_goals_thread_is_one_of_its_clubs_posts_its_manager_reads() {
     let own = w.post(w.club, "CLUB_MEMBERS", 1).await;
     let linked = g::change(&mut c, w.owner, goal.id, link(own), NOW).await.unwrap();
     assert_eq!(linked.thread_post_id, Some(own));
+
+    // A space only SPACE_ACCESS_ALL reads (GROUPS, no groups): a goal manager without it can't link its post; the
+    // owner, who reads every space, can.
+    let hidden = w.post(w.club, "GROUPS", 1).await;
+    let role = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO membership.club_roles (id, club_id, name, permissions, position, created_at)
+         VALUES ($1, $2, 'Goal keeper', '{GOALS_MANAGE}', 5, now())",
+    )
+    .bind(role)
+    .bind(w.club)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO membership.membership_roles (membership_id, role_id)
+         SELECT id, $1 FROM membership.memberships WHERE club_id = $2 AND user_id = $3 AND status = 'ACTIVE'",
+    )
+    .bind(role)
+    .bind(w.club)
+    .bind(w.ana.user)
+    .execute(&w.pool)
+    .await
+    .unwrap();
+    assert!(matches!(g::change(&mut c, w.ana, goal.id, link(hidden), NOW).await, Err(Error::ThreadInvalid(_))));
+    let linked = g::change(&mut c, w.owner, goal.id, link(hidden), NOW).await.unwrap();
+    assert_eq!(linked.thread_post_id, Some(hidden));
 }
 
 #[tokio::test]
