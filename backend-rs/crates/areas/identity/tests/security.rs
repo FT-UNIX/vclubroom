@@ -19,22 +19,28 @@ fn now() -> OffsetDateTime {
 /// Someone whose password is `password` (None: a 42-only account, linked).
 async fn person(pool: &PgPool, password: Option<&str>) -> Uuid {
     let id = identity::test_person(pool, "sec", None).await;
-    let hash = password.map(|p| secrets::hash_password(p).unwrap());
-    sqlx::query("UPDATE identity.users SET password_hash = $2 WHERE id = $1")
-        .bind(id)
-        .bind(hash)
-        .execute(pool)
-        .await
-        .unwrap();
-    if password.is_none() {
-        sqlx::query(
-            "UPDATE identity.users SET ft_id = $2, ft_login = 'stu', auth_provider = 'FORTY_TWO' WHERE id = $1",
-        )
-        .bind(id)
-        .bind(i64::try_from(id.as_u128() % 1_000_000_000).unwrap())
-        .execute(pool)
-        .await
-        .unwrap();
+    match password {
+        Some(p) => {
+            sqlx::query("UPDATE identity.users SET password_hash = $2 WHERE id = $1")
+                .bind(id)
+                .bind(secrets::hash_password(p).unwrap())
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+        // a 42-only account: linked and without a password at once (ck_users_sign_in_method wants one of them)
+        None => {
+            sqlx::query(
+                "UPDATE identity.users SET password_hash = NULL, ft_id = $2, ft_login = $3, auth_provider = 'FORTY_TWO'
+                  WHERE id = $1",
+            )
+            .bind(id)
+            .bind(i64::try_from(id.as_u128() % 1_000_000_000).unwrap())
+            .bind(format!("stu{}", &id.simple().to_string()[24..]))
+            .execute(pool)
+            .await
+            .unwrap();
+        }
     }
     id
 }
@@ -203,7 +209,11 @@ async fn the_second_factor_turns_on_counts_wrong_codes_and_turns_off() {
 
     // off, after the lock: an administrator can't, where they must keep it
     let later = now() + Duration::minutes(16);
-    sqlx::query("UPDATE identity.users SET role = 'ADMIN' WHERE id = $1").bind(me).execute(&mut *c).await.unwrap();
+    sqlx::query("UPDATE identity.users SET platform_role = 'ADMIN' WHERE id = $1")
+        .bind(me)
+        .execute(&mut *c)
+        .await
+        .unwrap();
     assert_eq!(
         two_factor_refusal(two_factor::turn_off(&mut c, Some(&key), true, me, &fresh[0], later).await),
         TwoFactorRefusal::RequiredForAdmins

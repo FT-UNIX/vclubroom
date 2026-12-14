@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.platform_role = 'ADMIN' AND NOT EXISTS (SELECT 1 FROM identity.two_factor t\n                                                  WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS \"needs!\"\n             FROM identity.users u WHERE u.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "needs!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9743cad615ea2e456b6cc670eeab39b12331177eef4e29ff7d70f95c4afa344f"
+}
