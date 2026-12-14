@@ -24,6 +24,10 @@
     "name"
    ]
   },
+  "ADMIN_ONLY": {
+   "text": "You can't do that here any more.",
+   "spec": "failure-copy.md#Java's"
+  },
   "ALREADY_DELETED": {
    "text": "{name} already deleted this, so there's nothing to remove.",
    "spec": "failure-copy.md#FC2-3",
@@ -38,6 +42,14 @@
     "club"
    ]
   },
+  "APP_IS_PUBLIC": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "APP_LIMIT_REACHED": {
+   "text": "You have 10 apps. Delete one to make another.",
+   "spec": "failure-copy.md#Java's"
+  },
   "BLOCK_OUTRANKED": {
    "text": "Carol Silva blocked them, so only Carol or someone with a higher role can unblock them.",
    "spec": "failure-copy.md#FC2-3"
@@ -45,6 +57,10 @@
   "BUSY_DURATION_INVALID": {
    "text": "Choose how long to be Busy.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "CANNOT_BLOCK_YOURSELF": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
   },
   "CANNOT_CHANGE_SELF": {
    "text": "Change your own password in Settings › Account and security.",
@@ -58,13 +74,44 @@
    "text": "Clubroom wrote this one, so it can't be changed.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "CANNOT_FOLLOW_YOURSELF": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "CANNOT_FRIEND_YOURSELF": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
+  },
   "CANNOT_PIN": {
    "text": "Only moderators can pin posts.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "CANNOT_REMOVE_ADMIN_CONTENT": {
+   "text": "This was posted by a Clubroom admin, so only admins can remove it.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "CANNOT_REMOVE_OWNER": {
+   "text": "Owners can't be removed. They can step down in Club settings › Ownership.",
+   "spec": "failure-copy.md#Java's"
+  },
   "CANNOT_REMOVE_SELF": {
    "text": "You can't remove yourself. To leave, use Leave club in the club's menu.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "CANNOT_REPORT_YOURSELF": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "CANNOT_RESET_OWN_TWO_FACTOR": {
+   "text": "Only Clubroom's owner can reset your two-factor login.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "CHANNEL_NAME_TAKEN": {
+   "text": "There's already a group called {group}.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "group"
+   ]
   },
   "CHANNEL_NOT_FOUND": {
    "text": "isn't available",
@@ -116,9 +163,25 @@
    "text": "This comment isn't available.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "COMMUNITY_CANNOT_PIN": {
+   "text": "Only Community moderators can pin posts.",
+   "spec": "failure-copy.md#Java's"
+  },
   "COMMUNITY_EVENT_LIMIT": {
    "text": "You have 2 upcoming Community events. One has to end or be cancelled first.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "COMMUNITY_IMAGES_ONLY": {
+   "text": "This topic takes pictures only. Add a picture to post.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "COMMUNITY_NOT_YOURS": {
+   "text": "You can only edit your own posts.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "COMMUNITY_POST": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
   },
   "COMMUNITY_TOO_MANY_IMAGES": {
    "text": "A post can have up to {n} pictures.",
@@ -127,9 +190,25 @@
     "n"
    ]
   },
+  "COMMUNITY_TOPIC": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
+  },
   "COMMUNITY_TOPIC_ARCHIVED": {
    "text": "This topic is archived, so it takes no new posts or reactions.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "COMMUNITY_TOPIC_DESCRIPTION": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "COMMUNITY_TOPIC_NAME": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "CONCURRENT_MODIFICATION": {
+   "text": "Someone else changed this while you were editing. Your text is kept; reload to see theirs.",
+   "spec": "failure-copy.md#Java's"
   },
   "CONFIRMATION_MISMATCH": {
    "text": "Type {handle} to confirm.",
@@ -148,6 +227,14 @@
    "vars": [
     "date"
    ]
+  },
+  "DUPLICATE": {
+   "text": "That's already there.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "EMAIL_MISSING": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
   },
   "EMOJI_LIMIT_REACHED": {
    "text": "You've reached {n} emoji. Remove one to add another.",
@@ -171,6 +258,10 @@
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
+  "EMPTY_GROUP_RULE": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
+  },
   "EVENT_CANCELLED": {
    "text": "This event was cancelled.",
    "spec": "failure-copy.md#FC2-3"
@@ -179,9 +270,32 @@
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
+  "FOLLOW_LISTS_PRIVATE": {
+   "text": "{name} keeps this list private.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "name"
+   ]
+  },
+  "FORTY_TWO_ALREADY_EXPECTED": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
+  },
   "FORTY_TWO_ALREADY_LINKED": {
    "text": "This account is already linked to 42.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "FORTY_TWO_LINKED_ELSEWHERE": {
+   "text": "This 42 account is already linked to another Clubroom account. Tell us in Help & feedback if that's wrong.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "FORTY_TWO_NOT_LINKED": {
+   "text": "Your account isn't linked to 42.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "FORTY_TWO_PICTURE_REMOVED": {
+   "text": "Your 42 picture isn't there any more. Upload one instead.",
+   "spec": "failure-copy.md#Java's"
   },
   "FRIENDS_ONLY": {
    "text": "{name} only gets messages from friends.",
@@ -189,6 +303,17 @@
    "vars": [
     "name"
    ]
+  },
+  "FRIEND_REQUEST_NOT_ALLOWED": {
+   "text": "You can't send {name} a friend request.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "name"
+   ]
+  },
+  "FT_LOGIN_LOCKED": {
+   "text": "Your 42 login can't change here. It follows the intra.",
+   "spec": "failure-copy.md#Java's"
   },
   "GOALS_MEMBERS_ONLY": {
    "text": "Join {club} to see its goals.",
@@ -209,6 +334,14 @@
    "text": "Join this goal to tick its items.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "GOAL_LEADERBOARD_OFF": {
+   "text": "This goal's leaderboard is off.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "GOAL_NOT_A_CHALLENGE": {
+   "text": "Only challenges have check-ins.",
+   "spec": "failure-copy.md#Java's"
+  },
   "GOAL_NOT_FOUND": {
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
@@ -223,6 +356,10 @@
    "vars": [
     "goal"
    ]
+  },
+  "GROUP": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
   },
   "GROUP_ADD_NOT_ALLOWED": {
    "text": "{name} can't be added to this group.",
@@ -259,6 +396,17 @@
   "GROUP_JOIN_NOT_ALLOWED": {
    "text": "You can't join this group.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "GROUP_NAME_TAKEN": {
+   "text": "There's already a group called {group}.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "group"
+   ]
+  },
+  "GROUP_NOT_USABLE": {
+   "text": "That group can't open spaces.",
+   "spec": "failure-copy.md#Java's"
   },
   "GROUP_SYNCED": {
    "text": "This group comes from 42, so it can't be edited here.",
@@ -300,6 +448,10 @@
    "text": "The comment you're answering was deleted.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "INVITATION": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
+  },
   "INVITATION_EXPIRED": {
    "text": "This invitation has expired.",
    "spec": "failure-copy.md#FC2-3"
@@ -307,6 +459,14 @@
   "INVITATION_NOT_PENDING": {
    "text": "This invitation was already answered.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITATION_NO_LONGER_VALID": {
+   "text": "This invitation isn't valid any more.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "INVITATION_PENDING": {
+   "text": "Two-factor login is already on.",
+   "spec": "failure-copy.md#Java's"
   },
   "INVITEE_NOT_MEMBER": {
    "text": "You're no longer a member.",
@@ -320,12 +480,27 @@
    "text": "This club has 20 working links. Turn one off to make another.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "INVITE_LINK_AFTER_REMOVAL": {
+   "text": "This link can't bring you back to {club}.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "club"
+   ]
+  },
+  "INVITE_LINK_LIMIT_REACHED": {
+   "text": "This club has 20 working links. Turn one off to make another.",
+   "spec": "failure-copy.md#Java's"
+  },
   "INVITE_USES_NOT_ALLOWED": {
    "text": "Your role can make links used up to {25} times.",
    "spec": "failure-copy.md#FC2-3",
    "vars": [
     "25"
    ]
+  },
+  "JOIN_ALREADY_REQUESTED": {
+   "text": "Two-factor login is already on.",
+   "spec": "failure-copy.md#Java's"
   },
   "JOIN_REQUEST_NOT_PENDING": {
    "text": "Someone already answered this request.",
@@ -346,17 +521,41 @@
     "name"
    ]
   },
+  "LAST_OWNER": {
+   "text": "{name} is {club}'s only active owner. Make someone else an owner first.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "club",
+    "name"
+   ]
+  },
   "LAST_SIGN_IN_METHOD": {
    "text": "Add a password first, so you can still log in.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "LOGIN_AMBIGUOUS": {
+   "text": "Two people go by that name. Pick the person from the search instead.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "LOGIN_TAKEN": {
+   "text": "That Clubroom name is taken.",
+   "spec": "failure-copy.md#Java's"
   },
   "MEDIA_KIND_NOT_ALLOWED": {
    "text": "Use a JPG, PNG, WebP or GIF.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "MEDIA_NOT_ATTACHABLE": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
+  },
   "MEDIA_NOT_FOUND": {
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "MEDIA_NOT_UPLOADED": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
   },
   "MEDIA_QUOTA_REACHED": {
    "text": "You've uploaded a lot today. You can upload more after {time}.",
@@ -376,6 +575,10 @@
   "MEMBERSHIP_NOT_ACTIVE": {
    "text": "You're no longer a member of this club.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "MEMBERS_ONLY": {
+   "text": "You can't do that here any more.",
+   "spec": "failure-copy.md#Java's"
   },
   "MEMBER_ABOVE_YOU": {
    "text": "{name} has the same powers as you, so only an owner can change their roles or remove them.",
@@ -418,6 +621,10 @@
     "date"
    ]
   },
+  "NAME_NEEDS_LETTERS": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
+  },
   "NAME_RESERVED": {
    "text": "That name could be mistaken for staff. Try another.",
    "spec": "failure-copy.md#FC2-3"
@@ -426,6 +633,10 @@
    "text": "Only the person who wrote this can edit it.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "NOT_A_COMMUNITY_MODERATOR": {
+   "text": "You can't do that here any more.",
+   "spec": "failure-copy.md#Java's"
+  },
   "NOT_A_MEMBER": {
    "text": "Join the club first.",
    "spec": "failure-copy.md#FC2-3"
@@ -433,6 +644,10 @@
   "NOT_LOCAL_ACCOUNT": {
    "text": "This account logs in with 42 and has no password here.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "NOT_OWNER": {
+   "text": "You can't do that here any more.",
+   "spec": "failure-copy.md#Java's"
   },
   "NO_EMAIL": {
    "text": "This account has no email: set a temporary password instead.",
@@ -457,6 +672,14 @@
    "text": "Upload a picture first.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "OWNERSHIP_INVITE_NOT_ALLOWED": {
+   "text": "{name} can't be invited to own {club}.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "club",
+    "name"
+   ]
+  },
   "PASSWORD_PAUSED": {
    "text": "Too many tries. Wait {N} minutes and try again, or reset your password.",
    "spec": "failure-copy.md#FC2-3",
@@ -467,6 +690,10 @@
   "PERMISSION_ESCALATION": {
    "text": "You can only give powers you have yourself.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "PICTURE_CHANGED": {
+   "text": "Your picture changed on another device.",
+   "spec": "failure-copy.md#Java's"
   },
   "POST_DELETED": {
    "text": "This comment was deleted.",
@@ -482,6 +709,10 @@
    "vars": [
     "n"
    ]
+  },
+  "PROOF_REQUIRED": {
+   "text": "Confirm it's you",
+   "spec": "failure-copy.md#FC2-3"
   },
   "PUSH_ENDPOINT_NOT_ALLOWED": {
    "text": "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.",
@@ -532,6 +763,37 @@
    "text": "Someone already handled this report.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "REPORT_ALREADY_SENT": {
+   "text": "Two-factor login is already on.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "REPORT_NOT_A_PICTURE": {
+   "text": "That isn't a picture we can attach.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "RESTORE_METHOD": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "REVIVAL": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
+  },
+  "ROLE_INCOMPLETE": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "ROLE_NAME_TAKEN": {
+   "text": "There's already a group called {group}.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "group"
+   ]
+  },
+  "ROLE_NOT_ASSIGNABLE": {
+   "text": "You can't give that role.",
+   "spec": "failure-copy.md#Java's"
+  },
   "ROLE_NOT_BELOW_YOU": {
    "text": "{role} has every power you have, so only an owner can change it.",
    "spec": "failure-copy.md#FC2-3",
@@ -545,6 +807,14 @@
    "vars": [
     "role"
    ]
+  },
+  "ROOM_MESSAGE": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
+  },
+  "ROOM_MESSAGE_NOT_YOURS": {
+   "text": "You can only edit your own posts.",
+   "spec": "failure-copy.md#Java's"
   },
   "RSVP_CLOSED": {
    "text": "Answers are closed for this event.",
@@ -584,6 +854,10 @@
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
   },
+  "SESSION": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
+  },
   "SESSION_ENDED": {
    "text": "Your session ended. Log in again to carry on.",
    "spec": "failure-copy.md#FC2-3"
@@ -592,17 +866,36 @@
    "text": "Your session ended. Log in again to carry on.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "SPACE_NAME_TAKEN": {
+   "text": "There's already a group called {group}.",
+   "spec": "failure-copy.md#Java's",
+   "vars": [
+    "group"
+   ]
+  },
   "SPACE_NOT_FOUND": {
    "text": "isn't available",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "SPACE_NOT_IN_CLUB": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
   },
   "SPACE_READ_DENIED": {
    "text": "You cannot read this space.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "SPACE_WRITE_DENIED": {
+   "text": "You can't do that here any more.",
+   "spec": "failure-copy.md#Java's"
+  },
   "STATUS_INVALID": {
    "text": "Use Delete account to delete an account.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "SYSTEM_ROLE_IMMUTABLE": {
+   "text": "That didn't work. Reload the page and try again.",
+   "spec": "failure-copy.md#Java's"
   },
   "THREAD_INVALID": {
    "text": "That post isn't in {club}. Pick one of {club}'s posts.",
@@ -621,6 +914,18 @@
    "vars": [
     "n"
    ]
+  },
+  "TOKEN": {
+   "text": "isn't available",
+   "spec": "failure-copy.md#Java's"
+  },
+  "TOKEN_EXPIRY_PAST": {
+   "text": "Check the highlighted field.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "TOKEN_LIMIT_REACHED": {
+   "text": "You have 10 apps. Delete one to make another.",
+   "spec": "failure-copy.md#Java's"
   },
   "TOO_MANY_ATTACHMENTS": {
    "text": "You can attach up to {n} files to one message.",
@@ -647,9 +952,33 @@
    "text": "You've already sent 3 requests today. We'll answer them by email.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "TWO_FACTOR_ALREADY_ON": {
+   "text": "Two-factor login is already on.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "TWO_FACTOR_LOCKED": {
+   "text": "Too many wrong codes. Wait 15 minutes and try again.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "TWO_FACTOR_NOT_ON": {
+   "text": "Two-factor login is already on.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "TWO_FACTOR_NOT_STARTED": {
+   "text": "Start again: the setup expired.",
+   "spec": "failure-copy.md#Java's"
+  },
+  "TWO_FACTOR_REQUIRED_FOR_ADMINS": {
+   "text": "Admins need two-factor login. Turn it on to use Admin.",
+   "spec": "failure-copy.md#Java's"
+  },
   "USER_NOT_FOUND": {
    "text": "We couldn't find that person.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "WEAK_PASSWORD": {
+   "text": "Pick a longer password, or one that's harder to guess.",
+   "spec": "failure-copy.md#Java's"
   },
   "WRONG_CHANNEL_TYPE": {
    "text": "Posts can't go in a chat channel.",

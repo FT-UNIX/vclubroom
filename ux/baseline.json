@@ -1,10 +1,10 @@
 {
- "sha": "5dcbf975",
+ "sha": "966e06f2",
  "rules": {
   "PT-30": {
    "kind": "pattern",
    "level": "error",
-   "total": 115,
+   "total": 101,
    "files": {
     "frontend/src/features/admin/AdminAppsPage.tsx": 1,
     "frontend/src/features/admin/AdminClubsPage.tsx": 1,
@@ -17,14 +17,10 @@
     "frontend/src/features/admin/RevivalQueuePage.tsx": 1,
     "frontend/src/features/admin/UsersPage.tsx": 6,
     "frontend/src/features/auth/CantLogInPage.tsx": 1,
-    "frontend/src/features/auth/ChooseNewPasswordGate.tsx": 1,
     "frontend/src/features/auth/LoginPage.tsx": 1,
-    "frontend/src/features/auth/PasswordForm.tsx": 1,
-    "frontend/src/features/auth/PasswordResetPages.tsx": 2,
     "frontend/src/features/auth/SecondFactorPage.tsx": 1,
-    "frontend/src/features/auth/SignInMethodsCard.tsx": 5,
-    "frontend/src/features/auth/TwoFactorPanel.tsx": 3,
-    "frontend/src/features/auth/WelcomeDialog.tsx": 1,
+    "frontend/src/features/auth/SignInMethodsCard.tsx": 3,
+    "frontend/src/features/auth/TwoFactorPanel.tsx": 1,
     "frontend/src/features/calendar/CalendarFeedPanel.tsx": 1,
     "frontend/src/features/calendar/EventDialog.tsx": 1,
     "frontend/src/features/clubs/ClubAddressForm.tsx": 1,
@@ -36,7 +32,6 @@
     "frontend/src/features/community/CommunityTab.tsx": 1,
     "frontend/src/features/community/CommunityTopicsPage.tsx": 4,
     "frontend/src/features/conversations/GroupPanel.tsx": 5,
-    "frontend/src/features/conversations/MessageButton.tsx": 2,
     "frontend/src/features/conversations/NewMessageButton.tsx": 1,
     "frontend/src/features/developer/AppDialog.tsx": 1,
     "frontend/src/features/developer/ConsentPage.tsx": 3,
@@ -60,7 +55,6 @@
     "frontend/src/features/membership/JoinButton.tsx": 1,
     "frontend/src/features/membership/JoinRequestsPage.tsx": 2,
     "frontend/src/features/membership/MembersPage.tsx": 2,
-    "frontend/src/features/membership/OwnershipInvitationsList.tsx": 2,
     "frontend/src/features/membership/OwnershipPanel.tsx": 3,
     "frontend/src/features/membership/RolesEditor.tsx": 1,
     "frontend/src/features/notifications/NotificationsPage.tsx": 2,
@@ -75,7 +69,6 @@
     "frontend/src/features/profiles/ProfilePage.tsx": 1,
     "frontend/src/features/profiles/ProfilePictureForm.tsx": 1,
     "frontend/src/features/reports/AdminReportsPage.tsx": 2,
-    "frontend/src/features/reports/ReportDialog.tsx": 1,
     "frontend/src/features/spaces/SpaceSettings.tsx": 3,
     "frontend/src/shared/chat/useChatScroll.tsx": 1
    }
@@ -245,13 +238,8 @@
   "W-15": {
    "kind": "words",
    "level": "warn",
-   "total": 4,
-   "files": {
-    "frontend/src/features/auth/ChooseNewPasswordGate.tsx": 1,
-    "frontend/src/features/auth/PasswordForm.tsx": 1,
-    "frontend/src/features/auth/PasswordResetPages.tsx": 1,
-    "frontend/src/features/auth/SignInMethodsCard.tsx": 1
-   }
+   "total": 0,
+   "files": {}
   },
   "W-16": {
    "kind": "words",
