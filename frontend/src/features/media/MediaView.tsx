@@ -1,4 +1,6 @@
 import { cn } from "@/shared/lib/utils";
+import { useState } from "react";
+import { Button } from "@/shared/ui/button";
 
 /** What the backend's MediaView carries (posts, chat messages, avatars…). */
 export interface MediaItem {
@@ -35,6 +37,29 @@ export function MediaView({ media, alt, className }: { media: MediaItem; alt?: s
   if (media.kind === "AUDIO") {
     return <audio controls preload="metadata" src={media.url} className={cn("w-full", className)} />;
   }
-  return <img src={media.url} alt={alt ?? altFor(media)} loading="lazy" {...size}
+  return <Picture media={media} alt={alt ?? altFor(media)} size={size} className={className} />;
+}
+
+/**
+ * PD-2: a picture that fails to load says so in its own place, the same size where it's known, with Try again
+ * (loading it again, past the browser's cached failure).
+ */
+function Picture({ media, alt, size, className }: {
+  media: MediaItem; alt: string; className?: string;
+  size: { width?: number; height?: number; style?: React.CSSProperties };
+}) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  if (failed) {
+    return (
+      <div role="group" aria-label={alt} style={size.style ?? { aspectRatio: "4 / 3", width: "min(100%, 20rem)" }}
+           className={cn("flex max-h-[28rem] flex-col items-center justify-center gap-2 rounded-lg border bg-muted p-3 text-center text-sm text-muted-foreground", className)}>
+        <span>This picture couldn't load.</span>
+        <Button type="button" variant="outline" size="sm" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }}>Try again</Button>
+      </div>
+    );
+  }
+  const src = attempt && media.url ? `${media.url}${media.url.includes("?") ? "&" : "?"}retry=${attempt}` : media.url;
+  return <img src={src} alt={alt} loading="lazy" {...size} onError={() => setFailed(true)}
               className={cn("max-h-[28rem] rounded-lg object-contain", size.width && "h-auto max-w-full", className)} />;
 }

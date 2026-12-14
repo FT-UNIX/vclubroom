@@ -65,4 +65,10 @@ describe("a club's address, for the proxy (#821)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("asks with the visitor's address, for the API's per-address limit (#1467)", async () => {
+    fetchMock.mockResolvedValue(answer(404));
+    await movedTo("some-club", { "cf-connecting-ip": "203.0.113.7" });
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ "cf-connecting-ip": "203.0.113.7" });
+  });
 });

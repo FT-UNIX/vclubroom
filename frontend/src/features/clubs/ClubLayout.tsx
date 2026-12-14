@@ -6,6 +6,7 @@ import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } fr
 import { SpaceSidebar } from "@/features/spaces";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { useShortScreen } from "@/shared/lib/visualViewport";
 import { cn } from "@/shared/lib/utils";
 import { buttonVariants } from "@/shared/ui/button";
 import { CustomEmojiProvider } from "@/features/emoji";
@@ -16,6 +17,7 @@ import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
 import { ArchivedBanner } from "./ArchivedBanner";
 import { visibleSettingsTabs } from "./settingsTabs";
+import { NoChannels } from "./NoChannels";
 
 type Viewer = { membership: MembershipView | undefined; admin: boolean };
 
@@ -46,8 +48,13 @@ export function ClubLayout() {
   const rest = pathname.slice(`/c/${slug}/`.length);
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
+  // TL-07 (#1089): a chat on a short screen gets the phone's layout at every width: the back link, not the club's
+  // header and tabs, so the messages and the composer keep the height
+  const short = useShortScreen();
+  const shortChat = inChannel && chat && short;
   const missing = error instanceof ApiError && error.status === 404;
-  usePageTitle(missing ? "Club not found" : current === "Home" ? null : current, missing ? null : club?.name);
+  // a fallback: a channel names itself more precisely ("#random · Chess Club")
+  usePageTitle(missing ? "Club isn't available" : current === "Home" ? null : current, missing ? null : club?.name, { fallback: !missing });
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
@@ -55,7 +62,7 @@ export function ClubLayout() {
       return (
         <EmptyState
           icon={SearchXIcon}
-          title="Club not found"
+          title="This club isn't available."
           description="This club does not exist, or it is still waiting for approval."
           action={<Link to="/clubs" className={buttonVariants({ variant: "outline" })}>Browse clubs</Link>}
         />
@@ -77,12 +84,20 @@ export function ClubLayout() {
     // E58-S05 (design review): in a chat channel the club's chrome tightens, so the thread gets the height
     <div className={cn(chat ? cn(FILL, "gap-2") : "space-y-4")}>
       {/* Phones: a channel is a screen of its own, with a way back to the list. */}
-      {inChannel && (
-        <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
+      {/* PW-69 (#1074): a chat channel carries its back link in its own header row (ChannelPage), one bar, not two */}
+      {inChannel && !chat && (
+        <Link to={`/c/${slug}/channels`} className={cn("-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground", !shortChat && "md:hidden")}>
           <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · Channels
         </Link>
       )}
-      <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden md:block")}>
+      {/* CM2-7 (#1206): where a channel hides the club's banner (phones, and short screens), it says why it's read-only */}
+      {inChannel && club.status === "ARCHIVED" && (
+        // F371-2: static, so a plain note (role=status would be read on some channel opens and never on others)
+        <p className={cn("-mt-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm", !shortChat && "md:hidden")}>
+          <span className="font-medium">This club is archived.</span> Everything stays readable, but nothing new can be posted.
+        </p>
+      )}
+      <div className={cn(chat ? "space-y-2" : "space-y-4", inChannel && "hidden", inChannel && !shortChat && "md:block")}>
         <ClubHeader club={club} canManage={canManage} compact={chat} />
         {!open && <ReviewNotice club={club} />}
         {club.status === "ARCHIVED" && <ArchivedBanner club={club} />}
@@ -110,7 +125,7 @@ export function ClubLayout() {
       <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]", chat && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)]")}>
         {showRail && (
           <aside aria-label="Channels" className={cn("hidden min-w-0 md:block", chat && "overflow-y-auto")}>
-            <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} />
+            <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} empty={<NoChannels club={club} compact />} />
           </aside>
         )}
         <section className={cn("min-w-0", chat && FILL)}>

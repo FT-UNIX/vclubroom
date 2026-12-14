@@ -1,0 +1,104 @@
+[
+ {
+  "id": "PT-30",
+  "regex": "(?<![-\\w])disabled=\\{[^}]*(?:isPending|[Pp]ending|busy|saving|loading|isFetching|isRefetching|isSubmitting|deciding|testing|sending|uploading)[^}]*\\}",
+  "message": "A busy control uses Button busy (aria-disabled), never disabled, so focus stays (a11y-journeys.md, shared-patterns.md PT-30).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 116,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "PT-9",
+  "regex": "(?<![-\\w])disabled=\\{\\s*!online\\s*\\}",
+  "message": "Offline controls stay focusable: aria-disabled beside the \"You're offline.\" line (PT-9, help-requests.md HR-2).",
+  "level": "warn",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 0,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "FC2-7",
+  "regex": "toast\\.error\\(\\s*\\w+\\.message\\b",
+  "message": "Failures go through toastError(error, \"do the thing\"), never the server's raw text (failure-copy.md FC2-7).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 10,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "AX-LIST-SEP",
+  "regex": "<li\\b[^>]*role=[\\\"']separator[\\\"']",
+  "message": "A divider inside a list is a plain list item with its text read, not role=separator (CK-3).",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 0,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "TOKENS",
+  "regex": "\\b(?:text|bg|border|ring|fill|stroke|outline|decoration)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\\d{2,3}\\b",
+  "message": "Use theme tokens (text-destructive-ink, bg-live, text-primary…), not palette colours, so both themes keep contrast (#1515).",
+  "level": "warn",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 14,
+  "baseline_at": "7bd98e9c"
+ },
+ {
+  "id": "TYPE-13",
+  "regex": "text-\\[(?:[0-9]|1[0-2])(?:\\.\\d+)?px\\]",
+  "message": "No text below 13 px.",
+  "level": "error",
+  "paths": [
+   "frontend/src/**",
+   "web/**"
+  ],
+  "exclude": [
+   "**/*.test.*",
+   "**/*testing*",
+   "**/*.d.ts"
+  ],
+  "baseline_main": 2,
+  "baseline_at": "7bd98e9c"
+ }
+]

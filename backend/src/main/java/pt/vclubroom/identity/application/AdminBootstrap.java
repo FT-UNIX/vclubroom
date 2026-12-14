@@ -10,7 +10,11 @@ import pt.vclubroom.identity.api.PlatformRole;
 import pt.vclubroom.identity.domain.User;
 import pt.vclubroom.identity.persistence.UserRepository;
 
-/** Creates the bootstrap local admin once, if APP_BOOTSTRAP_ADMIN_USERNAME/PASSWORD are set (R-09). */
+/**
+ * Creates the bootstrap local admin once, if APP_BOOTSTRAP_ADMIN_USERNAME/PASSWORD are set (R-09). It fails closed
+ * (#1338): nothing is created on a system that has an admin already, nor with .env.example's password or one shorter
+ * than the minimum; it logs why and leaves it to the operator.
+ */
 @Component
 class AdminBootstrap implements ApplicationRunner {
 
@@ -18,6 +22,9 @@ class AdminBootstrap implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final IdentityProperties properties;
     private final Clock clock;
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AdminBootstrap.class);
+    /** .env.example's value before #1338: anyone who read the repository knows it. */
+    static final String EXAMPLE_PASSWORD = "change-me-admin";
 
     AdminBootstrap(UserRepository users, PasswordEncoder passwordEncoder, IdentityProperties properties, Clock clock) {
         this.users = users;
@@ -36,6 +43,14 @@ class AdminBootstrap implements ApplicationRunner {
         }
         if (users.existsByLoginIgnoreCase(username)) {
             return;   // created on an earlier start; changing the env var later does not reset the password
+        }
+        if (users.existsByPlatformRole(PlatformRole.ADMIN)) {
+            return;   // #1338: an installed system has its admins; the bootstrap is for the very first start only
+        }
+        if (EXAMPLE_PASSWORD.equals(password) || password.length() < LocalAccountService.MIN_PASSWORD) {
+            log.error("APP_BOOTSTRAP_ADMIN_PASSWORD is the example value or shorter than {} characters: no admin was created. "
+                + "Set a strong one in .env and restart.", LocalAccountService.MIN_PASSWORD);
+            return;
         }
         users.save(User.createLocal(username, "Administrator", null,
             passwordEncoder.encode(password), PlatformRole.ADMIN, clock.instant()));

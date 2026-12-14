@@ -101,6 +101,27 @@ impl<S: Send + Sync> FromRequestParts<S> for Me {
     }
 }
 
+/// #1188 (SD-2, DE-1): for a handler of something sensitive (showing or resetting the calendar feed link): a session
+/// whose last sign-in or confirmation is under 10 minutes old. Otherwise a 403 `SIGN_IN_AGAIN`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecentProof(pub time::OffsetDateTime);
+
+/// How recent [`RecentProof`] must be (Java's `IdentityConfirmation.FRESH`).
+pub const FRESH_PROOF: time::Duration = time::Duration::minutes(10);
+
+impl<S: Send + Sync> FromRequestParts<S> for RecentProof {
+    type Rejection = EdgeError;
+
+    fn from_request_parts(parts: &mut Parts, _: &S) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        let at = parts.extensions.get::<RequestContext>().and_then(|c| c.last_proof);
+        std::future::ready(
+            at.filter(|at| *at + FRESH_PROOF >= time::OffsetDateTime::now_utc())
+                .map(RecentProof)
+                .ok_or(EdgeError::SignInAgain),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,12 +5,14 @@ import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type OwnershipInvitation, useAnswerInvitation, useMyInvitations } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /**
  * My pending ownership invitations, above every page until answered (the inbox of E13-S01).
  * E12 also sends a notification; this stays the place to answer. Loaded only when there is one (OwnershipInvitations).
  */
 export function OwnershipInvitationsList() {
+  // load-state: a strip shown only when something waits
   const { data: invitations = [] } = useMyInvitations();
   // One mutation for the list: it stays mounted while the answered invitation disappears, so the toast still runs.
   const answer = useAnswerInvitation();
@@ -20,14 +22,14 @@ export function OwnershipInvitationsList() {
 
   function respond(invitation: OwnershipInvitation, accept: boolean) {
     if (!accept) {
-      undo.run(invitation.id ?? "", {
+      undo.run(invitation.id ?? "", { action: "decline the invitation",
         message: "Invitation declined.", commit: () => answer.mutateAsync({ invitation, accept: false }),
       });
       return;
     }
     answer.mutate({ invitation, accept }, {
       onSuccess: () => toast.success(`You are now an owner of ${invitation.clubName}.`),
-      onError: (error) => toast.error(error.message),          // e.g. INVITATION_EXPIRED
+      onError: (error) => toastError(error, "answer the invitation"),          // e.g. INVITATION_EXPIRED
     });
   }
 

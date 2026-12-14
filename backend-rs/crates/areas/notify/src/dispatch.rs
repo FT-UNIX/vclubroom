@@ -114,7 +114,8 @@ pub fn held_by_busy(kind: Type, through_busy: bool) -> bool {
 }
 
 /// What reaches someone, from their choices (push.md PU-3's precedence, one rule for email and push):
-/// - security notices and the locked types ignore Busy, and locked types push whatever was stored;
+/// - security notices and the locked types ignore Busy, and locked types push whatever was stored, except the quiet
+///   ones, which never push (#407);
 /// - Busy holds email and push back, never the inbox ([`held_by_busy`]); what's held isn't kept for later;
 /// - email-only types never push, and messages don't push from rows (PU-7, #711);
 /// - otherwise the person's choice, or the type's default.
@@ -126,7 +127,7 @@ pub fn decide(kind: Type, chosen: Channels, busy: bool, through_busy: bool) -> C
     Channels {
         in_app: chosen.in_app,
         email: chosen.email && !held,
-        push: kind.pushes_from_rows() && (chosen.push || kind.locked()) && !held,
+        push: kind.pushes_from_rows() && !kind.quiet() && (chosen.push || kind.locked()) && !held,
     }
 }
 
