@@ -215,8 +215,10 @@ export function GoalPage() {
       )}
       {/* GL-1: once it has ended, the server tells nobody again, and the confirm says so */}
       <ConfirmDialog action="end the goal" open={ending} title={goal.endedBefore ? `End ${isolate(goal.title)} again?` : `End ${isolate(goal.title)}?`}
+                     // the notice is #1391's (GOAL_ENDED, with #489's endedBefore): its sentence comes only with it, so the
+                     // words and the behaviour arrive together; until then nobody is told, and the confirm says nothing of it
                      description={goal.endedBefore ? "Everyone who joined was told when it first ended, so nobody is told again."
-                       : "Everyone who joined is told it ended. You can reopen it within 7 days."}
+                       : `${goal.endedBefore === false ? "Everyone who joined is told it ended. " : ""}It moves to Ended. You can reopen it within 7 days.`}
                      confirmLabel="End goal" onClose={() => setEnding(false)}
                      // no Undo: the notices have gone (GL-1)
                      onConfirm={() => change.mutateAsync({ archived: true }).then(() => { toast.success(`${isolate(goal.title)} ended.`); })} />

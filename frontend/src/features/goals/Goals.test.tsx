@@ -79,7 +79,9 @@ describe("Club goals (E36-S01)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "End goal" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("End Read Dune?")).toBeTruthy();
-    expect(within(dialog).getByText("Everyone who joined is told it ended. You can reopen it within 7 days.")).toBeTruthy();
+    // 1.5.0: no ended notice yet (#1391), so the confirm promises none
+    expect(within(dialog).getByText("It moves to Ended. You can reopen it within 7 days.")).toBeTruthy();
+    expect(dialog.textContent).not.toContain("told");
     expect(api.PATCH).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "End goal" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Read Dune ended."));
