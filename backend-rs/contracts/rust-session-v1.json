@@ -54,6 +54,15 @@
       },
       "accepted": false,
       "why": "idle"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "started": "2026-12-20T10:00:00Z"
+      },
+      "accepted": false,
+      "why": "shape",
+      "note": "instants are exactly yyyy-MM-ddTHH:mm:ss.SSSZ; anything else is refused, as the shared script deletes it"
     }
   ]
 }

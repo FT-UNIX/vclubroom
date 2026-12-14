@@ -294,7 +294,7 @@ class OAuthServerConfig {
             .addFilterAfter(new pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter(rustSessions,
                 userRepository, clock), SecurityContextHolderFilter.class)                         // #1610 B: Rust sessions too
             .addFilterAfter(new ConsentAnswerFilter(json, clock), SecurityContextHolderFilter.class)
-            .addFilterAfter(new ReauthenticationFilter(clock), ConsentAnswerFilter.class)       // E28-S04
+            .addFilterAfter(new ReauthenticationFilter(clock, rustSessions), ConsentAnswerFilter.class)       // E28-S04
             .cors(cors -> cors.configurationSource(endpointCors()))
             .exceptionHandling(ex -> {
                 if (keys.enabled()) {                    // #603: apps call /userinfo, not browsers: 401, never the login page

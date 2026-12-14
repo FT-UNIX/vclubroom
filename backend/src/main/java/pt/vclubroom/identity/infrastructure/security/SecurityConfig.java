@@ -193,13 +193,7 @@ class SecurityConfig {
                     }
                 })
                 .addLogoutHandler((request, response, authentication) -> {       // #1610 B: a Rust session goes too
-                    if (request.getAttribute(RustSessionAuthenticationFilter.RECORD) instanceof pt.vclubroom.identity.application.RustSessions.Record r
-                        && r.userId() != null) {
-                        rustSessions.revoke(r.hash(), r.userId());
-                        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, org.springframework.http.ResponseCookie
-                            .from(pt.vclubroom.identity.application.RustSessions.COOKIE, "").path("/").maxAge(0).secure(true)
-                            .httpOnly(true).sameSite("Lax").build().toString());
-                    }
+                    RustSessionAuthenticationFilter.endRustSession(request, response, rustSessions);
                 })
                 .addLogoutHandler((request, response, authentication) ->         // #1188 (SD-3): nothing of theirs stays cached
                     response.setHeader("Clear-Site-Data", "\"cache\""))

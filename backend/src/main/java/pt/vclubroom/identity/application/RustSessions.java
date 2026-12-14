@@ -96,8 +96,8 @@ public class RustSessions {
                 return null;
             }
             try {
-                return Instant.parse(at);
-            } catch (java.time.format.DateTimeParseException e) {
+                return Instant.from(INSTANT.parse(at));     // the code review: strict, so Java refuses what the Lua would delete
+            } catch (java.time.DateTimeException e) {
                 return null;
             }
         }

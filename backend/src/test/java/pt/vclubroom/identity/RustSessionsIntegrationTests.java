@@ -118,7 +118,9 @@ class RustSessionsIntegrationTests {
         Cookie cookie = record(ana.id(), Map.of());
         String key = "vclubroom:rs:session:" + RustSessions.hash(cookie.getValue());
         String before = (String) redis.opsForHash().get(key, "lastActive");
-        mvc.perform(get("/api/me").cookie(cookie)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(ana.id().toString()));
+        var me = mvc.perform(get("/api/me").cookie(cookie)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(ana.id().toString()))
+            .andReturn().getResponse();
+        assertThat(me.getCookie("SESSION")).as("a Rust-signed request starts no Java session").isNull();
         assertThat((String) redis.opsForHash().get(key, "lastActive")).as("lastActive moved on").isGreaterThan(before);
         mvc.perform(get("/internal/whoami").cookie(cookie)).andExpect(header().string("X-Vc-Auth", "session"))
             .andExpect(header().string("X-Vc-User-Id", ana.id().toString()))

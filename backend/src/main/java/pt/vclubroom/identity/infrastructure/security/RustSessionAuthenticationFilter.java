@@ -61,6 +61,34 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
         return request.getAttribute(RECORD) instanceof RustSessions.Record r ? SessionRevocationService.RUST + r.hash() : null;
     }
 
+    /** When this request's session signed in (OIDC's auth_time), Java's or Rust's; null when unknown. */
+    public static Instant authTime(HttpServletRequest request) {
+        if (request.getAttribute(RECORD) instanceof RustSessions.Record r) {
+            return r.authTime();
+        }
+        HttpSession session = request.getSession(false);
+        return session != null && session.getAttribute(SecondFactorSessions.AUTH_TIME) instanceof Instant at ? at : null;
+    }
+
+    /** How this request's session signed in (OIDC's amr, space-separated: "pwd otp", "ext"), Java's or Rust's. */
+    public static String amr(HttpServletRequest request) {
+        if (request.getAttribute(RECORD) instanceof RustSessions.Record r) {
+            return r.amr();
+        }
+        HttpSession session = request.getSession(false);
+        return session != null && session.getAttribute(SecondFactorSessions.AMR) instanceof String a ? a : null;
+    }
+
+    /** Ends the Rust session behind this request, if any: the record goes and the browser drops its cookie. */
+    public static void endRustSession(HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response, RustSessions sessions) {
+        if (request.getAttribute(RECORD) instanceof RustSessions.Record r && r.userId() != null) {
+            sessions.revoke(r.hash(), r.userId());
+            request.removeAttribute(RECORD);
+            response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, org.springframework.http.ResponseCookie
+                .from(RustSessions.COOKIE, "").path("/").maxAge(0).secure(true).httpOnly(true).sameSite("Lax").build().toString());
+        }
+    }
+
     /** The last proof of this request's session, Java's or Rust's (X-Vc-Last-Proof, fresh-proof checks). */
     public static Instant lastProof(HttpServletRequest request) {
         if (request.getAttribute(RECORD) instanceof RustSessions.Record r) {
@@ -101,14 +129,27 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
         }
     }
 
-    /** The principal a Java sign-in of the same kind would have: by password (pwd) or with 42 (ext). */
+    /**
+     * The principal a Java sign-in of the same kind would have: by password (pwd) or with 42 (ext), with the factor
+     * Spring's own sign-in adds, issued when the record's sign-in happened (the authorization server reads an ID
+     * token's auth_time from it, and refuses to issue one without).
+     */
     private static Authentication authentication(User u, RustSessions.Record r) {
-        var authorities = u.isAdmin() ? ADMIN : USER;
         String amr = r.amr() == null ? "" : r.amr();
-        if (amr.startsWith("ext")) {
+        Instant signedIn = r.authTime() != null ? r.authTime() : r.started();
+        boolean fortyTwo = amr.startsWith("ext");
+        var factor = org.springframework.security.core.authority.FactorGrantedAuthority.withAuthority(fortyTwo
+                ? org.springframework.security.core.authority.FactorGrantedAuthority.AUTHORIZATION_CODE_AUTHORITY
+                : org.springframework.security.core.authority.FactorGrantedAuthority.PASSWORD_AUTHORITY)
+            .issuedAt(signedIn).build();
+        if (fortyTwo) {
             ClubroomOAuth2User principal = new ClubroomOAuth2User(u.id(), u.login(), u.isAdmin());
-            return new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "fortytwo");
+            var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>(principal.getAuthorities());
+            authorities.add(factor);
+            return new OAuth2AuthenticationToken(principal, authorities, "fortytwo");
         }
+        var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>(u.isAdmin() ? ADMIN : USER);
+        authorities.add(factor);
         LocalPrincipal principal = new LocalPrincipal(u.id(), u.login(), u.isAdmin(), u.passwordMustChange());
         return UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities);
     }

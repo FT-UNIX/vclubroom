@@ -1,14 +1,12 @@
 package pt.vclubroom.identity.infrastructure.oauth;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 
 /**
  * Carries how and when the person signed in (E28-S02) from their browser session into the authorization, saved while
@@ -38,9 +36,10 @@ final class SignInStampingAuthorizations implements OAuth2AuthorizationService {
             return authorization;
         }
         HttpServletRequest request = attributes.getRequest();
-        HttpSession session = request.getSession(false);
-        if (session == null || !(session.getAttribute(SecondFactorSessions.AMR) instanceof String amr)
-            || !(session.getAttribute(SecondFactorSessions.AUTH_TIME) instanceof Instant at)) {
+        // #1610 B: Java's session or a Rust one, so an ID token carries auth_time either way
+        String amr = pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.amr(request);
+        Instant at = pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.authTime(request);
+        if (amr == null || at == null) {
             return authorization;
         }
         return OAuth2Authorization.from(authorization).attribute(AMR, amr).attribute(AUTH_TIME, Long.toString(at.getEpochSecond())).build();

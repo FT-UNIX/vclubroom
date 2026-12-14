@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.vclubroom.identity.application.SignInMethodsService;
 import pt.vclubroom.identity.application.SignInMethodsService.SignInMethods;
 import pt.vclubroom.identity.infrastructure.security.FortyTwoLinkIntent;
-import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 import pt.vclubroom.shared.security.AuthenticatedUser;
 
 /**
@@ -94,8 +93,6 @@ class SignInMethodsController {
     }
 
     private static Instant signedInAt(HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        Object at = session == null ? null : session.getAttribute(SecondFactorSessions.AUTH_TIME);
-        return at instanceof Instant instant ? instant : null;
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.authTime(http);   // #1610 B: either session
     }
 }

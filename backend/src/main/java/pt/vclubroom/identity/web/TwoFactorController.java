@@ -1,9 +1,7 @@
 package pt.vclubroom.identity.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
-import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,7 +15,6 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.vclubroom.identity.application.TwoFactorService;
 import pt.vclubroom.identity.application.TwoFactorSetup;
 import pt.vclubroom.identity.application.TwoFactorStatus;
-import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 import pt.vclubroom.identity.web.dto.TwoFactorCodeRequest;
 import pt.vclubroom.shared.security.AuthenticatedUser;
 
@@ -55,10 +52,8 @@ class TwoFactorController {
     @PostMapping
     TwoFactorSetup startTwoFactor(@AuthenticationPrincipal AuthenticatedUser me,
                                   @RequestBody(required = false) StartTwoFactorRequest request, HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        Object signedInAt = session == null ? null : session.getAttribute(SecondFactorSessions.AUTH_TIME);
         return twoFactor.startWithProof(me.userId(), request == null ? null : request.password(),
-            signedInAt instanceof Instant at ? at : null);
+            pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.authTime(http));   // #1610 B: either session
     }
 
     record RecoveryCodes(List<String> recoveryCodes) {
