@@ -1,5 +1,8 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+// #1431: chat's code loads when Chat is picked, with its own loading and failure states, so a failed load never
+// breaks Community (LazyCommunityRoom)
+import { CommunityRoom } from "./LazyCommunityRoom";
 import { Link, useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
@@ -19,9 +22,7 @@ import { isolate } from "@/shared/lib/bidi";
 import { useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 
-// A topic's chat (the whole chat thread) loads when Chat is first picked: Posts is the view Community opens on, and the
-// page stays within its size budget (E43-S15)
-const CommunityRoom = lazy(() => import("./CommunityRoom").then((m) => ({ default: m.CommunityRoom })));
+
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
@@ -105,7 +106,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         </div>
       )}
       {/* One room per topic (#951): its live messages and draft stay its own */}
-      {inRoom ? <Suspense fallback={<Skeleton className="h-64" />}><CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} onArrived={clearLink} /></Suspense> : (<>
+      {inRoom ? <CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} onArrived={clearLink} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
