@@ -73,6 +73,16 @@ describe("Community moderation (E32-S03)", () => {
     expect(screen.getByText("Removed by a moderator.")).toBeTruthy();
   });
 
+  it("says only when a post was removed if the remover's account is gone (MO-14, #1080)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me" ? { id: "m2", login: "mod" } : { moderator: true } })) as never);
+    const removed = { ...post, hidden: true, removal: { removedBy: null, removedAt: "2026-12-14T15:30:00Z", reason: "Spam", note: null, purged: false } };
+    renderWith(<ul><CommunityPostCard post={removed} /></ul>);
+    const banner = await screen.findByRole("note");
+    expect(banner.textContent).toContain("Removed on Mon 14 Dec at 15:30.");
+    expect(banner.textContent).not.toContain("Removed by");
+    expect(within(banner).queryByRole("button", { name: "Restore post…" })).toBeNull();        // not an admin
+  });
+
   it("lets admins appoint and dismiss moderators by login", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/admin/community/moderators"
       ? [{ person: { id: "u9", login: "mia", displayName: "Mia" }, appointedAt: "2026-12-03T10:00:00Z" }] : [] })) as never);

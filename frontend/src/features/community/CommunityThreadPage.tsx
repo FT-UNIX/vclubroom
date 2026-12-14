@@ -37,7 +37,7 @@ export function CommunityThreadPage() {
             <ul aria-label="Replies" className="divide-y rounded-xl border">
               {/* CP-3 (#1096): a blocked person's reply is a line with Show, so the count matches what's there */}
               {data.replies.map((reply) => (
-                <BlockedContent key={reply.id} authorId={reply.author?.id} kind="comment" listItem>
+                <BlockedContent key={reply.id} authorId={reply.author?.id} kind="reply" listItem>
                   <CommunityPostCard post={reply} linkToThread={false} />
                 </BlockedContent>
               ))}

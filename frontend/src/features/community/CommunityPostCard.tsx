@@ -175,7 +175,8 @@ function RemovalBanner({ removal, canRestore, onRestore }: {
   const when = removal.removedAt ? `${removedDay.format(Date.parse(removal.removedAt)).replace(",", "")} at ${formatTime(removal.removedAt)}` : "";
   return (
     <div role="note" className="space-y-1 rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-      <p>Removed by <bdi>{personName(removal.removedBy)}</bdi>{when && ` on ${when}`}.</p>
+      {/* the remover's account may be gone: then no name, never "Deleted account" as if someone */}
+      <p>{removal.removedBy ? <>Removed by <bdi>{personName(removal.removedBy)}</bdi>{when && ` on ${when}`}.</> : `Removed${when && ` on ${when}`}.`}</p>
       {removal.reason && <p>Reason: <span dir="auto">{removal.reason}</span>.</p>}
       {removal.note && <p>Note: “<span dir="auto">{removal.note}</span>”</p>}
       {removal.purged && <p>Its text was erased after 90 days.</p>}

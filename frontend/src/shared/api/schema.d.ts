@@ -4996,7 +4996,8 @@ export interface components {
         };
         /** #1080 (hand-written until the backend's snapshot): purged once the 90 days are past; its text is gone */
         CommunityRemovalView: {
-            removedBy?: components["schemas"]["UserSummary"];
+            /** @description null when the remover's account is gone */
+            removedBy?: components["schemas"]["UserSummary"] | null;
             /** Format: date-time */
             removedAt?: string;
             reason?: string | null;

@@ -146,7 +146,7 @@ describe("CommunityThreadPage (E32-S01)", () => {
       : { post, replies: [{ id: "r1", rootId: "p1", author: { id: "u9", login: "pest", displayName: "Pest" }, body: "Rude reply", media: [], mine: false, deleted: false }] } })) as never);
     renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
     const replies = await screen.findByRole("list", { name: "Replies" });
-    expect(await within(replies).findByText("A comment from someone you blocked.")).toBeTruthy();
+    expect(await within(replies).findByText("A reply from someone you blocked.")).toBeTruthy();
     expect(within(replies).queryByText("Rude reply")).toBeNull();
     fireEvent.click(within(replies).getByRole("button", { name: "Show" }));
     expect(within(replies).getByText("Rude reply")).toBeTruthy();
