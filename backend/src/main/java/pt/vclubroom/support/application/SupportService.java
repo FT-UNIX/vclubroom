@@ -67,17 +67,20 @@ public class SupportService {
     /** E37-S06: what the "I can't log in" form sends. what: LOST_42, NO_PASSWORD, FORGOT_PASSWORD or OTHER. */
     public record CantLogIn(String fortyTwoLogin, String displayName, String email, String what, String proof) { }
 
-    /** #1546: "I can't log in" requests a day from one address for one email; past it they join the open ticket. */
+    /** #1546: "I can't log in" requests a day from one address for one email that open a ticket. */
     static final int CANT_LOG_IN_PER_ADDRESS = 3;
-    /** #1546: and for one email from every address together; past it, refused. */
-    static final int CANT_LOG_IN_PER_EMAIL = 10;
+    /** #1546 review: past those, this many more from that address join the open ticket; the rest are dropped unsaid. */
+    static final int CANT_LOG_IN_APPENDS = 5;
+    /** #1546 review: distinct addresses a day for one email; a new one past it is refused. One address can't reach it. */
+    static final int CANT_LOG_IN_ADDRESSES = 10;
 
     /**
      * E37-S06: an "I can't log in" request, without an account. #1546: counted per (email, address), so a stranger
-     * typing someone's email can't use up theirs: past three a day from one address, the request is added to that
-     * email's open ticket (staff see both) and answers as any other; past ten a day for the email from anywhere, it's
-     * refused in words that say nothing about other requests. {@code from}: the address's keyed hash. Returns the
-     * ticket's reference, for the caller's logs only: the public form never shows it.
+     * typing someone's email can't use up theirs: past three a day from one address, the next five are added to that
+     * email's open ticket (staff see both) and the rest are dropped, all answered as any other; a new address once ten
+     * have asked for the email that day is refused in words that say nothing about other requests, so it takes ten
+     * addresses, not one, to stop the owner asking. {@code from}: the address's keyed hash. Returns the ticket's
+     * reference, for the caller's logs only (null when dropped): the public form never shows it.
      */
     @Transactional
     public String submitCantLogIn(CantLogIn form, String from) {
@@ -90,15 +93,19 @@ public class SupportService {
         // two at once for one email are counted one after the other (#1535's race)
         jdbc.queryForObject("select 1 from (select pg_advisory_xact_lock(hashtextextended(?, 1546))) l", Integer.class, lower);
         java.sql.Timestamp dayAgo = java.sql.Timestamp.from(now.minus(Duration.ofDays(1)));
-        int forEmail = jdbc.queryForObject("select count(*) from support.cant_log_in_requests where email = ? and created_at > ?",
-            Integer.class, lower, dayAgo);
-        if (forEmail >= CANT_LOG_IN_PER_EMAIL) {
-            throw new BusinessRuleException("CANT_LOG_IN_LIMIT", "We can't take another request for this email address today. "
-                + "If it's urgent, email support@clubroom.ft-unix.club from that address.");
-        }
         int fromHere = jdbc.queryForObject("""
             select count(*) from support.cant_log_in_requests where email = ? and requested_from is not distinct from ? and created_at > ?""",
             Integer.class, lower, from, dayAgo);
+        int addresses = jdbc.queryForObject("""
+            select count(distinct coalesce(requested_from, '')) from support.cant_log_in_requests where email = ? and created_at > ?""",
+            Integer.class, lower, dayAgo);
+        if (fromHere == 0 && addresses >= CANT_LOG_IN_ADDRESSES) {
+            throw new BusinessRuleException("CANT_LOG_IN_LIMIT", "We can't take another request for this email address today. "
+                + "If it's urgent, email support@clubroom.ft-unix.club from that address.");
+        }
+        if (fromHere >= CANT_LOG_IN_PER_ADDRESS + CANT_LOG_IN_APPENDS) {
+            return null;                                                         // the same {} answer; nothing kept
+        }
         String what = switch (form.what() == null ? "" : form.what()) {
             case "LOST_42" -> "I lost access to my 42 account";
             case "NO_PASSWORD" -> "I never set a password and 42 login doesn't work";

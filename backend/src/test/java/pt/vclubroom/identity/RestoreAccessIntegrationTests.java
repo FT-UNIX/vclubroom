@@ -119,6 +119,24 @@ class RestoreAccessIntegrationTests {
             .allSatisfy(stored -> org.assertj.core.api.Assertions.assertThat(stored).hasSize(43).doesNotContain("."));
     }
 
+    /**
+     * #1546 review: one address can't use up the email's day. Ten from A open three tickets, add five to the open one
+     * and drop the rest, all answered alike; then B is let in with a ticket of its own.
+     */
+    @Test
+    void oneAddressCantUseUpTheDay() throws Exception {
+        String email = "flood-" + TestRequests.suffix() + "@example.test";
+        for (int i = 0; i < 10; i++) {
+            cantLogIn(email, "203.0.113.50").andExpect(status().isCreated()).andExpect(jsonPath("$.code").doesNotExist());
+        }
+        org.assertj.core.api.Assertions.assertThat(tickets(email)).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("""
+            select count(*) from support.ticket_messages m join support.tickets t on t.id = m.ticket_id
+            where t.contact_email = ? and m.body like 'Another Can''t log in request%'""", Integer.class, email)).isEqualTo(5);
+        cantLogIn(email, "198.51.100.50").andExpect(status().isCreated());
+        org.assertj.core.api.Assertions.assertThat(tickets(email)).isEqualTo(4);
+    }
+
     /** #1546: at the cap, two at once leave one ticket: the email is counted one request at a time. */
     @Test
     void twoAtOnceAtTheCapLeaveOneTicket() throws Exception {

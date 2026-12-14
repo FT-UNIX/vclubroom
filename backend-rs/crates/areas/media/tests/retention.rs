@@ -152,3 +152,32 @@ async fn every_report_status_is_either_skipped_by_the_purge_or_decided() {
         "a new report status: make media::retention skip its content if it is undecided, then update this list"
     );
 }
+
+/// #1546: "Can't log in" request rows hold the email in the clear: they go two days after, the day they count for
+/// and a margin.
+#[tokio::test]
+async fn cant_log_in_requests_go_after_two_days() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let email = format!("{}@retention.test", Uuid::now_v7());
+    for (days, id) in [(3, Uuid::now_v7()), (1, Uuid::now_v7())] {
+        sqlx::query(
+            "INSERT INTO support.cant_log_in_requests (id, email, requested_from, ticket_id, created_at)
+             VALUES ($1, $2, 'h', $3, $4)",
+        )
+        .bind(id)
+        .bind(&email)
+        .bind(Uuid::now_v7())
+        .bind(now - Duration::days(days))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    assert!(purge(&pool, now).await.expect("purge").cant_log_in_requests >= 1);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM support.cant_log_in_requests WHERE email = $1")
+        .bind(&email)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 1, "yesterday's still counts");
+}
