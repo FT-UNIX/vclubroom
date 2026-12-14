@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.kind, a.actor_id, a.club_id, a.space_id, a.target_id, a.excerpt, a.at,\n                      coalesce((SELECT e.title FROM calendar.events e WHERE a.kind = 'SCHEDULED_EVENT' AND e.id = a.target_id), a.title) AS title\n               FROM social.activities a\n               LEFT JOIN social.settings s ON s.user_id = a.actor_id\n               WHERE a.at < $1 AND a.actor_id <> $2\n                 AND (a.kind <> 'SCHEDULED_EVENT'\n                      OR EXISTS (SELECT 1 FROM calendar.events e WHERE e.id = a.target_id AND e.status = 'SCHEDULED'))\n                 AND NOT (a.actor_id = ANY($3))\n                 AND EXISTS (SELECT 1 FROM identity.users u\n                             WHERE u.id = a.actor_id AND u.status = 'ACTIVE' AND u.merged_into IS NULL)\n                 AND ((a.kind IN ('POSTED', 'SCHEDULED_EVENT') AND a.club_id = ANY($4))\n                      OR (a.kind = 'NEW_CLUB' AND EXISTS (SELECT 1 FROM club.clubs c WHERE c.id = a.club_id AND c.status = 'ACTIVE'))\n                      OR (a.actor_id = ANY($5) AND NOT (a.kind = 'JOINED_CLUB'\n                          AND (a.private_join OR (a.closed_join AND NOT coalesce(s.share_closed_club_joins, false))))))\n               ORDER BY a.at DESC, a.id\n               LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "actor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "club_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "club_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "space_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "space_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "target_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "excerpt",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "excerpt"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "social.activities",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "f6f6b1da0b9e9aa230f975db12eb220195ec3335cfe1f0a529b59a7015f78317"
+}

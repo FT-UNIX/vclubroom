@@ -33,6 +33,8 @@ pub enum Purpose {
     ChatAttachment,
     /// A group conversation's picture (E61-S09a).
     GroupPicture,
+    /// A profile look's banner (#1320).
+    ProfileBanner,
 }
 
 impl Purpose {
@@ -44,6 +46,7 @@ impl Purpose {
             Self::PostAttachment => "POST_ATTACHMENT",
             Self::ChatAttachment => "CHAT_ATTACHMENT",
             Self::GroupPicture => "GROUP_PICTURE",
+            Self::ProfileBanner => "PROFILE_BANNER",
         }
     }
 }

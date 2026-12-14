@@ -91,6 +91,16 @@ async fn reminders_go_out_once_with_two_backends_claiming() {
     .unwrap();
     assert_eq!(raised.len(), 1);
     assert_eq!(raised[0]["kind"], "DAY_BEFORE");
+    // #1634: scheduling it queued the feed's row, once
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE target = 'rust' AND kind = 'social.activity'
+           AND payload->>'targetId' = $1 AND payload->>'kind' = 'SCHEDULED_EVENT'",
+    )
+    .bind(event.to_string())
+    .fetch_one(&w.pool)
+    .await
+    .unwrap();
+    assert_eq!(logged, 1);
 
     // A cancelled event's reminders go without a word.
     let mut tx = w.pool.begin().await.unwrap();

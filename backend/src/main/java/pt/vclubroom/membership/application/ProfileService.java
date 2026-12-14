@@ -36,7 +36,11 @@ public class ProfileService {
     private final ClubRoleRepository roles;
     private final ClubCatalog clubs;
 
-    ProfileService(UserDirectory users, MembershipRepository memberships, ClubRoleRepository roles, ClubCatalog clubs) {
+    private final pt.vclubroom.identity.api.Blocks blocks;
+
+    ProfileService(UserDirectory users, MembershipRepository memberships, ClubRoleRepository roles, ClubCatalog clubs,
+                   pt.vclubroom.identity.api.Blocks blocks) {
+        this.blocks = blocks;
         this.users = users;
         this.memberships = memberships;
         this.roles = roles;
@@ -44,9 +48,16 @@ public class ProfileService {
     }
 
     @Transactional(readOnly = true)
+    /** #1630 (NX-3): the one answer for a profile someone can't see, whatever the reason. */
+    static NotFoundException unavailable() {
+        return pt.vclubroom.identity.api.ProfileAccess.notAvailable();
+    }
+
     public Profile byLogin(Actor viewer, String login) {
+        // #1630 (PF-1, NX-3): missing, merged away and blocked by them answer alike, so a block can't be probed
         UserProfile person = users.profileByLogin(login)
-            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "Nobody has that login."));
+            .filter(p -> !blocks.blockersOf(viewer.userId()).contains(p.id()))   // ProfileAccess's rule, by name
+            .orElseThrow(ProfileService::unavailable);
         if (!person.active()) {
             return new Profile(person, List.of());                       // a disabled account shows nothing more
         }

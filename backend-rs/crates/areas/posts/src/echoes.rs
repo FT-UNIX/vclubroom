@@ -20,7 +20,7 @@ pub(crate) async fn post_edited(
     body: &str,
 ) -> Result<(), sqlx::Error> {
     let excerpt = excerpt(body);
-    social::activities::post_edited(&mut *conn, post, title, &excerpt).await?;
+    social::activity::post_edited(&mut *conn, post, title, &excerpt).await?;
     notify::inbox::rewrite(conn, &format!("NEW_POST:{post}"), Some(title.unwrap_or(UNTITLED)), &excerpt).await?;
     Ok(())
 }
@@ -28,7 +28,7 @@ pub(crate) async fn post_edited(
 /// Deleted posts, each with its club.
 pub(crate) async fn posts_deleted(conn: &mut PgConnection, posts: &[(Uuid, Uuid)]) -> Result<(), sqlx::Error> {
     let ids: Vec<Uuid> = posts.iter().map(|(post, _)| *post).collect();
-    social::activities::post_deleted(&mut *conn, &ids).await?;
+    social::activity::post_deleted(&mut *conn, &ids).await?;
     let mut clubs: Vec<Uuid> = posts.iter().map(|(_, club)| *club).collect();
     clubs.sort_unstable();
     clubs.dedup();

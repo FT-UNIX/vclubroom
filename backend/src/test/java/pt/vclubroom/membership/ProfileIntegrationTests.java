@@ -126,4 +126,28 @@ class ProfileIntegrationTests {
             .andExpect(jsonPath("$.clubs", empty()));
         mvc.perform(get("/api/users/by-login/{login}/profile", ada.login())).andExpect(status().isUnauthorized());
     }
+
+    /**
+     * #1630 (PF-1, NX-3): a profile that doesn't exist and one whose person blocked me answer the same, status, code and
+     * words, so a block can't be probed; the one who blocked still sees the profile (to undo it).
+     */
+    @Test
+    void missingAndBlockedByThemAnswerAlike() throws Exception {
+        User ana = person("Ana");
+        User rui = person("Rui");
+        send(put("/api/me/blocks/{id}", rui.id()), ana, "").andExpect(status().isNoContent());   // Ana blocks Rui
+        String blocked = send(get("/api/users/by-login/{login}/profile", ana.login()), rui, "")
+            .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        String missing = send(get("/api/users/by-login/{login}/profile", "prof-nobody-" + TestRequests.suffix()), rui, "")
+            .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        var json = new tools.jackson.databind.ObjectMapper();
+        var a = (tools.jackson.databind.node.ObjectNode) json.readTree(blocked);
+        var b = (tools.jackson.databind.node.ObjectNode) json.readTree(missing);
+        a.remove("instance");                                               // the path asked for, the only difference
+        b.remove("instance");
+        org.assertj.core.api.Assertions.assertThat(a).isEqualTo(b);
+        org.assertj.core.api.Assertions.assertThat(a.get("code").asString()).isEqualTo("USER_NOT_FOUND");
+        org.assertj.core.api.Assertions.assertThat(a.get("detail").asString()).isEqualTo("This profile isn't available.");
+        send(get("/api/users/by-login/{login}/profile", rui.login()), ana, "").andExpect(status().isOk());
+    }
 }
