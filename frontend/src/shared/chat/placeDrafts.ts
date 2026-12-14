@@ -10,27 +10,36 @@ import { personalKey } from "@/shared/lib/signedInAs";
 const DRAFT = "draft.";
 const REPLY = "reply.";
 
-/** Before F408-1 drafts were keyed by place alone: nobody's now, so they go. */
-let swept = false;
-function sweepUnowned() {
-  if (swept) return;
-  swept = true;
+/**
+ * RD-8 (#1359): before F408-1 drafts were keyed by place alone ("clubroom.draft.<place>", "clubroom.reply.<place>"). A
+ * tab still belongs to whoever wrote them (a reload for the update keeps the same person), so the first time this tab
+ * knows who's logged in, each moves to that person's key, unless they already have a newer one there. Until then,
+ * nothing is touched.
+ */
+let adopted = false;
+function adoptUnowned() {
+  if (adopted || !personalKey("")) return;
+  adopted = true;
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const key = sessionStorage.key(i);
-      if (key?.startsWith("clubroom.draft.") || key?.startsWith("clubroom.reply.")) sessionStorage.removeItem(key);
+      if (!key || !(key.startsWith("clubroom.draft.") || key.startsWith("clubroom.reply."))) continue;
+      const mine = personalKey(key.slice("clubroom.".length));
+      const value = sessionStorage.getItem(key);
+      if (mine && value && sessionStorage.getItem(mine) === null) sessionStorage.setItem(mine, value);
+      sessionStorage.removeItem(key);
     }
   } catch { /* storage off */ }
 }
 
 function read(name: string): string | null {
-  sweepUnowned();
+  adoptUnowned();
   const key = personalKey(name);
   if (!key) return null;
   try { return sessionStorage.getItem(key); } catch { return null; }
 }
 function write(name: string, value: string | null) {
-  sweepUnowned();
+  adoptUnowned();
   const key = personalKey(name);
   if (!key) return;
   try {

@@ -52,6 +52,7 @@ types! {
     SupportTicketClosed = (true, true),
     AccessTokenExpiring = (true, true),
     TwoFactorReset = (true, true),
+    SignInPaused = (true, true),
     SignInMethodChanged = (true, true),
     PasswordResetLink = (false, true),
     SignInLink = (false, true),
@@ -165,6 +166,7 @@ impl Type {
             | Self::AccessTokenExpiring
             | Self::TwoFactorReset
             | Self::SignInMethodChanged
+            | Self::SignInPaused
             | Self::PasswordResetLink
             | Self::SignInLink
             | Self::AccessRestored
@@ -202,6 +204,7 @@ impl Type {
             self,
             Self::TwoFactorReset
                 | Self::SignInMethodChanged
+                | Self::SignInPaused
                 | Self::PasswordResetLink
                 | Self::SignInLink
                 | Self::AccessRestored
@@ -313,6 +316,7 @@ impl Type {
                 | Self::CommunityContentRemoved
                 | Self::ProfilePictureRemoved
                 | Self::SignInMethodChanged
+                | Self::SignInPaused
                 | Self::TwoFactorReset
                 | Self::AccessRestored
                 | Self::AccessRemoved
@@ -346,7 +350,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 52);
+        assert_eq!(Type::ALL.len(), 53);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -406,8 +410,8 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (27, 5)); // #1096 replies, #1399 access removed and R9A-10/11 admin changes push;
-        // #1142 club removal, #1363 42 app: never pushed
+        assert_eq!((on, never.len()), (28, 5)); // #1096 replies, #1165 sign-in paused, #1399 access removed and R9A-10/11
+        // admin changes push; #1142 club removal, #1363 42 app: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

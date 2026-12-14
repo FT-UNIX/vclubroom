@@ -224,6 +224,7 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::AccessTokenExpiring
         | Type::TwoFactorReset
         | Type::SignInMethodChanged
+        | Type::SignInPaused // #1165: Clubroom's own words
         | Type::PasswordResetLink
         | Type::SignInLink
         | Type::AccessRestored

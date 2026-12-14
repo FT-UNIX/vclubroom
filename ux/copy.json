@@ -6,11 +6,8 @@
    "spec": "failure-copy.md#FC2-3"
   },
   "ACCOUNT_DISABLED": {
-   "text": "{name} Silva's account is disabled. Enable it first, then make them an admin.",
-   "spec": "failure-copy.md#FC2-3",
-   "vars": [
-    "name"
-   ]
+   "text": "This account is disabled, so it can't own a club.",
+   "spec": "failure-copy.md#FC2-3"
   },
   "ACCOUNT_IS_ADMIN": {
    "text": "This person is an admin. Remove their admin role first.",
@@ -928,7 +925,7 @@
    "spec": "failure-copy.md#FC2-3"
   },
   "POST_DELETED": {
-   "text": "This comment was deleted.",
+   "text": "This post was deleted.",
    "spec": "failure-copy.md#FC2-3"
   },
   "POST_NOT_FOUND": {
@@ -1562,21 +1559,21 @@
    ]
   },
   "consent.scope.clubsWrite": {
-   "text": "Clubs: act in your clubs as you: join and leave clubs, accept ownership invitations, change spaces, members, roles and invitations where you're allowed, and file and decide reports.",
+   "text": "Clubs: act in your clubs as you: join and leave clubs, accept ownership invitations, change spaces, members, roles and invitations where you're allowed, and file and decide reports",
    "spec": "developer-experience.md#DE-10",
    "where": [
     "frontend/src/features/developer/**"
    ]
   },
   "consent.scope.notificationsRead": {
-   "text": "Notifications: see your notifications and their settings, except Admin and Messages notifications.",
+   "text": "Notifications: see your notifications and their settings, except Admin and Messages notifications",
    "spec": "developer-experience.md#DE-10",
    "where": [
     "frontend/src/features/developer/**"
    ]
   },
   "consent.scope.profileRead": {
-   "text": "Profile: see your profile and other people's profiles.",
+   "text": "Profile: see your profile and other people's profiles",
    "spec": "developer-experience.md#DE-10",
    "where": [
     "frontend/src/features/developer/**"
