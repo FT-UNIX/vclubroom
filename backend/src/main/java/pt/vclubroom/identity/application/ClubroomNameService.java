@@ -179,10 +179,31 @@ public class ClubroomNameService {
      */
     @Transactional
     public void nameNewAccount(User user) {
-        reclaim(user);
+        // The code review on #1172: only when the student will go by their login. While it's hidden they get a
+        // made-up name, so taking it from its holder would rename them for nothing and tell them a student joined.
+        if (user.ftLoginVisible(platformShows())) {
+            reclaim(user);
+        }
         boolean hidden = !platformShows() && user.ftLogin() != null && user.handle().equalsIgnoreCase(user.ftLogin());
         if (hidden || !free(user.handle(), user.id())) {                // taken: someone chose this login as their name
             user.changeHandle(generate(user.displayName(), user.id()), true, clock.instant());
+        }
+    }
+
+    /**
+     * #1172 (the design lead, FD-12): "a 42 login always wins" at an account's first 42 link too, while logins are
+     * shown. Whoever goes by the login (another account) loses it, as at a sign-up. A prepared account takes the login
+     * unless the admin already gave it a name of its own (a made-up one is temporary); a local account that links 42
+     * keeps the name it chose, and its login is merely free for it to pick.
+     */
+    public void fortyTwoLinked(User user, boolean prepared) {
+        if (!user.ftLoginVisible(platformShows())) {
+            return;
+        }
+        reclaim(user);
+        String login = user.ftLogin().toLowerCase(java.util.Locale.ROOT);
+        if (prepared && user.handleAuto() && !login.equals(user.handle())) {
+            user.takeOwnLogin(login, clock.instant());
         }
     }
 

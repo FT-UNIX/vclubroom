@@ -98,6 +98,69 @@ class ClubroomNameIntegrationTests {
             .andExpect(status().isOk());                                 // no 30-day wait for a name they lost
     }
 
+    @Autowired
+    pt.vclubroom.identity.application.SignInMethodsService signInMethods;
+
+    private String handleOf(UUID who) {
+        return jdbc.queryForObject("select handle from identity.users where id = ?", String.class, who);
+    }
+
+    private int reclaims(UUID holder) {
+        return jdbc.queryForObject("select count(*) from audit.entries where action = 'CLUBROOM_NAME_RECLAIMED' and target_id = ?",
+            Integer.class, holder.toString());
+    }
+
+    /** The code review on #1172: while logins are hidden the student won't go by theirs, so nobody loses it, or hears. */
+    @Test
+    void whileLoginsAreHiddenNobodyLosesTheirName() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "hid" + letters();
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        jdbc.update("update identity.platform_settings set value = 'HIDDEN' where key = 'ft_logins_on_profiles'");
+        student(login, "Hidden " + letters());
+        assertThat(handleOf(early)).isEqualTo(login);
+        assertThat(reclaims(early)).isZero();
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(4))
+            .until(() -> notices(early, "CLUBROOM_NAME_ASSIGNED") == 0);
+    }
+
+    /**
+     * The design lead on #1172: a 42 login always wins at a first link too. A local account that links 42 keeps its own
+     * name; whoever went by its login loses it and is told.
+     */
+    @Test
+    void linkingFortyTwoFreesItsLoginFromWhoeverHeldIt() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "lnk" + letters();
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        String local = "lo" + letters();
+        UUID linker = UUID.fromString(com.jayway.jsonpath.JsonPath.read(send(post("/api/admin/users"), ADMIN, true,
+            "{\"username\":\"%s\",\"displayName\":\"Lo Cal\",\"temporaryPassword\":\"temporary-pass-1\"}".formatted(local))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        signInMethods.completeLink(linker, new FortyTwoProfile(System.nanoTime(), login, null, "Lo Cal", null, 2024, "march",
+            false, false, List.of("Lisboa"), List.of()));
+        assertThat(handleOf(early)).isNotEqualToIgnoringCase(login);
+        assertThat(reclaims(early)).isEqualTo(1);
+        assertThat(handleOf(linker)).isEqualTo(local);                    // it keeps the name it has
+    }
+
+    /** The design lead on #1172: a prepared account's first Login with 42 takes its login back the same way. */
+    @Test
+    void aPreparedAccountsFirstLoginTakesItsLoginBack() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "prp" + letters();
+        jdbc.update("update identity.users set handle = ? where id = ?", login, early);   // chosen before the account was prepared
+        String local = "pr" + letters();
+        UUID prepared = UUID.fromString(com.jayway.jsonpath.JsonPath.read(send(post("/api/admin/users"), ADMIN, true,
+            ("{\"username\":\"%s\",\"displayName\":\"Pre Pared\",\"temporaryPassword\":\"temporary-pass-1\","
+                + "\"expectedFortyTwoLogin\":\"%s\"}").formatted(local, login))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        assertThat(student(login, "Pre Pared")).isEqualTo(prepared);
+        assertThat(handleOf(early)).isNotEqualToIgnoringCase(login);
+        assertThat(reclaims(early)).isEqualTo(1);
+        assertThat(handleOf(prepared)).isEqualTo(local);                  // the admin gave it a name: it stays
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder request, UUID who, boolean admin, String json) throws Exception {
         return mvc.perform(request.with(user(who, admin)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(json));
     }

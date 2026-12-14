@@ -472,6 +472,13 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /** #1172: a prepared account's first 42 link: it goes by its 42 login, as a new 42 account does from the start. */
+    public void takeOwnLogin(String login, Instant now) {
+        this.handle = login;
+        this.handleAuto = false;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
     /** FD-12: their name went to the 42 student it's the login of; a made-up one, and they may pick another now. */
     public void loseHandle(String newHandle, Instant now) {
         changeHandle(newHandle, true, now);
