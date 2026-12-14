@@ -29,6 +29,8 @@ import { profileTitle } from "./profileTitle";
 import { BackTo } from "@/shared/ui/BackLink";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { BLOCK_CONSEQUENCE } from "./blockWords";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -104,7 +106,7 @@ export function ProfilePage() {
           {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
           {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
           {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
-          {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
+          {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} name={name} explain />}
           {!isMe && person.id && (isBlocked
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
                 onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
@@ -129,8 +131,8 @@ export function ProfilePage() {
       {person.id && reporting && (
         <ReportDialog targetType={reporting} targetId={person.id} open onOpenChange={(open) => { if (!open) setReporting(null); }} />
       )}
-      <ConfirmDialog action="block them" open={confirming} title={`Block ${name}?`}
-                     description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
+      <ConfirmDialog action="block them" open={confirming} title={`Block ${isolate(name)}?`} tone="danger"
+                     description={BLOCK_CONSEQUENCE}
                      confirmLabel="Block" onClose={() => setConfirming(false)}
                      onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${name} is blocked.`); })} />
       {!person.active ? (
