@@ -132,6 +132,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings/forty-two-logins/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How many people a switch to `mode` would email, before Save (#1178). Admin only. */
+        get: {
+            parameters: {
+                query: {
+                    mode: "SHOWN" | "HIDDEN";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": {
+                            /** Format: int32 */
+                            emails: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings/forty-two-logins": {
         parameters: {
             query?: never;
@@ -4681,6 +4722,8 @@ export interface components {
         PasswordChange: {
             currentPassword?: string;
             newPassword?: string;
+            /** @description #1188 SD-1 (hand-written until the backend's snapshot): on a first password, also log out other devices (absent means yes) */
+            logOutOtherDevices?: boolean;
         };
         ArchivedChannelNotice: {
             name?: string;
