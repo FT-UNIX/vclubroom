@@ -74,6 +74,13 @@ class SecurityConfig {
             && preflightHeaders.toLowerCase().contains("authorization");
     };
 
+    /** The XSRF-TOKEN cookie (#1510): readable by the SPA, sent only with the app's own requests. */
+    private static CookieCsrfTokenRepository xsrfCookie() {
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookieCustomizer(cookie -> cookie.sameSite("Strict"));
+        return repository;
+    }
+
     /** Token requests, before the session chain: each needs the scope of its path (shared.security.ApiScopes). */
     @Bean
     @Order(1)
@@ -127,7 +134,8 @@ class SecurityConfig {
                                             SecurityContextRepository securityContextRepository,
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor,
-                                            SessionRevocationService revocation, TemporaryPasswords temporary)
+                                            SessionRevocationService revocation, TemporaryPasswords temporary,
+                                            FortyTwoAppCheck fortyTwoApp)
         throws Exception {
         http
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
@@ -145,16 +153,27 @@ class SecurityConfig {
                 .anyRequest().denyAll())
             .securityContext(ctx -> ctx.securityContextRepository(securityContextRepository))
             .requestCache(cache -> cache.requestCache(new NullRequestCache()))
-            // SPA-friendly CSRF: the XSRF-TOKEN cookie is readable by the frontend and echoed in X-XSRF-TOKEN.
+            // SPA-friendly CSRF: the XSRF-TOKEN cookie is readable by the frontend and echoed in X-XSRF-TOKEN, the only
+            // place it counts (#1510). SameSite=Strict: only the app's own calls need it.
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(xsrfCookie())
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))
                 .successHandler(new FortyTwoLoginSuccess(secondFactor))              // E37-S01, E23-S02, #1414
-                .failureHandler((request, response, exception) -> response.sendRedirect(
-                    !FortyTwoLinkIntent.finish(request.getSession(false)) ? AppLinks.login() + "?error"
-                        : AppLinks.securitySettings() + "?link-error=forty-two" + FortyTwoLinkIntent.reason(exception))))
+                .failureHandler((request, response, exception) -> {
+                    // #1363 (LG-1): say why, as the login page and Settings read it (fortyTwoErrors.ts); LF-1's
+                    // expired link is Settings' own reason
+                    java.util.Optional<String> reason = FortyTwoLoginFailure.reason(exception);
+                    reason.ifPresent(fortyTwoApp::loginFailed);
+                    if (FortyTwoLinkIntent.finish(request.getSession(false))) {
+                        String expired = FortyTwoLinkIntent.reason(exception);
+                        response.sendRedirect(AppLinks.securitySettings() + "?link-error=forty-two"
+                            + (expired.isEmpty() ? reason.map(r -> "&reason=" + r).orElse("") : expired));
+                    } else {
+                        response.sendRedirect(AppLinks.login() + "?error" + reason.map(r -> "=" + r).orElse(""));
+                    }
+                }))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
                 .addLogoutHandler((request, response, authentication) -> {       // E46-S01: its pushes stop

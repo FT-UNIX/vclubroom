@@ -3,9 +3,8 @@ import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { useMyPresence } from "@/features/presence";
 import { Button } from "@/shared/ui/button";
-import { InstallGuide, sayOutcome } from "./PushSettings";
+import { BlockedHelp, InstallGuide, sayOutcome } from "./PushSettings";
 import { useOnline, usePushState, useTurnOnPush } from "./push";
-import { useQuietHoursOffer } from "./QuietHours";
 import { markShown, mayOffer, notNow, type OfferMoment } from "./pushOffers";
 import { useOnScreenKeyboard } from "@/shared/lib/useOnScreenKeyboard";
 
@@ -26,11 +25,11 @@ export function PushOffer({ moment, text, when = true, spoken, returnFocus }: {
   const { state: presence } = useMyPresence();
   const online = useOnline();
   const turnOn = useTurnOnPush();
-  const offerQuietHours = useQuietHoursOffer();
   const [shown, setShown] = useState(false);
   const [closed, setClosed] = useState(false);
   const [guide, setGuide] = useState(false);
   const [said, setSaid] = useState("");
+  const [blockedHelp, setBlockedHelp] = useState(false);
   const keyboard = useOnScreenKeyboard();
   const userId = me?.id;
   const offerable = state === "off" || state === "install";
@@ -52,7 +51,9 @@ export function PushOffer({ moment, text, when = true, spoken, returnFocus }: {
   }, [shown, closed, keyboard, spoken, text]);
   const live = <p className="sr-only" aria-live="polite" aria-atomic="true">{said}</p>;
 
-  if (!shown || closed || !userId) return <>{live}{guide && <InstallGuide open onClose={() => setGuide(false)} />}</>;
+  if (!shown || closed || !userId) {
+    return <>{live}{guide && <InstallGuide open onClose={() => setGuide(false)} />}{blockedHelp && <BlockedHelp open onClose={() => setBlockedHelp(false)} />}</>;
+  }
   // F345-2 (PU-1): never while the on-screen keyboard is up, so it can't push the composer under it; it comes back after
   if (keyboard) return live;
 
@@ -64,10 +65,10 @@ export function PushOffer({ moment, text, when = true, spoken, returnFocus }: {
     if (state === "install") { setGuide(true); setClosed(true); return; }     // iOS in the browser: the Home Screen first (PU-2)
     turnOn.mutate(undefined, {
       onSuccess: (outcome) => {
-        sayOutcome(outcome, offerQuietHours);
+        sayOutcome(outcome, () => setBlockedHelp(true));
         if (outcome === "dismissed") later(); else close();
       },
-      onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Try again", onClick: on } }),   // the card stays
+      onError: () => toast.error("Couldn't turn on push.", { action: { label: "Try again", onClick: on } }),   // the card stays
     });
   };
 

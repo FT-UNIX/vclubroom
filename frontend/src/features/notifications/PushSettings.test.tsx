@@ -1,9 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TestRouter } from "@/shared/navigation/testing";
 import { ApiError } from "@/shared/api/errors";
-import { sayOutcome, testFailure, ThisDeviceCard } from "./PushSettings";
+import { sayOutcome, testFailure } from "./PushSettings";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("./push", () => ({
@@ -16,16 +15,13 @@ vi.mock("./QuietHours", () => ({ useQuietHoursOffer: () => vi.fn() }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-describe("blocked push (F1315-4)", () => {
-  it("says where to allow it, with How to allow… leading to the steps", () => {
-    sayOutcome("denied");
-    expect(toast).toHaveBeenCalledWith("Notifications are blocked in this browser. Allow them in the browser's site settings.",
-      { action: expect.objectContaining({ label: "How to allow…" }) });
-  });
-
-  it("opens the steps when Settings › Notifications is reached from that toast", () => {
-    render(<TestRouter url="/settings/notifications?help=blocked" path="/settings/notifications"><ThisDeviceCard /></TestRouter>);
-    expect(screen.getByRole("dialog", { name: "Allow notifications again" })).toBeTruthy();
+describe("blocked push (F1315-4, F345-4)", () => {
+  it("says it's blocked, with How to allow opening the steps for this browser", () => {
+    const howToAllow = vi.fn();
+    sayOutcome("denied", howToAllow);
+    expect(toast).toHaveBeenCalledWith("Notifications are blocked in this browser.", { action: expect.objectContaining({ label: "How to allow" }) });
+    (vi.mocked(toast).mock.calls[0]![1] as unknown as { action: { onClick: () => void } }).action.onClick();
+    expect(howToAllow).toHaveBeenCalled();
   });
 });
 

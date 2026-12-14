@@ -17,6 +17,7 @@ import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
+import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
 import { useClearPushTag } from "@/shared/lib/useClearPushTag";
@@ -54,6 +55,7 @@ export function EventPage() {
   const cancelled = event.status === "CANCELLED";
   return (
     <article className="mx-auto max-w-2xl space-y-6">
+      <BackTo to="/calendar" label="Calendar" className="-mb-4" />
       {event.cover && <MediaView media={event.cover} />}
       <header className="space-y-2">
         <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-link hover:underline">{event.clubName}</Link>
@@ -81,7 +83,9 @@ export function EventPage() {
         {event.onlineUrl ? (
           <div className="flex items-center gap-2">
             <dt><LinkIcon className="size-4" aria-label="Online" /></dt>
-            <dd><a href={event.onlineUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">{event.onlineUrl}</a></dd>
+            {/* PW-B (#1074): "Join online · meet.google.com", not the whole URL pushing the page sideways */}
+            <dd className="min-w-0 wrap-anywhere"><a href={event.onlineUrl} target="_blank" rel="noreferrer" title={event.onlineUrl}
+                   className="text-link hover:underline">Join online · {hostOf(event.onlineUrl)}</a></dd>
           </div>
         ) : event.hasOnlineUrl && (
           // #1119: the link is only for people going (and the host and managers). F352-1: say so only while answering
@@ -112,7 +116,7 @@ export function EventPage() {
 function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolean; onClose: () => void }) {
   const cancel = useCancelEvent(event.id ?? "");
   return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Cancel ${event.title}?`}
+    <ConfirmDialog action="cancel the event" open={open} onClose={onClose} title={`Cancel ${event.title}?`}
                    description={told(event)}
                    reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
                    confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"
@@ -150,6 +154,15 @@ function PlaceActions({ place }: { place: string }) {
               className="pointer-coarse:min-h-11">Copy</Button>
     </span>
   );
+}
+
+/** The address's host ("meet.google.com"), or the address itself when it isn't a URL. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
 }
 
 /** ED-2: who hears about a cancellation, said before it's confirmed. */

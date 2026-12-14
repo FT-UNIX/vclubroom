@@ -8,12 +8,20 @@ import { QuietHoursCard, useQuietHoursOffer } from "./QuietHours";
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
-const settings = (quietHours?: object) => vi.mocked(api.GET).mockResolvedValue({ data: { showMessageText: true, quietHours } } as never);
+// the server keeps what's saved: a PUT changes what the next GET reads (F345-5 reads it again after each save)
+let stored: Record<string, unknown> = {};
+const settings = (quietHours?: object) => {
+  stored = { showMessageText: true, quietHours };
+  vi.mocked(api.GET).mockImplementation(async () => ({ data: { ...stored } }) as never);
+};
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 beforeEach(() => {
   localStorage.clear();
-  vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
+  vi.mocked(api.PUT).mockImplementation(async (_path, init) => {
+    stored = { ...stored, ...(init as { body: object }).body };
+    return { data: {} } as never;
+  });
 });
 afterEach(() => {
   cleanup();

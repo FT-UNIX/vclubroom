@@ -10,8 +10,7 @@ vi.mock("@/features/presence", () => ({ useMyPresence: () => ({ state: state.pre
 vi.mock("./push", () => ({
   usePushState: () => ({ data: state.push }), useOnline: () => true, useTurnOnPush: () => ({ mutate: vi.fn(), isPending: false }),
 }));
-vi.mock("./PushSettings", () => ({ InstallGuide: () => <p>Add Clubroom to your Home Screen</p>, sayOutcome: vi.fn() }));
-vi.mock("./QuietHours", () => ({ useQuietHoursOffer: () => vi.fn() }));
+vi.mock("./PushSettings", () => ({ InstallGuide: () => <p>Add Clubroom to your Home Screen</p>, BlockedHelp: () => null, sayOutcome: vi.fn() }));
 
 const DAY = 86_400_000;
 const offer = () => render(

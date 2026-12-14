@@ -90,7 +90,9 @@ export function SecondFactorPage() {
         setExpired(true);                                          // the 5 minutes ran out
         return;
       }
-      setError((caught instanceof Error && caught.message) || "That code didn't work. Try again.");   // design QA (#348)
+      // FC2-7: never an exception's own message. A wrong or locked code is the server's own line (it counts the minutes)
+      setError(caught instanceof ApiError && (caught.status === 400 || caught.status === 422) && caught.problem?.detail
+        ? caught.problem.detail : "That code didn't work. Try again.");
       // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     } finally {

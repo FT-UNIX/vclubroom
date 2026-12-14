@@ -29,6 +29,30 @@ export function serviceWorker(): Promise<ServiceWorkerRegistration> {
   return registering;
 }
 
+let resent = false;
+/**
+ * #1423: once per page load, while notifications are allowed and this browser still has its subscription, tell the
+ * server again (POST /api/me/push-subscriptions upserts it): its seen_at stays fresh, so a device nobody opens any more
+ * ages out on the server, and after logging in again the device is back without asking. No test push, no words, and
+ * never an error: the next load tries again.
+ */
+export async function resendPushDevice(): Promise<void> {
+  if (resent || !pushSupported() || Notification.permission !== "granted") return;
+  resent = true;
+  try {
+    const made = await (await serviceWorker()).pushManager.getSubscription();
+    if (!made) return;                                       // off on this device: This device shows Off + Turn on
+    const json = made.toJSON();
+    await api.POST("/api/me/push-subscriptions", {
+      body: { endpoint: made.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } },
+    });
+  } catch {
+    // no worker, offline, or logged out meanwhile
+  }
+}
+/** For tests: a new page load. */
+export const resetResendForTests = () => { resent = false; };
+
 async function subscription(): Promise<PushSubscription | null> {
   if (!pushSupported()) return null;
   const registration = await navigator.serviceWorker.getRegistration("/");
@@ -154,17 +178,22 @@ export function usePushSettings() {
   return useQuery(pushSettingsQuery);
 }
 
-/** Saves only what changed (the server keeps what a PUT leaves out), showing it at once. */
+/** Saves only what changed (the server keeps what a PUT leaves out). */
 function useSaveSettings<T>(toBody: (value: T) => Partial<Settings>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (value: T) => {
       await api.PUT("/api/me/notification-settings", { body: toBody(value) });
     },
-    onMutate: (value) => queryClient.setQueryData<Settings>(SETTINGS, (old) => ({
-      showMessageText: true, quietHours: DEFAULT_QUIET_HOURS, ...old, ...toBody(value),
-    })),
-    onError: () => queryClient.invalidateQueries({ queryKey: SETTINGS }),
+    // F345-5: shown at once, put back if the save fails, then read again either way
+    onMutate: async (value) => {
+      await queryClient.cancelQueries({ queryKey: SETTINGS });
+      const before = queryClient.getQueryData<Settings>(SETTINGS);
+      queryClient.setQueryData<Settings>(SETTINGS, { showMessageText: true, quietHours: DEFAULT_QUIET_HOURS, ...before, ...toBody(value) });
+      return { before };
+    },
+    onError: (_error, _value, context) => queryClient.setQueryData(SETTINGS, context?.before),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SETTINGS }),
   });
 }
 

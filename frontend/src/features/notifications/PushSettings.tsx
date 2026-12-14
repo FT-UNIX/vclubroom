@@ -1,7 +1,7 @@
 import { BellIcon, BellOffIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Link, useSearchParams } from "@/shared/navigation";
+import { Link } from "@/shared/navigation";
 import { formatDate, formatRelative } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -14,18 +14,38 @@ import {
   deviceName, type PushDevice, type TurnOnOutcome, useOnline, usePushDevices, usePushSettings, usePushState, useRemoveDevice,
   useSavePushSettings, useSendTest, useTurnOffPush, useTurnOnPush,
 } from "./push";
-import { useQuietHoursOffer } from "./QuietHours";
 
-const BLOCKED = "Notifications are blocked in this browser. Allow them in the browser's site settings.";
+const BLOCKED = "Notifications are blocked in this browser.";
 
-/** After Turn on (PU-1): the browser's answer, said. Shared by Settings and the offer cards. */
-export function sayOutcome(outcome: TurnOnOutcome, offerQuietHours?: () => unknown) {
-  if (outcome === "on") {
-    toast.success("Push is on for this device.");
-    void offerQuietHours?.();                               // #1315: the one-time quiet hours offer
+/**
+ * After Turn on (PU-1): the browser's answer, said. Shared by Settings and the offer cards. When the browser blocks it,
+ * "How to allow" opens the steps for this browser (F345-4), never a reload into Settings.
+ */
+export function sayOutcome(outcome: TurnOnOutcome, howToAllow: () => void) {
+  if (outcome === "on") toast.success("Push is on for this device.");
+  else if (outcome === "denied") toast(BLOCKED, { action: { label: "How to allow", onClick: howToAllow } });
+}
+
+/** F345-8: a failed test, in words (failure-copy.md FC2-1 and FX-1, until #1222's failureText). */
+export function testFailure(error: unknown): string {
+  if (error instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false)) return "You're offline. Try again when you're back.";
+  if (error instanceof ApiError) {
+    if (error.code === "TOO_MANY_PUSH_TESTS") return testLimit(error);   // TP-2 (#1315)
+    if (error.code === "PUSH_UNAVAILABLE") return "Phone notifications aren't available on Clubroom yet.";
+    if (error.code === "PUSH_ENDPOINT_NOT_ALLOWED") return "This browser can't get Clubroom notifications. Try Chrome, Firefox, Edge or Safari.";
+    if (error.status === 429) return "That's a lot at once. Try again in a minute.";
+    if (error.status >= 500) return "Something went wrong on our side. Try again.";
   }
-  // F1315-4: the action opens the steps for this browser (Settings › Notifications' How to allow…)
-  else if (outcome === "denied") toast(BLOCKED, { action: { label: "How to allow…", onClick: () => window.location.assign(`${PUSH_SETTINGS}?help=blocked`) } });
+  return "Couldn't send a test. Try again.";
+}
+
+/** TP-2: the test limit, with when the next one can go (Lisbon time, PT-15). */
+function testLimit(error: ApiError): string {
+  const problem = error.problem as { retryAt?: string; retryAfter?: number } | null;
+  const at = problem?.retryAt ? new Date(problem.retryAt) : problem?.retryAfter ? new Date(Date.now() + problem.retryAfter * 1000) : null;
+  const time = at && !Number.isNaN(at.getTime())
+    ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" }) : null;
+  return time ? `You can send 3 tests an hour. Try again at ${time}.` : "You can send 3 tests an hour. Try again later.";
 }
 
 /**
@@ -36,13 +56,11 @@ export function ThisDeviceCard() {
   const { data: state, isPending } = usePushState();
   const { data: devices } = usePushDevices(state === "on");
   const turnOn = useTurnOnPush();
-  const offerQuietHours = useQuietHoursOffer();
   const turnOff = useTurnOffPush();
   const test = useSendTest();
   const online = useOnline();
-  const [params] = useSearchParams();
-  const [help, setHelp] = useState<"blocked" | "install" | "test" | null>(params.get("help") === "blocked" ? "blocked" : null);
-  // TP-1: after a test, "Sent…" for 10 s, then "Didn't get it?"
+  const [help, setHelp] = useState<"blocked" | "install" | "test" | null>(null);
+  // TP-1 (#1315): after a test, "Sent…" for 10 s, then "Didn't get it?"
   const [sent, setSent] = useState<"sent" | "ask" | null>(null);
   useEffect(() => {
     if (sent !== "sent") return;
@@ -54,11 +72,11 @@ export function ThisDeviceCard() {
   if (isPending) return <Skeleton className="h-20" />;
   const offline = !online && <p className="text-sm text-muted-foreground">You're offline.</p>;
 
-  // FC2-5: busy buttons are aria-disabled, so focus stays on them; a press while it works does nothing
+  // FC2-5: the buttons stay focusable while they work (aria-disabled), and a press then does nothing
   const [turningOn, turningOff, testing] = [turnOn.isPending, turnOff.isPending, test.isPending];
-  const on = () => turningOn ? undefined : turnOn.mutate(undefined, {
-    onSuccess: (outcome) => sayOutcome(outcome, offerQuietHours),
-    onError: () => toast.error("Couldn't turn on push. Try again.", { action: { label: "Try again", onClick: on } }),
+  const on = () => !turningOn && turnOn.mutate(undefined, {
+    onSuccess: (outcome) => sayOutcome(outcome, () => setHelp("blocked")),
+    onError: () => toast.error("Couldn't turn on push.", { action: { label: "Try again", onClick: on } }),
   });
 
   return (
@@ -69,7 +87,7 @@ export function ThisDeviceCard() {
           <p className="mr-auto flex items-center gap-2 text-sm"><BellIcon aria-hidden="true" className="size-4" /> Push on this device: On</p>
           {mine && (
             <Button variant="ghost" size="sm" disabled={!online} aria-disabled={testing || undefined}
-                    onClick={() => !testing && test.mutate(mine.id, { onSuccess: () => setSent("sent"), onError: (e) => toast.error(testFailure(e)) })}>
+                    onClick={() => { if (!testing) test.mutate(mine.id, { onSuccess: () => setSent("sent"), onError: (e) => toast.error(testFailure(e)) }); }}>
               Send a test
             </Button>
           )}
@@ -104,8 +122,8 @@ export function ThisDeviceCard() {
       {state === "unsupported" && <p className="text-sm">This browser can't send notifications.</p>}
       {offline}
       <BlockedHelp open={help === "blocked"} onClose={() => setHelp(null)} />
-      <TestHelp open={help === "test"} onClose={() => setHelp(null)} />
       <InstallGuide open={help === "install"} onClose={() => setHelp(null)} />
+      <TestHelp open={help === "test"} onClose={() => setHelp(null)} />
     </section>
   );
 }
@@ -150,7 +168,7 @@ export function PushDevices() {
                 </span>
               </span>
               <Button variant="ghost" size="sm" aria-label={`Remove ${deviceName(device)}`}
-                      onClick={() => undo.run(device.id, { message: "Device removed.", commit: () => remove.mutateAsync(device) })}>
+                      onClick={() => undo.run(device.id, { message: "Device removed.", action: "remove the device", commit: () => remove.mutateAsync(device) })}>
                 Remove
               </Button>
             </li>
@@ -162,7 +180,28 @@ export function PushDevices() {
 }
 
 /** PU-6: how to allow notifications again, for this browser only. */
-function BlockedHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** TP-1 (PU-6's checks for this device): why a test that was sent didn't show. */
+function TestHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const iPhone = typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Didn't get the test?</DialogTitle>
+          <DialogDescription>Check these on this device.</DialogDescription>
+        </DialogHeader>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          <li>Notifications are allowed for Clubroom in the browser's or the phone's settings.</li>
+          <li>The phone's Focus or Do Not Disturb is off: they hide notifications without saying so.</li>
+          {iPhone && <li>Clubroom is opened from its Home Screen icon.</li>}
+        </ul>
+        <DialogFooter><Button onClick={onClose}>Done</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function BlockedHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
   const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const steps = /iPhone|iPad/.test(agent)
     ? "Open the Settings app, then Notifications, Clubroom, and turn on Allow Notifications."
@@ -222,36 +261,3 @@ export function InstallGuide({ open, onClose }: { open: boolean; onClose: () => 
 /** Settings › Notifications' "Clubroom" link from a blocked toast lands here; kept in one place for the offer cards. */
 export const PUSH_SETTINGS = "/settings/notifications";
 export { Link as SettingsLink };
-
-/** TP-2: the test limit, with when the next one can go (Lisbon time, PT-15); anything else is the general failure. */
-export function testFailure(error: unknown): string {
-  if (error instanceof ApiError && error.code === "TOO_MANY_PUSH_TESTS") {
-    const problem = error.problem as { retryAt?: string; retryAfter?: number } | null;
-    const at = problem?.retryAt ? new Date(problem.retryAt) : problem?.retryAfter ? new Date(Date.now() + problem.retryAfter * 1000) : null;
-    const time = at && !Number.isNaN(at.getTime())
-      ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" }) : null;
-    return time ? `You can send 3 tests an hour. Try again at ${time}.` : "You can send 3 tests an hour. Try again later.";
-  }
-  return "Couldn't send a test. Try again.";
-}
-
-/** TP-1 (PU-6's checks for this device): why a test that was sent didn't show. */
-function TestHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const iPhone = typeof navigator !== "undefined" && /iPhone|iPad/.test(navigator.userAgent);
-  return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Didn't get the test?</DialogTitle>
-          <DialogDescription>Check these on this device.</DialogDescription>
-        </DialogHeader>
-        <ul className="list-disc space-y-1 pl-5 text-sm">
-          <li>Notifications are allowed for Clubroom in the browser's or the phone's settings.</li>
-          <li>The phone's Focus or Do Not Disturb is off: they hide notifications without saying so.</li>
-          {iPhone && <li>Clubroom is opened from its Home Screen icon.</li>}
-        </ul>
-        <DialogFooter><Button onClick={onClose}>Done</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
