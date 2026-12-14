@@ -34,6 +34,7 @@ describe("confirm it's you (SD-2b, #1188)", () => {
     act(() => { result = confirmed(action); });
 
     expect(await screen.findByText("This is a sensitive change. Enter your password.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Confirm it's you" })).toBeTruthy();         // SS-2: other actions keep the generic words
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "s3cret" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await expect(result).resolves.toBe("token made");

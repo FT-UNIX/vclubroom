@@ -4681,6 +4681,8 @@ export interface components {
         PasswordChange: {
             currentPassword?: string;
             newPassword?: string;
+            /** @description #1188 SD-1 (hand-written until the backend's snapshot): on a first password, also log out other devices (absent means yes) */
+            logOutOtherDevices?: boolean;
         };
         ArchivedChannelNotice: {
             name?: string;
