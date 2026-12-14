@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { JoinButton, type JoinableClub } from "./JoinButton";
+import { rememberJoinIntent } from "@/shared/lib/joinIntent";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -172,7 +173,8 @@ describe("JoinButton", () => {
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
 
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })));
+    // focus moves once the leave dialog has gone (arriveThenSay waits up to 5 s for it): under load that's past 1 s
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })), { timeout: 3000 });
     expect(toast.success).not.toHaveBeenCalled();                                // heard after the h1, not over it
     // LC-2: the line now carries Undo, so it comes with its options
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
@@ -264,15 +266,49 @@ describe("JoinButton", () => {
     await waitFor(() => expect(vi.mocked(api.DELETE).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/members/me"));
   });
 
-  it("joins by itself when the page opens with ?intent=join, once", async () => {
+  it("joins by itself when our own Join button sent them to ?intent=join, once", async () => {
     backend(visitor, member);
     vi.mocked(api.POST).mockResolvedValue({ data: { status: "JOINED" } } as never);
+    rememberJoinIntent("/c/chess-club");                                                // "Log in to join", before the 42 login
     renderButton(open, "/c/chess-club?intent=join");
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
     expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();
     expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks first when ?intent=join came from anywhere else; Join joins (#1565, GA-8)", async () => {
+    backend(visitor, member);
+    vi.mocked(api.POST).mockResolvedValue({ data: { status: "JOINED" } } as never);
+    renderButton(open, "/c/chess-club?intent=join");
+    const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
+    expect(within(dialog).getByRole("heading", { name: "Join Chess Club?" })).toBeTruthy();
+    expect(within(dialog).getByText("You'll see its chat, posts and events, and its members will see you.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Join" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Joined Chess Club."));
+  });
+
+  it("Not now leaves the club page as it was, without joining (#1565)", async () => {
+    backend(visitor);
+    renderButton(open, "/c/chess-club?intent=join");
+    fireEvent.click(within(await screen.findByRole("dialog", {}, { timeout: 3000 })).getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("location").textContent).toBe("/c/chess-club");
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Join club" })).toBeTruthy();
+  });
+
+  it("sends nothing to a club that approves from someone else's join link; its Request to join stays (#1565)", async () => {
+    backend(visitor);
+    renderButton({ ...open, joinPolicy: "APPROVAL" }, "/c/chess-club?intent=join");
+    expect(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 })).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.POST).not.toHaveBeenCalled();
   });
 
   it("keeps a member's menu in an archived club, so they can leave (CM2-7, #1206)", async () => {
