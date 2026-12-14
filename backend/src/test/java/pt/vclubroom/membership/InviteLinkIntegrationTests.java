@@ -163,7 +163,8 @@ class InviteLinkIntegrationTests {
         String token = create("{\"expiresInHours\":24}");
         UUID ada = person();
         send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());
-        send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), founder, "{\"reason\":\"Rule 1: Be respectful\"}")
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), founder,
+                "{\"moderation\":true,\"reason\":\"Rule 1: Be respectful\"}")
             .andExpect(status().isNoContent());
         send(get("/api/invite-links/{token}", token), ada, "").andExpect(jsonPath("$.state").value("REMOVED"));
         send(post("/api/invite-links/{token}/join", token), ada, "")
@@ -172,7 +173,8 @@ class InviteLinkIntegrationTests {
 
         UUID bo = person();
         send(post("/api/invite-links/{token}/join", token), bo, "").andExpect(status().isOk());
-        send(delete("/api/clubs/{id}/members/{userId}", clubId, bo), founder, "").andExpect(status().isNoContent());
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bo), founder, "{\"moderation\":false}")   // CF-2: plain
+            .andExpect(status().isNoContent());
         send(get("/api/invite-links/{token}", token), bo, "").andExpect(jsonPath("$.state").value("ACTIVE"));
         send(post("/api/invite-links/{token}/join", token), bo, "").andExpect(status().isOk());
     }

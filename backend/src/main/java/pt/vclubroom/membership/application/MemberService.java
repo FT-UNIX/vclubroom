@@ -190,11 +190,17 @@ public class MemberService {
     }
 
     /** Free text as given: stripped, blank is none, at most `max` characters. */
+    /** Trimmed, blank as none; too long is refused, never cut short (#1142 review). */
     private static String clean(String text, int max) {
         if (text == null || text.isBlank()) {
             return null;
         }
         String t = text.strip();
-        return t.length() > max ? t.substring(0, max) : t;
+        if (t.length() > max) {
+            throw max == 300
+                ? new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG", "Keep the reason to 300 characters.")
+                : new pt.vclubroom.shared.error.InvalidRequestException("NOTE_TOO_LONG", "Keep the note to 1,000 characters.");
+        }
+        return t;
     }
 }

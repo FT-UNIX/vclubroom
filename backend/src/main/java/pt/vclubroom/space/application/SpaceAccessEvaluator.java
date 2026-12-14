@@ -192,7 +192,8 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
         boolean canRead = (bypass || passes(space.readRule(), actor, club))
             && (!space.isArchived() || seesArchived(club.id(), actor));          // E47-S03
         boolean writable = club.isActive() && !space.isArchived();                // BR-02
-        boolean canWrite = writable && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
+        boolean blocked = clubAuthorization.isBlocked(club.id(), actor.userId()); // #1142: not even in a PUBLIC space
+        boolean canWrite = writable && !blocked && (bypass || (canRead && passes(space.writeRule(), actor, club)));   // BR-11
         boolean canModerate = writable && canRead && permissions.contains(ClubPermission.CONTENT_MODERATE);
         return new SpaceAccess(space.id(), club.id(), club.currentEra(), canRead, canWrite, canModerate);
     }

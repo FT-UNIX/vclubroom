@@ -32,7 +32,7 @@ class ClubAuthorizationServiceTests {
     private final ClubRoleRepository roles = mock(ClubRoleRepository.class);
     private final ClubCatalog clubs = mock(ClubCatalog.class);
     private final ClubAuthorizationService authorization = new ClubAuthorizationService(memberships, roles, clubs,
-        mock(pt.vclubroom.identity.api.UserDirectory.class));
+        mock(pt.vclubroom.identity.api.UserDirectory.class), mock(ClubBlocks.class));
 
     private final UUID club = UUID.randomUUID();
     private final Actor owner = new Actor(UUID.randomUUID(), false);

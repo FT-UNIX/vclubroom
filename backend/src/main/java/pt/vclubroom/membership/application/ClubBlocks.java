@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ClubBlocks {
 
-    record Block(UUID userId, UUID blockedBy, Instant blockedAt) { }
+    record Block(UUID userId, UUID blockedBy, Instant blockedAt, String reason) { }
 
     private final JdbcTemplate jdbc;
 
@@ -45,9 +45,9 @@ public class ClubBlocks {
 
     /** The block, if there is one. */
     java.util.Optional<Block> find(UUID clubId, UUID userId) {
-        return jdbc.query("select user_id, blocked_by, blocked_at from membership.club_blocks where club_id = ? and user_id = ?",
+        return jdbc.query("select user_id, blocked_by, blocked_at, reason from membership.club_blocks where club_id = ? and user_id = ?",
             (rs, n) -> new Block(rs.getObject("user_id", UUID.class), rs.getObject("blocked_by", UUID.class),
-                rs.getTimestamp("blocked_at").toInstant()), clubId, userId).stream().findFirst();
+                rs.getTimestamp("blocked_at").toInstant(), rs.getString("reason")), clubId, userId).stream().findFirst();
     }
 
     /** Whether there was a block to lift. */
@@ -57,8 +57,10 @@ public class ClubBlocks {
 
     /** The club's blocks, newest first. */
     List<Block> of(UUID clubId) {
-        return jdbc.query("select user_id, blocked_by, blocked_at from membership.club_blocks where club_id = ? order by blocked_at desc, user_id",
+        return jdbc.query("""
+            select user_id, blocked_by, blocked_at, reason from membership.club_blocks where club_id = ?
+            order by blocked_at desc, user_id""",
             (rs, n) -> new Block(rs.getObject("user_id", UUID.class), rs.getObject("blocked_by", UUID.class),
-                rs.getTimestamp("blocked_at").toInstant()), clubId);
+                rs.getTimestamp("blocked_at").toInstant(), rs.getString("reason")), clubId);
     }
 }

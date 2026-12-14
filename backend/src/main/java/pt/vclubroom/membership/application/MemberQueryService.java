@@ -174,7 +174,7 @@ public class MemberQueryService {
             UserSummary p = people.get(b.userId());
             return new BlockedMember(b.userId(), p == null ? null : p.login(), p == null ? null : p.displayName(),
                 p == null ? null : p.avatarUrl(), b.blockedBy() == null ? null : blockers.get(b.blockedBy()), b.blockedAt(),
-                b.blockedBy() == null || covered.get(b.blockedBy()));
+                b.reason(), b.blockedBy() == null || covered.get(b.blockedBy()));
         }).toList();
     }
 

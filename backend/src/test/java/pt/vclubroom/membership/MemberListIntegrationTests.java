@@ -177,8 +177,19 @@ class MemberListIntegrationTests {
             .andExpect(jsonPath("$[0].blockedBy.userId").value(founder.toString()))
             .andExpect(jsonPath("$[0].blockedBy.name").value("Ada Founder"))
             .andExpect(jsonPath("$[0].blockedBy.role").value("Owner"))
+            .andExpect(jsonPath("$[0].reason").value("Rule 9: No spam, scams or piracy"))   // UXW-82
             .andExpect(jsonPath("$[0].canUnblock").value(true));
         mvc.perform(get("/api/clubs/{id}/blocked-members", clubId).with(user(bob, false))).andExpect(status().isForbidden());
+
+        // #1142 review: nothing in the club is writable to her, even where anyone may write; a stranger still may.
+        jdbc.update("update space.spaces set read_level = 'PUBLIC', write_level = 'PUBLIC' where club_id = ?", clubId);
+        mvc.perform(get("/api/clubs/{id}/spaces", clubId).with(user(carol, false)))
+            .andExpect(jsonPath("$[0].canWrite").value(false));
+        mvc.perform(get("/api/clubs/{id}/spaces", clubId).with(user(person("Eve Stranger"), false)))
+            .andExpect(jsonPath("$[0].canWrite").value(true));
+        // Too long a reason or note is refused, never cut short.
+        block(founder, bob, "x".repeat(301)).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("REASON_TOO_LONG"));
 
         // She's told she was removed, with the reason, never that she's blocked, never by whom.
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
@@ -196,7 +207,8 @@ class MemberListIntegrationTests {
             .andExpect(status().isNoContent());
         mvc.perform(delete("/api/clubs/{id}/members/{userId}/block", clubId, carol).with(user(founder, false)).with(xsrf(mvc)))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_BLOCKED"));
-        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(carol, false)).with(xsrf(mvc))).andExpect(status().isCreated());
+        // Unblocked, she may come back, but a block was a moderation removal (#1519, CF-2): she asks, she isn't let straight in
+        mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(carol, false)).with(xsrf(mvc))).andExpect(status().isAccepted());
     }
 
     private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, UUID as, String json)

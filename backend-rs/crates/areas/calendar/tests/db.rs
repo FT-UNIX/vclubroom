@@ -467,3 +467,52 @@ async fn leaving_lists_the_events_i_host() {
     let theirs = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
     assert_eq!((theirs.first[0].hosting, theirs.hosted_count), (false, 0));
 }
+
+/// #1142: someone blocked from a club can't answer its events or write in it, even where anyone may; taking an answer
+/// back stays allowed. A stranger who isn't blocked still can.
+#[tokio::test]
+async fn someone_blocked_from_the_club_can_t_answer_or_write_there() {
+    let Some(w) = world().await else { return };
+    let open = clubs::testing::space(&w.pool, w.club, "PUBLIC", &[]).await;
+    sqlx::query("UPDATE space.spaces SET write_level = 'PUBLIC' WHERE id = $1")
+        .bind(open)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let now = OffsetDateTime::now_utc();
+    let mut tx = w.pool.begin().await.unwrap();
+    let event = events::schedule(
+        &mut tx,
+        &files(),
+        w.owner,
+        w.club,
+        open,
+        form("Open day", now + Duration::hours(3), 2),
+        None,
+        now,
+    )
+    .await
+    .unwrap()
+    .id;
+    let blocked = Actor { user: identity::test_person(&w.pool, "blocked", None).await, admin: false };
+    let stranger = Actor { user: identity::test_person(&w.pool, "stranger", None).await, admin: false };
+    rsvps::answer(&mut tx, blocked, event, Some(Answer::Going), now).await.unwrap();
+    sqlx::query(
+        "INSERT INTO membership.club_blocks (club_id, user_id, blocked_by, blocked_at) VALUES ($1, $2, $3, now())",
+    )
+    .bind(w.club)
+    .bind(blocked.user)
+    .bind(w.owner.user)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        refused(rsvps::answer(&mut tx, blocked, event, Some(Answer::Interested), now).await),
+        Refusal::ClubBlocked
+    );
+    rsvps::answer(&mut tx, blocked, event, None, now).await.unwrap();
+    rsvps::answer(&mut tx, stranger, event, Some(Answer::Going), now).await.unwrap();
+    let theirs = clubs::spaces::access(&mut tx, open, blocked).await.unwrap().unwrap();
+    assert_eq!((theirs.can_read, theirs.can_write), (true, false));
+    assert!(clubs::spaces::access(&mut tx, open, stranger).await.unwrap().unwrap().can_write);
+}

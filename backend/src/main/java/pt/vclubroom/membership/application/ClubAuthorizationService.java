@@ -27,21 +27,15 @@ class ClubAuthorizationService implements ClubAuthorization, ClubManagementGuard
     private final ClubRoleRepository roles;
     private final ClubCatalog clubs;
     private final pt.vclubroom.identity.api.UserDirectory users;
-
-    private ClubBlocks blocks;
-
-    /** Set after construction: ClubBlocks is plain JDBC, but keeps this constructor as tests build it. */
-    @org.springframework.beans.factory.annotation.Autowired
-    void blocks(ClubBlocks blocks) {
-        this.blocks = blocks;
-    }
+    private final ClubBlocks blocks;
 
     ClubAuthorizationService(MembershipRepository memberships, ClubRoleRepository roles, ClubCatalog clubs,
-                             pt.vclubroom.identity.api.UserDirectory users) {
+                             pt.vclubroom.identity.api.UserDirectory users, ClubBlocks blocks) {
         this.users = users;
         this.memberships = memberships;
         this.roles = roles;
         this.clubs = clubs;
+        this.blocks = blocks;
     }
 
     @Override

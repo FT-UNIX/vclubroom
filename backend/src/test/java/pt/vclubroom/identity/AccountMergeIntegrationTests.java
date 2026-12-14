@@ -165,6 +165,8 @@ class AccountMergeIntegrationTests {
         jdbc.update(clubBlock, blockedFrom, dup.id(), cy.id());
         jdbc.update(clubBlock, owned, dup.id(), cy.id());
         jdbc.update(clubBlock, both, eve.id(), dup.id());
+        UUID ownedBlocked = club(dup);                     // keep was blocked from a club dup owns: keep owns it now, unblocked
+        jdbc.update(clubBlock, ownedBlocked, keep.id(), dup.id());
 
         admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
             .andExpect(status().isOk())
@@ -172,7 +174,7 @@ class AccountMergeIntegrationTests {
             .andExpect(jsonPath("$.keep.login").value(keep.login()))
             .andExpect(jsonPath("$.mergeIn.fortyTwoLogin").value(dup.login()))
             .andExpect(jsonPath("$.moves[?(@.key == 'CLUBS_BOTH')].count", hasItem(2)))
-            .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(2)))
             .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(2)))   // the removal and the block
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_JOINED')].count", hasItem(1)))
             .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_BETWEEN')].count", hasItem(1)))
@@ -213,6 +215,8 @@ class AccountMergeIntegrationTests {
         assertThat(count("select count(*) from membership.memberships where user_id = ? and club_id = ? and status = 'REMOVED' and ended_by = ?",
             keep.id(), blockedFrom, cy.id())).isEqualTo(1);
         assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), owned)).isZero();
+        assertThat(authorization.isOwner(ownedBlocked, keep.id())).isTrue();
+        assertThat(count("select count(*) from membership.club_blocks where user_id = ? and club_id = ?", keep.id(), ownedBlocked)).isZero();
         assertThat(count("select count(*) from membership.club_blocks where user_id = ? and blocked_by = ?", eve.id(), keep.id())).isEqualTo(1);
         assertThat(count("select count(*) from membership.club_blocks where user_id = ? or blocked_by = ?", dup.id(), dup.id())).isZero();
         assertThat(jdbc.queryForObject("select show_message_text from notification.settings where user_id = ?", Boolean.class, keep.id())).isTrue();

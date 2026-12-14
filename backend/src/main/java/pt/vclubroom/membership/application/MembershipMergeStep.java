@@ -68,15 +68,16 @@ class MembershipMergeStep implements AccountMergeStep {
         }
 
         // #1142: blocks carry over like removals: except from a club either account owns (the one that stays will, BR-05),
-        // and none between the two accounts.
+        // and none between the two accounts. The staying account's own block goes too in a club the merged one owns: it
+        // takes that ownership, and an owner is never blocked.
         jdbc.update("""
             delete from membership.club_blocks b where (b.user_id = ? and b.blocked_by = ?) or (b.user_id = ? and b.blocked_by = ?)
-               or (b.user_id = ? and exists (
+               or (b.user_id in (?, ?) and exists (
                    select 1 from membership.memberships ms
                    join membership.membership_roles mr on mr.membership_id = ms.id
                    join membership.club_roles r on r.id = mr.role_id and r.system_role = 'OWNER'
                    where ms.user_id in (?, ?) and ms.club_id = b.club_id and ms.status = 'ACTIVE'))""",
-            from, into, into, from, from, into, from);
+            from, into, into, from, from, into, from, into);
         // ... and, as a removal's does, a block ends the staying account's membership there, by whoever blocked.
         for (var block : jdbc.queryForList("select club_id, blocked_by from membership.club_blocks where user_id = ?", from)) {
             UUID club = (UUID) block.get("club_id");
