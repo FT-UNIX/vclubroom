@@ -107,10 +107,16 @@ class ActivityIntegrationTests {
         for (int daysAgo : new int[] {91, 10}) {
             jdbc.update("""
                 insert into social.activities (id, kind, actor_id, club_id, target_id, at)
-                values (?, 'JOINED_CLUB', ?, ?, ?, now() - make_interval(days => ?))""", UUID.randomUUID(), UUID.randomUUID(), club, UUID.randomUUID(), daysAgo);
+                values (?, 'NEW_CLUB', ?, ?, ?, now() - make_interval(days => ?))""", UUID.randomUUID(), UUID.randomUUID(), club,
+                UUID.randomUUID(), daysAgo);                                     // NEW_CLUB has no target check
         }
+        // #1246 (R9V-4): a recent join whose membership is gone goes too (NEW_CLUB above has no such check)
+        jdbc.update("""
+            insert into social.activities (id, kind, actor_id, club_id, target_id, at)
+            values (?, 'JOINED_CLUB', ?, ?, ?, now() - make_interval(days => 1))""", UUID.randomUUID(), UUID.randomUUID(), club, UUID.randomUUID());
         recorder.prune();
-        assertThat(jdbc.queryForObject("select count(*) from social.activities where club_id = ?", Integer.class, club)).isEqualTo(1);
+        assertThat(jdbc.queryForList("select kind from social.activities where club_id = ?", String.class, club))
+            .containsExactly("NEW_CLUB");
     }
 
     @Autowired
