@@ -32,7 +32,8 @@ export function LogoutChoice({ open, phone, others, pushHere = false, busy, onCl
   if (phone) {
     return (
       <BottomSheet open={open} onOpenChange={(next) => { if (!next) onClose(); }} title="Log out" data-logout-sheet="">
-        <p className="px-5 pb-3 text-sm">{line}{pushHere && " Notifications to this phone stop."}</p>
+        {/* KB-2: the line is the sheet's description, so opening it reads more than "Log out, dialog" */}
+        <DialogDescription className="px-5 pb-3 text-sm text-foreground">{line}{pushHere && " Notifications to this phone stop."}</DialogDescription>
         <div className="flex flex-col gap-2 px-5 pb-5 [&>button]:min-h-12">{buttons}</div>
       </BottomSheet>
     );

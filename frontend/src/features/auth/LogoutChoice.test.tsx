@@ -41,6 +41,7 @@ describe("Log out (SD-1, UXM-26, #1188)", () => {
     await pressLogOut();
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("You're also logged in on 2 other devices.")).toBeTruthy();
+    expect(document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent).toContain("You're also logged in on 2 other devices.");
     expect(logout).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Log out everywhere" }));
     await waitFor(() => expect(logout).toHaveBeenCalled());
@@ -52,6 +53,8 @@ describe("Log out (SD-1, UXM-26, #1188)", () => {
     await pressLogOut();
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByText("Log out of Clubroom on this phone?")).toBeTruthy();
+    // KB-2: a screen reader hears the line with the sheet's name
+    expect(document.getElementById(sheet.getAttribute("aria-describedby") ?? "")?.textContent).toContain("Log out of Clubroom on this phone?");
     expect(within(sheet).queryByRole("button", { name: "Log out everywhere" })).toBeNull();
     fireEvent.click(within(sheet).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
