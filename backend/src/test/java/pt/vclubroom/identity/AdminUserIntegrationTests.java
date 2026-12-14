@@ -71,14 +71,11 @@ class AdminUserIntegrationTests {
     @Autowired
     org.springframework.transaction.support.TransactionTemplate tx;
 
-    @Autowired
-    org.springframework.jdbc.core.JdbcTemplate jdbc;
-
     /** #1525: an admin's password is reset by nobody but the owner, and nobody resets their own here. */
     @Test
     void anAdminsPasswordAndYourOwnArentResetHere() throws Exception {
         String id = account("rui-" + TestRequests.suffix(), "temporary-123");
-        change(id, "{\"platformRole\":\"ADMIN\"}").andExpect(status().isOk());
+        change(id, "{\"platformRole\":\"ADMIN\",\"reason\":\"Helps run Clubroom\"}").andExpect(status().isOk());
         var reset = "{\"temporaryPassword\":\"another-temp-456\",\"reason\":\"Locked out\"}";   // #496
         mvc.perform(post("/api/admin/users/{id}/password", id).with(user(ADMIN, true)).with(xsrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON).content(reset))
@@ -99,7 +96,7 @@ class AdminUserIntegrationTests {
     @Test
     void theLastAdminStaysOne() throws Exception {
         UUID rui = UUID.fromString(account("rui-" + TestRequests.suffix(), "temporary-123"));
-        change(rui.toString(), "{\"platformRole\":\"ADMIN\"}").andExpect(status().isOk());
+        change(rui.toString(), "{\"platformRole\":\"ADMIN\",\"reason\":\"Helps run Clubroom\"}").andExpect(status().isOk());
         var actor = new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true);
         tx.executeWithoutResult(status -> {
             jdbc.update("update identity.users set status = 'DISABLED' where platform_role = 'ADMIN' and id <> ?", rui);
