@@ -119,9 +119,9 @@ export function ProfilePage() {
               </DropdownMenuTrigger>
               {/* Wide enough for "Block <name>" on one line, never wider than the screen; it opens toward the centre (S06 review) */}
               <DropdownMenuContent align="end" className="w-auto min-w-[220px] max-w-[calc(100vw-32px)]">
-                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="truncate">Report {name}</span></DropdownMenuItem>}
+                {person.active && <DropdownMenuItem onClick={() => setReporting("USER")}><FlagIcon /> <span className="truncate">Report {isolate(name)}</span></DropdownMenuItem>}
                 {person.active && person.avatarUrl && <DropdownMenuItem onClick={() => setReporting("PROFILE_PICTURE")}><ImageIcon /> <span className="truncate">Report picture</span></DropdownMenuItem>}
-                {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {name}</span></DropdownMenuItem>}
+                {!isBlocked && <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}><BanIcon /> <span className="truncate">Block {isolate(name)}</span></DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

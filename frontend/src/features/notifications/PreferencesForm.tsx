@@ -161,7 +161,7 @@ export function PreferencesForm() {
               <>
               {/* N-1: below 480 px each kind is a block, its label first, then three labelled 44 px switches; a table from 480 px */}
               <table id={listId} className="mt-2 w-full text-sm max-[480px]:block">
-                <caption className="sr-only">{title}: each kind</caption>
+                <caption className="sr-only">{title}: each kind</caption>{/* rtl-ok: a fixed product label */}
                 <thead className="text-xs text-muted-foreground max-[480px]:hidden">
                 <tr>
                   <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>

@@ -58,7 +58,7 @@ export function BlockedMembersPage() {
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Blocked from {club.name ?? "this club"}</h2>
+        <h2 className="text-lg font-semibold">Blocked from {club.name ? isolate(club.name) : "this club"}</h2>
         <p className="text-sm text-muted-foreground">They can't join or ask to join. Unblocking lets them join again like anyone else.</p>
       </div>
       {shown.length === 0
@@ -78,7 +78,7 @@ export function BlockedMembersPage() {
                   </p>
                   {person.reason && <p className="text-xs break-words text-muted-foreground">Reason: <span dir="auto">{person.reason}</span></p>}
                   {person.canUnblock === false && person.blockedBy?.name && (
-                    <p className="text-xs text-muted-foreground">{firstName(person.blockedBy.name)} or someone with a higher role can unblock them.</p>
+                    <p className="text-xs text-muted-foreground">{isolate(firstName(person.blockedBy.name))} or someone with a higher role can unblock them.</p>
                   )}
                 </div>
                 {person.canUnblock !== false && (

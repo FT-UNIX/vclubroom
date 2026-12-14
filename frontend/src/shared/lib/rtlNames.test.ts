@@ -16,6 +16,8 @@ const NAME = /(?:^|[\s.?!(])(name|displayName|login|clubName|requesterName|invit
 // not drawn sentences: attributes, keys, addresses, logs, titles usePageTitle isolates itself
 const NOT_PROSE = /aria-|\btitle=\{|\bkey=|\bid=|data-|className|console\.|new Error|queryKey|usePageTitle|pageTitle|document\.title|href|\bto=|navigate\(|encodeURIComponent|`\/|\$\{[^}]*\}\/|import /;
 const COMMENT_ONLY = /^\s*(\/\/|\*|\/\*)/;
+/** A name-like value as a whole JSX expression: `{e.addedBy.displayName ?? e.addedBy.login}`, `{channel.spaceName}`. */
+const JSX_NAME = /(?:^|[\s.?!(])(name|displayName|login|clubName|spaceName|channelName|requesterName|inviterName|ownerName|firstName|author|goalTitle|title)\b(?![(.\w])[^]*$/;
 const WRAPPED = ["isolate(", "isolate)", "personName(", "clubName(", "listed("];   // isolate) is .map(isolate)
 
 /**
@@ -45,6 +47,33 @@ describe("names in sentences are isolated (PT-8)", () => {
               const value = expr!.trim();
               if (!WRAPPED.some((w) => value.includes(w)) && NAME.test(value)) found.push(`${relative(repo, path)}:${i + 1}: \${${value}}`);
             }
+          }
+        });
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("wraps a name-like value in JSX text next to words, apart from the allow-list (EM-1)", () => {
+    const found: string[] = [];
+    for (const root of ROOTS) {
+      for (const path of sources(join(repo, root)).filter((p) => p.endsWith(".tsx"))) {
+        readFileSync(path, "utf8").split("\n").forEach((line, i) => {
+          if (COMMENT_ONLY.test(line) || ALLOWED_LINE.test(line)) return;
+          for (const match of line.matchAll(/\{([^{}]*)\}/g)) {
+            const at = match.index!;
+            const before = line.slice(0, at), after = line.slice(at + match[0].length);
+            if (/=\s*$/.test(before) || /`[^`]*$/.test(before)) continue;             // an attribute, or inside a template
+            const open = before.lastIndexOf(">");
+            if (open < 0 || before.lastIndexOf("<") > open) continue;                   // not in JSX text
+            if (/^\s*\w+\s*[:,]/.test(match[1]!) || /[(]\s*$/.test(before)) continue;   // an object literal
+            // the plain text right beside it, up to the next tag or expression on either side
+            const left = before.slice(Math.max(open, before.lastIndexOf("}")) + 1);
+            const ends = [after.indexOf("<"), after.indexOf("{")].filter((n) => n >= 0);
+            const right = ends.length ? after.slice(0, Math.min(...ends)) : after;
+            if (!/[A-Za-z]{2}/.test(left + right)) continue;                               // no words beside it
+            const value = match[1]!.trim();
+            if (!WRAPPED.some((w) => value.includes(w)) && JSX_NAME.test(value)) found.push(`${relative(repo, path)}:${i + 1}: {${value}}`);
           }
         });
       }

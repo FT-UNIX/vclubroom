@@ -251,7 +251,7 @@ function RenameChannelDialog({ clubId, channel, onClose }: { clubId: string; cha
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rename #{channel.name}</DialogTitle>
+          <DialogTitle>Rename #{isolate(channel.name)}</DialogTitle>
           <DialogDescription>Its address stays the same.</DialogDescription>
         </DialogHeader>
         <Field>

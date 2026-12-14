@@ -197,7 +197,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         </DialogHeader>
         {club?.id && <UserPicker label="Search the club's members" clubId={club.id} includeOwners value={person} onChange={setPerson} />}
         {person && (
-          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and <bdi>{club?.name}</bdi>'s owners are told.</p>
+          <p className="text-sm">They get every power in the club. {isolate((person.displayName ?? person.login ?? "They").split(" ")[0])} and <bdi>{club?.name}</bdi>'s owners are told.</p>
         )}
         <Field>
           <FieldLabel htmlFor="owner-reason">{AUDIT_REASON.label} (required)</FieldLabel>

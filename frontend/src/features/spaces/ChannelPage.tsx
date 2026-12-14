@@ -77,7 +77,7 @@ export function ChannelPage() {
         )}
         <ChannelIcon type={channel.type} className="size-5 shrink-0 text-muted-foreground" />
         <h2 className={cn("text-lg font-semibold wrap-anywhere", channel.type === "CHAT" && "min-w-0 truncate")}>{channel.name}</h2>
-        <span className={cn("text-sm text-muted-foreground", channel.type === "CHAT" && "min-w-0 truncate")}>in {channel.spaceName}</span>
+        <span className={cn("text-sm text-muted-foreground", channel.type === "CHAT" && "min-w-0 truncate")}>in {isolate(channel.spaceName)}</span>
         {!channel.canWrite && !channel.archived && <Badge variant="secondary">Read-only</Badge>}
       </header>
       {channel.archived && (

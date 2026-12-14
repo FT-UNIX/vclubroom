@@ -15,6 +15,7 @@ import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { emojiToken } from "@/shared/ui/customEmoji";
+import { personName } from "@/shared/lib/bidi";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -60,7 +61,7 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
                 <span className="block truncate font-mono text-sm">:{e.name}:</span>
                 {e.addedBy && (
                   <span className="block truncate text-xs text-muted-foreground">
-                    Added by {e.addedBy.displayName ?? e.addedBy.login}{e.addedAt && ` · ${formatDate(e.addedAt)}`}
+                    Added by {personName(e.addedBy)}{e.addedAt && ` · ${formatDate(e.addedAt)}`}
                   </span>
                 )}
               </span>

@@ -3,6 +3,7 @@ import { Link } from "@/shared/navigation";
 import { usePublicClub } from "@/features/discovery";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { readPerson, writePerson } from "@/shared/lib/personStorage";
+import { isolate } from "@/shared/lib/bidi";
 
 const QUIET_DAYS = 21;
 /** Younger clubs get CM2-8's Set up card instead. */
@@ -52,7 +53,7 @@ export function QuietClubNudge({ clubId, slug, name, writeTo, onPlan, now = Date
 
   return (
     <section aria-label="A quiet club" className="space-y-3 rounded-xl border bg-card p-4">
-      <p className="font-semibold">{name} has been quiet for {quietFor(days)}.</p>
+      <p className="font-semibold">{isolate(name)} has been quiet for {quietFor(days)}.</p>
       <div className="flex flex-wrap gap-2">
         {onPlan && <Button size="sm" onClick={onPlan}>Plan an event</Button>}
         {writeTo && <Link to={writeTo} className={buttonVariants({ variant: "outline", size: "sm" })}>Write a post</Link>}
