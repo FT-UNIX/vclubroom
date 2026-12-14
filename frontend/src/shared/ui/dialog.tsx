@@ -2,6 +2,7 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { type ComponentProps, type ComponentType, createContext, startTransition, Suspense, useContext, useState } from "react"
 import { deferredModule } from "./deferred"
 import { askToOpen, lightChildren, lightTrigger } from "./lightTrigger"
+import { useBackLayer } from "./backLayer"
 import type * as Real from "./dialog-real"
 
 /**
@@ -24,7 +25,17 @@ function Dialog(props: DialogPrimitive.Root.Props) {
 
 function LiveDialog(props: DialogPrimitive.Root.Props) {
   const { Dialog: Root } = real.use()
-  return <DialogState value={{ live: true, open: () => {} }}><Root {...props} defaultOpen={props.defaultOpen ?? (props.open === undefined ? true : undefined)} /></DialogState>
+  // PT-33 (#1614): Back closes it first. An uncontrolled one (a DialogTrigger's) is held here, so Back can close it too
+  const controlled = props.open !== undefined
+  const [inner, setInner] = useState(props.defaultOpen ?? !controlled)
+  const open = controlled ? !!props.open : inner
+  const onOpenChange: DialogPrimitive.Root.Props["onOpenChange"] = (next, details) => {
+    if (!controlled) setInner(next)
+    props.onOpenChange?.(next, details)
+  }
+  // a close by Back reads like any other to the caller's onOpenChange, with its own reason
+  useBackLayer(open, () => onOpenChange(false, { reason: "history-back", event: new Event("popstate"), cancel: () => {}, isCanceled: false } as never))
+  return <DialogState value={{ live: true, open: () => {} }}><Root {...props} open={open} onOpenChange={onOpenChange} defaultOpen={undefined} /></DialogState>
 }
 
 function DialogTrigger({ render, children, ...props }: DialogPrimitive.Trigger.Props) {

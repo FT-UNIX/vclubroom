@@ -154,6 +154,26 @@ class RestoreAccessIntegrationTests {
         org.assertj.core.api.Assertions.assertThat(tickets(email)).isEqualTo(3);
     }
 
+    /** #1525: a restore's reason, when the dialog sends one, is in the audit log; without one, the restore still works. */
+    @Test
+    void aRestoresReasonIsRecordedWhenGiven() throws Exception {
+        UUID[] students = new UUID[2];
+        for (int i = 0; i < 2; i++) {
+            String ft = "rsn" + TestRequests.suffix();
+            students[i] = users.save(User.registerFromFortyTwo(new FortyTwoProfile(System.nanoTime(), ft, ft + "@student.42lisboa.com",
+                "Stu", null, null, null, false, false, List.of(), List.of()), Instant.now(), false)).id();
+        }
+        mvc.perform(post("/api/admin/users/{id}/restore-access", students[0]).with(user(ADMIN, true)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"SIGN_IN_LINK\",\"ticket\":\"T-42\",\"reason\":\" Checked their student card in person \"}"))
+            .andExpect(status().isOk());
+        restore(students[1], "SIGN_IN_LINK").andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select details ->> 'reason' from audit.entries where action = 'ACCESS_RESTORED' and target_id = ?",
+            String.class, students[0].toString())).isEqualTo("Checked their student card in person");
+        assertThat(jdbc.queryForObject("select (details ->> 'reason') is null from audit.entries where action = 'ACCESS_RESTORED' and target_id = ?",
+            Boolean.class, students[1].toString())).isTrue();
+    }
+
     @Test
     void anAdminRestoresAccessWithALinkOrATemporaryPassword() throws Exception {
         UUID admin = users.save(User.createLocal("adm-" + TestRequests.suffix(), "Ad", null, passwords.encode("x-password-1"), PlatformRole.ADMIN, Instant.now())).id();

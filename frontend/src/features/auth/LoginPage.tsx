@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "@/shared/navigation";
 import { z } from "zod/mini";   // the tree-shakable build (E43-S15)
 import { api } from "@/shared/api/client";
 import { ApiError, failureText } from "@/shared/api/errors";
@@ -40,7 +40,11 @@ export function LoginPage() {
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
   // FD-2: back from a failed Log in with 42 (?error, no ?returnTo), the page they came for is still remembered
-  const returnTo = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
+  const asked = params.has("returnTo") ? safeReturnTo(params.get("returnTo")) : (peekReturnTo() ?? "/");
+  // PW-2 (#1613, F351-3): a redirect keeps the address's #part on Log in's own address (the server never sees it), so
+  // it goes back on: /settings/developer#tokens lands at the tokens, not the top
+  const { hash } = useLocation();
+  const returnTo = hash && !asked.includes("#") ? `${asked}${hash}` : asked;
   // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";

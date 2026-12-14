@@ -17,9 +17,11 @@ import pt.vclubroom.shared.merge.MergeSql;
 class IdentityMergeStep implements AccountMergeStep {
 
     private final JdbcTemplate jdbc;
+    private final TwoFactorService twoFactor;
 
-    IdentityMergeStep(JdbcTemplate jdbc) {
+    IdentityMergeStep(JdbcTemplate jdbc, TwoFactorService twoFactor) {
         this.jdbc = jdbc;
+        this.twoFactor = twoFactor;
     }
 
     @Override
@@ -42,8 +44,8 @@ class IdentityMergeStep implements AccountMergeStep {
                        Integer.class, from) > 0) {
             jdbc.update("delete from identity.two_factor_recovery_codes where user_id = ?", into);
             jdbc.update("delete from identity.two_factor where user_id = ?", into);
-            jdbc.update("update identity.two_factor set user_id = ? where user_id = ?", into, from);
-            m.move("identity.two_factor_recovery_codes", "user_id");
+            twoFactor.moveTo(from, into);                               // re-sealed for the kept account (#1458)
+            m.move("identity.two_factor_recovery_codes", "user_id");    // hashes of the codes: they move as they are
             secondFactor = 1;
         } else {
             jdbc.update("delete from identity.two_factor_recovery_codes where user_id = ?", from);

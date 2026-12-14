@@ -107,3 +107,13 @@ describe("StatusMenuItems", () => {
     expect((screen.getByRole("textbox", { name: "Status text" }) as HTMLInputElement).value).toBe("Exams week");
   });
 });
+
+describe("someone else's Busy end (FC-10, #1190)", () => {
+  it("names the end only when the server shares it, and says nothing more without it", async () => {
+    const { presenceLabel } = await import("./PresenceDot");
+    const soon = new Date(); soon.setHours(soon.getHours() + 1, 0, 0, 0);
+    expect(presenceLabel({ state: "BUSY", busyUntil: soon.toISOString() })).toMatch(/^Busy until \d\d:00/);
+    expect(presenceLabel({ state: "BUSY" })).toBe("Busy");
+    expect(presenceLabel({ state: "BUSY", busyUntil: null })).toBe("Busy");
+  });
+});

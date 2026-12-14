@@ -64,6 +64,31 @@ class SessionClockIntegrationTests {
         return ((Session) sessions.findById(session.getId())).getAttribute(SessionClockFilter.LAST_ACTIVE);
     }
 
+    @Autowired
+    SecondFactorSessions signIns;
+
+    /** Code review NIT: signing in again on the same session starts its clocks and device afresh. */
+    @Test
+    void aNewSignInStartsTheClocksAgain() {
+        Instant old = Instant.now().minus(Duration.ofDays(20));
+        var session = new org.springframework.mock.web.MockHttpSession();
+        session.setAttribute(SessionClockFilter.STARTED, old);
+        session.setAttribute(SessionClockFilter.LAST_ACTIVE, old);
+        session.setAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT, "First browser");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(session);
+        request.addHeader("User-Agent", "Second browser");
+        UUID user = UUID.randomUUID();
+        var principal = new ClubroomOAuth2User(user, "again-" + user.toString().substring(0, 8), false);
+        boolean needsCode = signIns.signIn(new OAuth2AuthenticationToken(principal, List.of(new SimpleGrantedAuthority("ROLE_USER")),
+            "fortytwo"), request, new org.springframework.mock.web.MockHttpServletResponse());
+        assertThat(needsCode).isFalse();
+        assertThat((Instant) session.getAttribute(SessionClockFilter.STARTED)).isAfter(old.plus(Duration.ofDays(19)));
+        assertThat((Instant) session.getAttribute(SessionClockFilter.LAST_ACTIVE))
+            .isEqualTo(session.getAttribute(SessionClockFilter.STARTED));
+        assertThat(session.getAttribute(pt.vclubroom.identity.application.SessionRevocationService.USER_AGENT)).isEqualTo("Second browser");
+    }
+
     @Test
     void theHeartbeatDoesntKeepASessionAliveButThePersonDoes() throws Exception {
         Instant hourAgo = Instant.now().minus(Duration.ofHours(1));
@@ -115,5 +140,25 @@ class SessionClockIntegrationTests {
             heartbeat.addHeader("X-Vc-Original-Uri", spelled);
             assertThat(SessionClockFilter.byPerson(heartbeat)).as(spelled).isFalse();
         }
+    }
+
+    /**
+     * The code review on #1188: nginx sets the original-request headers on the whoami subrequest only, so on any other
+     * request they're the client's own. A request can't call itself a heartbeat with them: they're read on whoami alone.
+     */
+    @Test
+    void aClientsOwnOriginalRequestHeadersAreIgnored() {
+        MockHttpServletRequest posted = new MockHttpServletRequest("POST", "/api/channels/x/posts");
+        posted.addHeader("X-Vc-Original-Method", "PUT");
+        posted.addHeader("X-Vc-Original-Uri", "/api/me/presence");
+        assertThat(SessionClockFilter.byPerson(posted)).isTrue();
+        MockHttpServletRequest heartbeat = new MockHttpServletRequest("PUT", "/api/me/presence");
+        heartbeat.addHeader("X-Vc-Original-Method", "POST");
+        heartbeat.addHeader("X-Vc-Original-Uri", "/api/channels/x/posts");
+        assertThat(SessionClockFilter.byPerson(heartbeat)).isFalse();
+        MockHttpServletRequest whoami = new MockHttpServletRequest("GET", WhoAmIController.PATH);
+        whoami.addHeader("X-Vc-Original-Method", "PUT");
+        whoami.addHeader("X-Vc-Original-Uri", "/api/me/presence?x=1");
+        assertThat(SessionClockFilter.byPerson(whoami)).isFalse();                // nginx's word, there
     }
 }
