@@ -1789,6 +1789,29 @@
         },
         "type" : "object"
       },
+      "DirectMessageReplyPreview" : {
+        "properties" : {
+          "author" : {
+            "$ref" : "#/components/schemas/UserSummary",
+            "type" : [ "object", "null" ]
+          },
+          "beforeYouJoined" : {
+            "type" : "boolean"
+          },
+          "body" : {
+            "type" : [ "string", "null" ]
+          },
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "author", "beforeYouJoined", "body", "deleted", "id" ],
+        "type" : "object"
+      },
       "DirectMessageRequest" : {
         "properties" : {
           "body" : {
@@ -1872,7 +1895,7 @@
             "type" : "object"
           },
           "replyTo" : {
-            "$ref" : "#/components/schemas/ReplyPreview"
+            "$ref" : "#/components/schemas/DirectMessageReplyPreview"
           },
           "system" : {
             "type" : "boolean"
