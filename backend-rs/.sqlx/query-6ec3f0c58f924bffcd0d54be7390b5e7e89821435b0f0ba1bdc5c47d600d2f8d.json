@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, content_type, bucket, storage_key FROM media.media_objects\n             WHERE kind = 'IMAGE' AND status IN ('READY', 'ATTACHED') AND metadata_stripped_at IS NULL\n             ORDER BY created_at, id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.media_objects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_type",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media.media_objects",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bucket",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media.media_objects",
+            "name": "bucket"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "storage_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.media_objects",
+            "name": "storage_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6ec3f0c58f924bffcd0d54be7390b5e7e89821435b0f0ba1bdc5c47d600d2f8d"
+}

@@ -24,6 +24,7 @@ uuid = { workspace = true, features = ["v7"] }
 testing = []
 
 [dev-dependencies]
+image.workspace = true                                  # scrub's tests: real pictures to strip
 media = { workspace = true, features = ["testing"] }   # its own fixtures, for tests/retention.rs
 platform = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
