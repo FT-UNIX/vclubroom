@@ -99,7 +99,7 @@ fn direct_and_group_messages_answer_and_notify_the_same() {
         let removed = told(&cy, "GROUP_REMOVED").await;
         assert_eq!(
             (removed[0]["title"].clone(), removed[0]["link"].clone()),
-            (json!("You were removed from Crew"), json!("/messages")) // NT-T8
+            (json!("You were removed from Crew"), json!(format!("/messages/{group}"))) // NT-T8; #1070: the conversation
         );
         let lines = ada.browser.get(&format!("/api/conversations/{group}/messages")).await;
         lines.status(200).matches_schema("/api/conversations/{conversationId}/messages");

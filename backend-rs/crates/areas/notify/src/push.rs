@@ -279,7 +279,8 @@ pub async fn save_settings(conn: &mut PgConnection, me: Uuid, new: Settings) -> 
 fn tag(kind: Type, data: &Value, notification: Uuid) -> String {
     let id = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_owned);
     if matches!(kind, Type::FriendRequestReceived | Type::FriendRequestAccepted) {
-        "friend".to_owned()
+        // #1070 (NM-7): one tag per person, so a second person's request doesn't replace the first's
+        id("userId").map_or_else(|| "friend".to_owned(), |person| format!("friend:{person}"))
     } else if let Some(conversation) = id("conversationId") {
         // #1378: a conversation's pushes replace each other, and opening it clears them (the app's clear-on-open)
         format!("dm:{conversation}")
@@ -799,6 +800,8 @@ mod tests {
         assert_eq!(tag(Type::EventReminder, &json!({"eventId": "e1"}), n), "event:e1");
         assert_eq!(tag(Type::NewComment, &json!({"postId": "p1"}), n), "post:p1");
         assert_eq!(tag(Type::FriendRequestReceived, &json!({}), n), "friend");
+        assert_eq!(tag(Type::FriendRequestReceived, &json!({"userId": "u1"}), n), "friend:u1"); // NM-7: per person
+        assert_eq!(tag(Type::FriendRequestAccepted, &json!({"userId": "u2"}), n), "friend:u2");
         assert_eq!(tag(Type::NewDirectMessage, &json!({"conversationId": "c1"}), n), "dm:c1");
         assert_eq!(tag(Type::ClubApproved, &json!({"clubId": "c"}), n), format!("n:{n}"));
     }

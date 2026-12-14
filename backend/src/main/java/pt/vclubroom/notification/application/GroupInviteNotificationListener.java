@@ -36,7 +36,7 @@ class GroupInviteNotificationListener {
     void on(pt.vclubroom.conversation.events.GroupRemoved e) {
         String group = e.groupTitle() != null ? e.groupTitle() : "a group conversation";
         dispatcher.dispatch(new NotificationDraft(NotificationType.GROUP_REMOVED, "You were removed from " + group,
-            null, AppLinks.messages(), Map.of("conversationId", e.conversationId().toString()),
+            null, AppLinks.conversation(e.conversationId()), Map.of("conversationId", e.conversationId().toString()),   // #1070: read-only
             "GROUP_REMOVED:" + e.conversationId() + ":" + e.userId() + ":" + System.currentTimeMillis()), Set.of(e.userId()));
     }
 }

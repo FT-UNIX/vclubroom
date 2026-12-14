@@ -43,7 +43,7 @@ class MembershipNotificationListener {
     void on(JoinRequested e) {
         ClubSnapshot club = clubs.require(e.clubId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.JOIN_REQUEST_RECEIVED,
-            name(e.userId()) + " wants to join " + club.name(), null, AppLinks.clubJoinRequests(club.slug()),
+            name(e.userId()) + " wants to join " + club.name(), null, AppLinks.clubJoinRequest(club.slug(), e.requestId()),   // #1070
             // #1519: one notice per club, person and day: asking, cancelling and asking again doesn't ring every approver again
             Map.of("clubId", e.clubId()), "JOIN_REQUEST_RECEIVED:" + e.clubId() + ":" + e.userId() + ":"
                 + java.time.LocalDate.ofInstant(e.occurredAt(), java.time.ZoneId.of("Europe/Lisbon"))),
@@ -87,7 +87,7 @@ class MembershipNotificationListener {
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.OWNERSHIP_CHANGED,
             accepted ? name(e.userId()) + " is now an owner of " + club.name() : "You are now an owner of " + club.name(),
-            null, AppLinks.club(club.slug()), Map.of("clubId", e.clubId()),
+            null, AppLinks.clubOwnership(club.slug()), Map.of("clubId", e.clubId()),                  // #1070 (UXM-138)
             "OWNER_ADDED:" + e.clubId() + ":" + e.userId() + ":" + e.occurredAt()), Set.of(recipient));
     }
 
@@ -97,6 +97,36 @@ class MembershipNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.OWNERSHIP_CHANGED,
             "You are no longer an owner of " + club.name(), null, AppLinks.club(club.slug()), Map.of("clubId", e.clubId()),
             "OWNER_REMOVED:" + e.clubId() + ":" + e.userId() + ":" + e.occurredAt()), Set.of(e.userId()));
+    }
+
+    /**
+     * #1070 (LM-4, notifications-cold.md:128): roles given or taken, by their names as the club spells them, one notice
+     * per save: "You're now a Moderator and Event lead in Robot Lab" (what was given comes first; "Carol Silva changed
+     * your roles.", or "Your roles were changed." once their account is gone, covers the rest), or "You're no longer a Moderator in Robot Lab". Not for your own change.
+     */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.membership.events.MemberRolesChanged e) {
+        if ((e.gained().isEmpty() && e.lost().isEmpty()) || e.userId().equals(e.by())) {
+            return;
+        }
+        ClubSnapshot club = clubs.require(e.clubId());
+        String title = e.gained().isEmpty()
+            ? "You're no longer " + roles(e.lost()) + " in " + club.name()
+            : "You're now " + roles(e.gained()) + " in " + club.name();
+        // the people rule (display name, else @login); an account that's gone isn't named at all
+        String body = users.findById(e.by())
+            .map(u -> (u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : "@" + u.login()) + " changed your roles.")
+            .orElse("Your roles were changed.");
+        dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_ROLES_CHANGED, title, body,
+            AppLinks.club(club.slug()), Map.of("clubId", e.clubId()),
+            "CLUB_ROLES_CHANGED:" + e.clubId() + ":" + e.userId() + ":" + e.occurredAt().toEpochMilli()), Set.of(e.userId()));
+    }
+
+    /** "a Moderator", "an Event lead", "a Moderator and Event lead", "a Moderator, Treasurer and Event lead". */
+    static String roles(java.util.List<String> names) {
+        String list = names.size() == 1 ? names.getFirst()
+            : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
+        return ("AEIOUaeiou".indexOf(list.charAt(0)) >= 0 ? "an " : "a ") + list;
     }
 
     private String name(UUID userId) {

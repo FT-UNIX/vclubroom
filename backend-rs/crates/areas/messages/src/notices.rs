@@ -109,7 +109,7 @@ pub(crate) async fn removed(conn: &mut PgConnection, c: &Conversation, person: U
         kind: Type::GroupRemoved,
         title: format!("You were removed from {}", group_name(c.title.as_deref())), // NT-T8: no full stop
         body: None,
-        link: Some("/messages".to_owned()),
+        link: Some(format!("/messages/{}", c.id)), // #1070 (UXM-138): the conversation, read-only
         data: json!({ "conversationId": c.id }),
         dedup_key: format!("GROUP_REMOVED:{}:{person}:{}", c.id, uuid::Uuid::new_v4()),
     };

@@ -67,7 +67,7 @@ class ClubNotificationListener {
             body.append("\n").append(Recourse.LINE);
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_MEMBERSHIP_REMOVED, "You were removed from " + club.name(),   // NT-T8
-            body.toString(), AppLinks.clubPublicPage(club.slug()), Map.of("clubId", e.clubId()),
+            body.toString(), null, Map.of("clubId", e.clubId()),   // #1070 (UXM-138): the notice page, where a review is asked
             "CLUB_MEMBERSHIP_REMOVED:" + e.clubId() + ":" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
 
@@ -81,14 +81,14 @@ class ClubNotificationListener {
     @ApplicationModuleListener
     void on(ClubApproved e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_APPROVED, e.name() + " is approved",
-            "Invite people, then say hi in Lounge.", AppLinks.clubInviteLinks(e.slug()), Map.of("clubId", e.clubId()),
+            "Invite people, then say hi in Lounge.", AppLinks.clubSetup(e.slug()), Map.of("clubId", e.clubId()),
             "CLUB_APPROVED:" + e.clubId()), Set.of(e.founderId()));
     }
 
     @ApplicationModuleListener
     void on(ClubRejected e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.CLUB_REJECTED, e.name() + " was not approved",
-            e.reason(), AppLinks.newClub(), Map.of("clubId", e.clubId()), "CLUB_REJECTED:" + e.clubId()), Set.of(e.founderId()));
+            e.reason(), null, Map.of("clubId", e.clubId()), "CLUB_REJECTED:" + e.clubId()), Set.of(e.founderId()));
     }
 
     @ApplicationModuleListener
