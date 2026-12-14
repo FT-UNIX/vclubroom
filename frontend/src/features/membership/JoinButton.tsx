@@ -6,7 +6,7 @@ import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
-import { LeaveDialog } from "./LeaveDialog";
+import { LeaveDialog, preloadLeaveDialog, useLeaveDialogLoading } from "./LazyLeaveDialog";
 import { toastError } from "@/shared/ui/toastError";
 
 export interface JoinableClub {
@@ -34,6 +34,13 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   const join = useJoinClub(club.id);
   const cancel = useCancelJoinRequest(club.id);
   const [leaving, setLeaving] = useState(false);
+  const leaveLoading = useLeaveDialogLoading(leaving);           // #1556: the dialog loads on first use
+  const memberMenu = useRef<HTMLButtonElement>(null);
+  // F1556-2: Leave club opens from a menu item that's gone once the menu closes, so focus goes back to the menu's button
+  const closeLeave = () => {
+    setLeaving(false);
+    window.setTimeout(() => memberMenu.current?.focus(), 0);
+  };
   const intentHandled = useRef(false);
 
   const joinable = club.status === "ACTIVE" && !!membership && !membership.member && !membership.pendingRequest;
@@ -60,7 +67,8 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 
   const action = membership.member ? (
     <DropdownMenu>
-      <DropdownMenuTrigger className={buttonVariants({ variant: "secondary" })}>
+      <DropdownMenuTrigger ref={memberMenu} className={buttonVariants({ variant: "secondary" })} aria-busy={leaveLoading || undefined}
+                           onPointerEnter={preloadLeaveDialog} onFocus={preloadLeaveDialog}>
         <CheckIcon /> Member <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -95,7 +103,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       {action}
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
-      <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={() => setLeaving(false)} />
+      <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={closeLeave} />
     </>
   );
 }

@@ -41,6 +41,15 @@ vi.mock("@stomp/stompjs", () => ({
   },
 }));
 
+// #1556: the connect waits for the page to settle; the tests run it at once, or hold it where they say
+const settle = vi.hoisted(() => ({ hold: false, pending: [] as (() => void)[] }));
+vi.mock("@/shared/lib/afterPageSettles", () => ({
+  afterPageSettles: (then: () => void) => {
+    if (settle.hold) settle.pending.push(then); else then();
+    return () => { settle.pending = settle.pending.filter((f) => f !== then); };
+  },
+}));
+
 function Listener({ onMessage }: { onMessage: (type: string) => void }) {
   useTopic<unknown>("/topic/channels/c1/posts", (envelope) => onMessage(envelope.type));
   return null;
@@ -49,6 +58,8 @@ function Listener({ onMessage }: { onMessage: (type: string) => void }) {
 afterEach(() => {
   cleanup();
   stomp.clients.length = 0;
+  settle.hold = false;
+  settle.pending = [];
 });
 
 describe("RealtimeProvider", () => {
@@ -140,18 +151,25 @@ describe("RealtimeProvider", () => {
     vi.useRealTimers();
   });
 
-  it("refreshes every query after a reconnect, not after the first connection", async () => {
+  it("refreshes the page's queries on every connect, the first included, so nothing from the wait is missed (#1556)", async () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     render(<QueryClientProvider client={queryClient}><RealtimeProvider enabled><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);
-
     await waitFor(() => expect(stomp.clients).toHaveLength(1));
-    const client = stomp.clients[0]!;
-    act(() => client.onConnect?.());
-    expect(invalidate).not.toHaveBeenCalled();
-    act(() => client.onWebSocketClose?.());
-    act(() => client.onConnect?.());
-    expect(invalidate).toHaveBeenCalledTimes(1);
+    act(() => stomp.clients[0]!.onConnect!());
+    expect(invalidate).toHaveBeenCalledTimes(1);                       // the first connection: what came before it
+    act(() => stomp.clients[0]!.onWebSocketClose!());
+    act(() => stomp.clients[0]!.onConnect!());
+    expect(invalidate).toHaveBeenCalledTimes(2);                       // a reconnect: what came during the gap
+  });
+
+  it("loads the realtime client only once the page has settled (#1556)", async () => {
+    settle.hold = true;
+    render(<QueryClientProvider client={new QueryClient()}><RealtimeProvider enabled><Listener onMessage={() => {}} /></RealtimeProvider></QueryClientProvider>);
+    await act(async () => { await Promise.resolve(); });
+    expect(stomp.clients).toHaveLength(0);
+    act(() => settle.pending.forEach((then) => then()));
+    await waitFor(() => expect(stomp.clients).toHaveLength(1));
   });
 
   it("opens nothing when logged out before the client has loaded (E21-S02)", async () => {
