@@ -939,6 +939,9 @@
       },
       "ClubGroupView" : {
         "properties" : {
+          "canEdit" : {
+            "type" : "boolean"
+          },
           "description" : {
             "type" : "string"
           },
@@ -1085,6 +1088,9 @@
       },
       "ClubRoleView" : {
         "properties" : {
+          "canAct" : {
+            "type" : "boolean"
+          },
           "color" : {
             "type" : "string"
           },
@@ -2944,6 +2950,9 @@
           "avatarUrl" : {
             "type" : "string"
           },
+          "canAct" : {
+            "type" : "boolean"
+          },
           "displayName" : {
             "type" : "string"
           },
@@ -3012,6 +3021,9 @@
       "MembershipView" : {
         "properties" : {
           "member" : {
+            "type" : "boolean"
+          },
+          "mustAsk" : {
             "type" : "boolean"
           },
           "owner" : {

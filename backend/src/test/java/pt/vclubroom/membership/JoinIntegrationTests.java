@@ -1,5 +1,6 @@
 package pt.vclubroom.membership;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
@@ -68,6 +69,50 @@ class JoinIntegrationTests {
             tx.executeWithoutResult(status -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(policy, Instant.now()));
         }
         return clubId;
+    }
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    private org.springframework.test.web.servlet.ResultActions join(UUID clubId) throws Exception {
+        return mvc.perform(post("/api/clubs/{id}/join", clubId).with(user(student, false)).with(xsrf(mvc)));
+    }
+
+    /**
+     * #1519: someone removed from an OPEN club asks again instead of walking back in, and the page knows (mustAsk); asking,
+     * cancelling and asking again the same day rings the approvers once; after a no, the next ask waits 7 days.
+     */
+    @Test
+    void someoneRemovedFromAnOpenClubAsksAndWaitsAfterANo() throws Exception {
+        UUID clubId = activeClub(JoinPolicy.OPEN);
+        join(clubId).andExpect(status().isCreated());
+        mvc.perform(delete("/api/clubs/{id}/members/{userId}", clubId, student).with(user(founder, false)).with(xsrf(mvc)))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/clubs/{id}/membership/me", clubId).with(user(student, false)))
+            .andExpect(jsonPath("$.member").value(false)).andExpect(jsonPath("$.mustAsk").value(true));
+
+        join(clubId).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("REQUESTED"));
+        assertThat(authorization.isActiveMember(clubId, student)).isFalse();
+        mvc.perform(delete("/api/clubs/{id}/join-requests/mine", clubId).with(user(student, false)).with(xsrf(mvc)))
+            .andExpect(status().is2xxSuccessful());
+        String request = com.jayway.jsonpath.JsonPath.read(join(clubId).andExpect(status().isAccepted())
+            .andReturn().getResponse().getContentAsString(), "$.requestId");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForObject("""
+            select count(*) from notification.notifications where recipient_id = ? and type = 'JOIN_REQUEST_RECEIVED'""",
+            Integer.class, founder)).isEqualTo(1));
+
+        mvc.perform(post("/api/clubs/{id}/join-requests/{r}/reject", clubId, request).with(user(founder, false)).with(xsrf(mvc)))
+            .andExpect(status().is2xxSuccessful());
+        String club = clubRepository.findById(clubId).orElseThrow().name();
+        String again = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
+            .withZone(java.time.ZoneId.of("Europe/Lisbon")).format(Instant.now().plus(Duration.ofDays(7)));
+        join(clubId).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("JOIN_REQUEST_TOO_SOON"))
+            .andExpect(jsonPath("$.detail").value(club + " didn't accept your last request. You can ask again on " + again + "."));
+        jdbc.update("update membership.join_requests set decided_at = decided_at - interval '7 days' where id = ?::uuid", request);
+        join(clubId).andExpect(status().isAccepted());
+
+        UUID other = activeClub(JoinPolicy.OPEN);                         // a club they were never removed from: as before
+        mvc.perform(get("/api/clubs/{id}/membership/me", other).with(user(student, false))).andExpect(jsonPath("$.mustAsk").value(false));
     }
 
     @Test

@@ -242,4 +242,38 @@ class RoleIntegrationTests {
         assign(ada, bob).andExpect(status().isOk());
         send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), ada, "").andExpect(status().isNoContent());
     }
+
+    /**
+     * U-299 A: equals don't act on each other. Two Moderators can't remove or re-role one another, a role manager can't
+     * change a role level with their own, and the lists say so per row (canAct); the owner still can.
+     */
+    @Test
+    void equalsDontActOnEachOther() throws Exception {
+        String moderator = createRole(founder, "Moderator", "\"ROLE_MANAGE\",\"MEMBER_REMOVE\"");
+        String helpers = createRole(founder, "Helpers", "\"MEMBER_REMOVE\"");
+        assign(founder, ada, moderator).andExpect(status().isOk());
+        assign(founder, bob, moderator).andExpect(status().isOk());
+        String bobs = users.findById(bob).orElseThrow().displayName();
+
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"))
+            .andExpect(jsonPath("$.detail").value(bobs + " has the same powers as you, so only an owner can change their roles or remove them."));
+        assign(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"));
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, moderator), ada, "{\"name\":\"Mods\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROLE_NOT_BELOW_YOU"))
+            .andExpect(jsonPath("$.detail").value("Moderator has every power you have, so only an owner can change it."));
+        send(delete("/api/clubs/{id}/roles/{roleId}", clubId, moderator), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROLE_NOT_BELOW_YOU"));
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, helpers), ada, "{\"name\":\"Helpers team\"}").andExpect(status().isOk());
+
+        mvc.perform(get("/api/clubs/{id}/members", clubId).with(user(ada, false)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + bob + "')].canAct", contains(false)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + ada + "')].canAct", contains(false)));     // herself
+        mvc.perform(get("/api/clubs/{id}/roles", clubId).with(user(ada, false)))
+            .andExpect(jsonPath("$[?(@.id == '" + moderator + "')].canAct", contains(false)))
+            .andExpect(jsonPath("$[?(@.id == '" + helpers + "')].canAct", contains(true)));
+        mvc.perform(get("/api/clubs/{id}/members", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + bob + "')].canAct", contains(true)));
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), founder, "").andExpect(status().isNoContent());
+    }
 }

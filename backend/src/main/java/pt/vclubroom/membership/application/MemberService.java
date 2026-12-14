@@ -72,7 +72,7 @@ public class MemberService {
         if (owner.filter(role -> member.holds(role.id())).isPresent()) {
             throw new ForbiddenException("CANNOT_REMOVE_OWNER", "Owners cannot be removed. An admin can take their ownership away first.");
         }
-        MemberRank.ensureNotAbove(authorization, roles, clubId, actor, userId);         // BR-14b
+        authorization.ensureNotAbove(clubId, actor, userId);                            // BR-14b, U-299 A
         Instant now = clock.instant();
         member.remove(actor.userId(), now);
         events.publishEvent(new MemberLeft(clubId, userId, member.id(), "REMOVED", actor.userId(), now));

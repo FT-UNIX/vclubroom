@@ -7,9 +7,10 @@ import pt.vclubroom.membership.application.MemberView;
 import pt.vclubroom.membership.application.MembershipView;
 
 public record MemberResponse(UUID userId, String login, String displayName, String avatarUrl, boolean owner,
-                             List<MembershipView.RoleView> roles, Instant joinedAt, pt.vclubroom.identity.api.AccountLabel label) {
+                             List<MembershipView.RoleView> roles, Instant joinedAt, pt.vclubroom.identity.api.AccountLabel label,
+                             boolean canAct) {
 
     public static MemberResponse from(MemberView v) {
-        return new MemberResponse(v.userId(), v.login(), v.displayName(), v.avatarUrl(), v.owner(), v.roles(), v.joinedAt(), v.label());
+        return new MemberResponse(v.userId(), v.login(), v.displayName(), v.avatarUrl(), v.owner(), v.roles(), v.joinedAt(), v.label(), v.canAct());
     }
 }

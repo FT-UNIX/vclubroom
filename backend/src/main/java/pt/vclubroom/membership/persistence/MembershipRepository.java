@@ -33,6 +33,15 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
            """)
     List<pt.vclubroom.membership.domain.MembershipStatus> findStatusesLatestFirst(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
 
+    /**
+     * #376, #1519: whether their latest membership of the club ended in a removal. There's no ban, so this is the guard:
+     * an invite link can't bring them back, and Join in an OPEN club asks instead of admitting.
+     */
+    default boolean removedLast(UUID clubId, UUID userId) {
+        return findStatusesLatestFirst(clubId, userId).stream().findFirst()
+            .map(status -> status == pt.vclubroom.membership.domain.MembershipStatus.REMOVED).orElse(false);
+    }
+
     @Query("""
            select m from Membership m join m.roleIds r
            where m.clubId = :clubId and r = :roleId
