@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, routerAnnounces, useLocation } from "@/shared/navigation";
-import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndedBanner, SessionWatch, UserMenu, useMe } from "@/features/auth";
+import { ConfirmIdentityDialog, LogoutFailedBanner, PostLoginRedirect, SessionEndedBanner, SessionWatch, TroubleBar, UserMenu, useWhoAmI } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell, PushBridge } from "@/features/notifications";
@@ -23,7 +23,7 @@ import { UpdateBar } from "@/shared/ui/UpdateBar";
  * (E58-S01) the frame is exactly the screen's height, without the footer: only the chat's messages scroll.
  */
 export function AppLayout() {
-  const { data: me } = useMe();
+  const { me, state } = useWhoAmI();             // EF-1 (#1136): a deploy keeps the last known person
   const location = useLocation();
   recordPath(location.pathname);                    // PM-5: People's back knows whether it came from Messages
   // On the login pages themselves there's no Log in button: it would only link to the page (and be a second primary)
@@ -81,11 +81,12 @@ export function AppLayout() {
                 </>
               ) : (
                 // Outline: the page's own action (Join, Browse clubs…) is the one primary in view
-                !onLogin && <Link to={loginLink} className={buttonVariants({ variant: "outline", size: "sm" })}>Log in</Link>
+                !onLogin && state !== "unknown" && <Link to={loginLink} className={buttonVariants({ variant: "outline", size: "sm" })}>Log in</Link>
               )}
             </div>
           </div>
           <NavigationProgress />
+          <TroubleBar />
         </header>
         <LogoutFailedBanner />
         <UpdateBar />

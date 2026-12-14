@@ -1,4 +1,4 @@
-import { RequireAuth, useMe } from "@/features/auth";
+import { RequireAuth, ServerAway, useWhoAmI } from "@/features/auth";
 import { LandingPage } from "@/features/discovery";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { HomePage } from "./HomePage";
@@ -9,7 +9,8 @@ import { HomePage } from "./HomePage";
  * login lands, and it used to skip all three (#1075).
  */
 export function IndexPage() {
-  const { data: me, isPending } = useMe();
-  if (isPending) return <FullPageSpinner />;
+  const { me, state } = useWhoAmI();
+  if (state === "loading") return <FullPageSpinner />;
+  if (state === "unknown") return <ServerAway />;          // EO-2 (#1136): never the visitors' page by mistake
   return me ? <RequireAuth><HomePage /></RequireAuth> : <LandingPage />;
 }
