@@ -74,7 +74,8 @@ describe("UsersPage", () => {
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Make admin" }));
     const making = await screen.findByRole("dialog");
-    expect(within(making).getByText(/admin rights when they log in again/)).toBeTruthy();
+    expect(within(making).getByText("Admins can see and change everything in Admin. Everything they do is logged with their name. "
+      + "Nina will be logged out everywhere and asked to turn on two-factor login.")).toBeTruthy();                // AD-1
     fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
     expect(await within(making).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     expect(api.PATCH).not.toHaveBeenCalled();
@@ -87,7 +88,7 @@ describe("UsersPage", () => {
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Disable" }));
     const disabling = await screen.findByRole("dialog");
-    expect(within(disabling).getByText(/won't come back if you enable them again/)).toBeTruthy();       // R9A-6
+    expect(within(disabling).getByText(/Their personal tokens and the apps they allowed are paused, and work again if you enable the account\./)).toBeTruthy();   // AF-10, U-243
     fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));   // U-21: a reason first
     expect(await screen.findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     fireEvent.change(within(disabling).getByLabelText("Reason (required)"), { target: { value: "Left the school" } });
@@ -97,13 +98,38 @@ describe("UsersPage", () => {
 
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Enable" }));
     const enabling = await screen.findByRole("dialog");                                                  // R9A-5: not one silent click
-    expect(within(enabling).getByText("Sam Student can log in again.")).toBeTruthy();
+    expect(within(enabling).getByText("They can log in again, as a member.")).toBeTruthy();                 // AF-10, U-242
     expect(within(enabling).getByRole("heading", { name: "Enable Sam Student's account?" })).toBeTruthy();
     fireEvent.change(within(enabling).getByLabelText("Reason (required)"), { target: { value: "Disabled by mistake" } });
     fireEvent.click(within(enabling).getByRole("button", { name: "Enable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
       { params: { path: { userId: "u-sam" } }, body: { platformRole: undefined, status: "ACTIVE", reason: "Disabled by mistake" } }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Sam Student can log in again."));   // #1064: says it's done
+  });
+
+  it("says what disabling or removing an admin does, and that other admins hear of it (AD-2, AD-3, AF-10)", async () => {
+    const rui = { id: "u-rui", login: "rui", displayName: "Rui Costa", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-04T10:00:00Z" };
+    renderPage([...users, rui]);
+    fireEvent.click(within(await row("Rui Costa")).getByRole("button", { name: "Remove admin" }));
+    const removing = await screen.findByRole("dialog");
+    expect(within(removing).getByText("They're logged out everywhere. They'll still be a member of Clubroom. Other admins are told.")).toBeTruthy();
+    fireEvent.click(within(removing).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(within(await row("Rui Costa")).getByRole("button", { name: "Disable" }));
+    const disabling = await screen.findByRole("dialog");
+    expect(within(disabling).getByText(/their admin rights are removed too\. If you enable the account again, they come back as a member/)).toBeTruthy();
+  });
+
+  it("offers a disabled account only Enable, and tells an ex-admin's rights don't come back (AF-10)", async () => {
+    const ana = { id: "u-ana", login: "ana", displayName: "Ana Silva", provider: "LOCAL", role: "USER", status: "DISABLED", createdAt: "2026-10-05T10:00:00Z", disabledAsAdmin: true };
+    renderPage([...users, ana]);
+    const r = await row("Ana Silva");
+    expect(within(r).queryByRole("button", { name: "Make admin" })).toBeNull();
+    expect(within(r).queryByRole("button", { name: "Remove admin" })).toBeNull();
+    fireEvent.click(within(r).getByRole("button", { name: "Enable" }));
+    const enabling = await screen.findByRole("dialog");
+    expect(within(enabling).getByText("They can log in again, as a member. Their admin rights don't come back. "
+      + "Make them an admin again if they should be one.")).toBeTruthy();
   });
 
   it("creates a local account with a generated temporary password", async () => {
