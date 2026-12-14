@@ -4,7 +4,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
-import { useCampusCalendar, useNextEvents } from "@/features/calendar";
+import { placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
@@ -62,7 +62,8 @@ export function HomePage() {
             </p>
             <p className="mt-1 text-[17px] font-bold">{event.title}</p>
             <p className="font-mono text-xs text-muted-foreground">
-              {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
+              {/* ED-3: where to go, first */}
+              {placeOf(event) ? `${placeOf(event)} · ` : ""}{event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
             </p>
             <Link to={`/events/${event.id}`} className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
           </section>
@@ -172,13 +173,13 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
               <li key={event.id}>
                 <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
-                    <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
+                    <span className="font-mono text-xs leading-3 lowercase">{weekday.format(start)}</span>
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
-                      {event.clubName} · {timeOf(event.start!)}{event.going ? ` · ${event.going} going` : ""}
+                      {event.clubName} · {timeOf(event.start!)}{placeOf(event) ? ` · ${placeOf(event)}` : ""}{event.going ? ` · ${event.going} going` : ""}
                     </span>
                   </span>
                 </Link>

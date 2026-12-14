@@ -11,6 +11,7 @@ import { Link } from "@/shared/navigation";
 import { CalendarList } from "./CalendarList";
 import type { CalendarDeadline } from "./CalendarView";
 import { LazyCalendarView, preloadCalendarGrid } from "./LazyCalendarView";
+import { useShortScreen } from "@/shared/lib/visualViewport";
 
 type View = "list" | "month" | "week";
 
@@ -36,7 +37,9 @@ export function EventsCalendar({ items, loading, failed = null, showClub, onRang
 }) {
   const today = lisbonDay(now);
   const hydrated = useHydrated();
-  const wide = useMediaQuery("(min-width: 40rem)");
+  // Week needs the width, and the height: not offered on a short screen (TZ-2, #1089)
+  const short = useShortScreen();
+  const wide = useMediaQuery("(min-width: 40rem)") && !short;
   const [chosen, setChosen] = useState<View | null>(null);
   // The remembered view, read only in the browser (after hydration): the server renders the skeleton either way
   const view: View | null = !hydrated ? null : narrowed(chosen ?? storedView(), wide);

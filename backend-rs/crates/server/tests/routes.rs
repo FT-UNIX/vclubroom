@@ -124,6 +124,7 @@ async fn a_session_reaches_the_caller_probe() {
     let a = send(via_nginx("GET", "/api/v2-probe/caller", &session(true)).body(Body::empty()).unwrap()).await;
     assert_eq!(a.status, StatusCode::OK);
     assert_eq!(a.body, serde_json::json!({ "kind": "session", "userId": USER, "admin": true }));
+    assert_eq!(a.headers["cache-control"], "no-store", "#1188: a personal answer stays out of caches");
 }
 
 #[tokio::test]
@@ -285,6 +286,7 @@ async fn every_api_route_declares_its_access() {
             ("GET", "/api/v2-probe", Access::Public),
             ("GET", "/api/public/changelog", Access::Public), // ops (E61-S05)
             ("GET", "/api/public/status", Access::Public),    // ops (E61-S14)
+            ("GET", "/api/public/login-status", Access::Public), // ops (#1363, FD-3)
             ("GET", "/api/public/community-rules", Access::Public), // moderation (E61-S06)
             ("GET", "/ical/feeds/{token}.ics", Access::Public), // calendar (E61-S07): its secret is the path
             ("GET", "/api/public/categories", Access::Public), // discovery (E61-S07)

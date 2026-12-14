@@ -21,6 +21,8 @@ import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { logout } from "./logout";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
+import { toastError } from "@/shared/ui/toastError";
+import { failureLine } from "@/shared/api/errors";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
@@ -40,7 +42,7 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
     return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); onCodesSaved?.(); }} />;
   }
   if (!status?.available) {
-    return <p className="text-sm text-muted-foreground">Two-factor sign-in isn't available on this server yet.</p>;
+    return <p className="text-sm text-muted-foreground">Two-factor login isn't available yet.</p>;
   }
   if (setup) {
     return <SetupSteps setup={setup} onCancel={() => setSetup(null)} onDone={(fresh) => { setSetup(null); setCodes(fresh); }} />;
@@ -65,7 +67,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
     onSuccess: onStarted,
     onError: (error) => {
       if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      else toastError(error, "turn on two-factor login");
     },
   });
   async function reauthenticate() {
@@ -75,7 +77,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
       <p className="text-sm text-muted-foreground">
-        Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
+        Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), logging in also needs a
         code from your phone, so a stolen password isn't enough.
       </p>
       {hasPassword && (
@@ -91,7 +93,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
           <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Log in again</Button>
         </p>
       )}
-      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor sign-in</Button>
+      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor login</Button>
     </form>
   );
 }
@@ -115,7 +117,7 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
   return (
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
-      confirm.mutate(code, { onSuccess: onDone, onError: (error) => toast.error(error.message) });
+      confirm.mutate(code, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li className="space-y-2">
@@ -129,8 +131,9 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
         <li>
           <Field className="max-w-48">
             <FieldLabel htmlFor="two-factor-code">Enter the 6-digit code it shows</FieldLabel>
-            <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code}
-                   onChange={(event) => setCode(event.target.value)} />
+            {/* FM-5 (#1355): no maxLength, so a pasted " 123 456 " isn't cut before its spaces go */}
+            <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" value={code}
+                   onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))} />
           </Field>
         </li>
       </ol>
@@ -207,13 +210,13 @@ function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; lef
     }
     // a wrong code stays, selected, with the reason under the field (PW-C), never only a toast
     const onError = (error: Error) => {
-      setProblem(error.message);
+      setProblem(failureLine(error, "check the code"));
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     };
     if (action === "codes") {
       regenerate.mutate(code, { onSuccess: (fresh) => { close(); onNewCodes(fresh); }, onError });
     } else {
-      turnOff.mutate(code, { onSuccess: () => { close(); toast.success("Two-factor sign-in is off."); }, onError });
+      turnOff.mutate(code, { onSuccess: () => { close(); toast.success("Two-factor login is off."); }, onError });
     }
   }
 

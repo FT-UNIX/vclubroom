@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { QUICK_REACTIONS } from "@/shared/ui/ReactionBar";
 import { ChoiceSelect } from "@/shared/ui/select";
 import { type MyStatus, useMyStatus, useSaveStatus } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 const CLEAR_AFTER = [
   { id: "30m", label: "30 minutes", ms: 30 * 60_000 },
@@ -51,11 +51,12 @@ export function CustomStatusDialog({ open, onClose }: { open: boolean; onClose: 
 /** Mounted once the status is in, so the fields start from it. */
 function StatusForm({ status, onClose }: { status: MyStatus; onClose: () => void }) {
   const save = useSaveStatus();
+  const saving = save.isPending;
   const [text, setText] = useState(status.text ?? "");
   const [emoji, setEmoji] = useState(status.emoji ?? "");
   const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
   // the mode stays what it is (Invisible, Busy and its end); only the custom part changes
-  const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, { onSuccess: onClose, onError: (e) => toast.error(e.message) });
+  const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, { onSuccess: onClose, onError: (e) => toastError(e, "save your status") });
   return (
     <>
       <div className="space-y-3">
@@ -73,9 +74,11 @@ function StatusForm({ status, onClose }: { status: MyStatus; onClose: () => void
         </div>
       </div>
       <DialogFooter>
-        <Button variant="ghost" disabled={save.isPending} onClick={() => onSave({})}>Clear status</Button>
-        <Button disabled={(!text.trim() && !emoji) || save.isPending} onClick={() =>
-          onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) })}>Save</Button>
+        {/* FC2-5: aria-disabled while saving, so focus stays; an empty status still can't be saved */}
+        <Button variant="ghost" aria-disabled={saving || undefined} onClick={() => { if (!saving) onSave({}); }}>Clear status</Button>
+        <Button disabled={!text.trim() && !emoji} aria-disabled={saving || undefined} onClick={() => {
+          if (!saving) onSave({ text: text.trim() || undefined, emoji: emoji || undefined, expiresAt: expiry(clear) });
+        }}>Save</Button>
       </DialogFooter>
     </>
   );

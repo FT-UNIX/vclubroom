@@ -230,6 +230,14 @@ impl Guard {
             None | Some(Ok(())) => next.run(request).await,
         };
         rate_limit_headers(response.headers_mut(), &decision);
+        // #1188 (R5C-9, SD-3): an answer about someone stays out of every cache, a shared computer's included, unless
+        // its handler chose otherwise (an image that's the same for everyone).
+        if self.rule.access != Access::Public {
+            response
+                .headers_mut()
+                .entry(axum::http::header::CACHE_CONTROL)
+                .or_insert(axum::http::HeaderValue::from_static("no-store"));
+        }
         response
     }
 
@@ -354,6 +362,7 @@ mod tests {
             client_ip: ip.parse().unwrap(),
             bearer: false,
             limiter: crate::rate_limit::RateLimiter::off(),
+            last_proof: None,
         }
     }
 
