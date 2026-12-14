@@ -13,5 +13,6 @@ public record MeResponse(UUID id, String login, String displayName, String email
                          boolean welcomePending, String fortyTwoLogin, boolean passwordChangeRequired,
                          @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"},
                              allowableValues = {"ACCOUNT", "TWO_FACTOR"}) String adminSetup,
-                         boolean soleAdmin, boolean emailConfirmed) {
+                         boolean soleAdmin, boolean emailConfirmed,
+                         boolean updateCardDue) {   // #1236 RD-5 (AN-3): made before the 1.5.0 cut-over, not dismissed
 }

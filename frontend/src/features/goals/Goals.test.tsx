@@ -42,6 +42,20 @@ describe("Club goals (E36-S01)", () => {
     expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
   });
 
+  it("says the goals couldn't load, with Try again, never the error's own text (RE-2, #1586)", async () => {
+    let failing = true;
+    vi.mocked(api.GET).mockImplementation((() => Promise.resolve(failing
+      ? { error: { status: 500, detail: "java.lang.NullPointerException" } } : { data: [dune] })) as never);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TestRouter url="/c/chess/goals" path="/c/:slug/goals" outletContext={{ id: "c1", slug: "chess", status: "ACTIVE" }}><ClubGoalsPage /></TestRouter>
+    </QueryClientProvider>);
+    expect(await screen.findByText(/Couldn't load the goals/)).toBeTruthy();
+    expect(screen.queryByText(/NullPointer/)).toBeNull();
+    failing = false;
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(await screen.findByRole("list", { name: "Goals" })).toBeTruthy();
+  });
+
   it("ticks an item with Undo, shows only finishers, and leaves", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: dune } as never);
     vi.mocked(api.PUT).mockResolvedValue({ data: dune } as never);

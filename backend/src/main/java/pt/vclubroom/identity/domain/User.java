@@ -99,6 +99,9 @@ public class User {
     @Column(name = "disabled_as_admin", nullable = false)
     private boolean disabledAsAdmin;
 
+    @Column(name = "update_card_dismissed_at")
+    private Instant updateCardDismissedAt;
+
     @Column(name = "ft_pool_year")
     private Integer ftPoolYear;
 
@@ -429,6 +432,15 @@ public class User {
     }
 
     public void welcomeSeen() { this.welcomePending = false; }
+
+    /** #1236 RD-5: the update card's Dismiss, kept once. */
+    public void dismissUpdateCard(Instant now) {
+        if (updateCardDismissedAt == null) {
+            this.updateCardDismissedAt = now.truncatedTo(ChronoUnit.MICROS);
+        }
+    }
+
+    public Instant updateCardDismissedAt() { return updateCardDismissedAt; }
 
     /** E37-S06: a temporary password from an admin; the person picks their own right after logging in. */
     public void temporaryPassword(String hash, Instant now) {
