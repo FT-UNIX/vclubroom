@@ -5,9 +5,11 @@ use platform::activity::Activity;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+/// A `NEW_CLUB` row: the one kind the prune keeps while it's recent whatever its target (#1246 drops the others whose
+/// post, event or join went).
 fn posted(target: Uuid, at: OffsetDateTime) -> Activity {
     Activity {
-        kind: "POSTED".into(),
+        kind: "NEW_CLUB".into(),
         actor_id: Uuid::now_v7(),
         club_id: Uuid::now_v7(),
         space_id: Some(Uuid::now_v7()),
@@ -35,7 +37,10 @@ async fn an_activity_is_recorded_once_and_pruned_after_ninety_days() {
         .unwrap();
     assert_eq!(titles.len(), 1, "once");
     assert_eq!((titles[0].chars().count(), titles[0].ends_with('…')), (200, true), "clipped as Java clips");
-    assert_eq!(social::activity::prune(&pool, now).await.unwrap(), 1);
+    assert!(
+        social::activity::prune(&pool, now).await.unwrap() >= 1,
+        "the old one, at least (other tests share the table)"
+    );
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM social.activities WHERE target_id = ANY($1)")
         .bind(vec![fresh, old])
         .fetch_one(&pool)
