@@ -212,15 +212,23 @@ pub async fn read_conversation(
 }
 
 /// #1482: the notices made from one source get a new title, their words unchanged (a comment's, when its post is
-/// renamed). Their unsent pushes stay: they carry the words, and a title alone isn't news.
+/// renamed). Their pushes not sent yet are dropped, as [`rewrite`]'s: the old title quotes the post's old title, which
+/// the edit may have removed, and it mustn't still reach a lock screen (the code review). The count retitled.
 ///
 /// # Errors
 /// The database's.
 pub async fn retitle(conn: &mut PgConnection, dedup_key: &str, title: &str) -> Result<u64, sqlx::Error> {
-    Ok(sqlx::query!("UPDATE notification.notifications SET title = $2 WHERE dedup_key = $1", dedup_key, title)
-        .execute(conn)
-        .await?
-        .rows_affected())
+    let done = sqlx::query!("UPDATE notification.notifications SET title = $2 WHERE dedup_key = $1", dedup_key, title)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!(
+        "DELETE FROM notification.push_deliveries
+         WHERE sent_at IS NULL AND notification_id IN (SELECT id FROM notification.notifications WHERE dedup_key = $1)",
+        dedup_key
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// #1482: the stored notices made from one source (its dedup key, as `NEW_POST:<post>`) say what it says now: a new

@@ -189,6 +189,35 @@ async fn a_notification_queues_a_push_per_device_once() {
     assert_eq!((quiet.inserted, quiet.device_pushes), (1, 0));
 }
 
+/// #1482 (the code review): a post renamed while a comment's push still waits: the push, whose title quotes the old
+/// post title, never goes; the bell keeps the notice, retitled.
+#[tokio::test]
+async fn a_retitled_notice_s_waiting_push_never_goes_with_the_old_title() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "push-retitle-ana").await;
+    let (phone, _) = device(&pool, ana, None).await;
+    let key = format!("push-retitle-{}", Uuid::now_v7());
+    let mut request = tell(Type::NewComment, &key, &[ana]);
+    request.draft.title = "Carol commented on \u{201c}Old secret plan\u{201d} in Chess Club".into();
+    assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 1);
+    assert_eq!(queued(&pool, phone).await.len(), 1, "waiting, with the old title");
+
+    let mut c = pool.acquire().await.unwrap();
+    let renamed = "Carol commented on \u{201c}Renamed\u{201d} in Chess Club";
+    assert_eq!(notify::inbox::retitle(&mut c, &key, renamed).await.unwrap(), 1);
+    assert!(queued(&pool, phone).await.is_empty(), "the waiting push is dropped");
+    let (sender, memory) = Sender::memory();
+    let outcomes = send_for(&pool, &sender, &[phone], NOW).await;
+    assert!(outcomes.is_empty(), "{outcomes:?}");
+    assert!(memory.lock().unwrap().sent.is_empty(), "nothing reached a lock screen");
+    let title: String = sqlx::query_scalar("SELECT title FROM notification.notifications WHERE dedup_key = $1")
+        .bind(&key)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(title, renamed, "the bell keeps the notice, retitled");
+}
+
 /// #541: a browser moving to another account leaves the last one's waiting pushes behind, and a subscription its
 /// browser stopped re-sending goes after 14 days.
 #[tokio::test]
