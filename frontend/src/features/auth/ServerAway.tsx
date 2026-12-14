@@ -13,6 +13,8 @@ export function ServerAway() {
       <h1 className="text-xl font-bold">Clubroom is updating</h1>
       <p className="text-muted-foreground">Back in a minute. This page keeps trying by itself.</p>
       <Button variant="outline" onClick={retry}><RefreshCwIcon aria-hidden="true" /> Try again</Button>
+      {/* F432-3 (EF-4): someone waiting a long time can check; a full load, since the app may be the thing updating */}
+      <a href="/status" className="text-link text-sm underline underline-offset-4">See Clubroom's status</a>
     </div>
   );
 }
