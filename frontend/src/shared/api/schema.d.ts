@@ -5017,6 +5017,8 @@ export interface components {
             emoji?: string;
             /** Format: date-time */
             expiresAt?: string;
+            /** @description #1190 FC-10 (hand-written until the backend's snapshot): Busy's end, only for viewers allowed to see the status; null until turned off */
+            busyUntil?: string | null;
         };
         TopicView: {
             /** Format: uuid */
