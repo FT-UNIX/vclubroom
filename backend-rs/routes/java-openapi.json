@@ -310,6 +310,9 @@
       },
       "AssignOwnerRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "userId" : {
             "format" : "uuid",
             "type" : "string"
@@ -1549,6 +1552,9 @@
             "enum" : [ "STAFF", "ALUMNI", "GUEST", "PARTNER" ],
             "type" : "string"
           },
+          "reason" : {
+            "type" : "string"
+          },
           "temporaryPassword" : {
             "maxLength" : 128,
             "minLength" : 0,
@@ -1836,6 +1842,14 @@
             "type" : "string"
           },
           "itemTitle" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DeleteRequest" : {
+        "properties" : {
+          "reason" : {
             "type" : "string"
           }
         },
@@ -3787,6 +3801,9 @@
       },
       "PasswordRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "temporaryPassword" : {
             "maxLength" : 128,
             "minLength" : 0,
@@ -4240,6 +4257,14 @@
           "note" : {
             "type" : "string"
           },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RemoveOwnerRequest" : {
+        "properties" : {
           "reason" : {
             "type" : "string"
           }
@@ -5220,6 +5245,9 @@
       },
       "TrustRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "trusted" : {
             "type" : "boolean"
           }
@@ -5800,6 +5828,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6095,6 +6132,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RemoveOwnerRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6890,6 +6936,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6917,6 +6972,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
