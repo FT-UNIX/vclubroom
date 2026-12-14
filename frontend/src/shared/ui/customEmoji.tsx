@@ -1,4 +1,5 @@
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { readPerson, writePerson } from "@/shared/lib/personStorage";
 import { usePlayAnimatedEmoji } from "@/shared/lib/playAnimatedEmoji";
 import { cn } from "@/shared/lib/utils";
 
@@ -13,19 +14,27 @@ export type CustomEmojiSet = {
   key: string; label: string; iconUrl?: string; items: CustomEmojiItem[]; report?: (item: CustomEmojiItem) => ReactNode;
 };
 
-/** What this person picked lately in a set's place (any emoji), newest first, kept in this browser. */
-export function recentEmoji(setKey: string): string[] {
+/**
+ * What this person picked lately in a set's place (any emoji), newest first, kept in this browser. One key per person
+ * holding every set (SD-3, #1188), so the stored keys never list the clubs someone is in, and logging out wipes it.
+ */
+function allRecent(): Record<string, unknown> {
   try {
-    const value = JSON.parse(localStorage.getItem(`clubroom:recent-emoji:${setKey}`) ?? "[]");
-    return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+    const value = JSON.parse(readPerson("local", "recent-emoji") ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch {
-    return [];
+    return {};
   }
+}
+
+export function recentEmoji(setKey: string): string[] {
+  const value = allRecent()[setKey];
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
 export function rememberEmoji(setKey: string, emoji: string) {
   const next = [emoji, ...recentEmoji(setKey).filter((e) => e !== emoji)].slice(0, 12);
-  localStorage.setItem(`clubroom:recent-emoji:${setKey}`, JSON.stringify(next));
+  writePerson("local", "recent-emoji", JSON.stringify({ ...allRecent(), [setKey]: next }));
 }
 
 const Context = createContext<CustomEmojiSet | null>(null);

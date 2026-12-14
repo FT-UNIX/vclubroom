@@ -143,7 +143,8 @@ class MemberListIntegrationTests {
             String.class, clubId, carol)).isEqualTo("REMOVED");
         remove(founder, carol).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
 
-        remove(founder, founder).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_OWNER"));
+        remove(founder, founder).andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("CANNOT_REMOVE_SELF"));                     // #525: yourself first
         remove(admin, founder).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_OWNER"));
         members(founder, "").andExpect(jsonPath("$.items[*].displayName", contains("Ada Founder", "Bob Martins")));
     }

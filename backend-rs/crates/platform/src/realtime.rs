@@ -39,6 +39,10 @@ pub enum Audience {
     Topic(String),
     /// One person's sessions, at a destination relative to `/user` (`/queue/notifications`).
     User { user_id: Uuid, destination: String },
+    /// #1334: everyone who has `topic` open right now (on any relay instance), each on their own `destination`
+    /// (relative to `/user`), except `except`: for what some readers must not get (blocks) or only open screens need
+    /// (typing). The topic's subscription check already decided who may be on it; the relay resolves who is.
+    Subscribers { topic: String, except: Vec<Uuid>, destination: String },
 }
 
 /// A push: its audience, its `type`, and its payload.
@@ -54,6 +58,25 @@ impl Push {
     #[must_use]
     pub fn to_topic(destination: impl Into<String>, kind: impl Into<String>, payload: Value) -> Self {
         Self { audience: Audience::Topic(destination.into()), kind: kind.into(), payload }
+    }
+
+    /// To the people with `topic` open, but not `except`, on their own `destination` (#1334).
+    #[must_use]
+    pub fn to_subscribers_of(
+        topic: impl Into<String>,
+        except: impl IntoIterator<Item = Uuid>,
+        destination: impl Into<String>,
+        kind: impl Into<String>,
+        payload: Value,
+    ) -> Self {
+        let mut except: Vec<Uuid> = except.into_iter().collect();
+        except.sort_unstable();
+        except.dedup();
+        Self {
+            audience: Audience::Subscribers { topic: topic.into(), except, destination: destination.into() },
+            kind: kind.into(),
+            payload,
+        }
     }
 
     #[must_use]
@@ -76,6 +99,14 @@ impl Push {
             Audience::User { user_id, destination } => {
                 json!({ "kind": "USER", "userId": user_id, "destination": destination, "envelope": envelope })
             }
+            // Java's wire: the except list as sorted strings.
+            Audience::Subscribers { topic, except, destination } => json!({
+                "kind": "SUBSCRIBERS",
+                "topic": topic,
+                "except": except.iter().map(Uuid::to_string).collect::<Vec<_>>(),
+                "destination": destination,
+                "envelope": envelope,
+            }),
         }
     }
 }
@@ -136,6 +167,20 @@ mod tests {
         assert_eq!(wire["userId"], id.to_string());
         assert_eq!(wire["envelope"]["sentAt"], "2026-11-30T00:53:20Z");
         assert!(wire["envelope"].get("id").is_none());
+    }
+
+    /// #1334: Java's SUBSCRIBERS wire, the except list sorted.
+    #[test]
+    fn the_subscribers_wire_is_javas() {
+        let (a, b) = (Uuid::from_u128(2), Uuid::from_u128(1));
+        let push =
+            Push::to_subscribers_of("/topic/channels/c/chat", [a, b, a], "/queue/chat", "chat.typing", json!({}));
+        let wire = push.wire(None, at(0));
+        assert_eq!(wire["kind"], "SUBSCRIBERS");
+        assert_eq!(wire["topic"], "/topic/channels/c/chat");
+        assert_eq!(wire["except"], json!([b.to_string(), a.to_string()]));
+        assert_eq!(wire["destination"], "/queue/chat");
+        assert_eq!(wire["envelope"]["type"], "chat.typing");
     }
 
     #[test]

@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH moved AS (\n               DELETE FROM notification.push_deliveries d USING notification.push_subscriptions s\n               WHERE d.subscription_id = s.id AND s.endpoint = $3 AND s.user_id <> $2\n           )\n           INSERT INTO notification.push_subscriptions\n               (id, user_id, platform, endpoint, p256dh, auth, user_agent, session_hash, created_at, seen_at)\n           VALUES ($1, $2, 'web', $3, $4, $5, $6, $7, $8, $8)\n           ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh,\n               auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, session_hash = EXCLUDED.session_hash,\n               seen_at = EXCLUDED.seen_at\n           RETURNING id, platform, user_agent, created_at, last_used_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "platform",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_agent",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "user_agent"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_used_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "notification.push_subscriptions",
+            "name": "last_used_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "1c4220db3e0294774cb96e8001fd872b3e7e362f41bf4e9bcfbb5981eb3a202b"
+}

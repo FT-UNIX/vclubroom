@@ -6,6 +6,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,7 +51,11 @@ class MemberController {
     @DeleteMapping("/api/clubs/{clubId}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void remove(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
-                @PathVariable("userId") UUID userId) {
-        members.remove(me.actor(), clubId, userId);
+                @PathVariable("userId") UUID userId, @RequestBody(required = false) RemoveRequest body) {
+        members.remove(me.actor(), clubId, userId, body == null ? null : body.moderation(),  // #1519 (CM2-10, CF-2)
+            body == null ? null : body.reason());
     }
+
+    /** #1519 (CM2-10): for moderation or not (not said: moderation), and why (moderation only, up to 200 characters). */
+    record RemoveRequest(Boolean moderation, String reason) { }
 }

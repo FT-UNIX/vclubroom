@@ -467,3 +467,36 @@ async fn leaving_lists_the_events_i_host() {
     let theirs = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
     assert_eq!((theirs.first[0].hosting, theirs.hosted_count), (false, 0));
 }
+
+/// #1549: leaving a club hands that club's upcoming events you host to its longest-standing owner, as a disable does,
+/// and only that club's; past ones stay yours.
+#[tokio::test]
+async fn leaving_hands_your_upcoming_events_to_an_owner() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let senior = identity::test_person(&w.pool, "leave-senior", None).await;
+    sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+        .bind(Uuid::now_v7())
+        .bind(w.club)
+        .bind(senior)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    make_owner(&w.pool, w.club, senior, now - Duration::days(20)).await;
+    let upcoming = schedule(&w, "Robot night", now + Duration::days(2), now).await;
+    let past = schedule(&w, "Last week", now + Duration::hours(1), now).await;
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(w.club)
+        .bind(w.owner.user)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let later = now + Duration::hours(2);
+    let left = bridge::MemberLeft { club_id: w.club, user_id: w.owner.user };
+    bridge::member_left(&w.pool, left, later).await.unwrap();
+    assert_eq!(host_of(&w.pool, upcoming).await, senior);
+    assert_eq!(host_of(&w.pool, past).await, w.owner.user);
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1);
+    bridge::member_left(&w.pool, bridge::MemberLeft { club_id: w.club, user_id: w.owner.user }, later).await.unwrap();
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1, "once");
+}

@@ -1,8 +1,6 @@
-import { revalidateTag } from "next/cache";
 import { REFRESH_HEADER } from "@/shared/lib/publicPages";
-import { forgetClubs } from "../../../server/club-exists";
 import { getMe } from "../../../server/session";
-import { nextGeneration, PUBLIC_TAG } from "../../../server/public";
+import { refreshPublicPages } from "../../../server/refresh";
 
 /**
  * POST /public-pages/refresh (E43-S04): drops the shared copy of the public pages' data, so the next visitor gets
@@ -13,8 +11,7 @@ import { nextGeneration, PUBLIC_TAG } from "../../../server/public";
 export async function POST(request: Request): Promise<Response> {
   if (request.headers.get(REFRESH_HEADER) !== "1") return new Response(null, { status: 403 });
   if (!(await getMe())) return new Response(null, { status: 401 });
-  nextGeneration();                         // past nginx's 10 s copy of the API's answers too
-  revalidateTag(PUBLIC_TAG, { expire: 0 });  // the old entries go
-  forgetClubs();
+  refreshPublicPages();                     // #1467: at most one per 10 s; 204 either way
   return new Response(null, { status: 204 });
 }
+

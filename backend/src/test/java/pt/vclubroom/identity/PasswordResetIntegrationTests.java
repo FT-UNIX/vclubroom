@@ -82,6 +82,10 @@ class PasswordResetIntegrationTests {
             Boolean.class, me)).isFalse();                                                        // by email only
 
         String token = links(me).getFirst().substring("/reset-password?token=".length());
+        // #1543: the token is in no stored event publication (the listener ran in the request's transaction)
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from public.event_publication where serialized_event like ?", Integer.class, "%" + token + "%"))
+            .isZero();
         reset(token, "short").andExpect(jsonPath("$.code").value("WEAK_PASSWORD"));
         reset("not-a-token", "brand-new-pass-1").andExpect(jsonPath("$.code").value("RESET_LINK_INVALID"));
         reset(token, "brand-new-pass-1").andExpect(status().isNoContent());

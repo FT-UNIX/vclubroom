@@ -100,6 +100,30 @@ class PresenceIntegrationTests {
         as(ana, put("/api/me/status"), "{\"mode\":\"AUTO\",\"emoji\":\"ab\"}").andExpect(jsonPath("$.code").value("STATUS_EMOJI_INVALID"));
     }
 
+    /** #1190 (FC-10), as Rust's presence: only friends see when Busy ends, and Busy with the app closed. */
+    @Test
+    void friendsSeeWhenBusyEnds() throws Exception {
+        User rui = person("Rui");
+        User ana = person("Ana");
+        User eva = person("Eva");
+        String asked = as(rui, post("/api/me/friend-requests"), "{\"userId\":\"" + ana.id() + "\"}")
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String request = com.jayway.jsonpath.JsonPath.read(asked, "$.requestId");
+        as(ana, post("/api/me/friend-requests/" + request + "/accept"), "{}").andExpect(status().isNoContent());
+        String set = as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\"}").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String until = com.jayway.jsonpath.JsonPath.read(set, "$.busyUntil");
+
+        presenceOf(ana, rui).andExpect(jsonPath("$[0].state").value("BUSY"))        // no heartbeat: a friend still sees it
+            .andExpect(jsonPath("$[0].busyUntil").value(until));
+        presenceOf(eva, rui).andExpect(jsonPath("$[0].state").value("OFFLINE"))
+            .andExpect(jsonPath("$[0].busyUntil").doesNotExist());
+        as(rui, put("/api/me/presence"), "{\"active\":true}").andExpect(status().isNoContent());
+        presenceOf(eva, rui).andExpect(jsonPath("$[0].state").value("BUSY"))
+            .andExpect(jsonPath("$[0].busyUntil").doesNotExist());                     // not a friend: Busy, no end
+        presenceOf(rui, rui).andExpect(jsonPath("$[0].busyUntil").value(until));       // my own
+    }
+
     @Test
     void busyPeopleGetNotificationsInTheAppButNotByEmail() throws Exception {
         User ana = person("Ana");

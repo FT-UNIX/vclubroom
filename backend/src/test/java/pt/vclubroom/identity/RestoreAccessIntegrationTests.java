@@ -167,6 +167,8 @@ class RestoreAccessIntegrationTests {
             "select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'", String.class, student).isEmpty());
         String link = jdbc.queryForObject("select link from notification.notifications where recipient_id = ? and type = 'SIGN_IN_LINK'", String.class, student);
         String token = link.substring(link.indexOf("token=") + 6);
+        assertThat(jdbc.queryForObject("select count(*) from public.event_publication where serialized_event like ?",
+            Integer.class, "%" + token + "%")).isZero();                            // #1543: no stored publication
         assertThat(link).startsWith("/sign-in-link?token=");                       // #1221: the confirm page, not the API
         mvc.perform(get("/api/public/sign-in-link").param("token", token))          // links already sent: to the confirm page
             .andExpect(redirectedUrl("/sign-in-link?token=" + token));

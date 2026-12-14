@@ -14,6 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
+import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { useUndoable } from "@/shared/ui/useUndoable";
@@ -39,6 +40,8 @@ export type ThreadMessage = {
   myReactions?: string[];
   /** The people a DM's mention tokens name. */
   mentions?: Mentionable[];
+  /** #1203: the server says its author is someone I blocked (collapsed even before my block list loads). */
+  fromBlocked?: boolean;
 };
 
 /** What I send: the reply travels with it, so the pending row shows its quote. */
@@ -76,7 +79,7 @@ function ClosedComposer({ reason, note, draft }: { reason?: string; note?: React
  * line, reading "Original message deleted". (The API still sends them for now; the thread leaves them out.)
  */
 export function ChatThread<M extends ThreadMessage>({
-  label, header, me, messages, loading, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, closed, empty, onSeen,
+  label, header, me, messages, loading, failed, older, resetKey, firstNewId, system, write, edit, react, remove, moderate, report, typing, aboveComposer, closed, empty, onSeen,
   hideTabsOnPhone, scrollProps, announceWhere = "in this chat",
 }: {
   label: string;
@@ -85,6 +88,8 @@ export function ChatThread<M extends ThreadMessage>({
   /** Oldest first. System rows (joined, renamed, a goal reached) come through `system`. */
   messages: M[];
   loading?: boolean;
+  /** EF-2 (#1136, EO-20): the history didn't load (a deploy, a 5xx, offline). Never shown as empty, and no composer. */
+  failed?: { retry: () => unknown; retrying: boolean };
   older: { has: boolean; loading: boolean; load: () => unknown };
   /**
    * The place. A new one starts from its own scroll state; give the element a `key` per place as well (#951). Its
@@ -116,6 +121,8 @@ export function ChatThread<M extends ThreadMessage>({
   moderate?: { can: (message: M) => boolean; run: (message: M) => Promise<unknown> };
   report?: ReportTarget;
   typing?: { names: string[] };
+  /** Above the composer: an offer (push PU-1). Hidden on touch screens while typing, so it never pushes the composer up. */
+  aboveComposer?: ReactNode;
   /**
    * Why writing stopped, when it stops while I have a draft or an unsent message (WA-7, #1168): "This channel was
    * archived." The composer becomes that line, with "Your draft is kept." and Copy; failed messages lose Retry.
@@ -200,8 +207,9 @@ export function ChatThread<M extends ThreadMessage>({
                 gone={!!m.replyTo.deleted || messages.some((x) => x.id === m.replyTo?.id && (x.deleted || x.hidden || undo.isHidden(String(x.id))))} />
   );
 
-  const footer = writing ? (
-    <>
+  const footer = failed ? null : writing ? (
+    <div data-chat-footer="" className="space-y-1">
+      {aboveComposer && <div className="pointer-coarse:[[data-chat-footer]:has(textarea:focus)_&]:hidden">{aboveComposer}</div>}
       {/* CK-2: one polite line for every failed send, not an alert per row; always there, so a change is read */}
       <p role="status" className="sr-only">{outbox.failed === 0 ? "" : outbox.failed === 1 ? "Not sent." : `${outbox.failed} messages not sent.`}</p>
       {outbox.failed > 1 && (                                   // PK-2: one way to send them all again, in order
@@ -229,7 +237,7 @@ export function ChatThread<M extends ThreadMessage>({
                          outbox.send({ body, mediaIds, replyTo: replyGone ? undefined : replyingTo ?? undefined });
                          setReplyingTo(null);
                        }} />
-    </>
+    </div>
   ) : leftBehind ? (
     <ClosedComposer reason={closed ?? (write && "note" in write ? undefined : "You can't write here any more.")} note={write && "note" in write ? write.note : undefined} draft={leftBehind} />
   ) : write && "note" in write ? (
@@ -256,6 +264,8 @@ export function ChatThread<M extends ThreadMessage>({
       <OlderMessages topRef={scroll.topRef} hasOlder={older.has} loading={older.loading} onLoad={() => void older.load()} />
       {loading ? (
         <Skeleton className="h-16" aria-hidden="true" />
+      ) : failed ? (
+        <ErrorState what="the messages" onRetry={failed.retry} retrying={failed.retrying} />
       ) : rows.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">{empty}</div>
       ) : (
@@ -366,7 +376,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
   const toggle = react && ((emoji: string, add: boolean) => { react(emoji, add).catch((error: Error) => toast.error(unavailable(error, add ? "Couldn't add that reaction. Try again." : "Couldn't remove that reaction. Try again."))); });
 
   return (
-    <BlockedContent authorId={message.author?.id} kind="message" listItem>
+    <BlockedContent authorId={message.author?.id} blocked={message.fromBlocked} kind="message" listItem>
       <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine} above={above}
                   actions={draft === null ? {
                     label: `Message from ${mine ? "you" : author}`, author,

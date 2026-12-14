@@ -174,6 +174,17 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
             || passes(space.readRule(), actor, club);
     }
 
+    /**
+     * #1519: whether the space's rules let this person in, for reading and (when {@code write}) for writing too,
+     * whatever the space's or club's state: archiving stops writing, but doesn't change who a group's rules let in.
+     */
+    boolean passesRules(Space space, Actor actor, ClubSnapshot club, boolean write) {
+        if (clubAuthorization.permissionsOf(club.id(), actor).contains(ClubPermission.SPACE_ACCESS_ALL)) {
+            return true;
+        }
+        return passes(space.readRule(), actor, club) && (!write || passes(space.writeRule(), actor, club));
+    }
+
     /** Package-private: SpaceQueryService evaluates every space of a club with one club lookup. */
     SpaceAccess evaluate(Space space, Actor actor, ClubSnapshot club) {
         Set<ClubPermission> permissions = clubAuthorization.permissionsOf(club.id(), actor);

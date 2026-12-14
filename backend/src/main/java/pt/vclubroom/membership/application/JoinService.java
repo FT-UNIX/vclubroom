@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.club.api.ClubCatalog;
 import pt.vclubroom.club.api.ClubSnapshot;
 import pt.vclubroom.club.api.JoinPolicy;
+import pt.vclubroom.membership.domain.JoinRequestStatus;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.membership.api.ClubPermission;
 import pt.vclubroom.membership.domain.JoinRequest;
@@ -46,6 +47,11 @@ public class JoinService {
         this.clock = clock;
     }
 
+    /** #1519: how long after a rejection someone may ask the same club again. */
+    static final java.time.Duration REJECTION_COOLDOWN = java.time.Duration.ofDays(7);
+    private static final java.time.format.DateTimeFormatter ASK_AGAIN = java.time.format.DateTimeFormatter
+        .ofPattern("EEE d MMM", java.util.Locale.ENGLISH).withZone(java.time.ZoneId.of("Europe/Lisbon"));
+
     @Transactional
     public JoinOutcome join(Actor actor, UUID clubId, String message) {
         ClubSnapshot club = clubs.require(clubId);
@@ -57,13 +63,22 @@ public class JoinService {
         }
         Instant now = clock.instant();
 
-        if (club.joinPolicy() == JoinPolicy.OPEN) {                              // BR-08
+        // BR-08; #1519: someone removed from an OPEN club asks, like anyone in an APPROVAL club
+        if (club.joinPolicy() == JoinPolicy.OPEN && !memberships.removedLast(clubId, actor.userId())) {
             Membership membership = admission.admit(clubId, actor.userId(), "OPEN_JOIN", now);
             return JoinOutcome.joined(membership.id());
         }
         if (joinRequests.existsPending(clubId, actor.userId())) {               // BR-07
             throw new ConflictException("JOIN_ALREADY_REQUESTED", "Your request is waiting for approval.");
         }
+        joinRequests.findFirstByClubIdAndUserIdOrderByCreatedAtDesc(clubId, actor.userId())      // #1519: 7 days after a no
+            .filter(r -> r.status() == JoinRequestStatus.REJECTED && r.decidedAt() != null)
+            .map(r -> r.decidedAt().plus(REJECTION_COOLDOWN))
+            .filter(again -> again.isAfter(now))
+            .ifPresent(again -> {
+                throw new ConflictException("JOIN_REQUEST_TOO_SOON", club.name() + " didn't accept your last request. You can ask again on "
+                    + ASK_AGAIN.format(again) + ".");
+            });
         JoinRequest request = JoinRequest.submit(clubId, actor.userId(), message, now);
         joinRequests.save(request);
         events.publishEvent(new JoinRequested(request.id(), clubId, actor.userId(), now));

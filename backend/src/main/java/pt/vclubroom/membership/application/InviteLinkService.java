@@ -182,10 +182,8 @@ public class InviteLinkService {
         return membership.id();
     }
 
-    /** Whether their latest membership of the club ended in a removal (#376: there's no ban, so this is the guard). */
     private boolean removed(UUID clubId, UUID userId) {
-        return memberships.findStatusesLatestFirst(clubId, userId).stream().findFirst()
-            .map(status -> status == pt.vclubroom.membership.domain.MembershipStatus.REMOVED).orElse(false);
+        return memberships.removedLast(clubId, userId);                     // shared with JoinService (#1519)
     }
 
     /**

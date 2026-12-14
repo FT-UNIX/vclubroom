@@ -46,7 +46,9 @@ impl Refusal {
             Self::ClubNotFound => (404, "CLUB_NOT_FOUND", "Club not found"),
             Self::SpaceNotFound => (404, "SPACE_NOT_FOUND", "Space not found"),
             Self::SpaceNotInClub => (422, "SPACE_NOT_IN_CLUB", "The space belongs to another club."),
-            Self::SpaceReadDenied => (403, "SPACE_READ_DENIED", "You cannot read this space."),
+            Self::SpaceReadDenied => {
+                (403, "SPACE_READ_DENIED", "You don't have access to this space. Ask an owner if you need it.")
+            }
             Self::PermissionDenied => (403, "PERMISSION_DENIED", "Missing club permission EVENT_MANAGE."),
             Self::InvalidTimes => (400, "INVALID_EVENT_TIMES", "The event must end after it starts."),
             Self::Cancelled => (422, "EVENT_CANCELLED", "This event was cancelled."),

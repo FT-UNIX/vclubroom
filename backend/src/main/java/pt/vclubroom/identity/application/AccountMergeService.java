@@ -1,5 +1,8 @@
 package pt.vclubroom.identity.application;
 
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,12 +36,28 @@ import pt.vclubroom.shared.merge.MergeCount;
 @Service
 public class AccountMergeService {
 
-    /** One account as the side-by-side screen shows it; {@code owns} is what it would bring if merged into the other. */
-    public record Side(UUID id, String login, String handle, String displayName, String avatarUrl, String email, String fortyTwoLogin,
-                       boolean password, boolean twoFactor, String role, String status, List<MergeCount> owns) { }
+    /**
+     * One account as the side-by-side screen shows it; {@code owns} is what it would bring if merged into the other.
+     * #430: named {@code MergeSide} in the API document, with what's always there required; only the picture, the email
+     * and the 42 login can be missing.
+     */
+    @Schema(name = "MergeSide")
+    public record Side(@Schema(requiredMode = REQUIRED) UUID id, @Schema(requiredMode = REQUIRED) String login,
+                       @Schema(requiredMode = REQUIRED) String handle, @Schema(requiredMode = REQUIRED) String displayName,
+                       @Schema(types = {"string", "null"}) String avatarUrl, @Schema(types = {"string", "null"}) String email,
+                       @Schema(types = {"string", "null"}) String fortyTwoLogin,
+                       @Schema(requiredMode = REQUIRED) boolean password, @Schema(requiredMode = REQUIRED) boolean twoFactor,
+                       @Schema(requiredMode = REQUIRED) String role, @Schema(requiredMode = REQUIRED) String status,
+                       @Schema(requiredMode = REQUIRED) List<MergeCount> owns) { }
 
-    /** The dry run: both sides, what moves, and why it can't go ahead ({@code blockers}, empty when it can). */
-    public record Preview(Side keep, Side mergeIn, List<MergeCount> moves, List<String> blockers) { }
+    /**
+     * The dry run: both sides, what moves, and why it can't go ahead ({@code blockers}, empty when it can). #430: named
+     * {@code MergePreview} in the API document, every field required.
+     */
+    @Schema(name = "MergePreview")
+    public record Preview(@Schema(requiredMode = REQUIRED) Side keep, @Schema(requiredMode = REQUIRED) Side mergeIn,
+                          @Schema(requiredMode = REQUIRED) List<MergeCount> moves,
+                          @Schema(requiredMode = REQUIRED) List<String> blockers) { }
 
     private final UserRepository users;
     private final List<AccountMergeStep> steps;
@@ -79,7 +98,7 @@ public class AccountMergeService {
      */
     public List<MergeCount> merge(UUID actorId, UUID keepId, UUID mergeInId, String confirmLogin, String reason) {
         if (reason == null || reason.isBlank()) {
-            throw new InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+            throw new InvalidRequestException("REASON_REQUIRED", "Add a reason. It goes in the audit log.");
         }
         List<MergeCount> result = transactions.execute(status -> {
             User keep = find(keepId);

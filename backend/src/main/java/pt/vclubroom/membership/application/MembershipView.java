@@ -11,7 +11,7 @@ import pt.vclubroom.membership.api.ClubPermission;
  * with it; the backend checks every action again anyway.
  */
 public record MembershipView(boolean member, boolean owner, List<RoleView> roles, Set<ClubPermission> permissions,
-                             PendingRequest pendingRequest, PendingInvitation pendingInvitation) {
+                             PendingRequest pendingRequest, PendingInvitation pendingInvitation, boolean mustAsk) {
 
     public record RoleView(UUID id, String name, String color, boolean system) { }
 
