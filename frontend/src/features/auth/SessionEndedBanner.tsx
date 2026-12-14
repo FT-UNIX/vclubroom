@@ -24,7 +24,9 @@ export function SessionEndedBanner() {
   const logIn = () => {
     toast.dismiss();
     if (hasUnsaved()) {
-      const tab = window.open(`/login?ended=${why}&popup=1`, "_blank");
+      // P1582-1: the installed app has no tabs: a new one would be another browser, with its own cookies, so the app
+      // would stay logged out; it keeps the forms and does the full load instead
+      const tab = installedApp() ? null : window.open(`/login?ended=${why}&popup=1`, "_blank");
       if (tab) { setInNewTab(true); return; }
       keepUnsavedForLogin(me?.id);                                   // blocked: kept for the full load, for this person
     }
@@ -39,4 +41,10 @@ export function SessionEndedBanner() {
       <Button size="sm" onClick={logIn}>Log in</Button>
     </div>
   );
+}
+
+/** The Home Screen app (standalone display), where window.open leaves the app for the browser. */
+function installedApp(): boolean {
+  return (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches)
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }

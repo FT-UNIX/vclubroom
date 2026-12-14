@@ -44,6 +44,19 @@ describe("logging back in keeps a changed form (EF-1c, #1582)", () => {
     expect(assign).toHaveBeenCalledWith("/login?ended=1&returnTo=%2Fsettings%2Fprofile");
   });
 
+  it("in the installed app, never opens another browser: keeps the forms and does the full load (P1582-1)", () => {
+    const open = vi.fn(() => ({}) as Window);
+    const assign = vi.fn();
+    vi.stubGlobal("open", open);
+    vi.stubGlobal("location", { ...window.location, assign });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(display-mode: standalone)", addEventListener: () => {}, removeEventListener: () => {} }));
+    registerDirtyCheck(() => true);
+    renderBanner();
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(open).not.toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledWith("/login?ended=1&returnTo=%2Fsettings%2Fprofile");
+  });
+
   it("with nothing changed, does the full load as before", () => {
     const open = vi.fn();
     const assign = vi.fn();

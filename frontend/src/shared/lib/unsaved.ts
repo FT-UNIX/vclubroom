@@ -22,11 +22,15 @@ export function registerDirtyCheck(check: () => boolean): () => void {
 export const hasUnsaved = () => [...entries].some((entry) => entry.dirty());
 
 const STORE = "clubroom:kept-forms";
-type Kept = { who: string; path: string; forms: Record<string, unknown> };
+type Kept = { who: string; path: string; at: number; forms: Record<string, unknown> };
+/** A kept form is for logging back in soon after, never for days: an older one is dropped. */
+const KEPT_FOR_MS = 60 * 60_000;
 
-function read(): Kept | null {
+function read(now = Date.now()): Kept | null {
   try {
-    return JSON.parse(sessionStorage.getItem(STORE) ?? "null") as Kept | null;
+    const kept = JSON.parse(sessionStorage.getItem(STORE) ?? "null") as Kept | null;
+    if (kept && !(typeof kept.at === "number" && now - kept.at < KEPT_FOR_MS)) { sessionStorage.removeItem(STORE); return null; }
+    return kept;
   } catch {
     return null;
   }
@@ -45,15 +49,18 @@ export function keepUnsavedForLogin(who: string | undefined) {
   if (!who) return;
   const forms: Record<string, unknown> = {};
   entries.forEach((entry) => { if (entry.dirty() && entry.snapshot) forms[entry.key] = entry.snapshot(); });
-  write({ who, path: window.location.pathname, forms });
+  write({ who, path: window.location.pathname, at: Date.now(), forms });
 }
 
 let confirmed: string | null = null;
 const listeners = new Set<() => void>();
 
-/** Once the server says who is logged in: the kept forms are theirs to get back, or anyone else's to never see. */
+/**
+ * Once the server says who is logged in: the kept forms are theirs to get back, or, when it's someone else, cleared.
+ * Nobody yet (the Log in page itself, null) changes nothing: that's the way back in.
+ */
 export function settleKeptForms(who: string | null | undefined) {
-  if (who === undefined) return;
+  if (who === undefined || who === null) return;
   const kept = read();
   if (!kept) return;
   if (kept.who !== who) { write(null); return; }
@@ -89,6 +96,12 @@ export function useUnsaved(key: string, dirty: boolean, keep?: { snapshot: () =>
     tryRestore();
     return () => { entries.delete(entry); listeners.delete(tryRestore); };
   }, [key]);
+}
+
+/** An explicit logout: nothing kept for anyone. */
+export function dropKeptForms() {
+  confirmed = null;
+  write(null);
 }
 
 /** For tests. */
