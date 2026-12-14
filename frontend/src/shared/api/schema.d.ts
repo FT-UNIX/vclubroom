@@ -5813,6 +5813,11 @@ export interface components {
             twoFactorSetupRequired?: boolean;
             /** @description #1236 RD-5 (hand-written until the backend's snapshot): an account from before the 1.5.0 cut that hasn't dismissed AN-3's card */
             updateCardDue?: boolean;
+            /**
+             * Format: date-time
+             * @description AN-1 (#1236; hand-written until the backend's snapshot): when this carried-over login ends (U-219 A), else absent
+             */
+            sessionEndsAt?: string | null;
         };
         LoginRequest: {
             username: string;
