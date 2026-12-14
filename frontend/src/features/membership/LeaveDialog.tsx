@@ -6,8 +6,16 @@ import { holdSend } from "@/shared/lib/heldSends";
 import { Link, useLocation, useNavigate } from "@/shared/navigation";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useLeaveClub, useLeavingCounts } from "./api";
-import { isolate } from "@/shared/lib/bidi";
+import { useLeaveClub, useLeavingCounts, useMemberSummary } from "./api";
+import { isolate, personName } from "@/shared/lib/bidi";
+import { useMe } from "@/features/auth";
+
+/** LC-3 (F424-1, #1079): who stays in charge when a co-owner leaves. */
+export function staysAsOwner(others: { displayName?: string | null; login?: string | null }[]): string {
+  const first = personName(others[0]);
+  const more = others.length - 1;
+  return more === 0 ? `${first} stays as owner.` : `${first} and ${more} ${more === 1 ? "other" : "others"} stay as owners.`;
+}
 
 type Named = { title: string };
 
@@ -35,6 +43,9 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
   onClose: () => void;
 }) {
   const leave = useLeaveClub(club.id);
+  const { data: me } = useMe();
+  const { data: summary } = useMemberSummary(owner && open ? club.id : "");
+  const coOwners = (summary?.owners ?? []).filter((o) => o.id !== me?.id);
   const { rsvps, goals } = useLeavingCounts(club.id, open);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -74,7 +85,7 @@ export function LeaveDialog({ club, owner = false, roles: myRoles = [], open, on
 
   return (
     <ConfirmDialog action="leave the club" open={open} onClose={onClose} title={`Leave ${isolate(club.name)}?`}
-                   description={owner ? (
+                   description={owner && coOwners.length > 0 ? `You'll stop being an owner. ${staysAsOwner(coOwners)}` : owner ? (
                      <>You own <bdi>{club.name}</bdi>. If you're its only owner, invite a co-owner or transfer ownership in{" "}
                        {club.slug ? <Link to={`/c/${club.slug}/settings/ownership`} className="text-link underline">Settings › Ownership</Link> : "Settings › Ownership"} first.</>
                    ) : comeBack}

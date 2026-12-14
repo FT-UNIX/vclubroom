@@ -1425,6 +1425,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/{reportId}/send-to-admins": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        get?: never;
+        put?: never;
+        /** #1215 MO-1 (hand-written until the backend's snapshot): a club moderator hands the report to the platform admins */
+        post: operations["dismissReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/{reportId}/dismiss": {
         parameters: {
             query?: never;
@@ -6371,6 +6383,10 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             pictureUrl?: string | null;
+            /** @description #1079 CM2-5 (hand-written until the backend's snapshot): false when I can't read the space; excerpt, link, snapshot and details are then null */
+            readable?: boolean;
+            /** @description #1215 MO-1 (hand-written until the backend's snapshot) */
+            sentToAdmins?: boolean;
         };
         /** @description #985 (Rust): my upcoming answers in a club, soonest first: how many, and the first few */
         MyUpcomingRsvps: {

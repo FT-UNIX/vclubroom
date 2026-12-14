@@ -25,6 +25,8 @@ import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
+import { useMe } from "@/features/auth";
+import { api } from "@/shared/api/client";
 
 type Confirm = { title: string; description: string; label: string; action: string; run: () => Promise<unknown> } | null;
 
@@ -208,6 +210,29 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
   const [read, setRead] = useState<Rule>(space ? rule(space, "read") : { level: "CLUB_MEMBERS", groupIds: [] });
   const [write, setWrite] = useState<Rule>(space ? rule(space, "write") : { level: "CLUB_MEMBERS", groupIds: [] });
   const emptyGroups = [read, write].some((r) => r.level === "GROUPS" && !(r.groupIds ?? []).length);
+  const { data: me } = useMe();
+  const { data: membership } = useMyMembership(clubId);
+  const [lockingOut, setLockingOut] = useState(false);
+
+  /**
+   * CM2-4 (#1079): would these rules take my own reading away? Owners and SPACE_ACCESS_ALL keep it; otherwise only
+   * the chosen groups read, so I must be in one of them. A check that can't run doesn't hold the save up.
+   */
+  async function locksMeOut(): Promise<boolean> {
+    if (!space || !me?.id || membership?.owner || can(membership, "SPACE_ACCESS_ALL") || read.level !== "GROUPS") return false;
+    try {
+      const lists = await Promise.all((read.groupIds ?? []).map(async (groupId) =>
+        (await api.GET("/api/clubs/{clubId}/groups/{groupId}/members", { params: { path: { clubId, groupId } } })).data ?? []));
+      return !lists.some((members) => members.some((m) => m.user?.id === me.id));
+    } catch {
+      return false;
+    }
+  }
+
+  async function onSaveAsked() {
+    if (await locksMeOut()) setLockingOut(true);
+    else onSave();
+  }
 
   function onSave() {
     save.mutate({ spaceId: space?.id, name: name.trim(), description: description.trim(), readRule: read, writeRule: write }, {
@@ -237,9 +262,15 @@ function SpaceDialog({ clubId, space, onClose, focusRead = false }: { clubId: st
         <AccessRuleEditor clubId={clubId} read={read} write={write} onChange={(r, w) => { setRead(r); setWrite(w); }} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!name.trim() || emptyGroups || save.isPending} onClick={onSave}>{space ? "Save" : "Create space"}</Button>
+          <Button disabled={!name.trim() || emptyGroups || save.isPending} onClick={() => void onSaveAsked()}>{space ? "Save" : "Create space"}</Button>
         </DialogFooter>
       </DialogContent>
+      {lockingOut && (
+        <ConfirmDialog action="save the space" open onClose={() => setLockingOut(false)} title={`Save ${isolate(space?.name)}?`}
+                       description={`You'll stop being able to read ${isolate(space?.name)}. Only an owner or another space manager can give it back.`}
+                       confirmLabel="Save anyway" cancelLabel="Cancel"
+                       onConfirm={() => { setLockingOut(false); onSave(); return Promise.resolve(); }} />
+      )}
     </Dialog>
   );
 }

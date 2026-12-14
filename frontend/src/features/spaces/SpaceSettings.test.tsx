@@ -7,6 +7,7 @@ import { SpaceSettings } from "./SpaceSettings";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me", login: "me" } }) }));
 
 const general = {
   id: "s1", name: "General", slug: "general", position: 0, readLevel: "PUBLIC", readGroupIds: [], writeLevel: "CLUB_MEMBERS",
@@ -26,6 +27,7 @@ function backend(permissions: string[]) {
     if (path === "/api/clubs/{clubId}/membership/me") return Promise.resolve({ data: { member: true, permissions, roles: [] } });
     if (path === "/api/clubs/{clubId}/spaces") return Promise.resolve({ data: [general, board, old] });
     if (path === "/api/clubs/{clubId}/groups") return Promise.resolve({ data: [{ id: "g1", name: "Board", memberCount: 2 }] });
+    if (path === "/api/clubs/{clubId}/groups/{groupId}/members") return Promise.resolve({ data: [{ user: { id: "someone-else" } }] });
     if (path === "/api/campus-groups") return Promise.resolve({ data: [{ id: "cg1", name: "Tutors", memberCount: 4, synced: false }] });
     return Promise.reject(new Error(`unexpected GET ${path}`));
   }) as never);
@@ -42,6 +44,29 @@ const card = async (name: string) => (await screen.findByText(name, {}, { timeou
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+describe("saving access that shuts me out (CM2-4, #1079)", () => {
+  it("asks first, and saves only on Save anyway", async () => {
+    backend(["SPACE_MANAGE"]);
+    renderPage();
+    fireEvent.click(within(await card("Board room")).getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("You'll stop being able to read Board room. Only an owner or another space manager can give it back.")).toBeTruthy();
+    expect(api.PATCH).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save anyway" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled());
+  });
+
+  it("doesn't ask someone who can read every space", async () => {
+    backend(["SPACE_MANAGE", "SPACE_ACCESS_ALL"]);
+    renderPage();
+    fireEvent.click(within(await card("Board room")).getByRole("button", { name: "Edit" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalled());
+    expect(screen.queryByText(/You'll stop being able to read/)).toBeNull();
+  });
 });
 
 describe("SpaceSettings", () => {
