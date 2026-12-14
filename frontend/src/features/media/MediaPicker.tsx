@@ -159,11 +159,11 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
       {items.length > 0 && (
         <ul className="space-y-2">
           {items.map((item) => (
-            <li key={item.key} className="flex items-center gap-3 rounded-lg border p-2">
+            <li key={item.key} data-file-row className="flex items-center gap-3 rounded-lg border p-2">
               <Thumbnail item={item} />
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="truncate text-sm">
-                  {item.file.name} <span className="text-muted-foreground">· {megabytes(item.file.size)}</span>
+              <div data-file-text className="min-w-0 flex-1 space-y-1">
+                <p data-file-name className="truncate text-sm">
+                  {item.file.name} <span data-file-size className="text-muted-foreground">· {megabytes(item.file.size)}</span>
                 </p>
                 {item.status === "uploading" && item.preparing && <p className="text-xs text-muted-foreground">Preparing…</p>}
                 {item.status === "uploading" && !item.preparing && (

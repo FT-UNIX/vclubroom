@@ -74,8 +74,9 @@ export function ProfileLinksEditor({ userId }: { userId: string }) {
                     aria-label={`Edit ${link.label || hostOf(link.url)}`} onClick={() => setEditing(i)}>
               <PencilIcon aria-hidden="true" />
             </Button>
-            <Button type="button" variant="ghost" size="icon" disabled={editing !== null || save.isPending}
-                    aria-label={`Remove ${link.label || hostOf(link.url)}`} onClick={() => remove(i)}>
+            {/* PT-30: not allowed while editing (disabled); busy while saving (aria-disabled, stays focusable) */}
+            <Button type="button" variant="ghost" size="icon" disabled={editing !== null} aria-disabled={save.isPending || undefined}
+                    aria-label={`Remove ${link.label || hostOf(link.url)}`} onClick={() => { if (!save.isPending) remove(i); }}>
               <Trash2Icon aria-hidden="true" />
             </Button>
           </li>
@@ -120,13 +121,13 @@ function LinkForm({ initial, saving, onSave, onCancel }: { initial?: Link; savin
   const [url, setUrl] = useState(initial?.url ?? "");
   return (
     <form noValidate className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => { e.preventDefault(); if (url.trim()) onSave({ label: label.trim() || undefined, url: withScheme(url) }); }}
+          onSubmit={(e) => { e.preventDefault(); if (url.trim() && !saving) onSave({ label: label.trim() || undefined, url: withScheme(url) }); }}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }}>
       <Input aria-label="Label" placeholder="Label (GitHub, website…)" maxLength={30} value={label} autoFocus
              className="w-40" onChange={(e) => setLabel(e.target.value)} />
       <Input aria-label="Address" type="url" placeholder="github.com/you" value={url} className="min-w-48 flex-1"
              onChange={(e) => setUrl(e.target.value)} />
-      <Button type="submit" size="sm" disabled={!url.trim() || saving}>Save</Button>
+      <Button type="submit" size="sm" disabled={!url.trim()} aria-disabled={saving || undefined}>Save</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
     </form>
   );

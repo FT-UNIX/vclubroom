@@ -41,6 +41,8 @@ export function UserPicker({ value, onChange, label = "Search people", clubId, i
       <Input id={id} type="search" aria-label={label} placeholder="Login or name…" value={text} onChange={(event) => setText(event.target.value)}
              aria-invalid={error ? true : undefined} aria-describedby={error && id ? `${id}-error` : undefined} />
       {error && <p id={id ? `${id}-error` : undefined} className="text-xs font-medium text-destructive-ink">{error}</p>}
+      {/* SE-2: one letter searches nothing yet, so it says so instead of looking broken (always there, so it's heard) */}
+      <p role="status" className="text-xs text-muted-foreground empty:hidden">{text.trim().length === 1 ? "Type at least 2 letters." : ""}</p>
       {query.trim().length >= 2 && (users.length === 0
         ? (isFetching ? <p className="text-sm text-muted-foreground">Searching…</p> : <NoResults compact query={query} onClear={() => setText("")} />)
         : (

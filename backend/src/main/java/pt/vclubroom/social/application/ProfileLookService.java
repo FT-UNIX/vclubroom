@@ -10,7 +10,6 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pt.vclubroom.identity.api.Blocks;
 import pt.vclubroom.media.api.MediaCatalog;
 import pt.vclubroom.media.api.MediaPurpose;
 import pt.vclubroom.shared.error.InvalidRequestException;
@@ -23,23 +22,20 @@ public class ProfileLookService {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final MediaCatalog media;
-    private final Blocks blocks;
     private final ObjectMapper json;
     private final LinkIcons icons;
 
-    ProfileLookService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, Blocks blocks, ObjectMapper json, LinkIcons icons) {
+    ProfileLookService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, ObjectMapper json, LinkIcons icons) {
         this.jdbc = jdbc;
         this.media = media;
-        this.blocks = blocks;
         this.json = json;
         this.icons = icons;
     }
 
     @Transactional(readOnly = true)
     public ProfileLook of(UUID viewer, UUID userId) {
-        if (!viewer.equals(userId) && blocks.eitherBlocked(viewer, userId)) {
-            return ProfileLook.empty();
-        }
+        // R9V-12 (U-152 A, PF-7): a profile stays as anyone sees it across a block, links and banner included; only
+        // Follow, Friend and Message go (the frontend's). A half-profile would hint at the block.
         return jdbc.query("select * from social.profile_looks where user_id = :id", new MapSqlParameterSource("id", userId), (rs, n) -> {
                 UUID banner = rs.getObject("banner_media_id", UUID.class);
                 var resolved = banner == null ? null : media.resolve(List.of(banner)).get(banner);
