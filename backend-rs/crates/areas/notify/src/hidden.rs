@@ -231,8 +231,16 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::GroupInvited
         | Type::GroupRemoved
         | Type::FortyTwoAppRejected // #1363: an admin notice, never pushed
-        | Type::ClubMembershipRemoved => Said::Keep, // #1142: told in the bell and by email, never pushed
+        | Type::ClubMembershipRemoved // #1142: told in the bell and by email, never pushed
+        | Type::AdminRightsChanged => Said::Keep, // R9A-10/11: for admins; its title names no message
     })
+}
+
+/// #1422: whether the push never carries the body, whatever "Show message text in push" says; the bell and email
+/// keep it: an admin change's reason (the code review, R9A-10/11), and what a moderator removed or the team answered
+/// (NM-4), whoever might be looking at the phone.
+pub(crate) const fn never_body(kind: Type) -> bool {
+    matches!(kind, Type::AdminRightsChanged | Type::CommunityContentRemoved | Type::SupportTicketReplied)
 }
 
 /// Whether the body goes entirely when hidden: an event's (its place and words) and a help reply's.

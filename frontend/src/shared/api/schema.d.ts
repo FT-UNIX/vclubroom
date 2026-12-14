@@ -12879,6 +12879,8 @@ export interface operations {
                 roleId?: string;
                 page?: number;
                 size?: number;
+                /** #1212: leave out anyone with a block with me, either way (pickers). */
+                excludeBlocked?: boolean;
             };
             header?: never;
             path: {

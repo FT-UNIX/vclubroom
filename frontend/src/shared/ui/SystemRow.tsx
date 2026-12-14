@@ -1,6 +1,7 @@
 import { FlagIcon, TargetIcon } from "lucide-react";
 import { formatDateTime } from "@/shared/lib/dates";
 import { PersonLink } from "./PersonLink";
+import { personName } from "@/shared/lib/bidi";
 
 const ICONS: Record<string, typeof FlagIcon> = { GOAL_MILESTONE: TargetIcon, GOAL_FINISHED: FlagIcon };
 
@@ -16,7 +17,7 @@ export function SystemRow({ kind, person, body, at }: {
     <p data-system-kind={kind} className="flex items-center justify-center gap-1.5 py-1 text-center text-sm text-muted-foreground"
        title={at ? formatDateTime(at) : undefined}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      <span><PersonLink login={person?.login} name={person?.displayName ?? "Someone"} className="font-semibold" /> {body}</span>
+      <span><PersonLink login={person?.login} name={personName(person)} className="font-semibold" /> {body}</span>
     </p>
   );
 }

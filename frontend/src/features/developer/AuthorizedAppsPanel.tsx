@@ -8,6 +8,7 @@ import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useMe } from "@/features/auth";
+import { isolate } from "@/shared/lib/bidi";
 
 /** Settings › Authorized apps (E20-S05): the apps you let use Clubroom as you, and taking that back. */
 export function AuthorizedAppsPanel() {
@@ -53,7 +54,7 @@ export function AuthorizedAppsPanel() {
           </li>
         ))}
       </ul>
-      <ConfirmDialog action="remove its access" open={revoking !== null} title={`Remove ${revoking?.name ?? ""}'s access?`} confirmLabel="Remove access"
+      <ConfirmDialog action="remove its access" open={revoking !== null} title={`Remove ${isolate(revoking?.name ?? "")}'s access?`} confirmLabel="Remove access"
                      description="It stops working as you at once. If you use it again, it asks you again."
                      onConfirm={async () => revoke.mutateAsync(revoking?.appId ?? "")}
                      onClose={() => setRevoking(null)} />

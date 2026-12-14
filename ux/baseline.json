@@ -1,27 +1,23 @@
 {
- "sha": "966e06f2",
+ "sha": "d997c589",
  "rules": {
   "PT-30": {
    "kind": "pattern",
    "level": "error",
-   "total": 101,
+   "total": 94,
    "files": {
-    "frontend/src/features/admin/AdminAppsPage.tsx": 1,
-    "frontend/src/features/admin/AdminClubsPage.tsx": 1,
     "frontend/src/features/admin/ApprovalQueuePage.tsx": 1,
     "frontend/src/features/admin/AuditLogPage.tsx": 1,
     "frontend/src/features/admin/CampusGroupsPage.tsx": 1,
     "frontend/src/features/admin/CommunityRulesPage.tsx": 1,
     "frontend/src/features/admin/HealthPage.tsx": 1,
-    "frontend/src/features/admin/MergeAccountsPage.tsx": 1,
     "frontend/src/features/admin/RevivalQueuePage.tsx": 1,
-    "frontend/src/features/admin/UsersPage.tsx": 6,
+    "frontend/src/features/admin/UsersPage.tsx": 5,
     "frontend/src/features/auth/CantLogInPage.tsx": 1,
     "frontend/src/features/auth/LoginPage.tsx": 1,
     "frontend/src/features/auth/SecondFactorPage.tsx": 1,
     "frontend/src/features/auth/SignInMethodsCard.tsx": 3,
     "frontend/src/features/auth/TwoFactorPanel.tsx": 1,
-    "frontend/src/features/calendar/CalendarFeedPanel.tsx": 1,
     "frontend/src/features/calendar/EventDialog.tsx": 1,
     "frontend/src/features/clubs/ClubAddressForm.tsx": 1,
     "frontend/src/features/clubs/ClubSettingsProfile.tsx": 2,
@@ -54,9 +50,8 @@
     "frontend/src/features/membership/InviteLinksPage.tsx": 1,
     "frontend/src/features/membership/JoinButton.tsx": 1,
     "frontend/src/features/membership/JoinRequestsPage.tsx": 2,
-    "frontend/src/features/membership/MembersPage.tsx": 2,
+    "frontend/src/features/membership/MembersPage.tsx": 1,
     "frontend/src/features/membership/OwnershipPanel.tsx": 3,
-    "frontend/src/features/membership/RolesEditor.tsx": 1,
     "frontend/src/features/notifications/NotificationsPage.tsx": 2,
     "frontend/src/features/notifications/PreferencesForm.tsx": 1,
     "frontend/src/features/people/PeoplePage.tsx": 3,
@@ -82,13 +77,12 @@
   "FC2-7": {
    "kind": "pattern",
    "level": "error",
-   "total": 10,
+   "total": 8,
    "files": {
-    "frontend/src/features/admin/AdminAppsPage.tsx": 1,
     "frontend/src/features/admin/AdminClubsPage.tsx": 1,
     "frontend/src/features/admin/ApprovalQueuePage.tsx": 1,
     "frontend/src/features/admin/CampusGroupsPage.tsx": 2,
-    "frontend/src/features/admin/UsersPage.tsx": 5
+    "frontend/src/features/admin/UsersPage.tsx": 4
    }
   },
   "AX-LIST-SEP": {
@@ -161,6 +155,14 @@
    "level": "error",
    "total": 0,
    "files": {}
+  },
+  "W-24": {
+   "kind": "words",
+   "level": "error",
+   "total": 1,
+   "files": {
+    "frontend/src/features/admin/UsersPage.tsx": 1
+   }
   },
   "W-4": {
    "kind": "words",

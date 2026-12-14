@@ -63,6 +63,8 @@ types! {
     FtLoginShownByAdmin = (true, true),
     ProfilePictureRemoved = (true, true),
     TwoFactorLockouts = (true, true),
+    // R9A-10/11: another admin made, removed, disabled or reset an admin (Java sends it).
+    AdminRightsChanged = (true, true),
     ReportReceived = (true, false),
     ReportHandled = (true, false),
     FriendRequestReceived = (true, false),
@@ -169,7 +171,8 @@ impl Type {
             Self::ClubCreationSubmitted
             | Self::ClubRevivalRequested
             | Self::TwoFactorLockouts
-            | Self::FortyTwoAppRejected => Group::Admin,
+            | Self::FortyTwoAppRejected
+            | Self::AdminRightsChanged => Group::Admin,
         }
     }
 
@@ -304,6 +307,7 @@ impl Type {
                 | Self::AccessRestored
                 | Self::AccountMerged
                 | Self::TwoFactorLockouts
+                | Self::AdminRightsChanged
         )
     }
 
@@ -331,7 +335,7 @@ mod tests {
 
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 48);
+        assert_eq!(Type::ALL.len(), 49);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -354,6 +358,8 @@ mod tests {
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
         assert_eq!(Type::ReportHandled.group(), Group::Moderation);
         assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
+        assert_eq!(Type::AdminRightsChanged.name(), "ADMIN_RIGHTS_CHANGED");
+        assert!(Type::AdminRightsChanged.shown_to(true, false) && !Type::AdminRightsChanged.shown_to(false, true));
         assert!(!Type::TwoFactorLockouts.shown_to(false, true) && Type::TwoFactorLockouts.shown_to(true, false));
         assert!(Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));
         assert!(!Type::ReportReceived.shown_to(false, false));
@@ -384,7 +390,7 @@ mod tests {
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (24, 5)); // #1142: a club removal, #1363: the 42 app notice: never pushed
+        assert_eq!((on, never.len()), (25, 5)); // #1142 club removal, #1363 42 app: never pushed; R9A-10/11 admin change is
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
         let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
         assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");

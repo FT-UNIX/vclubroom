@@ -16,6 +16,7 @@ import { RemoveWithReasonDialog } from "@/features/reports";
 import { type Post, useDeletePost, useEditPost, usePinPost } from "./api";
 import { toastError } from "@/shared/ui/toastError";
 import { toast } from "sonner";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * What the viewer may do with a post (E09-S04): the server says which actions apply (canEdit, canPin, canDelete),
@@ -66,7 +67,7 @@ export function PostActions({ post, onDeleteOwn }: {
       ) : (
         // OM-4, PT-20 (#1185): it disappears for members, no "removed by a moderator" line; the author is told why
         <RemoveWithReasonDialog action="remove the post" open={deleting} onClose={() => setDeleting(false)} confirmLabel="Remove post"
-                                title={`Remove ${post.author?.displayName ?? "this"}'s post?`}
+                                title={`Remove ${isolate(post.author?.displayName ?? "this")}'s post?`}
                                 description="It disappears for members. They're told the reason and your note, never who removed it."
                                 onConfirm={(removal) => remove.mutateAsync({ postId, removal }).then(() => { toast.success("Post removed. The author is told."); })} />
       )}

@@ -150,9 +150,7 @@ export function Markdown({ children, className, onImage, headingsBelow = 0 }: {
   } : components), [onImage]);
   const parts = useMemo(() => (headingsBelow ? { ...withImages, ...nestedHeadings(headingsBelow) } : withImages), [withImages, headingsBelow]);
   return (
-    <div
-      className={cn(MARKDOWN_CLASS, className)}
-    >
+    <div dir="auto" className={cn(MARKDOWN_CLASS, className)}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeEmojiText]} components={parts as Components}>
         {children}
       </ReactMarkdown>

@@ -10,6 +10,7 @@ import { AppDialog } from "./AppDialog";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { copyText } from "@/shared/lib/copyText";
+import { isolate } from "@/shared/lib/bidi";
 
 /** Apps per person (backend OAuthAppService.MAX_APPS), like 42's intra. */
 export const MAX_APPS = 3;
@@ -76,7 +77,7 @@ export function AppsPanel() {
             {app.description && <p className="text-muted-foreground">{app.description}</p>}
             <p className="flex flex-wrap items-center gap-2 text-xs">
               Client ID <code id={`client-id-${app.id}`} className="min-w-0 rounded bg-muted px-1 wrap-anywhere">{app.clientId}</code>
-              <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${app.name}`} onClick={() => void copyText(app.clientId ?? "", "Client ID", { select: `client-id-${app.id}` })}>
+              <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${isolate(app.name)}`} onClick={() => void copyText(app.clientId ?? "", "Client ID", { select: `client-id-${app.id}` })}>
                 <CopyIcon aria-hidden="true" />
               </Button>
             </p>
@@ -93,11 +94,11 @@ export function AppsPanel() {
                      setSecret(registered.clientSecret ? registered : null);
                    }} />
       )}
-      <ConfirmDialog action="make a new secret" open={renewing !== null} tone="default" title={`A new secret for ${renewing?.name ?? ""}?`} confirmLabel="New secret"
+      <ConfirmDialog action="make a new secret" open={renewing !== null} tone="default" title={`A new secret for ${isolate(renewing?.name ?? "")}?`} confirmLabel="New secret"
                      description="The current secret stops working at once: put the new one on your server straight away."
                      onConfirm={async () => setSecret(await newSecret.mutateAsync(renewing?.id ?? ""))}
                      onClose={() => setRenewing(null)} />
-      <ConfirmDialog action="delete the app" open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
+      <ConfirmDialog action="delete the app" open={deleting !== null} title={`Delete ${isolate(deleting?.name ?? "")}?`} confirmLabel="Delete"
                      description="Nobody can log in to it any more, and everyone's access through it ends. This can't be undone."
                      onConfirm={async () => {
                        await remove.mutateAsync(deleting?.id ?? "");

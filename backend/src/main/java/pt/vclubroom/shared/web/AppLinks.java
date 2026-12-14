@@ -82,6 +82,8 @@ public final class AppLinks {
 
     /** #1363 (AC-15): Admin › Settings › 42 app, its "Next 42 secret" field focused. */
     public static String adminFortyTwoApp() { return "/admin/settings#forty-two-app"; }
+    /** The audit log, on what was done to this person (R9A-10/11). */
+    public static String adminAudit(UUID userId) { return "/admin/audit?person=" + userId; }
 
     public static String profileSettings() { return "/settings/profile"; }
 

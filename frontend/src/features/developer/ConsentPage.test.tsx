@@ -7,6 +7,7 @@ import { loadPage } from "@/shared/lib/loadPage";
 import { ApiError } from "@/shared/api/errors";
 import { answerConfirm, confirmAsked } from "@/shared/lib/confirmIdentity";
 import { ConsentPage } from "./ConsentPage";
+import { wholeText } from "@/shared/ui/wholeText";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 vi.mock("@/shared/lib/loadPage", () => ({ loadPage: vi.fn() }));
@@ -48,7 +49,7 @@ describe("ConsentPage", () => {
   it("shows the app and one line per thing it asks for, and authorizes all of it (U-23)", async () => {
     renderConsent();
 
-    expect(await screen.findByText("Club stats wants to:", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText(wholeText("Club stats wants to:"), {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText(/Made by Omar Owner/)).toBeTruthy();
     expect(screen.getByText(/Logged in as @ada.lopes/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "stats.example" }).getAttribute("href")).toBe("https://stats.example/about");
@@ -104,7 +105,7 @@ describe("ConsentPage", () => {
   it("names the maker by Clubroom name, leads with what's new, and says where you'll go back (DV-37 to DV-39)", async () => {
     renderConsent({ ...stats, ownerHandle: "omar", granted: ["profile:read"], returnHosts: ["stats.example"] });
 
-    expect(await screen.findByText("Club stats now also wants to:", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText(wholeText("Club stats now also wants to:"), {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText(/Made by Omar Owner \(@omar\)/)).toBeTruthy();
     const lines = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(lines[0]).toMatch(/^New:.*Forum: read posts/);

@@ -32,7 +32,7 @@ function MessageItem({ message }: { message: Message }) {
         {message.createdAt && ` · ${formatDateTime(message.createdAt)}`}
         {!team && !message.delivered && " · on its way to the team"}
       </p>
-      {team ? <Markdown>{message.body ?? ""}</Markdown> : <p className="whitespace-pre-wrap text-sm wrap-anywhere">{message.body}</p>}
+      {team ? <Markdown>{message.body ?? ""}</Markdown> : <p dir="auto" className="whitespace-pre-wrap text-sm wrap-anywhere">{message.body}</p>}
     </li>
   );
 }

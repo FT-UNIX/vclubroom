@@ -11,6 +11,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.events.AccessTokenExpiring;
+import pt.vclubroom.identity.events.AdminRightsChanged;
 import pt.vclubroom.identity.events.TwoFactorLockedOutRepeatedly;
 import pt.vclubroom.identity.events.TwoFactorReset;
 import pt.vclubroom.notification.domain.NotificationType;
@@ -190,6 +191,32 @@ class IdentityNotificationListener {
             "An admin removed your profile picture because it didn't follow the community rules. You can upload a different one "
                 + "in Settings › Profile.\n\nCommunity rules: " + rulesUrl + "\n\n" + Recourse.LINE,             // plain text in the app and email: the full address
             AppLinks.profileSettings(), Map.of(), "PROFILE_PICTURE_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
+    }
+
+    /**
+     * R9A-10/11 (#1251): every other active admin hears of an admin change, in the bell and by email, with the reason;
+     * not the one who made it, nor the one it's about. The link opens the audit log on that person.
+     */
+    @ApplicationModuleListener
+    void on(AdminRightsChanged e) {
+        String actor = users.findById(e.actorId())                                       // B1251-1: the people rule too
+            .map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : "@" + u.login())
+            .orElse("An admin");
+        String person = users.findById(e.userId())                                       // AF-10: the people rule
+            .map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : "@" + u.login())
+            .orElse("Deleted account");
+        String title = switch (e.change()) {                                             // AF-10: the sentence is the title
+            case GRANTED -> actor + " made " + person + " an admin";
+            case REMOVED -> actor + " removed " + person + "'s admin rights";
+            case DISABLED -> actor + " disabled " + person + "'s account";
+        };
+        Set<java.util.UUID> others = new java.util.HashSet<>(users.adminIds());
+        others.remove(e.actorId());
+        others.remove(e.userId());
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ADMIN_RIGHTS_CHANGED, title,
+            "Reason: “" + e.reason() + "”", AppLinks.adminAudit(e.userId()),
+            Map.of("userId", e.userId().toString(), "change", e.change().name()),
+            "ADMIN_RIGHTS_CHANGED:" + e.change() + ":" + e.userId() + ":" + e.at().toEpochMilli()), others);
     }
 
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */

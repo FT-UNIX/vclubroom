@@ -14,6 +14,8 @@ const ADDRESS_FIELD: Partial<Record<string, React.ComponentProps<"input">>> = {
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <InputPrimitive
+      // PT-8 (#1233): names and titles people type keep their own direction; addresses, numbers and dates stay as they are
+      {...(!type || type === "text" || type === "search" ? { dir: "auto" } : undefined)}
       {...(type ? ADDRESS_FIELD[type] : undefined)}
       type={type}
       data-slot="input"
