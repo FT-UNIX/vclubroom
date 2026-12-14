@@ -74,7 +74,7 @@ describe("EventDialog", () => {
 
   it("says the space no longer lets them schedule, keeping what they typed (EV-4, #1585)", async () => {
     renderDialog();
-    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "SPACE_WRITE_DENIED" } as never));
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "SPACE_READ_DENIED" } as never));
     await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
     type("Title", "Blitz night");
     type("Starts", "2026-10-23T18:00");
@@ -85,6 +85,31 @@ describe("EventDialog", () => {
     expect(screen.getByRole("button", { name: "Schedule event" })).toBeTruthy();         // the dialog stays open
     // P1585-2: the spaces are read again, so the picker offers where they still can schedule
     await waitFor(() => expect((vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/clubs/{clubId}/spaces").length).toBeGreaterThan(1));
+  }, SLOW);
+
+  it("says once how calendars catch a change, under what changed, the lower field when both did (EV-1, P1197-1)", async () => {
+    renderDialog({ id: "e1", spaceId: "s2", title: "Blitz night", location: "Cluster 2", startsAt: "2026-10-23T17:00:00Z", endsAt: "2026-10-23T20:00:00Z" });
+    await screen.findByText("Only club members can see this event.", {}, { timeout: 3000 });
+    const line = "People who subscribed with their calendar link see the change within a few hours.";
+    expect(screen.queryByText(line)).toBeNull();
+    type("Starts", "2026-10-23T18:30");
+    expect(screen.getAllByText(line)).toHaveLength(1);
+    expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeFalsy();  // under the time
+    type("Where", "Cluster 3");
+    expect(screen.getAllByText(line)).toHaveLength(1);                                    // still once, now under Where
+    expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeTruthy();
+  }, SLOW);
+
+  it("leaves other refusals to the usual words, not the space line (#1609)", async () => {
+    renderDialog();
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "CSRF_INVALID" } as never));
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    type("Starts", "2026-10-23T18:00");
+    type("Ends", "2026-10-23T21:00");
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    expect(await screen.findByText("You can't do this any more.")).toBeTruthy();                  // FC2-1's 403 words
+    expect(screen.queryByText("You can't schedule events in this space any more.")).toBeNull();
   }, SLOW);
 
   it("edits every field but the space", async () => {

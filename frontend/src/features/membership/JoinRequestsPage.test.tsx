@@ -25,10 +25,10 @@ function backend(membership: object, ...queues: object[][]) {
 }
 
 /** The club frame passes the club as outlet context; here a bare Outlet does it. */
-function renderPage() {
+function renderPage(url = "/requests") {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TestRouter url="/requests" path="/requests" outletContext={{ id: "c1", name: "Debate Club" }}><JoinRequestsPage /></TestRouter>
+      <TestRouter url={url} path="/requests" outletContext={{ id: "c1", name: "Debate Club" }}><JoinRequestsPage /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -39,6 +39,13 @@ afterEach(() => {
 });
 
 describe("JoinRequestsPage", () => {
+  it("opens from a join request's notice with that card in view and focused (MS-14, #1070)", async () => {
+    backend(approver, [sam]);
+    renderPage("/requests?request=r1");
+    await waitFor(() => expect(document.activeElement?.id).toBe("request-r1"), { timeout: 3000 });
+    expect(document.getElementById("request-r1")!.hasAttribute("data-jump-target")).toBe(true);
+  });
+
   it("lists who asked, with their message, and approves", async () => {
     backend(approver, [sam], []);
     renderPage();
