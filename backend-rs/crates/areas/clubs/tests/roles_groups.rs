@@ -252,7 +252,8 @@ async fn role_notices(conn: &mut PgConnection, club: Uuid, user: Uuid) -> Vec<(S
 #[tokio::test]
 async fn members_are_told_which_roles_they_gained_and_lost() {
     let Some(pool) = platform::testing::database().await else { return };
-    let (owner, member) = (Uuid::now_v7(), Uuid::now_v7());
+    // the owner is a person with a name (the body names who changed them)
+    let (owner, member) = (identity::test_person(&pool, "own", None).await, Uuid::now_v7());
     let club = clubs::testing::club(&pool, owner, &[member]).await;
     let mut c = pool.acquire().await.unwrap();
     let name: String =
@@ -277,6 +278,9 @@ async fn members_are_told_which_roles_they_gained_and_lost() {
             format!("You no longer have the Event lead role in {name}"),
         ]
     );
-    assert!(told.iter().all(|(_, body)| body.ends_with(" changed your roles.")), "{told:?}");
+    assert!(
+        told.iter().all(|(_, body)| body.starts_with("Name own-") && body.ends_with(" changed your roles.")),
+        "{told:?}"
+    );
     assert!(role_notices(&mut c, club, owner).await.is_empty(), "nobody is told of their own change");
 }

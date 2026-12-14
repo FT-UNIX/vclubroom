@@ -25,6 +25,7 @@ testing = []
 [dev-dependencies]
 # this crate's own fixtures (clubs::testing), for its integration tests
 clubs = { path = ".", features = ["testing"] }
+identity = { workspace = true, features = ["testing"] }
 platform = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 uuid = { workspace = true, features = ["v7"] }
