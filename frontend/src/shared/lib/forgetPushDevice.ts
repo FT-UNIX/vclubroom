@@ -31,6 +31,8 @@ export async function forgetPushDevice(): Promise<void> {
 
 /** Who had push on this browser when their session ended (#1436): their next login here turns it back on. */
 export const PUSH_PAUSED = "clubroom:push-paused";
+/** Whose this browser's subscription is (#1436 review): a live one isn't handed to the next person who logs in. */
+export const PUSH_OWNER = "clubroom:push-owner";
 
 /**
  * #1436 (code review, LOW): a session the server ends keeps getting pushes on this browser until the device ages out
@@ -47,8 +49,9 @@ export async function pausePushHere(person: string | null | undefined): Promise<
     await navigator.clearAppBadge?.().catch(() => undefined);
     const subscription = await registration?.pushManager?.getSubscription();
     if (!subscription) return;
-    await subscription.unsubscribe();
     if (person) localStorage.setItem(PUSH_PAUSED, person);
+    // if this fails, the owner mark stays and the next person's load drops the subscription (resendPushDevice)
+    if (await subscription.unsubscribe()) localStorage.removeItem(PUSH_OWNER);
   } catch {
     // no worker or no storage: nothing more to do
   }

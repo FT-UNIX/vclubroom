@@ -30,7 +30,20 @@ export function createQueryClient(): QueryClient {
     void pausePushHere(signedInAs());                     // #1436: no more pushes for them on this browser
   });
   refuseWritesWhileEnded(client);
+  exposeForEndToEndTests(client);
   return client;
+}
+
+/**
+ * U-293 A's end-to-end test (#1436) reads what the cache holds: only when the test marked the browser first
+ * (localStorage clubroom:e2e-hooks), never otherwise. It gives no access a script on the page doesn't already have.
+ */
+function exposeForEndToEndTests(client: QueryClient) {
+  try {
+    if (typeof window === "undefined" || localStorage.getItem("clubroom:e2e-hooks") !== "1") return;
+    (window as unknown as { __clubroomCache?: () => string }).__clubroomCache = () =>
+      client.getQueryCache().getAll().map((query) => JSON.stringify(query.state.data ?? null)).join("\n");
+  } catch { /* no storage */ }
 }
 
 const isMe = (queryKey: QueryKey) => queryKey.length === 1 && queryKey[0] === "me";

@@ -154,7 +154,7 @@ export function ChatThread<M extends ThreadMessage>({
   const [replyId, setReplyId] = useState<number | null>(() => readReply(resetKey));
   useEffect(() => writeReply(resetKey, replyId), [resetKey, replyId]);
   const replyingTo = replyId === null ? null : messages.find((m) => m.id === replyId) ?? null;
-  // F483-1 (#1436): a kept reply to a message that isn't loaded (further up, after a reload) stays, by its id
+  // F483-1 (#1436): a kept reply to a message that isn't loaded (earlier, after a reload) stays, by its id
   const replyFurtherUp = replyId !== null && !replyingTo && !loading;
   const setReplyingTo = (message: M | null) => setReplyId(typeof message?.id === "number" ? message.id : null);
   const [reporting, setReporting] = useState<M | null>(null);
@@ -245,7 +245,7 @@ export function ChatThread<M extends ThreadMessage>({
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
                            <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                            <span id="replying-to" className="min-w-0 flex-1 truncate">
-                             {!replyingTo ? "Replying to a message further up"
+                             {!replyingTo ? "Replying to an earlier message"
                                : replyGone ? "Replying to a deleted message"
                                : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
                            </span>
@@ -256,7 +256,7 @@ export function ChatThread<M extends ThreadMessage>({
                        )}
                        onSend={(body, mediaIds) => {
                          scroll.stickToBottom();
-                         // a reply further up is sent by its id; gone on the server, it goes as a plain message (REPLY_NOT_FOUND)
+                         // a reply to an earlier message is sent by its id; gone on the server, it goes as a plain message (REPLY_NOT_FOUND)
                          const replyTo = replyGone ? undefined : replyingTo ?? (replyFurtherUp ? ({ id: replyId } as M) : undefined);
                          outbox.send({ body, mediaIds, replyTo });
                          if (replyTo) say("Reply sent.");                     // AX-8
@@ -342,8 +342,8 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
     return <p className={look}><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">Original message deleted</span></p>;
   }
   const text = !reply.author && reply.body === undefined ? (
-    // F483-1: a reply sent by id to a message further up, until the server's copy carries its author and words
-    <><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">A message further up</span></>
+    // F483-1: a reply sent by id to an earlier message, until the server's copy carries its author and words
+    <><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">An earlier message</span></>
   ) : (
     <>
       <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
