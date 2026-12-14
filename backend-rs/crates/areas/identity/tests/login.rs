@@ -276,3 +276,83 @@ async fn logging_out_ends_both_sessions_and_tells_push() {
     .unwrap();
     assert!(told.contains(&signed.record.hash) && told.contains(&secrets::token_hash(&java_id)), "{told:?}");
 }
+
+/// #597 C2: PUT /api/me/password keeps this session and ends the others; the forced change only on a temporary
+/// password; confirm-identity's words follow whether two-factor is on.
+#[tokio::test]
+async fn the_password_routes_and_confirm_identity_answer_as_java_s() {
+    use identity::sign_in_methods::{self, PasswordChange, Refusal as MethodRefusal, ThisSession};
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let tag = &Uuid::now_v7().simple().to_string()[22..];
+    let pat = person(&pool, &format!("pat{tag}"), &format!("p{tag}"), "pat's long password").await;
+    let mut c = pool.acquire().await.unwrap();
+    let here =
+        login::login(&mut c, &redis, &format!("pat{tag}"), "pat's long password", None, false, now()).await.unwrap();
+    let there =
+        login::login(&mut c, &redis, &format!("pat{tag}"), "pat's long password", None, false, now()).await.unwrap();
+    let session = ThisSession {
+        kept: Some(identity::revocation::Kept::Rust(here.record.hash.clone())),
+        ..ThisSession::default()
+    };
+    let change = |current| PasswordChange {
+        current,
+        new: Some("a brand new password"),
+        log_out_others: true,
+        remove_access: false,
+    };
+    let refused = |r: Result<(), sign_in_methods::Error>| match r {
+        Err(sign_in_methods::Error::Refused(r)) => r,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        refused(
+            sign_in_methods::change_own_password(&mut c, &redis, pat, &change(Some("nope")), &session, now()).await
+        ),
+        MethodRefusal::WrongCurrentPassword
+    );
+    sign_in_methods::change_own_password(&mut c, &redis, pat, &change(Some("pat's long password")), &session, now())
+        .await
+        .unwrap();
+    assert!(identity::sessions::read(&redis, &here.cookie).await.unwrap().is_some(), "this one stays");
+    assert_eq!(identity::sessions::read(&redis, &there.cookie).await.unwrap(), None, "the others end");
+
+    assert!(matches!(
+        sign_in_methods::replace_temporary_password(&mut c, pat, Some("another long one"), now()).await,
+        Err(sign_in_methods::Error::Refused(MethodRefusal::NoTemporaryPassword))
+    ));
+    sqlx::query("UPDATE identity.users SET password_must_change = true WHERE id = $1")
+        .bind(pat)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    sign_in_methods::replace_temporary_password(&mut c, pat, Some("another long one"), now()).await.unwrap();
+    let must: bool = sqlx::query_scalar("SELECT password_must_change FROM identity.users WHERE id = $1")
+        .bind(pat)
+        .fetch_one(&mut *c)
+        .await
+        .unwrap();
+    assert!(!must);
+
+    let words = |r: Result<(), identity::two_factor::Error>| match r {
+        Err(identity::two_factor::Error::Refused(r)) => r.problem().detail.unwrap_or_default(),
+        other => panic!("{other:?}"),
+    };
+    let confirm = identity::two_factor::confirm_identity;
+    assert_eq!(words(confirm(&mut c, &redis, None, pat, None, None, None, now()).await), "Enter your password.");
+    confirm(&mut c, &redis, None, pat, Some("another long one"), None, None, now()).await.unwrap();
+    sqlx::query("INSERT INTO identity.two_factor (user_id, secret, created_at, confirmed_at) VALUES ($1, '\\x01', now(), now())")
+        .bind(pat)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(
+        words(confirm(&mut c, &redis, None, pat, None, None, None, now()).await),
+        "Enter your password and a two-factor code."
+    );
+    assert_eq!(
+        words(confirm(&mut c, &redis, None, pat, Some("another long one"), None, None, now()).await),
+        "Enter a two-factor code too."
+    );
+}

@@ -28,6 +28,9 @@ pub fn routes() -> ApiRoutes<AppState> {
         .post("/api/auth/two-factor", Access::Public, second_factor)
         .get("/api/auth/csrf", Access::Public, csrf)
         .post("/api/auth/logout", Access::Public, logout)
+        .post("/api/me/confirm-identity", Access::SessionOnly, confirm_identity)
+        .put("/api/me/password", Access::SessionWhileChangingPassword, change_password)
+        .put("/api/me/sign-in-methods/temporary-password", Access::SessionWhileChangingPassword, replace_temporary)
 }
 
 /// `{noop}` passwords: never in production (the code review); `APP_NOOP_PASSWORDS=true` for development only.
@@ -298,6 +301,171 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
     }
     response.headers_mut().insert(HeaderName::from_static("clear-site-data"), HeaderValue::from_static("\"cache\""));
     response
+}
+
+/// Java's `ConfirmRequest`: `{password, code}`, no validation.
+#[derive(Debug, Default, Deserialize)]
+struct ConfirmBody {
+    password: Option<String>,
+    code: Option<String>,
+}
+
+/// POST /api/me/confirm-identity: "Confirm it's you" (#1188 SD-2): the first factor, and the second when it's on; then
+/// this session's proof is fresh for 10 minutes (the record's `lastProof`). A wrong code's count is kept.
+async fn confirm_identity(
+    State(state): State<AppState>,
+    me: platform::http::ThisSession,
+    Body(body): Body<Option<ConfirmBody>>,
+) -> Response {
+    let body = body.unwrap_or_default();
+    let user = me.user.0;
+    let now = OffsetDateTime::now_utc();
+    let forty_two_at = me.facts.auth_time.filter(|_| me.facts.with_forty_two());
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return internal("the database", &e),
+    };
+    let key = crate::two_factor::settings().key.as_ref();
+    let checked = crate::two_factor::confirm_identity(
+        &mut tx,
+        &state.redis,
+        key,
+        user,
+        body.password.as_deref(),
+        body.code.as_deref(),
+        forty_two_at,
+        now,
+    )
+    .await;
+    match checked {
+        Ok(()) => {}
+        Err(crate::two_factor::Error::Refused(r)) => {
+            if r.keeps_changes()
+                && let Err(e) = tx.commit().await
+            {
+                return internal("the database", &e);
+            }
+            return problem_response(r.problem(), r.retry_after());
+        }
+        Err(e) => return internal("confirming it's you", &format!("{e:?}")),
+    }
+    if let Err(e) = tx.commit().await {
+        return internal("the database", &e);
+    }
+    // the record behind this request (the sign-in check names it rs:<hash>): its last proof is now
+    let Some(hash) = me.facts.id.as_deref().and_then(|id| id.strip_prefix("rs:")) else {
+        return internal("confirming it's you", &"a session the Rust backend doesn't hold");
+    };
+    let record = sessions::Record {
+        hash: hash.to_owned(),
+        fields: std::iter::once(("userId".to_owned(), user.to_string())).collect(),
+    };
+    if let Err(e) = sessions::touch(&state.redis, &record, now, &[("lastProof", sessions::instant(now))]).await {
+        return internal("Redis", &e);
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Java's `ChangePasswordRequest`: `currentPassword` and `newPassword` `@NotBlank`, `newPassword` `@Size(max = 128)`,
+/// `removeAccess`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChangePasswordBody {
+    current_password: Option<String>,
+    new_password: Option<String>,
+    remove_access: Option<bool>,
+}
+
+/// The session a password change keeps, from the sign-in check (its id), when the caller is a session.
+fn kept(context: Option<&platform::http::RequestContext>) -> crate::sign_in_methods::ThisSession {
+    crate::sign_in_methods::ThisSession {
+        signed_in_at: context.and_then(|c| c.session.auth_time),
+        last_proof: context.and_then(|c| c.last_proof),
+        kept: context.and_then(|c| c.session.id.as_deref()).map(revocation::Kept::from_session_id),
+    }
+}
+
+fn sign_in_refused(e: crate::sign_in_methods::Error) -> Response {
+    match e {
+        crate::sign_in_methods::Error::Refused(r) => problem_response(r.problem(), r.retry_after()),
+        crate::sign_in_methods::Error::Db(e) => internal("the database", &e),
+        crate::sign_in_methods::Error::Redis(e) => internal("Redis", &e),
+    }
+}
+
+/// PUT /api/me/password (Java's `MeController`): 204; the other devices are logged out, this one stays.
+async fn change_password(
+    State(state): State<AppState>,
+    platform::http::MeChangingPassword(me): platform::http::MeChangingPassword,
+    context: Option<axum::Extension<platform::http::RequestContext>>,
+    Body(body): Body<Option<ChangePasswordBody>>,
+) -> Response {
+    let body = body.unwrap_or_default();
+    let mut errors = Vec::new();
+    if blank(body.current_password.as_deref()) {
+        errors.push(FieldError { field: "currentPassword".to_owned(), message: "must not be blank".to_owned() });
+    }
+    if blank(body.new_password.as_deref()) {
+        errors.push(FieldError { field: "newPassword".to_owned(), message: "must not be blank".to_owned() });
+    } else if body.new_password.as_deref().is_some_and(|p| domain::text::java_len(p) > 128) {
+        errors
+            .push(FieldError { field: "newPassword".to_owned(), message: "size must be between 0 and 128".to_owned() });
+    }
+    if !errors.is_empty() {
+        return problem_response(Problem::validation_failed(errors), None);
+    }
+    let change = crate::sign_in_methods::PasswordChange {
+        current: body.current_password.as_deref(),
+        new: body.new_password.as_deref(),
+        log_out_others: true,
+        remove_access: body.remove_access.unwrap_or(false),
+    };
+    let session = kept(context.as_deref());
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return internal("the database", &e),
+    };
+    let now = OffsetDateTime::now_utc();
+    if let Err(e) =
+        crate::sign_in_methods::change_own_password(&mut tx, &state.redis, me.0, &change, &session, now).await
+    {
+        return sign_in_refused(e);
+    }
+    if let Err(e) = tx.commit().await {
+        return internal("the database", &e);
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Java's body for the forced change: `{newPassword}`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TemporaryBody {
+    new_password: Option<String>,
+}
+
+/// PUT /api/me/sign-in-methods/temporary-password: the temporary password replaced (the gate's exit); 200 with the
+/// sign-in methods.
+async fn replace_temporary(
+    State(state): State<AppState>,
+    platform::http::MeChangingPassword(me): platform::http::MeChangingPassword,
+    Body(body): Body<Option<TemporaryBody>>,
+) -> Response {
+    let new = body.and_then(|b| b.new_password);
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return internal("the database", &e),
+    };
+    let done =
+        crate::sign_in_methods::replace_temporary_password(&mut tx, me.0, new.as_deref(), OffsetDateTime::now_utc());
+    let methods = match done.await {
+        Ok(methods) => methods,
+        Err(e) => return sign_in_refused(e),
+    };
+    if let Err(e) = tx.commit().await {
+        return internal("the database", &e);
+    }
+    Json(methods).into_response()
 }
 
 fn xsrf_cookie(token: &str) -> String {

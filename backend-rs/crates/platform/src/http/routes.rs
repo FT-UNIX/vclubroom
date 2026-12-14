@@ -32,6 +32,9 @@ pub enum Access {
     /// As `Scope`, and also someone still on a temporary password (#597 C2: Java's `PasswordChangeFilter.allowed`:
     /// GET /api/me, and the two routes that choose the new password).
     ScopeWhileChangingPassword(Scope),
+    /// As `SessionOnly`, and also someone still on a temporary password (#597 C2: the two routes that choose the new
+    /// password are the gate's exits).
+    SessionWhileChangingPassword,
 }
 
 /// A stricter rate limit a route takes from on top of the usual ones.
@@ -287,9 +290,15 @@ impl Access {
     pub fn allows(self, caller: &Caller) -> Result<(), EdgeError> {
         match (self, caller) {
             (Access::Public, _)
-            | (Access::ScopeWhileChangingPassword(_), Caller::PasswordChangeRequired { .. })
             | (
-                Access::Scope(_) | Access::ScopeWhileChangingPassword(_) | Access::SessionOnly,
+                Access::ScopeWhileChangingPassword(_) | Access::SessionWhileChangingPassword,
+                Caller::PasswordChangeRequired { .. },
+            )
+            | (
+                Access::Scope(_)
+                | Access::ScopeWhileChangingPassword(_)
+                | Access::SessionOnly
+                | Access::SessionWhileChangingPassword,
                 Caller::Session { .. },
             )
             | (Access::Admin, Caller::Session { admin: true, .. }) => Ok(()),
@@ -305,7 +314,9 @@ impl Access {
                     Err(EdgeError::InsufficientScope(scope))
                 }
             }
-            (Access::SessionOnly | Access::Admin, Caller::Token { .. }) => Err(EdgeError::TokenNotAllowed),
+            (Access::SessionOnly | Access::SessionWhileChangingPassword | Access::Admin, Caller::Token { .. }) => {
+                Err(EdgeError::TokenNotAllowed)
+            }
             (Access::Admin, Caller::Session { admin_held_back: true, .. }) => Err(EdgeError::AdminHeldBack),
             (Access::Admin, Caller::Session { .. }) => Err(EdgeError::Forbidden),
         }

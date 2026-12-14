@@ -40,6 +40,14 @@ pub enum Refusal {
     LastMethodPassword,
     WeakPassword,
     PasswordTooLong,
+    /// #597 C2 (PUT /api/me/password, Java's `LocalAccountService.changeOwnPassword`): a merged-away account.
+    AccountMerged,
+    /// … an account without a password.
+    NoPassword,
+    /// … the current password wrong (counted): this route's own words and status.
+    WrongCurrentPassword,
+    /// PUT …/temporary-password on an account that isn't on a temporary one.
+    NoTemporaryPassword,
 }
 
 impl Refusal {
@@ -58,6 +66,16 @@ impl Refusal {
                 Problem::new(422, "LAST_SIGN_IN_METHOD", "Link 42 first, so you can still log in.")
             }
             Self::WeakPassword => Problem::new(400, "WEAK_PASSWORD", "Passwords need at least 10 characters."),
+            Self::AccountMerged => {
+                Problem::new(422, "ACCOUNT_MERGED", "This account was merged into another one and can't be changed.")
+            }
+            Self::NoPassword => {
+                Problem::new(422, "NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.")
+            }
+            Self::WrongCurrentPassword => Problem::new(422, "WRONG_PASSWORD", "Your current password is not right."),
+            Self::NoTemporaryPassword => {
+                Problem::new(422, "NO_TEMPORARY_PASSWORD", "Change your password in Sign-in methods.")
+            }
             Self::PasswordTooLong => Problem::new(
                 400,
                 "PASSWORD_TOO_LONG",
@@ -274,6 +292,90 @@ pub async fn set_password(
     let what = if first { "PASSWORD_SET" } else { "PASSWORD_CHANGED" };
     tell(conn, user, what, a.ft_login.as_deref(), kept, now).await?;
     Ok(view(&a, kept))
+}
+
+/// #597 C2: PUT /api/me/password (Java's `LocalAccountService.changeOwnPassword`): the current password (this route's
+/// own 422 `WRONG_PASSWORD` when wrong; a pause is a pause), a new one; the other devices are logged out, this one
+/// stays; with `remove_access` tokens and apps go too. What's kept is counted before anything is revoked.
+///
+/// # Errors
+/// `USER_NOT_FOUND`, `ACCOUNT_MERGED`, `NO_PASSWORD`, `PASSWORD_PAUSED`, `WRONG_PASSWORD`, the password rules; the
+/// database's, Redis's.
+pub async fn change_own_password(
+    conn: &mut PgConnection,
+    redis: &ConnectionManager,
+    user: Uuid,
+    change: &PasswordChange<'_>,
+    session: &ThisSession,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
+    let merged =
+        sqlx::query_scalar!(r#"SELECT merged_into IS NOT NULL AS "m!" FROM identity.users WHERE id = $1"#, user)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(Refusal::UserNotFound)?;
+    if merged {
+        return Err(Refusal::AccountMerged.into());
+    }
+    let a = load(conn, user).await?;
+    let Some(hash) = a.password_hash.as_deref() else { return Err(Refusal::NoPassword.into()) };
+    match password_check::check(redis, user, Some(hash), change.current).await {
+        Ok(()) => {}
+        Err(password_check::Error::Refused(password_check::Refusal::Wrong)) => {
+            return Err(Refusal::WrongCurrentPassword.into());
+        }
+        Err(e) => return Err(e.into()),
+    }
+    let new = new_password_hash(change.new)?;
+    sqlx::query!(
+        "UPDATE identity.users SET password_hash = $2, password_must_change = false, updated_at = $3,
+                version = version + 1 WHERE id = $1",
+        user,
+        new,
+        micros(now)
+    )
+    .execute(&mut *conn)
+    .await?;
+    let kept = if change.remove_access { Kept::default() } else { credentials::kept(conn, user, now).await? };
+    end_other_sessions(redis, conn, user, session).await?;
+    if change.remove_access {
+        credentials::revoke_tokens_and_apps(conn, user, Cause::Changed, now).await?;
+    }
+    tell(conn, user, "PASSWORD_CHANGED", a.ft_login.as_deref(), kept, now).await?;
+    Ok(())
+}
+
+/// #597 C2: PUT …/temporary-password (Java's `AccessRestoreService.replaceTemporaryPassword`), the forced change's
+/// exit: only on a temporary password; the new one replaces it, and nothing else changes (this session stays, nobody is
+/// told).
+///
+/// # Errors
+/// `USER_NOT_FOUND`, `NO_TEMPORARY_PASSWORD`, the password rules; the database's.
+pub async fn replace_temporary_password(
+    conn: &mut PgConnection,
+    user: Uuid,
+    new: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<SignInMethods, Error> {
+    let must_change =
+        sqlx::query_scalar!("SELECT password_must_change FROM identity.users WHERE id = $1 FOR UPDATE", user)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(Refusal::UserNotFound)?;
+    if !must_change {
+        return Err(Refusal::NoTemporaryPassword.into());
+    }
+    let hash = new_password_hash(new)?;
+    sqlx::query!(
+        "UPDATE identity.users SET password_hash = $2, password_must_change = false, updated_at = $3,
+                version = version + 1 WHERE id = $1",
+        user,
+        hash,
+        micros(now)
+    )
+    .execute(&mut *conn)
+    .await?;
+    of(conn, user).await
 }
 
 /// Removes the password: 42 stays the way in; the other devices are logged out. `password_must_change` stays as it

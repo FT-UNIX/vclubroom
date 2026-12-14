@@ -462,6 +462,9 @@ async fn every_api_route_declares_its_access() {
             ("POST", "/api/auth/two-factor", Access::Public),
             ("GET", "/api/auth/csrf", Access::Public),
             ("POST", "/api/auth/logout", Access::Public),
+            ("POST", "/api/me/confirm-identity", Access::SessionOnly),
+            ("PUT", "/api/me/password", Access::SessionWhileChangingPassword),
+            ("PUT", "/api/me/sign-in-methods/temporary-password", Access::SessionWhileChangingPassword),
         ]
     );
 }
