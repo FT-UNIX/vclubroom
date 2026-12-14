@@ -10,7 +10,7 @@ const MODES = [
   { mode: "INVISIBLE", label: "Invisible", hint: "You'll look offline. Your status is hidden too.", className: "text-muted-foreground" },
 ] as const;
 
-/** How long Busy lasts (U-18): by default until the day ends at 4 a.m. (U-04). */
+/** How long Busy lasts (U-18): by default until the day ends at 04:00 (U-04). */
 const BUSY_FOR: { duration: BusyDuration; label: string }[] = [
   { duration: "1H", label: "For 1 hour" },
   { duration: "4H", label: "For 4 hours" },                     // U-18

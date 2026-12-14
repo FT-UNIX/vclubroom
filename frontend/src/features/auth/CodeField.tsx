@@ -19,7 +19,7 @@ export function notReadyWords(recovery: boolean): string {
 }
 
 /**
- * PW-C (#1147): one two-factor code field for signing in and Settings › Security. The everyday case gets the number
+ * PW-C (#1147): one two-factor code field for signing in and Settings › Account and security. The everyday case gets the number
  * keypad and the phone's one-time-code suggestion; "Use a recovery code instead" swaps to a text field without
  * autocorrect. A problem shows under the field, which stays filled (select it to retype).
  */

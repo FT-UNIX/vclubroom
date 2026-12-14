@@ -104,7 +104,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
 function joinFeedback(clubName: string) {
   return {
     onSuccess: (outcome: { status?: string }) =>
-      toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : "Request sent. The owners will review it."),
+      toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : `Request sent. You'll be told when ${clubName} answers.`),
     onError: (error: Error) => toastError(error, `join ${clubName}`),
   };
 }
