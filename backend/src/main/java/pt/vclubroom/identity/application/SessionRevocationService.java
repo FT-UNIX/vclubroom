@@ -30,12 +30,18 @@ public class SessionRevocationService {
     public static final String LAST_ACTIVE = "vclubroom.lastActive";
     public static final String USER_AGENT = "vclubroom.userAgent";
 
+    /** #1610 B: a kept session that's a Rust one names its record's hash after this. */
+    public static final String RUST = "rs:";
+
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
     private final OutboxWriter outbox;
+    private final RustSessions rust;
 
-    public SessionRevocationService(FindByIndexNameSessionRepository<? extends Session> sessions, OutboxWriter outbox) {
+    public SessionRevocationService(FindByIndexNameSessionRepository<? extends Session> sessions, OutboxWriter outbox,
+                                    RustSessions rust) {
         this.sessions = sessions;
         this.outbox = outbox;
+        this.rust = rust;
     }
 
     /** On disable, role change or a password reset by an admin. */
@@ -47,14 +53,19 @@ public class SessionRevocationService {
     /** After changing your own password: every other browser is logged out, this one stays. How many went. */
     @Transactional
     public int revokeAllExcept(UUID userId, String keptSessionId) {
+        String keptRust = keptSessionId != null && keptSessionId.startsWith(RUST) ? keptSessionId.substring(RUST.length()) : null;
         List<String> others = sessions.findByPrincipalName(userId.toString()).keySet().stream()
             .filter(id -> !id.equals(keptSessionId)).toList();
         others.forEach(sessions::deleteById);
+        // #1610 B (FP-2): the person's Rust sessions go too, through their index (Rust's revocations reach Java's
+        // sessions with the port)
+        int rustGone = rust.revokeAll(userId, keptRust);
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", userId);
-        payload.put("keptSessionHash", keptSessionId == null ? null : hash(keptSessionId));
+        // a kept Rust session is named by its record's hash, as its push devices are (#597 C1), never hashed again
+        payload.put("keptSessionHash", keptSessionId == null ? null : keptRust != null ? keptRust : hash(keptSessionId));
         outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, payload);
-        return others.size();
+        return others.size() + rustGone;
     }
 
     /** #1188 (SD-1): one of my signed-in browsers, as Settings › Security lists it. */
@@ -89,6 +100,12 @@ public class SessionRevocationService {
     @Transactional
     public void signedOut(UUID userId, String sessionId) {
         outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", hash(sessionId)));
+    }
+
+    /** A Rust session signed out (logout): its push devices are named by the record's hash itself. */
+    @Transactional
+    public void signedOutRust(UUID userId, String recordHash) {
+        outbox.write(OutboxWriter.Target.RUST, SIGNED_OUT, Map.of("userId", userId, "sessionHash", recordHash));
     }
 
     /** What a push subscription keeps of its session: SHA-256 of the session id, hex (the Rust side's {@code session_hash}). */

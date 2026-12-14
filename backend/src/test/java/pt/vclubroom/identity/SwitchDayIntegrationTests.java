@@ -204,6 +204,28 @@ class SwitchDayIntegrationTests {
         mvc.perform(get("/api/public/changelog")).andExpect(jsonPath("$.sessionsEndAt").value("2026-12-08T10:00:00Z"));
     }
 
+    /**
+     * #597 C1: the login's own answer already carries the handoff, so the app's first Rust route after signing in (it
+     * may race GET /api/me) finds the person signed in.
+     */
+    @Test
+    void theLoginItselfWritesTheHandoff() throws Exception {
+        Cookie cookie = mvc.perform(post("/api/auth/login").with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"password\":\"secret\"}".formatted(ada.login())))
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
+        byte[] raw;
+        try (var connection = redis.getConnection()) {
+            raw = connection.hashCommands().hGet(("vclubroom:session:sessions:" + id(cookie)).getBytes(StandardCharsets.UTF_8),
+                "sessionAttr:vc:handoff".getBytes(StandardCharsets.UTF_8));
+        }
+        assertThat(raw).as("handed off by the login request, before any other").isNotNull();
+        int length = ((raw[5] & 0xFF) << 8) | (raw[6] & 0xFF);
+        JsonNode handoff = json.readTree(new String(raw, 7, length, StandardCharsets.US_ASCII));
+        assertThat(handoff.get("userId").asString()).isEqualTo(ada.id().toString());
+        assertThat(handoff.get("authTime").isNull()).isFalse();
+        assertThat(handoff.get("started").isNull()).as("started falls back to the sign-in").isFalse();
+    }
+
     /** #597 UD-2: what Rust reads, byte for byte: a JDK-serialized java.lang.String holding the JSON. */
     @Test
     void theHandoffIsAJsonStringInRedis() throws Exception {

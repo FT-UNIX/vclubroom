@@ -1,7 +1,6 @@
 package pt.vclubroom.identity.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -42,9 +41,8 @@ class IdentityConfirmationController {
 
     /** When this session logged in with 42, or null when it didn't: a 42 login stands in for a password (SD-2b). */
     public static Instant fortyTwoAt(HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        return session != null && session.getAttribute(SecondFactorSessions.AMR) instanceof String amr
-            && amr.startsWith("ext") && session.getAttribute(SecondFactorSessions.AUTH_TIME) instanceof Instant at ? at : null;
+        String amr = pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.amr(http);   // #1610 B: either session
+        return amr != null && amr.startsWith("ext") ? pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.authTime(http) : null;
     }
 
     @PostMapping("/api/me/confirm-identity")
@@ -93,12 +91,11 @@ class IdentityConfirmationController {
     }
 
     private static String currentId(HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        return session == null ? null : session.getId();
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.currentSessionId(http);   // #1610 B: a Rust session too
     }
 
     /** The later of this session's sign-in and its last confirmation. */
     static Instant lastProof(HttpServletRequest http) {
-        return SecondFactorSessions.lastProof(http.getSession(false));
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(http);   // #1610 B
     }
 }
