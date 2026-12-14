@@ -84,7 +84,8 @@ public class LocalAccountService {
         size = Math.min(Math.max(size, 1), 100);                          // and ?size=100000 read every account
         var found = users.searchAll(q, PageRequest.of(page, size, Sort.by("login")));
         Set<UUID> withSecondFactor = twoFactors.findConfirmedAmong(found.map(User::id).getContent());
-        return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()))).getContent(), page, size,
+        long admins = activeAdmins();                                         // #1525: once for the page
+        return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()), admins)).getContent(), page, size,
             found.getTotalElements());
     }
 
@@ -291,13 +292,18 @@ public class LocalAccountService {
     }
 
     private AdminUserView view(User u) {
-        return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false));
+        return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false), activeAdmins());
     }
 
-    private AdminUserView view(User u, boolean twoFactorEnabled) {
+    private long activeAdmins() {
+        return users.countByPlatformRoleAndStatus(PlatformRole.ADMIN, UserStatus.ACTIVE);
+    }
+
+    private AdminUserView view(User u, boolean twoFactorEnabled, long activeAdmins) {
         String mergedInto = u.mergedInto() == null ? null : users.findById(u.mergedInto()).map(User::handle).orElse(null);  // E37-S04
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
             u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride(),
-            u.handle(), u.ftLoginOverride(), mergedInto);
+            u.handle(), u.ftLoginOverride(), mergedInto,
+            u.isAdmin() && u.status() == UserStatus.ACTIVE && activeAdmins == 1);                // #1525 (AC-10)
     }
 }
