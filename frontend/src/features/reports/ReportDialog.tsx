@@ -11,6 +11,7 @@ import { RadioFieldset, RadioOption } from "@/shared/ui/radio-group";
 import { WHAT } from "./ReportButton";
 import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { toastError } from "@/shared/ui/toastError";
+import { useDiscardGuard } from "@/shared/ui/discardGuard";
 
 const REASONS: { value: ReportReason; label: string }[] = [
   { value: "SPAM", label: "Spam or advertising" },
@@ -30,6 +31,8 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
   const [long, setLong] = useState(false);                 // FM-1: tried to send a text over the limit
   const file = useFileReport();
   const what = WHAT[targetType];
+  // PT-33 (#1638): a reason picked or details typed aren't lost without asking
+  const guard = useDiscardGuard({ changed: reason !== null || details.trim() !== "", line: "Your report won't be sent.", close: () => setOpen(false) });
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -50,7 +53,8 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
   }
 
   return (
-      <Dialog open={open} onOpenChange={setOpen}>
+    <>
+      <Dialog open={open} onOpenChange={guard.onOpenChange}>
         <DialogContent>
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
@@ -80,11 +84,13 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
               {long && textLength(details.trim()) > 1000 && <span id="report-details-error" className="text-xs font-medium text-destructive-ink">{overLimitError(textLength(details.trim()), 1000)}</span>}
             </Field>
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="button" variant="ghost" onClick={guard.requestClose}>Cancel</Button>
               <Button type="submit" busy={file.isPending}>Send report</Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+      {guard.confirm}
+    </>
   );
 }

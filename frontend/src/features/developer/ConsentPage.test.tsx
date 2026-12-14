@@ -166,8 +166,8 @@ describe("ConsentPage", () => {
 
   it.each([
     [new ApiError(404, { status: 404, code: "APP_NOT_FOUND" }), "This app doesn't exist any more."],
-    [new ApiError(400, { status: 400, code: "UNKNOWN_SCOPE" }), /asks for access Clubroom doesn't have/],
-    [new ApiError(500, { status: 500 }), /Couldn't load/],                             // EO-25: with Try again
+    [new ApiError(400, { status: 400, code: "UNKNOWN_SCOPE" }), /^This app asked for something Clubroom doesn't offer\.$/],
+    [new ApiError(500, { status: 500 }), /Couldn't load this request/],                             // EO-25: with Try again
   ])("tells its failures apart (#1026): %s", async (error, text) => {
     vi.mocked(api.GET).mockImplementation(((path: string) => path === "/api/me" ? Promise.resolve({ data: { login: "ada.lopes" } })
       : Promise.reject(error)) as never);

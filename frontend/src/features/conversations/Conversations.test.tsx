@@ -138,6 +138,21 @@ describe("MessagesPage (E27-S02)", () => {
 describe("ConversationPage (E27-S02)", () => {
   const answers = { "/api/conversations/{conversationId}": conversation, "/api/conversations/{conversationId}/messages": messages, "/api/me": me };
 
+  it("tells me a friend is Busy, with the end the server shares, above the composer of our 1:1 (FC-10, #1190)", async () => {
+    const until = new Date(); until.setHours(until.getHours() + 2, 0, 0, 0);
+    backend({ ...answers, "/api/presence": [{ userId: "u-bob", state: "BUSY", busyUntil: until.toISOString() }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText(/^Bob is Busy until .+\. Your message arrives, but their notifications wait until then\.$/)).toBeTruthy();
+  });
+
+  it("says nothing of Busy without the end (not allowed to see it, or until turned off)", async () => {
+    backend({ ...answers, "/api/presence": [{ userId: "u-bob", state: "BUSY" }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    await screen.findByRole("list", { name: "Messages" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/is Busy/)).toBeNull();
+  });
+
   it("marks nothing read while the tab is in the background, and what's there once it's seen (#1084)", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     try {

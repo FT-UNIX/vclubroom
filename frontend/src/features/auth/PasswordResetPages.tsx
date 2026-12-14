@@ -94,7 +94,7 @@ export function ResetPasswordPage() {
   if (!token || (reset.error instanceof ApiError && reset.error.code === "RESET_LINK_INVALID")) return <DeadLink />;
   const failure = reset.isError ? failureLine(reset.error, "set the password") : "";
   return (
-    <Frame title="Set a new password" description={`At least ${MIN_PASSWORD} characters.`}>
+    <Frame title="Set a new password" description={`Use at least ${MIN_PASSWORD} characters.`}>
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
         if (!pw.check()) return;

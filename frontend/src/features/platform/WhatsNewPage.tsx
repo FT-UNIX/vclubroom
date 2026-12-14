@@ -10,6 +10,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { Markdown } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Loading } from "@/shared/ui/Loading";
 import { isolate } from "@/shared/lib/bidi";
 import { type Release, useChangelog } from "./api";
 import { type Audience, loggedOutOnceShows, notesFor } from "./releaseNotes";
@@ -149,14 +150,15 @@ export function WhatsNewPage() {
         {releases.length > 1 && (
           <label className="flex items-center gap-2 text-sm lg:hidden">
             Earlier releases
-            <select className="rounded-md border bg-background px-2 py-1" value={location.hash.slice(1)}
+            <select className="min-h-11 rounded-md border bg-background px-2 py-1" value={location.hash.slice(1)}
                     onChange={(e) => navigate(`#${e.target.value}`)}>
               <option value="" disabled>Choose a release</option>
               {releases.map((r) => <option key={r.version} value={anchorOf(r.version)}>{bare(r.version)}</option>)}
             </select>
           </label>
         )}
-        {isPending && <div aria-busy="true" className="space-y-3"><Skeleton className="h-7 w-48" />{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}</div>}
+        {/* KB-3: the skeleton says what's loading */}
+        {isPending && <Loading label="Loading what's new…"><div className="space-y-3"><Skeleton className="h-7 w-48" />{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}</div></Loading>}
         {isError && !data && <ErrorState what="what's new" onRetry={refetch} retrying={isRefetching} />}
         {data && releases.length === 0 && <p className="text-muted-foreground">Nothing here yet.</p>}
         {releases.map((release) => (

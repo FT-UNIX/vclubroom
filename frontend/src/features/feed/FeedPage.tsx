@@ -99,7 +99,7 @@ export function ForYou() {
             {items.map((item) => <FeedCard key={item.id} item={item} />)}
           </ul>
           {hasNextPage && (
-            <Button variant="outline" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+            <Button variant="outline" onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }} aria-disabled={isFetchingNextPage || undefined}>
               {isFetchingNextPage ? "Loading…" : "Load more"}
             </Button>
           )}
