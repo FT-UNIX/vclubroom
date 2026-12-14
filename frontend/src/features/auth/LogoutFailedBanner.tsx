@@ -1,32 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { logout } from "./logout";
 import { endSessionHere } from "./sessionEnd";
 import { useMe } from "./useMe";
-
-let failed = false;
-const listeners = new Set<() => void>();
-const set = (value: boolean) => { failed = value; listeners.forEach((listener) => listener()); };
-
-/** Logging out didn't work: the banner shows until it does or is closed (SD-3). */
-export function showLogoutFailed() {
-  set(true);
-}
+import { hideLogoutFailed } from "./logoutFailed";
 
 /**
  * SD-3 (#1188): a failed logout must not pass unnoticed on a borrowed device, so it's a banner that stays, with Try
  * again, not a toast that fades. Mounted by the shell, above the page.
  */
-export function LogoutFailedBanner() {
-  const shown = useSyncExternalStore(
-    (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    () => failed, () => false,
-  );
+export function LogoutFailedBannerView() {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
-  if (!shown) return null;
 
   async function retry() {
     setBusy(true);
@@ -36,7 +23,7 @@ export function LogoutFailedBanner() {
       setBusy(false);
       return;
     }
-    set(false);
+    hideLogoutFailed();
     queryClient.clear();
     endSessionHere(!!me && (me.provider !== "LOCAL" || !!me.fortyTwoLogin));
   }
@@ -49,7 +36,7 @@ export function LogoutFailedBanner() {
       <Button size="sm" aria-disabled={busy || undefined} onClick={() => { if (!busy) void retry(); }}>
         {busy ? "Logging out…" : "Try again"}
       </Button>
-      <Button size="sm" variant="ghost" onClick={() => set(false)}>Close</Button>
+      <Button size="sm" variant="ghost" onClick={hideLogoutFailed}>Close</Button>
     </div>
   );
 }

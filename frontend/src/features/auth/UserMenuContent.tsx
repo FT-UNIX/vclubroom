@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu-real";   // already loaded on demand (#718): no second step
 import { logout } from "./logout";
-import { showLogoutFailed } from "./LogoutFailedBanner";
+import { showLogoutFailed } from "./logoutFailed";
 import { endSessionHere } from "./sessionEnd";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
