@@ -1,0 +1,114 @@
+[
+ {
+  "id": "W-1",
+  "banned": "\\b[Ss]ign(?:ed|ing)?[ -]?(?:in|out)\\b",
+  "preferred": "log in / log out",
+  "why": "owner rule: never sign in or sign out",
+  "level": "error"
+ },
+ {
+  "id": "W-2",
+  "banned": "\\bPlease\\b",
+  "preferred": "(leave it out)",
+  "why": "owner rule: no Please",
+  "level": "error"
+ },
+ {
+  "id": "W-3",
+  "banned": "\\bRetry\\b",
+  "preferred": "Try again",
+  "why": "owner rule",
+  "level": "error"
+ },
+ {
+  "id": "W-4",
+  "banned": "\\b[Tt]ickets?\\b",
+  "preferred": "request",
+  "why": "owner rule: Help & feedback has requests",
+  "level": "error"
+ },
+ {
+  "id": "W-5",
+  "banned": "—",
+  "preferred": "a comma, colon or full stop",
+  "why": "owner rule: no em-dashes",
+  "level": "error"
+ },
+ {
+  "id": "W-6",
+  "banned": "\\b\\d{1,2}(?::\\d{2})?\\s?(?:[ap]\\.?m\\.?)(?![a-z])",
+  "preferred": "24-hour Lisbon time (19:00)",
+  "why": "owner rule: Lisbon 24-hour times",
+  "level": "error"
+ },
+ {
+  "id": "W-7",
+  "banned": "Virtual Clubroom",
+  "preferred": "Clubroom",
+  "why": "platform name",
+  "level": "error"
+ },
+ {
+  "id": "W-8",
+  "banned": "Campus calendar",
+  "preferred": "Calendar",
+  "why": "calendar.md CA-2, #1536",
+  "level": "error"
+ },
+ {
+  "id": "W-9",
+  "banned": "This is final\\.",
+  "preferred": "Ana sees your reason and can change the request and ask again.",
+  "why": "CM2-8, FR-5",
+  "level": "error"
+ },
+ {
+  "id": "W-10",
+  "banned": "Settings › Security\\b",
+  "preferred": "Settings › Account and security",
+  "why": "the page's name (sections.ts)",
+  "level": "error"
+ },
+ {
+  "id": "W-11",
+  "banned": "\\bReject(?:ed|ing)?\\b",
+  "preferred": "Turn down",
+  "why": "admin-console.md AC (one word per action)",
+  "level": "warn"
+ },
+ {
+  "id": "W-12",
+  "banned": "Admin console",
+  "preferred": "Admin",
+  "why": "the menu's name since 0bc6fcb9",
+  "level": "warn"
+ },
+ {
+  "id": "W-13",
+  "banned": "Request to join",
+  "preferred": "Ask to join…",
+  "why": "U-295 A",
+  "level": "warn"
+ },
+ {
+  "id": "W-14",
+  "banned": "The owners will review it",
+  "preferred": "You'll be told when {club} answers.",
+  "why": "CV-1: approvers aren't only owners",
+  "level": "error"
+ },
+ {
+  "id": "W-15",
+  "banned": "The two passwords differ\\.|The two don't match\\.",
+  "preferred": "The two passwords don't match.",
+  "why": "F369-13",
+  "level": "warn"
+ },
+ {
+  "id": "W-16",
+  "banned": "\\bwas removed\\.\\\"",
+  "preferred": "isn't available.",
+  "why": "CQ-1: never say removed for a block",
+  "level": "warn"
+ }
+]
