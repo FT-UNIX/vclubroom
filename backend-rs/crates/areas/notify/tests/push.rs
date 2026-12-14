@@ -315,12 +315,20 @@ async fn message_text_can_stay_off_the_lock_screen() {
         assert_eq!(dispatch::handle(&pool, &request, NOW).await.unwrap().device_pushes, 0, "{kind:?}");
     }
 
-    // #1422 never_body: an admin change's reason stays off the lock screen even with message text shown
+    // #1422 never_body: an admin change's reason, a removal's and a help answer's text (NM-4) stay off the lock
+    // screen even with message text shown; the bell and email keep them
     push::save_settings(&mut c, ana, push::Settings { show_message_text: true }).await.unwrap();
-    preferences::save(&mut c, ana, &[on(Type::AdminRightsChanged)]).await.unwrap();
-    dispatch::handle(&pool, &tell(Type::AdminRightsChanged, &format!("{key}-admin"), &[ana]), NOW).await.unwrap();
-    let admin = queued(&pool, phone).await.pop().unwrap();
-    assert_eq!(admin["body"], Value::Null, "the bell and email keep the reason");
+    let never = [Type::AdminRightsChanged, Type::CommunityContentRemoved, Type::SupportTicketReplied];
+    preferences::save(&mut c, ana, &never.map(on)).await.unwrap();
+    for (i, kind) in never.into_iter().enumerate() {
+        let mut request = tell(kind, &format!("{key}-never-{i}"), &[ana]);
+        if kind == Type::SupportTicketReplied {
+            request.draft.data = json!({"ticket": "T-13"});
+        }
+        dispatch::handle(&pool, &request, NOW).await.unwrap();
+        let pushed = queued(&pool, phone).await.pop().unwrap();
+        assert_eq!(pushed["body"], Value::Null, "{kind:?}");
+    }
 }
 
 /// The code review on #541: posts and comments are soft-deleted (their rows stay), and a cancelled event's reminder

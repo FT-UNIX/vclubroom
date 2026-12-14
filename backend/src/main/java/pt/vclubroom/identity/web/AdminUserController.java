@@ -92,6 +92,11 @@ class AdminUserController {
             throw new pt.vclubroom.shared.error.BusinessRuleException("CANNOT_CHANGE_SELF",
                 "Ask another admin to change your own role or status.");
         }
+        if (request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN
+            && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED) {   // U-242 A: a disable ends admin
+            throw new pt.vclubroom.shared.error.InvalidRequestException("INVALID_REQUEST",
+                "Make someone an admin or disable their account, not both at once.");
+        }
         AdminUserView before = accounts.find(userId);
         boolean roleChanges = request.platformRole() != null && request.platformRole() != before.role();
         boolean statusChanges = request.status() != null && request.status() != before.status();
@@ -101,7 +106,10 @@ class AdminUserController {
             boolean granted = request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN;
             audit.record(me.userId(), granted ? "ADMIN_GRANTED" : "ADMIN_REMOVED",
                 "USER", userId.toString(), updated.login(), java.util.Map.of("reason", reason));
-            tellAdmins(me, userId, granted ? AdminRightsChanged.Change.GRANTED : AdminRightsChanged.Change.REMOVED, reason);
+            boolean disables = statusChanges && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED;
+            if (!disables) {                                                // one notice: the DISABLED one says it all
+                tellAdmins(me, userId, granted ? AdminRightsChanged.Change.GRANTED : AdminRightsChanged.Change.REMOVED, reason);
+            }
         }
         if (statusChanges) {
             java.util.Map<String, String> details = new java.util.LinkedHashMap<>();

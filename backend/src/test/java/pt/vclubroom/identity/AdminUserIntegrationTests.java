@@ -127,6 +127,11 @@ class AdminUserIntegrationTests {
         change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"Back for the fair\"}").andExpect(status().isOk());
         change(target, "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isOk());
         change(target, "{\"status\":\"ACTIVE\",\"reason\":\"Came back\"}").andExpect(status().isOk());   // AF-10: an enable isn't told
+        change(target, "{\"platformRole\":\"ADMIN\",\"status\":\"DISABLED\",\"reason\":\"Both\"}")   // the code review
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        change(target, "{\"platformRole\":\"ADMIN\",\"reason\":\"For the fair again\"}").andExpect(status().isOk());
+        change(target, "{\"platformRole\":\"USER\",\"status\":\"DISABLED\",\"reason\":\"Left for good\"}")
+            .andExpect(status().isOk());                                         // one notice, not REMOVED then DISABLED
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
                 "select title || '|' || body || '|' || link from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED' order by created_at",
                 String.class, UUID.fromString(watcher)))
@@ -134,18 +139,20 @@ class AdminUserIntegrationTests {
                 "An admin made Nina Partner an admin|Reason: “Runs events”|/admin/audit?person=" + target,
                 "An admin removed Nina Partner's admin rights|Reason: “Stepped down”|/admin/audit?person=" + target,
                 "An admin made Nina Partner an admin|Reason: “Back for the fair”|/admin/audit?person=" + target,
-                "An admin disabled Nina Partner's account|Reason: “Left the school”|/admin/audit?person=" + target));
+                "An admin disabled Nina Partner's account|Reason: “Left the school”|/admin/audit?person=" + target,
+                "An admin made Nina Partner an admin|Reason: “For the fair again”|/admin/audit?person=" + target,
+                "An admin disabled Nina Partner's account|Reason: “Left for good”|/admin/audit?person=" + target));
         assertThat(jdbc.queryForObject("select count(*) from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
             Long.class, UUID.fromString(target))).isZero();
         // U-242 A: the disable removed admin rights too, so Enable gave back a member; Make admin… again is needed
         assertThat(jdbc.queryForObject("select platform_role || '|' || status from identity.users where id = ?", String.class,
-            UUID.fromString(target))).isEqualTo("USER|ACTIVE");
+            UUID.fromString(target))).isEqualTo("USER|DISABLED");
         assertThat(jdbc.queryForList("""
                 select action || '|' || coalesce(details ->> 'withDisable', '-') from audit.entries
                 where target_id = ? and action in ('ADMIN_GRANTED', 'ADMIN_REMOVED', 'ACCOUNT_DISABLED', 'ACCOUNT_ENABLED')""",
                 String.class, target))
             .containsExactlyInAnyOrder("ADMIN_GRANTED|-", "ADMIN_REMOVED|-", "ADMIN_GRANTED|-", "ACCOUNT_DISABLED|-",
-                "ADMIN_REMOVED|true", "ACCOUNT_ENABLED|-");
+                "ADMIN_REMOVED|true", "ACCOUNT_ENABLED|-", "ADMIN_GRANTED|-", "ADMIN_REMOVED|-", "ACCOUNT_DISABLED|-");
     }
 
     private String xsrfToken() throws Exception {
