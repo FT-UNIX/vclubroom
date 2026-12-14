@@ -71,7 +71,7 @@ Rules for the graph:
   | Area | May call | Why |
   |---|---|---|
   | every area | `identity` | account lookups (names, avatars, existence) |
-  | `posts`, `messages`, `calendar`, `goals`, `moderation`, `discovery` | `clubs` | membership and role checks |
+  | `posts`, `messages`, `calendar`, `goals`, `moderation`, `discovery`, `social` | `clubs` | membership and role checks; for `social`, the activity feed's clubs and readable spaces (#1320) |
   | `posts`, `messages`, `social` | `media`, `emoji` | attachments, emoji in text |
   | `moderation` | `posts`, `messages` | removing reported content |
   | `admin` | any area | it administers them, and runs account merging by calling each area's `merge_accounts(tx, from, into)` |
@@ -79,7 +79,9 @@ Rules for the graph:
   `notify`, `realtime`, `history` and `discovery`'s club cards are fed **through the outbox (§8), not through crate
   edges**: an area writes a typed outbox row, and the consumer crate reads it. Nothing depends on `realtime`, and an
   area depends on `notify` only for its request type and `notify::request`, which writes the `notify.requested` row
-  (S08). The outbox payload types live in `platform::outbox`.
+  (S08). The outbox payload types live in `platform::outbox`. `social` can't depend on `notify` (which reads its
+  statuses for Busy), so it writes its friend notices' `notify.requested` rows itself, and a test in `notify` reads
+  them back as its `Request` (#1320).
 - No area crate depends on `server`. Area crates compile in parallel.
 - Inside a crate, modules are cut by concept (`invites.rs`, `roles.rs`), not by layer. There is no
   `controller/`, `service/`, `repository/` or `dto/` tree and no `application/domain/infrastructure` packages. A small area

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM social.follows f\n           WHERE CASE WHEN $2 THEN f.followee_id ELSE f.follower_id END = $1\n             AND NOT (CASE WHEN $2 THEN f.follower_id ELSE f.followee_id END) = ANY($3)\n             AND ($4 = '' OR EXISTS (SELECT 1 FROM identity.users u WHERE u.id = CASE WHEN $2 THEN f.follower_id ELSE f.followee_id END\n                                       AND (lower(u.handle) LIKE $5 ESCAPE '\\' OR lower(u.display_name) LIKE $5 ESCAPE '\\')))\n             AND ((CASE WHEN $2 THEN f.follower_id ELSE f.followee_id END) = $6\n                  OR coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp\n                               WHERE fp.user_id = CASE WHEN $2 THEN f.follower_id ELSE f.followee_id END), 'EVERYONE') = 'EVERYONE'\n                  OR (coalesce((SELECT fp.list_visibility FROM social.follow_privacy fp\n                                WHERE fp.user_id = CASE WHEN $2 THEN f.follower_id ELSE f.followee_id END), 'EVERYONE') = 'FOLLOWED'\n                      AND EXISTS (SELECT 1 FROM social.follows fv\n                                  WHERE fv.follower_id = CASE WHEN $2 THEN f.follower_id ELSE f.followee_id END AND fv.followee_id = $6)))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9c2d1afb7ce6e0797d5a25b1897e8a96f72c93d5a36e616009b1eae273442263"
+}

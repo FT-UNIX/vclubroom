@@ -14,8 +14,10 @@ base64.workspace = true
 image.workspace = true
 url.workspace = true
 domain.workspace = true
+clubs.workspace = true
 identity.workspace = true
 jiff.workspace = true
+media.workspace = true
 platform.workspace = true
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
 serde.workspace = true
@@ -27,6 +29,7 @@ tracing.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
+clubs = { workspace = true, features = ["testing"] }
 identity = { workspace = true, features = ["testing"] }
 platform = { workspace = true, features = ["testing"] }
 time = { workspace = true, features = ["macros"] }
