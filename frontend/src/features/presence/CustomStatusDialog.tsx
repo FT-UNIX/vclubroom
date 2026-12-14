@@ -63,7 +63,8 @@ function StatusForm({ status, onClose, onChanged }: { status: MyStatus; onClose:
   const [text, setText] = useState(status.text ?? "");
   const [emoji, setEmoji] = useState(status.emoji ?? "");
   const [clear, setClear] = useState<(typeof CLEAR_AFTER)[number]["id"]>("today");
-  const changed = text.trim() !== (status.text ?? "").trim() || emoji !== (status.emoji ?? "") || clear !== "today";
+  const [firstClear] = useState(clear);                 // what clear-after showed when it opened, like the text and emoji
+  const changed = text.trim() !== (status.text ?? "").trim() || emoji !== (status.emoji ?? "") || clear !== firstClear;
   useEffect(() => onChanged(changed), [changed, onChanged]);
   // the mode stays what it is (Invisible, Busy and its end); only the custom part changes
   const onSave = (next: Omit<MyStatus, "mode">) => save.mutate({ mode: status.mode, ...next }, { onSuccess: onClose, onError: (e) => toastError(e, "save your status") });

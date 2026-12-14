@@ -55,7 +55,7 @@ describe("Discard changes? (PT-33, #1638)", () => {
     close.mockClear();
     wrap(<ReportDialog targetType="POST" targetId="p1" open onOpenChange={close} />);
     fireEvent.click(await screen.findByRole("radio", { name: "Spam or advertising" }));
-    await asksBeforeLosing("What you typed in this report will be lost.", close);
+    await asksBeforeLosing("Your report won't be sent.", close);
   });
 
   it("a revival request with a motivation asks first, naming the club", async () => {

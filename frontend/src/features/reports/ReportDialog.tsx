@@ -32,7 +32,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
   const file = useFileReport();
   const what = WHAT[targetType];
   // PT-33 (#1638): a reason picked or details typed aren't lost without asking
-  const guard = useDiscardGuard({ changed: reason !== null || details.trim() !== "", line: "What you typed in this report will be lost.", close: () => setOpen(false) });
+  const guard = useDiscardGuard({ changed: reason !== null || details.trim() !== "", line: "Your report won't be sent.", close: () => setOpen(false) });
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
