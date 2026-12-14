@@ -173,6 +173,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "disabledAsAdmin" : {
+            "type" : "boolean"
+          },
           "displayName" : {
             "type" : "string"
           },

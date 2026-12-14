@@ -75,6 +75,9 @@ class AdminUserController {
             details.put("reason", reason);
         }
         audit.record(me.userId(), "USER_CREATED", "USER", created.id().toString(), created.login(), details);   // E35
+        if (request.admin()) {                                  // #1251: an account made as an admin is a grant, told as one
+            tellAdmins(me, created.id(), AdminRightsChanged.Change.GRANTED, reason);
+        }
         return created;
     }
 
@@ -92,12 +95,14 @@ class AdminUserController {
             throw new pt.vclubroom.shared.error.BusinessRuleException("CANNOT_CHANGE_SELF",
                 "Ask another admin to change your own role or status.");
         }
-        if (request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN
-            && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED) {   // U-242 A: a disable ends admin
+        AdminUserView before = accounts.find(userId);
+        // U-242 A: a disable ends admin rights, so granting them in the same change is refused; only an actual grant and
+        // an actual disable together (a client echoing an admin's current role while disabling them is fine)
+        if (request.platformRole() == pt.vclubroom.identity.api.PlatformRole.ADMIN && before.role() != request.platformRole()
+            && request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED && before.status() != request.status()) {
             throw new pt.vclubroom.shared.error.InvalidRequestException("INVALID_REQUEST",
                 "Make someone an admin or disable their account, not both at once.");
         }
-        AdminUserView before = accounts.find(userId);
         boolean roleChanges = request.platformRole() != null && request.platformRole() != before.role();
         boolean statusChanges = request.status() != null && request.status() != before.status();
         String reason = roleChanges || statusChanges ? pt.vclubroom.shared.error.AuditReasons.require(request.reason()) : null;
