@@ -23,7 +23,8 @@ public final class ApiScopes {
         "/api/users/{userId}/pinned-community-post", "/api/me/pinned-community-post", "/api/me/activity-sharing", "/api/me/feed", "/api/conversations/**",
         "/api/conversation-messages/**", "/api/me/messaging", "/api/users/{userId}/can-message", "/api/me/tokens/**", "/api/me/confirm-identity", "/api/me/sessions/**",
         "/api/me/apps/**", "/api/me/authorized-apps/**", "/api/oauth/**", "/api/community/**",
-        "/api/me/presence", "/api/me/status", "/api/presence", "/api/presence/**", "/api/me/typing", "/api/channels/{channelId}/typing");
+        "/api/me/presence", "/api/me/status", "/api/presence", "/api/presence/**", "/api/me/typing", "/api/channels/{channelId}/typing",
+        "/api/clubs/{clubId}/archive", "/api/clubs/{clubId}/restore", "/api/clubs/{clubId}/archive-preview");   // #1393: in the app only
 
     /** The first match wins: specific paths before the general ones. */
     private static final List<Map.Entry<PathPattern, ApiArea>> AREAS = Stream.of(

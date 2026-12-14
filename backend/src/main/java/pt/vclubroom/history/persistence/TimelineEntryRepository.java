@@ -24,6 +24,13 @@ public interface TimelineEntryRepository extends JpaRepository<TimelineEntry, UU
                         @Param("data") String data, @Param("occurredAt") Instant occurredAt,
                         @Param("dedupKey") String dedupKey);
 
+    /** #1206: a line already projected under this key, at this moment (archivals before their keys named it). */
+    @Query(value = """
+           select exists (select 1 from history.timeline_entries
+                          where club_id = :clubId and dedup_key = :dedupKey and occurred_at = :occurredAt)
+           """, nativeQuery = true)
+    boolean projectedAt(@Param("clubId") UUID clubId, @Param("dedupKey") String dedupKey, @Param("occurredAt") Instant occurredAt);
+
     /** Keyset page, newest first (04-database §5.1), served by ix_timeline_club_occurred. */
     @Query("""
            select t from TimelineEntry t
