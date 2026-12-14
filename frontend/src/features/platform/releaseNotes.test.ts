@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loggedOutOnceShows, notesFor } from "./releaseNotes";
+import { loggedOutOnceShows, notesFor, sessionsEndAt } from "./releaseNotes";
 
 describe("release notes (#1562)", () => {
   it("show a guarded line only once what it needs has shipped, and one of two alternatives", () => {
@@ -29,5 +29,11 @@ describe("release notes (#1562)", () => {
 
   it("lists the merged #1565 (P1562-1): Club links ask first", () => {
     expect(notesFor("1.5.0")!.sections[0]!.lines.some((l) => l.md.startsWith("**Club links ask first.**"))).toBe(true);
+  });
+
+  it("takes the session end from the server's changelog when it says, else the constant (SWW-4)", () => {
+    expect(sessionsEndAt({ sessionsEndAt: "2027-01-19T10:00:00Z" })).toBe("2027-01-19T10:00:00Z");
+    expect(sessionsEndAt({ sessionsEndAt: null })).toBeNull();                       // LOGGED_OUT_ONCE_FROM is null today
+    expect(sessionsEndAt(undefined)).toBeNull();
   });
 });

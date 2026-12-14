@@ -12,7 +12,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { isolate } from "@/shared/lib/bidi";
 import { type Release, useChangelog } from "./api";
-import { type Audience, loggedOutOnceShows, notesFor } from "./releaseNotes";
+import { type Audience, loggedOutOnceShows, notesFor, sessionsEndAt } from "./releaseNotes";
 
 /** "1.5.0" from "v1.5.0" or "1.5.0". */
 const bare = (version?: string | null) => version?.trim().replace(/^v/i, "") ?? "";
@@ -70,7 +70,7 @@ function EveryChange({ release }: { release: Release }) {
   );
 }
 
-function ReleaseSection({ release, current, audiences }: { release: Release; current: boolean; audiences: Set<Audience> }) {
+function ReleaseSection({ release, current, audiences, endsAt }: { release: Release; current: boolean; audiences: Set<Audience>; endsAt: string | null }) {
   const notes = notesFor(release.version);
   const sections = notes?.sections.filter((s) => audiences.has(s.audience) && s.lines.length > 0) ?? [];
   return (
@@ -81,7 +81,7 @@ function ReleaseSection({ release, current, audiences }: { release: Release; cur
         {bare(release.version)}{release.date && <> · {formatDate(release.date)}</>}
         {current && <Badge variant="secondary">Running now</Badge>}
       </h2>
-      {notes?.loggedOutOnce && loggedOutOnceShows() && <Markdown className="text-base">{notes.loggedOutOnce}</Markdown>}
+      {notes?.loggedOutOnce && loggedOutOnceShows(Date.now(), endsAt) && <Markdown className="text-base">{notes.loggedOutOnce}</Markdown>}
       {notes ? (
         <>
           {sections.map((section) => (
@@ -160,7 +160,8 @@ export function WhatsNewPage() {
         {isError && !data && <ErrorState what="what's new" onRetry={refetch} retrying={isRefetching} />}
         {data && releases.length === 0 && <p className="text-muted-foreground">Nothing here yet.</p>}
         {releases.map((release) => (
-          <ReleaseSection key={release.version} release={release} current={bare(release.version) === bare(data?.current)} audiences={audiences} />
+          <ReleaseSection key={release.version} release={release} current={bare(release.version) === bare(data?.current)} audiences={audiences}
+                          endsAt={sessionsEndAt(data)} />
         ))}
       </div>
     </div>

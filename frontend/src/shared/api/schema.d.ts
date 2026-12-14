@@ -6149,6 +6149,11 @@ export interface components {
         Changelog: {
             current?: string;
             releases?: components["schemas"]["Release"][];
+            /**
+             * Format: date-time
+             * @description SWW-4 (#1611; hand-written until the backend's snapshot): when carried-over logins end (cutover + 7 days), else null
+             */
+            sessionsEndAt?: string | null;
         };
         Release: {
             version?: string;
