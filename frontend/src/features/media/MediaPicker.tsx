@@ -19,6 +19,8 @@ export interface Item {
   error?: string;
   /** UP-1: the upload itself failed (not the file): Try again runs it again. */
   retry?: boolean;
+  /** #1468: the photo is being drawn without its metadata, before the upload starts. */
+  preparing?: boolean;
   previewUrl?: string;
 }
 
@@ -81,7 +83,8 @@ export function useMediaUploads({ purpose, onChange, max, picturesOnly = IMAGE_O
   function start(item: Item) {
     const controller = new AbortController();
     running.current.set(item.key, controller);
-    uploadMedia(item.file, purpose, (progress) => patch(item.key, { progress }), controller.signal)
+    uploadMedia(item.file, purpose, (progress) => patch(item.key, { progress }), controller.signal,
+                (preparing) => patch(item.key, { preparing }))
       .then((mediaId) => patch(item.key, { status: "ready", progress: 100, mediaId }))
       .catch((error: unknown) => {
         if (isAborted(error)) return;                              // removed or closed: nothing to say
@@ -162,7 +165,8 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
                 <p className="truncate text-sm">
                   {item.file.name} <span className="text-muted-foreground">· {megabytes(item.file.size)}</span>
                 </p>
-                {item.status === "uploading" && (
+                {item.status === "uploading" && item.preparing && <p className="text-xs text-muted-foreground">Preparing…</p>}
+                {item.status === "uploading" && !item.preparing && (
                   <div
                     role="progressbar"
                     aria-label={`Uploading ${isolate(item.file.name)}`}
