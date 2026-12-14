@@ -116,6 +116,26 @@ class AdminUserIntegrationTests {
         change(rui.toString(), "{\"platformRole\":\"USER\",\"reason\":\"Done\"}").andExpect(status().isOk());   // others exist again
     }
 
+    /** B1251-1: an admin with no display name is named by their login, never "null". */
+    @org.junit.jupiter.api.Test
+    void anAdminWithoutADisplayNameIsNamedByLogin() throws Exception {
+        String watcher = account("watch-" + TestRequests.suffix(), "temporary-123");
+        change(watcher, "{\"platformRole\":\"ADMIN\",\"reason\":\"Joins the team\"}").andExpect(status().isOk());
+        String actorLogin = "nameless-" + TestRequests.suffix();
+        UUID actor = UUID.fromString(account(actorLogin, "temporary-123"));
+        jdbc.update("update identity.users set display_name = '' where id = ?", actor);            // blank: no name to show
+        String target = account("named-" + TestRequests.suffix(), "temporary-123");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/users/{id}", target)
+                .with(user(actor, true)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"platformRole\":\"ADMIN\",\"reason\":\"Runs events\"}"))
+            .andExpect(status().isOk());
+        String handle = jdbc.queryForObject("select handle from identity.users where id = ?", String.class, actor);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select title from notification.notifications where recipient_id = ? and type = 'ADMIN_RIGHTS_CHANGED'",
+                String.class, UUID.fromString(watcher)))
+            .anyMatch(t -> t.startsWith("@" + handle + " made ")));
+    }
+
     /** R9A-10/11 (#1251): the other admins hear of an admin change, with the reason; the one it's about doesn't. */
     @org.junit.jupiter.api.Test
     void otherAdminsAreToldOfAdminChanges() throws Exception {

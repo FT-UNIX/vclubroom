@@ -199,7 +199,9 @@ class IdentityNotificationListener {
      */
     @ApplicationModuleListener
     void on(AdminRightsChanged e) {
-        String actor = users.findById(e.actorId()).map(u -> u.displayName()).orElse("An admin");
+        String actor = users.findById(e.actorId())                                       // B1251-1: the people rule too
+            .map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : "@" + u.login())
+            .orElse("An admin");
         String person = users.findById(e.userId())                                       // AF-10: the people rule
             .map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : "@" + u.login())
             .orElse("Deleted account");
