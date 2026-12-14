@@ -16,6 +16,6 @@ export function IndexPage() {
   if (state === "unknown") return <ServerAway />;          // EO-2 (#1136): never the visitors' page by mistake
   // RD-3 (#1236, UD-4): the installed app (start_url /?source=app) opens on Log in when its session has ended, never
   // on the visitors' landing page
-  if (!me && params.get("source") === "app") return <Navigate to="/login?ended=1" replace />;
+  if (!me && params.get("source") === "app") return <Navigate to="/login?from=app" replace />;   // R1236-1: Log in decides
   return me ? <RequireAuth><HomePage /></RequireAuth> : <LandingPage />;
 }
