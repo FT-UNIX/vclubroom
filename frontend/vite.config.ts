@@ -11,6 +11,8 @@ const storage = process.env.VITE_STORAGE_PROXY ?? "http://localhost:8333";
 
 export default defineConfig({
  plugins: [react(), tailwindcss()],
+ // UP-1: the release this build is for (the image's APP_VERSION build argument), compared with X-Clubroom-Version
+ define: { __CLUBROOM_VERSION__: JSON.stringify(process.env.APP_VERSION ?? "") },
  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
  server: {
    port: 5173,
