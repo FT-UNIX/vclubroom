@@ -65,7 +65,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
                              aria-describedby={noReason ? "report-why-error" : undefined} aria-invalid={noReason || undefined}>
                 {REASONS.map((r) => <RadioOption key={r.value} value={r.value} label={r.label} />)}
               </RadioFieldset>
-              {noReason && <p id="report-why-error" role="alert" className="mt-1 text-sm text-destructive">Choose why.</p>}
+              {noReason && <p id="report-why-error" role="alert" className="mt-1 text-sm text-destructive-ink">Choose why.</p>}
             </div>
             {/* KA-6: says it opens a new tab, so the report isn't lost */}
             <a href="/rules" target="_blank" rel="noopener" className="text-link inline-flex items-center gap-1 text-xs underline underline-offset-4">
@@ -81,7 +81,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
             </Field>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={file.isPending}>Send report</Button>
+              <Button type="submit" busy={file.isPending}>Send report</Button>
             </DialogFooter>
           </form>
         </DialogContent>

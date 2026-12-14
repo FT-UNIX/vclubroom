@@ -65,7 +65,11 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
     setFailure(null);
     setTapped(button);
     rsvp.mutate(target, {
-      onSuccess: () => { const said = target ? DONE[target] : "Answer removed."; if (said) announce(said); },
+      onSuccess: () => {
+        const said = target ? DONE[target] : "Answer removed.";
+        if (said) announce(said);
+        if (target === "GOING") setWentGoing(true);                   // PU-1: the reminder offer, after Going
+      },
       onError: (error) => {
         // The design lead: a drop mid-save leaves the answer as it was and says so, trying again once back online
         if (!(error instanceof ApiError) && navigator.onLine === false) {
@@ -78,7 +82,6 @@ export function RsvpButtons({ event }: { event: ClubEvent }) {
         // EA-1: only the generic failure can be tried again; a closed, refused or deleted event can't
         setFailure({ line, retry: error instanceof ApiError && (error.code === "RSVP_CLOSED" || error.status === 403 || error.status === 404) ? undefined : { target, button } });
       },
-      onSuccess: () => { if (target === "GOING") setWentGoing(true); },    // PU-1: the reminder offer, after Going
       onSettled: () => setTapped(null),
     });
   }
