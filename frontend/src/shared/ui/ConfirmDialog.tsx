@@ -23,7 +23,7 @@ export type ConfirmReason = {
 };
 
 /** F384-2: what an empty required reason says, in the dialog and in forms that ask one themselves. */
-export const REASON_MISSING = "Add a reason.";
+export const REASON_MISSING = "Add a reason. It goes in the audit log.";   // #496: the shared line
 
 /** U-21: the reason that goes in the audit log, which only admins read. */
 export const AUDIT_REASON: ConfirmReason = {
