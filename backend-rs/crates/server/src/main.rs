@@ -145,7 +145,10 @@ async fn run(roles: Roles) -> Result<(), String> {
         tasks.spawn(discovery::cards::refresh_activity_periodically(pool.clone(), stopped(stopping.clone()))); // #1180
         tasks.spawn(goals::calendar::remind_periodically(pool.clone(), stopped(stopping.clone())));
         tasks.spawn(calendar::reminders::remind_periodically(pool.clone(), stopped(stopping.clone())));
-        tracing::info!("worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders");
+        tasks.spawn(social::activity::prune_periodically(pool.clone(), stopped(stopping.clone()))); // #1634
+        tracing::info!(
+            "worker: the outbox consumer and its cleanup, Busy's end, goals' and events' reminders, the feed's prune"
+        );
     }
     // The peer's address is the visitor's only for requests that didn't come through nginx (edge.rs).
     axum::serve(listener, router(state, &roles).into_make_service_with_connect_info::<std::net::SocketAddr>())
