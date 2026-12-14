@@ -68,7 +68,8 @@ export const PRIVACY: readonly Section[] = [
       li("**What you wrote:** your messages and posts stay after deletion, shown as from \"Deleted account\". You can delete any of them yourself first."),
       li("**Deleted messages, posts and comments:** kept 30 days for moderation, then erased."),
       li({ md: "**Content a moderator removed:** kept 90 days after the removal, so the removal can be reviewed or undone, and longer while a report about it is open; then erased.", needs: ["#1080", "#1531"] }),
-      li("**Moderation and audit log entries:** 1 year."),
+      // PV-2: true once the 1-year purge runs on the Rust backend too (Java-off is in 1.5.0)
+      li({ md: "**Moderation and audit log entries:** 1 year.", needs: ["PV-2"] }),
       li("**Notifications, and emails waiting to be sent to you:** removed after 90 days. A notice telling you a post of yours was removed quotes the post, and goes after 90 days too."),
       li("**Push deliveries:** 1 hour, or 7 days if delivery failed."),
       li("**Login and password-reset links** in emails work once, for 30 minutes; the link itself isn't kept after the email is sent."),
