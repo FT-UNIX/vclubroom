@@ -1,12 +1,9 @@
-//! Finding people, profiles' own facts, and blocks (#597 A; Java's `UserController`, `UserDirectoryService`,
-//! `BlockService`, `MeController`'s profile and welcome). Only the public summary of anyone, never an email.
-//! Blocking (E25-S01) is one-way and silent; the people Java's social module connects (friends, follows) are separated
-//! by Java's `BlockListener`, told through the outbox (`identity.user_blocked`) while that module is Java's.
+//! Finding people and profiles' own facts (#597 A; Java's `UserController`, `UserDirectoryService`, `MeController`'s
+//! profile and welcome). Only the public summary of anyone, never an email. Blocking itself is social's (#1320); a
+//! block only keeps people out of each other's search here.
 
 use domain::problem::Problem;
-use platform::outbox::{self, Target};
 use serde::Serialize;
-use serde_json::json;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -14,15 +11,11 @@ use uuid::Uuid;
 use crate::UserSummary;
 use crate::names::micros;
 
-/// Java's kind for a new block, read by its identity bridge (it raises `UserBlocked`).
-pub const USER_BLOCKED: &str = "identity.user_blocked";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     UserNotFound,
     /// #1630 (NX-3): missing or merged away, by id.
     ProfileUnavailable,
-    CannotBlockYourself,
     BioTooLong,
 }
 
@@ -32,7 +25,6 @@ impl Refusal {
         match self {
             Self::UserNotFound => Problem::new(404, "USER_NOT_FOUND", "User not found"),
             Self::ProfileUnavailable => unavailable(),
-            Self::CannotBlockYourself => Problem::new(400, "CANNOT_BLOCK_YOURSELF", "You can't block yourself."),
             Self::BioTooLong => Problem::new(400, "BIO_TOO_LONG", "A bio can be up to 500 characters."),
         }
     }
@@ -170,75 +162,6 @@ pub async fn welcome_seen(conn: &mut PgConnection, user: Uuid) -> Result<(), sql
     )
     .execute(&mut *conn)
     .await?;
-    Ok(())
-}
-
-/// Someone I blocked, for Settings › Blocked people (Java's `BlockedPerson`).
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BlockedPerson {
-    pub person: UserSummary,
-    #[serde(with = "platform::instant")]
-    pub blocked_at: OffsetDateTime,
-}
-
-/// The people I blocked, newest first.
-///
-/// # Errors
-/// The database's.
-pub async fn blocks(conn: &mut PgConnection, me: Uuid) -> Result<Vec<BlockedPerson>, sqlx::Error> {
-    let rows = sqlx::query!(
-        "SELECT blocked_id, created_at FROM identity.blocks WHERE blocker_id = $1 ORDER BY created_at DESC",
-        me
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-    let ids: Vec<Uuid> = rows.iter().map(|r| r.blocked_id).collect();
-    let mut people = crate::summaries(&mut *conn, &ids).await?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|r| people.remove(&r.blocked_id).map(|person| BlockedPerson { person, blocked_at: r.created_at }))
-        .collect())
-}
-
-/// Blocks someone; blocking twice changes nothing. A new block tells Java's social module (friends and follows end).
-///
-/// # Errors
-/// `CANNOT_BLOCK_YOURSELF`, `USER_NOT_FOUND`; the database's.
-pub async fn block(conn: &mut PgConnection, me: Uuid, user: Uuid, now: OffsetDateTime) -> Result<(), Error> {
-    if me == user {
-        return Err(Refusal::CannotBlockYourself.into());
-    }
-    let exists = sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM identity.users WHERE id = $1) AS "e!""#, user)
-        .fetch_one(&mut *conn)
-        .await?;
-    if !exists {
-        return Err(Refusal::UserNotFound.into());
-    }
-    let inserted = sqlx::query!(
-        "INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-        me,
-        user,
-        micros(now)
-    )
-    .execute(&mut *conn)
-    .await?
-    .rows_affected();
-    if inserted > 0 {
-        let blocked = json!({ "blockerId": me, "blockedId": user });
-        outbox::append(conn, Target::Java, USER_BLOCKED, &blocked).await?;
-    }
-    Ok(())
-}
-
-/// Lifts my block, if there is one.
-///
-/// # Errors
-/// The database's.
-pub async fn unblock(conn: &mut PgConnection, me: Uuid, user: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query!("DELETE FROM identity.blocks WHERE blocker_id = $1 AND blocked_id = $2", me, user)
-        .execute(&mut *conn)
-        .await?;
     Ok(())
 }
 

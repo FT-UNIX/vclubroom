@@ -124,7 +124,7 @@ async fn hiding_42_logins_renames_whoever_goes_by_theirs_and_tells_them() {
 }
 
 #[tokio::test]
-async fn finding_people_leaves_out_blocks_and_blocking_tells_java() {
+async fn finding_people_leaves_out_blocks() {
     let Some(pool) = platform::testing::database().await else { return };
     let tag = &Uuid::now_v7().simple().to_string()[20..];
     let (ana, rui, eva) = (
@@ -138,29 +138,15 @@ async fn finding_people_leaves_out_blocks_and_blocking_tells_java() {
     assert!(found.iter().any(|u| u.id == rui) && found.iter().any(|u| u.id == eva), "{found:?}");
     assert!(people::search(&mut c, ana, "f", 10).await.unwrap().is_empty(), "under two characters");
 
-    assert!(matches!(
-        people::block(&mut c, ana, ana, now()).await,
-        Err(people::Error::Refused(PeopleRefusal::CannotBlockYourself))
-    ));
-    assert!(matches!(
-        people::block(&mut c, ana, Uuid::now_v7(), now()).await,
-        Err(people::Error::Refused(PeopleRefusal::UserNotFound))
-    ));
-    people::block(&mut c, ana, rui, now()).await.unwrap();
-    people::block(&mut c, ana, rui, now()).await.unwrap(); // twice changes nothing
-    let rows: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM outbox.messages WHERE kind = $1 AND payload->>'blockerId' = $2 AND target = 'java'",
-    )
-    .bind(people::USER_BLOCKED)
-    .bind(ana.to_string())
-    .fetch_one(&mut *c)
-    .await
-    .unwrap();
-    assert_eq!(rows, 1, "Java's social module is told once");
+    // blocks are social's since #1320; planted here as its port writes them
+    sqlx::query("INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, now())")
+        .bind(ana)
+        .bind(rui)
+        .execute(&mut *c)
+        .await
+        .unwrap();
     let found = people::search(&mut c, ana, &format!("fd{tag}"), 10).await.unwrap();
     assert!(!found.iter().any(|u| u.id == rui), "blocked: never found");
-    let mine = people::blocks(&mut c, ana).await.unwrap();
-    assert_eq!(mine.iter().map(|b| b.person.id).collect::<Vec<_>>(), [rui]);
     // #1630 (U-152 A): across a block, either way, a profile shows as to anyone else
     let ana_handle = handle_of(&mut c, ana).await;
     assert!(people::profile_by_login(&mut c, &ana_handle).await.unwrap().is_some());
@@ -173,8 +159,6 @@ async fn finding_people_leaves_out_blocks_and_blocking_tells_java() {
         .await
         .unwrap();
     assert!(people::profile_by_login(&mut c, &rui_handle).await.unwrap().is_some(), "U-152 A: across a block it shows");
-    people::unblock(&mut c, ana, rui).await.unwrap();
-    assert!(people::blocks(&mut c, ana).await.unwrap().is_empty(), "unblocked: nobody listed");
 }
 
 #[tokio::test]

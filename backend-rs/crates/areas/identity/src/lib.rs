@@ -1,5 +1,5 @@
 //! Accounts (ARCHITECTURE.md §1): what every area needs from them (each person as lists show them, and who blocked
-//! whom), and since #597 A people's own profile settings: finding people, profiles, blocks, pictures and Clubroom
+//! whom), and since #597 A people's own profile settings: finding people, profiles, pictures and Clubroom
 //! names. Sign-in, sessions and the rest move here in #597's later slices.
 
 pub mod http;

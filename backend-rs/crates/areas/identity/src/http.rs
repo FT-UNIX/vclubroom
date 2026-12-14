@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::UserSummary;
 use crate::names::{self, MyName};
-use crate::people::{self, BlockedPerson};
+use crate::people;
 use crate::pictures::{self, MyPicture};
 
 impl From<names::Error> for ApiProblem {
@@ -53,9 +53,6 @@ pub fn routes() -> ApiRoutes<AppState> {
         .get("/api/users/{userId}", Scope::ProfileRead, user)
         .put("/api/me/profile", Scope::ProfileWrite, change_profile)
         .post("/api/me/welcome-seen", app, welcome_seen)
-        .get("/api/me/blocks", app, blocks)
-        .put("/api/me/blocks/{userId}", app, block)
-        .delete("/api/me/blocks/{userId}", app, unblock)
         .get("/api/me/picture", app, picture)
         .put("/api/me/picture", app, choose_picture)
         .post("/api/me/picture/upload", app, upload_picture)
@@ -125,35 +122,6 @@ async fn welcome_seen(State(state): State<AppState>, Me(me): Me) -> Result<Statu
     let me = me.0;
     let mut conn = state.pool.acquire().await?;
     people::welcome_seen(&mut conn, me).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn blocks(State(state): State<AppState>, Me(me): Me) -> Result<Json<Vec<BlockedPerson>>, ApiProblem> {
-    let me = me.0;
-    let mut conn = state.pool.acquire().await?;
-    Ok(Json(people::blocks(&mut conn, me).await?))
-}
-
-async fn block(
-    State(state): State<AppState>,
-    Me(me): Me,
-    PathParam(user): PathParam<Uuid>,
-) -> Result<StatusCode, ApiProblem> {
-    let me = me.0;
-    let mut tx = state.pool.begin().await?;
-    people::block(&mut tx, me, user, now()).await?;
-    tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn unblock(
-    State(state): State<AppState>,
-    Me(me): Me,
-    PathParam(user): PathParam<Uuid>,
-) -> Result<StatusCode, ApiProblem> {
-    let me = me.0;
-    let mut conn = state.pool.acquire().await?;
-    people::unblock(&mut conn, me, user).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

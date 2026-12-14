@@ -428,14 +428,11 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/messages/{messageId}", chat_write),
             ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
             ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
-            // #597 A: finding people, profiles, blocks, pictures, Clubroom names, the 42-logins setting (admins)
+            // #597 A: finding people, profiles, pictures, Clubroom names, the 42-logins setting (admins)
             ("GET", "/api/users", profile),
             ("GET", "/api/users/{userId}", profile),
             ("PUT", "/api/me/profile", Access::Scope(Scope::ProfileWrite)),
             ("POST", "/api/me/welcome-seen", session),
-            ("GET", "/api/me/blocks", session),
-            ("PUT", "/api/me/blocks/{userId}", session),
-            ("DELETE", "/api/me/blocks/{userId}", session),
             ("GET", "/api/me/picture", session),
             ("PUT", "/api/me/picture", session),
             ("POST", "/api/me/picture/upload", session),
