@@ -14,6 +14,7 @@ import { ChoiceSelect } from "@/shared/ui/select";
 import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { copyText } from "@/shared/lib/copyText";
+import { personName } from "@/shared/lib/bidi";
 
 /** 1, 7 or 30 days, never "no expiry" (E07-S05; the design lead's check against owner decisions). */
 const EXPIRIES = [
@@ -102,7 +103,7 @@ export function InviteLinksPage() {
                     <span>{link.uses ?? 0}{link.maxUses ? ` of ${link.maxUses}` : ""} {(link.uses ?? 0) === 1 && !link.maxUses ? "use" : "uses"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    By {link.createdBy?.displayName ?? "someone"} · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
+                    By <bdi>{personName(link.createdBy)}</bdi> · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
                   </p>
                 </div>
                 {link.state === "ACTIVE" && (

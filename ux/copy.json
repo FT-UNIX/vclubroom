@@ -17,6 +17,10 @@
    "text": "This account was merged into another one and can't be changed.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "ACCOUNT_NOT_ACTIVE": {
+   "text": "This account isn't active, so it can't be a moderator.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "ADMIN_ACCOUNT": {
    "text": "{name} is an admin, so their password can only be reset by Clubroom's owner.",
    "spec": "failure-copy.md#FC2-3",
@@ -35,12 +39,31 @@
     "name"
    ]
   },
+  "ALREADY_MEMBER": {
+   "text": "You're already in {club}.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "club"
+   ]
+  },
   "ALREADY_OWNER": {
    "text": "You're already an owner of {club}.",
    "spec": "failure-copy.md#FC2-3",
    "vars": [
     "club"
    ]
+  },
+  "ALREADY_REPORTED": {
+   "text": "You've already reported this. Moderators will look at it.",
+   "spec": "failure-copy.md#Server"
+  },
+  "APP_DESCRIPTION_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "APP_HOMEPAGE_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "APP_IS_PUBLIC": {
    "text": "That didn't work. Reload the page and try again.",
@@ -49,6 +72,25 @@
   "APP_LIMIT_REACHED": {
    "text": "You have 10 apps. Delete one to make another.",
    "spec": "failure-copy.md#Java's"
+  },
+  "APP_NAME_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "APP_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
+  "APP_REDIRECT_URIS_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "BIO_TOO_LONG": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "BLOCK_OUTRANKED": {
    "text": "Carol Silva blocked them, so only Carol or someone with a higher role can unblock them.",
@@ -125,6 +167,13 @@
    "text": "You can read this channel but not write in it.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "CLUB_ARCHIVED_BY_ADMIN": {
+   "text": "Clubroom's admins archived {club}, so only they can restore it.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club"
+   ]
+  },
   "CLUB_BLOCKED": {
    "text": "You can't join {club}.",
    "spec": "failure-copy.md#FC2-3",
@@ -146,6 +195,10 @@
   },
   "CLUB_NOT_FOUND": {
    "text": "isn't available",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "CLUB_OWNER_CONTENT": {
+   "text": "Only owners can remove an owner's posts. Report it instead.",
    "spec": "failure-copy.md#FC2-3"
   },
   "CLUB_SUSPENDED": {
@@ -183,6 +236,21 @@
    "text": "isn't available",
    "spec": "failure-copy.md#Java's"
   },
+  "COMMUNITY_POST_EMPTY": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "COMMUNITY_POST_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
+  "COMMUNITY_POST_TOO_LONG": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
   "COMMUNITY_TOO_MANY_IMAGES": {
    "text": "A post can have up to {n} pictures.",
    "spec": "failure-copy.md#FC2-3",
@@ -202,9 +270,20 @@
    "text": "Check the highlighted field.",
    "spec": "failure-copy.md#Java's"
   },
+  "COMMUNITY_TOPIC_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
   "COMMUNITY_TOPIC_NAME": {
    "text": "Check the highlighted field.",
    "spec": "failure-copy.md#Java's"
+  },
+  "COMMUNITY_TOPIC_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
   },
   "CONCURRENT_MODIFICATION": {
    "text": "Someone else changed this while you were editing. Your text is kept; reload to see theirs.",
@@ -311,6 +390,10 @@
     "name"
    ]
   },
+  "FRIEND_REQUEST_NOT_FOUND": {
+   "text": "This friend request isn't there any more.",
+   "spec": "failure-copy.md#Server"
+  },
   "FT_LOGIN_LOCKED": {
    "text": "Your 42 login can't change here. It follows the intra.",
    "spec": "failure-copy.md#Java's"
@@ -397,11 +480,22 @@
    "text": "You can't join this group.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "GROUP_NAME_REQUIRED": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
   "GROUP_NAME_TAKEN": {
    "text": "There's already a group called {group}.",
    "spec": "failure-copy.md#Java's",
    "vars": [
     "group"
+   ]
+  },
+  "GROUP_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
    ]
   },
   "GROUP_NOT_USABLE": {
@@ -410,6 +504,10 @@
   },
   "GROUP_SYNCED": {
    "text": "This group comes from 42, so it can't be edited here.",
+   "spec": "failure-copy.md#FC2-3"
+  },
+  "GUEST_CANNOT_ASK_TO_JOIN": {
+   "text": "Guests can join open clubs, or a club that sends them an invite link.",
    "spec": "failure-copy.md#FC2-3"
   },
   "GUEST_CANNOT_OWN_CLUB": {
@@ -444,6 +542,14 @@
    "text": "End after the start.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "INVALID_FORTY_TWO_LOGIN": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "INVALID_LOGIN": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
   "INVALID_PARENT": {
    "text": "The comment you're answering was deleted.",
    "spec": "failure-copy.md#FC2-3"
@@ -455,6 +561,13 @@
   "INVITATION_EXPIRED": {
    "text": "This invitation has expired.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "INVITATION_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
   },
   "INVITATION_NOT_PENDING": {
    "text": "This invitation was already answered.",
@@ -487,9 +600,24 @@
     "club"
    ]
   },
+  "INVITE_LINK_EXPIRY_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
   "INVITE_LINK_LIMIT_REACHED": {
    "text": "This club has 20 working links. Turn one off to make another.",
    "spec": "failure-copy.md#Java's"
+  },
+  "INVITE_LINK_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
+  "INVITE_LINK_USES_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "INVITE_USES_NOT_ALLOWED": {
    "text": "Your role can make links used up to {25} times.",
@@ -501,6 +629,13 @@
   "JOIN_ALREADY_REQUESTED": {
    "text": "Two-factor login is already on.",
    "spec": "failure-copy.md#Java's"
+  },
+  "JOIN_REQUEST_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
   },
   "JOIN_REQUEST_NOT_PENDING": {
    "text": "Someone already answered this request.",
@@ -541,6 +676,10 @@
    "text": "That Clubroom name is taken.",
    "spec": "failure-copy.md#Java's"
   },
+  "MEDIA_ID_REQUIRED": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
   "MEDIA_KIND_NOT_ALLOWED": {
    "text": "Use a JPG, PNG, WebP or GIF.",
    "spec": "failure-copy.md#FC2-3"
@@ -568,6 +707,10 @@
    "text": "This file can't be used. Try a different one.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "MEDIA_TOO_MANY_PENDING": {
+   "text": "You have too many files waiting to be sent. Send or remove some first, or try again in an hour.",
+   "spec": "failure-copy.md#FC2-3"
+  },
   "MEDIA_TYPE_NOT_ALLOWED": {
    "text": "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
    "spec": "failure-copy.md#FC2-3"
@@ -587,6 +730,14 @@
     "name"
    ]
   },
+  "MEMBER_NOT_FOUND": {
+   "text": "{name} isn't in {club} any more.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "club",
+    "name"
+   ]
+  },
   "MEMBER_WOULD_EQUAL_YOU": {
    "text": "That would give {name} every power you have, so only an owner can do that.",
    "spec": "failure-copy.md#FC2-3",
@@ -601,6 +752,10 @@
   "MERGE_INTO_ADMIN": {
    "text": "Login methods can't move into an admin account. Close the duplicate account instead.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "MERGE_IN_REQUIRED": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "MERGE_OWN_ACCOUNT": {
    "text": "You can't merge an account into your own.",
@@ -664,6 +819,10 @@
     "name"
    ]
   },
+  "NO_SIGN_IN_WAITING": {
+   "text": "Log in again: this login has ended.",
+   "spec": "failure-copy.md#Server"
+  },
   "NO_TEMPORARY_PASSWORD": {
    "text": "Change your password in Settings › Account and security › Change password.",
    "spec": "failure-copy.md#FC2-3"
@@ -680,11 +839,39 @@
     "name"
    ]
   },
+  "OWNER_NOT_FOUND": {
+   "text": "{name} isn't an owner of {club} any more.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "club",
+    "name"
+   ]
+  },
+  "PASSWORD_CHANGE_REQUIRED": {
+   "text": "Choose a new password first: you logged in with a temporary one.",
+   "spec": "failure-copy.md#Server"
+  },
   "PASSWORD_PAUSED": {
    "text": "Too many tries. Wait {N} minutes and try again, or reset your password.",
    "spec": "failure-copy.md#FC2-3",
    "vars": [
     "N"
+   ]
+  },
+  "PASSWORD_TOO_LONG": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "PASSWORD_WRONG": {
+   "text": "That password isn't right.",
+   "spec": "failure-copy.md#Server"
+  },
+  "PERMISSION_DENIED": {
+   "text": "You need the “{permission}” permission in {club} for this.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "club",
+    "permission"
    ]
   },
   "PERMISSION_ESCALATION": {
@@ -702,6 +889,18 @@
   "POST_NOT_FOUND": {
    "text": "This post isn't available.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "PROFILE_ACCENT_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "PROFILE_LINK_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "PROFILE_LINK_LABEL_TOO_LONG": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "PROFILE_TOO_MANY_LINKS": {
    "text": "You can add up to {n} links.",
@@ -748,6 +947,10 @@
     "max"
    ]
   },
+  "REMOVE_POSTS_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
   "REPLY_NOT_FOUND": {
    "text": "That message isn't available.",
    "spec": "failure-copy.md#FC2-3"
@@ -771,6 +974,21 @@
    "text": "That isn't a picture we can attach.",
    "spec": "failure-copy.md#Java's"
   },
+  "REPORT_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
+  "REPORT_REASON_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "RESET_LINK_INVALID": {
+   "text": "This link has expired or was already used. Ask for a new one.",
+   "spec": "failure-copy.md#Server"
+  },
   "RESTORE_METHOD": {
    "text": "Check the highlighted field.",
    "spec": "failure-copy.md#Java's"
@@ -778,6 +996,20 @@
   "REVIVAL": {
    "text": "isn't available",
    "spec": "failure-copy.md#Java's"
+  },
+  "REVIVAL_ALREADY_REQUESTED": {
+   "text": "You already asked to revive {club}. We'll tell you when an admin decides.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "club"
+   ]
+  },
+  "REVIVAL_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
   },
   "ROLE_INCOMPLETE": {
    "text": "Check the highlighted field.",
@@ -801,6 +1033,13 @@
     "role"
    ]
   },
+  "ROLE_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
   "ROLE_WOULD_EQUAL_YOU": {
    "text": "{role} would have every power you have, so only an owner can do that.",
    "spec": "failure-copy.md#FC2-3",
@@ -812,9 +1051,24 @@
    "text": "isn't available",
    "spec": "failure-copy.md#Java's"
   },
+  "ROOM_MESSAGE_EMPTY": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
+  },
+  "ROOM_MESSAGE_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
   "ROOM_MESSAGE_NOT_YOURS": {
    "text": "You can only edit your own posts.",
    "spec": "failure-copy.md#Java's"
+  },
+  "ROOM_MESSAGE_TOO_LONG": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "RSVP_CLOSED": {
    "text": "Answers are closed for this event.",
@@ -862,9 +1116,21 @@
    "text": "Your session ended. Log in again to carry on.",
    "spec": "failure-copy.md#FC2-3"
   },
+  "SESSION_NOT_FOUND": {
+   "text": "That session already ended.",
+   "spec": "failure-copy.md#Server"
+  },
   "SIGN_IN_AGAIN": {
    "text": "Your session ended. Log in again to carry on.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "SIGN_IN_LINK_INVALID": {
+   "text": "This login link has expired or was already used. Ask an admin for a new one.",
+   "spec": "failure-copy.md#Server"
+  },
+  "SLUG_TAKEN": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "SPACE_NAME_TAKEN": {
    "text": "There's already a group called {group}.",
@@ -915,6 +1181,13 @@
     "n"
    ]
   },
+  "TICKET_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
   "TOKEN": {
    "text": "isn't available",
    "spec": "failure-copy.md#Java's"
@@ -926,6 +1199,17 @@
   "TOKEN_LIMIT_REACHED": {
    "text": "You have 10 apps. Delete one to make another.",
    "spec": "failure-copy.md#Java's"
+  },
+  "TOKEN_NOT_FOUND": {
+   "text": "This {thing} isn't available.",
+   "spec": "failure-copy.md#Server",
+   "vars": [
+    "thing"
+   ]
+  },
+  "TOKEN_SCOPES_INVALID": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "TOO_MANY_ATTACHMENTS": {
    "text": "You can attach up to {n} files to one message.",
@@ -947,6 +1231,10 @@
    "vars": [
     "n"
    ]
+  },
+  "TOO_MANY_PUSH_TESTS": {
+   "text": "You can send 3 tests an hour. Try again at {HH:mm}.",
+   "spec": "failure-copy.md#Server"
   },
   "TOO_MANY_TICKETS": {
    "text": "You've already sent 3 requests today. We'll answer them by email.",
@@ -972,9 +1260,17 @@
    "text": "Admins need two-factor login. Turn it on to use Admin.",
    "spec": "failure-copy.md#Java's"
   },
+  "TWO_FACTOR_UNAVAILABLE": {
+   "text": "Two-factor login isn't available on this server yet.",
+   "spec": "failure-copy.md#Server"
+  },
   "USER_NOT_FOUND": {
    "text": "We couldn't find that person.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "USER_REQUIRED": {
+   "text": "Use 1,000 characters or fewer.",
+   "spec": "failure-copy.md#Server"
   },
   "WEAK_PASSWORD": {
    "text": "Pick a longer password, or one that's harder to guess.",
@@ -989,5 +1285,486 @@
    "spec": "failure-copy.md#FC2-3"
   }
  },
- "strings": {}
+ "strings": {
+  "admin.clubSearch.none": {
+   "text": "No clubs match \"{query}\".",
+   "spec": "admin-console.md",
+   "where": [
+    "frontend/src/features/admin/AdminClubsPage.tsx"
+   ],
+   "vars": [
+    "query"
+   ]
+  },
+  "admin.disable.admin": {
+   "text": "They're logged out everywhere, and their admin rights are removed too. If you enable the account again, they come back as a member, and their personal tokens and the apps they allowed work again with a member's access. Their clubs and posts stay.",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ]
+  },
+  "admin.disable.member": {
+   "text": "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and the apps they allowed are paused, and work again if you enable the account. Their clubs and posts stay.",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ]
+  },
+  "admin.disable.title": {
+   "text": "Disable {name}'s account?",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ],
+   "vars": [
+    "name"
+   ]
+  },
+  "admin.enable.body": {
+   "text": "They can log in again, as a member.",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ]
+  },
+  "admin.enable.exAdmin": {
+   "text": "Their admin rights don't come back. Make them an admin again if they should be one.",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ]
+  },
+  "admin.enable.title": {
+   "text": "Enable {name}'s account?",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ],
+   "vars": [
+    "name"
+   ]
+  },
+  "admin.makeAdmin.after": {
+   "text": "{name} will be logged out everywhere and asked to turn on two-factor login.",
+   "spec": "admin-first-day.md#AF-1",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ],
+   "vars": [
+    "name"
+   ]
+  },
+  "admin.makeAdmin.body": {
+   "text": "Admins can see and change everything in Admin. Everything they do is logged with their name.",
+   "spec": "admin-first-day.md#AF-1",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ]
+  },
+  "admin.makeAdmin.title": {
+   "text": "Make {name} an admin?",
+   "spec": "admin-first-day.md#AF-1",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ],
+   "vars": [
+    "name"
+   ]
+  },
+  "admin.notice.disabled": {
+   "text": "{actor} disabled {name}'s account",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "actor",
+    "name"
+   ]
+  },
+  "admin.notice.loginLinkLate": {
+   "text": "The login link for {name} couldn't be delivered in time. Send a new one.",
+   "spec": "admin-console.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "name"
+   ]
+  },
+  "admin.notice.made": {
+   "text": "{actor} made {name} an admin",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "actor",
+    "name"
+   ]
+  },
+  "admin.notice.removed": {
+   "text": "{actor} removed {name}'s admin rights",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "actor",
+    "name"
+   ]
+  },
+  "admin.removeAdmin.body": {
+   "text": "They're logged out everywhere. They'll still be a member of Clubroom. Other admins are told.",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ]
+  },
+  "admin.removeAdmin.title": {
+   "text": "Remove {name}'s admin rights?",
+   "spec": "admin-first-day.md#AF-10",
+   "where": [
+    "frontend/src/features/admin/UsersPage.tsx"
+   ],
+   "vars": [
+    "name"
+   ]
+  },
+  "admin.reopenRequest.body": {
+   "text": "It goes back to Waiting for review, and {name} is told.",
+   "spec": "admin-console.md",
+   "where": [
+    "frontend/src/features/admin/AdminClubsPage.tsx"
+   ],
+   "vars": [
+    "name"
+   ]
+  },
+  "admin.reopenRequest.title": {
+   "text": "Reopen the request for {club}?",
+   "spec": "admin-console.md",
+   "where": [
+    "frontend/src/features/admin/AdminClubsPage.tsx"
+   ],
+   "vars": [
+    "club"
+   ]
+  },
+  "club.unavailable": {
+   "text": "This club isn't available.",
+   "spec": "audit/2026-12-14-a11y-phone-musts.md#AP-1",
+   "where": [
+    "frontend/src/features/clubs/ClubLayout.tsx"
+   ]
+  },
+  "consent.duration": {
+   "text": "It keeps this access until you remove it, even when you're not using it. Remove it any time in Settings › Connected apps.",
+   "spec": "developer-experience.md#DE-10",
+   "where": [
+    "frontend/src/features/developer/**"
+   ]
+  },
+  "consent.scope.clubsWrite": {
+   "text": "Clubs: act in your clubs as you: join and leave clubs, accept ownership invitations, change spaces, members, roles and invitations where you're allowed, and file and decide reports.",
+   "spec": "developer-experience.md#DE-10",
+   "where": [
+    "frontend/src/features/developer/**"
+   ]
+  },
+  "consent.scope.notificationsRead": {
+   "text": "Notifications: see your notifications and their settings, except Admin and Messages notifications.",
+   "spec": "developer-experience.md#DE-10",
+   "where": [
+    "frontend/src/features/developer/**"
+   ]
+  },
+  "consent.scope.profileRead": {
+   "text": "Profile: see your profile and other people's profiles.",
+   "spec": "developer-experience.md#DE-10",
+   "where": [
+    "frontend/src/features/developer/**"
+   ]
+  },
+  "consent.unknownScope.line": {
+   "text": "Unknown access: {scope}",
+   "spec": "developer-experience.md#DE-10",
+   "where": [
+    "frontend/src/features/developer/**"
+   ],
+   "vars": [
+    "scope"
+   ]
+  },
+  "consent.unknownScope.reason": {
+   "text": "This app asks for access Clubroom doesn't know, so you can't allow it. Tell the app's developer.",
+   "spec": "developer-experience.md#DE-10",
+   "where": [
+    "frontend/src/features/developer/**"
+   ]
+  },
+  "event.calendarCaveat": {
+   "text": "People who subscribed with their calendar link see the change within a few hours.",
+   "spec": "event-day.md",
+   "where": [
+    "frontend/src/features/calendar/**"
+   ]
+  },
+  "event.calendarCaveatWithAdd": {
+   "text": "People who subscribed with their calendar link see the change within a few hours. Those who added {event} to their calendar once keep the old place until they add it again.",
+   "spec": "event-day.md",
+   "where": [
+    "frontend/src/features/calendar/**"
+   ],
+   "vars": [
+    "event"
+   ]
+  },
+  "event.hostHint": {
+   "text": "Need to tell people something? Post in # Lounge so people coming see it.",
+   "spec": "event-day.md",
+   "where": [
+    "frontend/src/features/calendar/**"
+   ]
+  },
+  "leave.countsFailed": {
+   "text": "Your upcoming RSVPs are removed. Your messages, posts and badges stay.",
+   "spec": "leaving-a-club.md",
+   "where": [
+    "frontend/src/features/membership/LeaveDialog.tsx"
+   ]
+  },
+  "leave.goalsMany": {
+   "text": "Your progress on {n} goals is removed. Badges you earned stay.",
+   "spec": "leaving-a-club.md",
+   "where": [
+    "frontend/src/features/membership/LeaveDialog.tsx"
+   ],
+   "vars": [
+    "n"
+   ]
+  },
+  "leave.goalsOne": {
+   "text": "Your progress on {goal} is removed. Badges you earned stay.",
+   "spec": "leaving-a-club.md",
+   "where": [
+    "frontend/src/features/membership/LeaveDialog.tsx"
+   ],
+   "vars": [
+    "goal"
+   ]
+  },
+  "leave.hostNoOwner": {
+   "text": "You host {event} ({date}). {club} has no active owner to take it over, so it keeps you as host. Edit it or cancel it first if it shouldn't go ahead.",
+   "spec": "leaving-a-club.md",
+   "where": [
+    "frontend/src/features/membership/LeaveDialog.tsx"
+   ],
+   "vars": [
+    "club",
+    "date",
+    "event"
+   ]
+  },
+  "login.afterCut": {
+   "text": "We've updated Clubroom. Log in again to carry on.",
+   "spec": "announce-1-5.md#AN-1",
+   "where": [
+    "frontend/src/features/auth/**"
+   ]
+  },
+  "notice.communityModAppointed.body": {
+   "text": "You can remove posts and handle reports in Community.",
+   "spec": "app-gaps.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ]
+  },
+  "notice.communityModAppointed.title": {
+   "text": "You're now a Community moderator",
+   "spec": "app-gaps.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ]
+  },
+  "notice.communityModDismissed.body": {
+   "text": "You can still post and report as before.",
+   "spec": "app-gaps.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ]
+  },
+  "notice.communityModDismissed.title": {
+   "text": "You're no longer a Community moderator",
+   "spec": "app-gaps.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ]
+  },
+  "notice.reportDismissed.body": {
+   "text": "About {thing} in {place}. We didn't find a rule broken. If it still bothers you, you can block the person from their profile.",
+   "spec": "app-gaps.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "place",
+    "thing"
+   ]
+  },
+  "notice.reportDismissed.title": {
+   "text": "We looked at your report",
+   "spec": "app-gaps.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ]
+  },
+  "notice.requestReopened.title": {
+   "text": "Your request for {club} is open again",
+   "spec": "admin-console.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "club"
+   ]
+  },
+  "notice.revivalTurnedDown.title": {
+   "text": "Your request to revive {club} was turned down",
+   "spec": "app-gaps.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "club"
+   ]
+  },
+  "ownership.lastOwner": {
+   "text": "You're the only owner. Make someone else an owner first, or archive the club.",
+   "spec": "failure-copy.md#LAST_OWNER",
+   "where": [
+    "frontend/src/features/membership/OwnershipPanel.tsx"
+   ]
+  },
+  "ownership.leaveLastOwner": {
+   "text": "You're the only owner of {club}. Make someone else an owner first in Settings › Ownership, or archive it.",
+   "spec": "club-management.md#CM2-3",
+   "where": [
+    "frontend/src/features/membership/LeaveDialog.tsx"
+   ],
+   "vars": [
+    "club"
+   ]
+  },
+  "ownership.steppedDownToast": {
+   "text": "You're no longer an owner of {club}.",
+   "spec": "club-management.md#CM2-3",
+   "where": [
+    "frontend/src/features/membership/OwnershipPanel.tsx"
+   ],
+   "vars": [
+    "club"
+   ]
+  },
+  "ownership.withdrawnToast": {
+   "text": "Invitation withdrawn.",
+   "spec": "club-management.md#CM2-3",
+   "where": [
+    "frontend/src/features/membership/OwnershipPanel.tsx"
+   ]
+  },
+  "permission.moderate.description": {
+   "text": "Remove and pin posts, comments and chat messages in channels you can read, and handle the club's reports.",
+   "spec": "club-management.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/membership/application/PermissionCatalog.java",
+    "backend-rs/crates/areas/clubs/src/**"
+   ]
+  },
+  "post.unavailable": {
+   "text": "You can't see this post.",
+   "spec": "audit/2026-12-14-notification-musts.md#NM-1",
+   "where": [
+    "frontend/src/features/forum/PostRedirectPage.tsx"
+   ]
+  },
+  "post.unavailableBody": {
+   "text": "It's in a space you can't read.",
+   "spec": "audit/2026-12-14-notification-musts.md#NM-1",
+   "where": [
+    "frontend/src/features/forum/PostRedirectPage.tsx"
+   ]
+  },
+  "push.joinRequest": {
+   "text": "{name} asked to join {club}",
+   "spec": "push.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "club",
+    "name"
+   ]
+  },
+  "push.removedPost": {
+   "text": "A moderator removed your Community post in {topic}",
+   "spec": "push.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ],
+   "vars": [
+    "topic"
+   ]
+  },
+  "push.supportReply": {
+   "text": "The team replied to your request",
+   "spec": "push.md",
+   "where": [
+    "backend/src/main/java/pt/vclubroom/notification/**",
+    "backend-rs/crates/areas/notify/src/**"
+   ]
+  },
+  "settings.fortyTwoUnlinked": {
+   "text": "42 is unlinked. Your other browsers are logged out.",
+   "spec": "app-gaps.md",
+   "where": [
+    "frontend/src/features/auth/SignInMethodsCard.tsx"
+   ]
+  },
+  "settings.passwordRemoved": {
+   "text": "Your password is removed. Your other browsers are logged out.",
+   "spec": "app-gaps.md",
+   "where": [
+    "frontend/src/features/auth/SignInMethodsCard.tsx"
+   ]
+  },
+  "settings.quietHours": {
+   "text": "Push and sounds stop. Everything still waits in Clubroom.",
+   "spec": "push.md",
+   "where": [
+    "frontend/src/features/notifications/**"
+   ]
+  },
+  "support.securityFixLinked": {
+   "text": "The team is working on a fix.",
+   "spec": "issues-board.md",
+   "where": [
+    "frontend/src/features/support/**"
+   ]
+  }
+ }
 }

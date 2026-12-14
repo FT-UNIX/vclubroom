@@ -377,7 +377,13 @@ pub async fn queue(
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (notification, recipient) in rows {
         let hide = hidden.contains(recipient);
-        let body = if hide { hidden_body(draft) } else { draft.body.as_deref().map(first_chars) };
+        let body = if crate::hidden::never_body(draft.kind) {
+            None
+        } else if hide {
+            hidden_body(draft)
+        } else {
+            draft.body.as_deref().map(first_chars)
+        };
         let title = match &neutral_title {
             Some(neutral) if hide => neutral.as_str(),
             _ => draft.title.as_str(),

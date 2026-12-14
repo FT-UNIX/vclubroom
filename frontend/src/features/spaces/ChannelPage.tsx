@@ -17,6 +17,7 @@ import { cn } from "@/shared/lib/utils";
 import { ApiError } from "@/shared/api/errors";
 import { PublicSpaceNote } from "./PublicSpaceNote";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * /c/:slug/s/:spaceSlug/:channelSlug: finds the channel in the club's spaces, then shows the forum or the chat.
@@ -56,7 +57,7 @@ export function ChannelPage() {
   if (!listed && notice.data) {
     return (
       <EmptyState icon={ArchiveIcon} title="This channel was archived"
-                  description={`${notice.data.name} in ${notice.data.spaceName}${club.name ? `, ${club.name}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
+                  description={`${isolate(notice.data.name)} in ${notice.data.spaceName}${club.name ? `, ${isolate(club.name)}` : ""}, was archived${notice.data.archivedAt ? ` on ${formatDate(notice.data.archivedAt)}` : ""}. Its messages are kept, but only the club's owners can open it.`}
                   action={club.slug && <Link to={`/c/${club.slug}`} className={buttonVariants({ variant: "outline" })}>Open the club</Link>} />
     );
   }
@@ -69,7 +70,7 @@ export function ChannelPage() {
       {/* PW-69 (#1074): in a chat on a phone (or a short screen), the back link, the name and the space are one 48 px row */}
       <header className={cn("flex items-center gap-2", channel.type === "CHAT" ? "min-h-12 shrink-0" : "flex-wrap border-b pb-3")}>
         {channel.type === "CHAT" && club.slug && (
-          <Link to={`/c/${club.slug}/channels`} aria-label={`${club.name ?? "The club"} · Channels`}
+          <Link to={`/c/${club.slug}/channels`} aria-label={`${isolate(club.name ?? "The club")} · Channels`}
                 className={cn("-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", !short && "md:hidden")}>
             <ChevronLeftIcon aria-hidden="true" className="size-5" />
           </Link>

@@ -47,7 +47,7 @@ describe("ChatView (E58-S01)", () => {
     const list = screen.getByRole("list", { name: "Messages" });
     const rows = messageRows(list);
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]!).getByRole("link", { name: "Profile of Dave Costa" })).toBeTruthy();
+    expect(within(rows[0]!).getByRole("link", { name: "Dave Costa" })).toBeTruthy();
     expect(within(rows[0]!).getByText("22:10").getAttribute("title")).toBe("8 Dec 2026, 22:10");
     expect(within(rows[1]!).queryByRole("link")).toBeNull();
     expect(rows[1]!.textContent).toContain("Dave Costa, 22:11");                 // sr-only author, compact time
@@ -64,7 +64,7 @@ describe("ChatView (E58-S01)", () => {
 
   it("calls my own messages You", () => {
     render(<TestRouter><ul><MessageRow author={dave} createdAt={items[0]!.at} first mine>hi</MessageRow></ul></TestRouter>);
-    expect(screen.getByRole("link", { name: "Profile of Dave Costa" }).textContent).toBe("You");
+    expect(screen.getByRole("link", { name: "You" }).getAttribute("href")).toBe("/u/dave");
   });
 
 describe("a message that wasn't sent (PT-12)", () => {

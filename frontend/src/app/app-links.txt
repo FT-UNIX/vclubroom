@@ -30,6 +30,7 @@
 /admin/approvals
 /admin/revivals
 /admin/reports
+/admin/audit
 /admin/people/:id
 /admin/settings
 /settings/profile

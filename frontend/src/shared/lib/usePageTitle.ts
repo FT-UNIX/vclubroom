@@ -1,4 +1,5 @@
 import { useEffect, useId } from "react";
+import { isolate } from "./bidi";
 
 export const SITE_NAME = "Clubroom";
 
@@ -25,7 +26,8 @@ function show() {
 export function usePageTitle(...args: (string | null | undefined | { fallback: boolean })[]) {
   const last = args[args.length - 1];
   const fallback = typeof last === "object" && last !== null && last.fallback;
-  const parts = args.filter((part): part is string => typeof part === "string" && !!part);
+  // PT-8 (#1233): a club's or person's name can't drag " · Clubroom" around (a right-to-left name is wrapped in FSI … PDI)
+  const parts = args.filter((part): part is string => typeof part === "string" && !!part).map((part) => isolate(part));
   const title = [...parts, SITE_NAME].join(" · ");
   const id = useId();
   useEffect(() => {

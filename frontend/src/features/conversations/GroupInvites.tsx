@@ -3,6 +3,7 @@ import { useNavigate } from "@/shared/navigation";
 import { Button } from "@/shared/ui/button";
 import { toastError } from "@/shared/ui/toastError";
 import { type ConversationInvite, useAnswerInvite, useConversationInvites } from "./api";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * PF-2 (#1203): a group someone left invites them instead of adding them: "Ana invited you to Study 02." (F357-6)
@@ -19,7 +20,7 @@ export function GroupInvites() {
   const reply = (invite: ConversationInvite, join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => {
       if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`);
-      else toast(`You said no thanks to ${invite.title || "the group"}.`);                       // F357-7
+      else toast(`You said no thanks to ${isolate(invite.title || "the group")}.`);                       // F357-7
     },
     onError: (error) => toastError(error, "answer the invitation", { known: {
       GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",
@@ -58,7 +59,7 @@ export function GroupInviteActions({ link }: { link: string }) {
   const reply = (join: boolean) => !answer.isPending && answer.mutate({ inviteId: invite.id ?? "", join }, {
     onSuccess: (group) => {
       if (join) void navigate(`/messages/${group?.id ?? invite.conversationId}`);
-      else toast(`You said no thanks to ${invite.title || "the group"}.`);                       // F357-7
+      else toast(`You said no thanks to ${isolate(invite.title || "the group")}.`);                       // F357-7
     },
     onError: (error) => toastError(error, "answer the invitation", { known: {
       GROUP_JOIN_NOT_ALLOWED: "You can't join this group.",

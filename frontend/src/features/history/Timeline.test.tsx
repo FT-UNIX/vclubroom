@@ -61,4 +61,16 @@ describe("Timeline", () => {
       "Something changed",                                                   // TL-1: never the raw type
     ]);
   });
+
+  it("keeps each name whole: a right-to-left actor and a deleted person read in the sentence's order (PT-8, PD-1)", async () => {
+    const rtl = { id: "u9", login: "m", displayName: "محمد علي" };
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [
+      { id: "9", era: 1, type: "OWNER_ADDED", actor: rtl, subject: null, data: { reason: "INVITATION" }, occurredAt: at },
+    ], nextCursor: null } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><Timeline clubId="c1" /></QueryClientProvider>);
+    const line = (await screen.findByText(/became an owner, invited by/)).closest("p, li, div") as HTMLElement;
+    const names = [...line.querySelectorAll("bdi")].map((b) => b.textContent);
+    expect(names).toEqual(["Deleted account", "\u2068محمد علي\u2069"]);
+    expect(line.textContent).toContain("Deleted account became an owner, invited by \u2068محمد علي\u2069");
+  });
 });

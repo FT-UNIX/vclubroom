@@ -11,6 +11,7 @@ import { sendChatTyping } from "./typing";
 import { useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { useBlockedIds } from "@/features/profiles";
+import { isolate } from "@/shared/lib/bidi";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -93,7 +94,7 @@ export function ChatRoom({ channel, readFrom }: {
                 failed={isError && !data ? { retry: refetch, retrying: isRefetching } : undefined}
                 onSeen={viewingHistory ? undefined : onSeen}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
-                announceWhere={!viewingHistory && (channel.name ? `in the ${channel.name} channel` : "in this channel")}
+                announceWhere={!viewingHistory && (channel.name ? `in the ${isolate(channel.name)} channel` : "in this channel")}
                 header={viewingHistory && (
                   <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="flex items-center gap-2"><HistoryIcon className="size-4" aria-hidden="true" /> Era {era}: read-only history.</span>
