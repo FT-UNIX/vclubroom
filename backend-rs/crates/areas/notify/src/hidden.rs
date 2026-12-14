@@ -197,6 +197,8 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::ClubApproved
         | Type::ClubRejected
         | Type::ClubArchived
+        | Type::ClubRestored // #1206: Clubroom's own words about the club
+        | Type::ClubArchivedClosed
         | Type::ClubRevivalRequested
         | Type::ClubRevived
         | Type::JoinRequestReceived
@@ -210,6 +212,7 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::AccessTokenExpiring
         | Type::TwoFactorReset
         | Type::SignInMethodChanged
+        | Type::SignInPaused // #1165: Clubroom's own words
         | Type::PasswordResetLink
         | Type::SignInLink
         | Type::AccessRestored

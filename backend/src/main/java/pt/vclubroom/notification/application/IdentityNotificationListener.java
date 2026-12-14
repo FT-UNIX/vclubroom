@@ -43,6 +43,19 @@ class IdentityNotificationListener {
         this.zoneNote = "Europe/Lisbon".equals(zone.getId()) ? " (Lisbon time)" : " (" + zone.getId() + " time)";
     }
 
+    /** #1165 (AW-3): once per pause, in the design lead's words; never the address or place the tries came from. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.LoginPaused e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_PAUSED, "Someone tried to log in to your account",
+            "There were 10 wrong passwords for your account on " + when.format(e.at()) + zoneNote + ", so we paused "
+                + "password logins for 15 minutes. If this was you, wait or reset your password. "
+                + (e.twoFactorOn() ? "Two-factor login is on, so a password alone isn't enough."
+                    : "If it wasn't, your account is still safe; turning on two-factor login in Settings › Account and security makes it safer."),
+            AppLinks.securitySettings(), Map.of(), "SIGN_IN_PAUSED:" + e.userId() + ":"   // once a club day (the code review)
+                + e.at().atZone(java.time.ZoneId.of("Europe/Lisbon")).minusHours(4).toLocalDate()),
+            java.util.Set.of(e.userId()));
+    }
+
     /** Q396-5: "13 Dec at 14:05 (Lisbon time)". */
     private final String zoneNote;
 
@@ -58,9 +71,9 @@ class IdentityNotificationListener {
     @ApplicationModuleListener
     void on(TwoFactorReset e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.TWO_FACTOR_RESET,
-            "Two-factor sign-in was turned off on your account",
-            "An administrator reset it on " + day.format(e.at()) + ", after a request about a lost phone. "
-                + "If this wasn't you, change your password and tell us. Turn it on again in Settings › Two-factor sign-in.",
+            "Two-factor login was turned off on your account",                 // #1607 (IP-2)
+            "A Clubroom admin reset it on " + day.format(e.at()) + ", after a request about a lost phone. "
+                + "If this wasn't you, change your password and tell us. Turn it on again in Settings › Account and security.",
             AppLinks.securitySettings(), Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
@@ -72,7 +85,9 @@ class IdentityNotificationListener {
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.AccessRemoved e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_REMOVED, "We removed your tokens and app access",
-            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()), AppLinks.tokenSettings(),
+            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()),
+            e.tokens() > 0 ? AppLinks.tokenSettings()                          // #1607 (IP-1): the first part that went
+                : !e.apps().isEmpty() ? AppLinks.connectedAppsSettings() : AppLinks.calendarSettings(),
             Map.of("cause", e.cause(), "calendarLinkRemoved", e.calendarLinkRemoved()),
             "ACCESS_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
     }
@@ -227,7 +242,7 @@ class IdentityNotificationListener {
         String undo = switch (e.action()) {
             case "TOKEN_CREATED" -> "delete the token “" + e.name() + "” in Settings › Developer › Tokens, then log out other devices and change ";
             case "CALENDAR_FEED_RESET" -> "reset your calendar link in Settings › Calendar, then log out other devices and change ";
-            default -> "go to Settings › Security, log out other devices, then change ";
+            default -> "go to Settings › Account and security, log out other devices, then change ";
         };
         String link = switch (e.action()) {
             case "TOKEN_CREATED" -> AppLinks.tokenSettings();                  // Your tokens

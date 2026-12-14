@@ -4,9 +4,9 @@ import { loadPage } from "@/shared/lib/loadPage";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/shared/ui/card";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
-import { answerConsent, useConsentRequest } from "./api";
+import { answerConsent, CONSENT_EXPIRED, useConsentRequest } from "./api";
 import { ConsentLine, consentLine, NO_DIRECT_MESSAGES } from "./scopes";
-import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
+import { ApiError, ConfirmCancelled, failureText } from "@/shared/api/errors";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -66,7 +66,9 @@ export function ConsentPage() {
     try {
       loadPage(await answerConsent(clientId, state, chosen));
     } catch (error) {
-      if (!(error instanceof ConfirmCancelled)) setFailure((error as Error).message);   // #1188-1: cancelled, nothing to say
+      // #1188-1: cancelled, nothing to say; RE-1 (#1586): never the error's own text
+      if (!(error instanceof ConfirmCancelled)) setFailure(failureText(error, { action: "answer this app",
+        known: { [CONSENT_EXPIRED]: "This request has expired: go back to the app and log in again." } }).text);
       setBusy(false);
     }
   }
@@ -97,8 +99,8 @@ export function ConsentPage() {
           {me && (
             <p className="text-xs text-muted-foreground">
               Logged in as @{me.login} ·{" "}
-              <button type="button" className="text-link underline underline-offset-4" disabled={busy}
-                      onClick={() => void logout().catch(() => undefined).then(() => setLoggedOut(true))}>Not you?</button>
+              <button type="button" className="text-link underline underline-offset-4" aria-disabled={busy || undefined}
+                      onClick={() => { if (!busy) void logout().catch(() => undefined).then(() => setLoggedOut(true)); }}>Not you?</button>
             </p>
           )}
         </CardHeader>
@@ -132,7 +134,8 @@ export function ConsentPage() {
           {failure && <p role="alert" className="text-destructive-ink">{failure}</p>}
         </CardContent>
         <CardFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-          <Button variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => void answer([])}>Cancel</Button>
+          <Button variant="ghost" className="w-full sm:w-auto" aria-disabled={busy || undefined}
+                  onClick={() => { if (!busy) void answer([]); }}>Cancel</Button>   {/* PT-30: stays focusable while busy */}
           {/* F1026-1 (FC2-5): Allow stays pressable; nothing to allow says so at the list, and working reads Allowing… */}
           <Button className="w-full sm:w-auto" aria-disabled={busy || unknown.length > 0 || undefined}
                   aria-describedby={unknown.length > 0 ? "consent-unknown" : undefined}

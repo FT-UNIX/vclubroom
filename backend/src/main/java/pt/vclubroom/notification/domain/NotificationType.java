@@ -8,6 +8,8 @@ public enum NotificationType {
     CLUB_ARCHIVED(true, true),
     CLUB_REVIVAL_REQUESTED(true, false),
     CLUB_REVIVED(true, true),
+    CLUB_RESTORED(true, true),                  // #1206 (CM2-7): an archived club you're in is open again
+    CLUB_ARCHIVED_CLOSED(true, true),           // #1206 (R6D-7): an archival closed your join request or co-owner invitation
     JOIN_REQUEST_RECEIVED(true, false),
     JOIN_REQUEST_DECIDED(true, true),
     OWNERSHIP_INVITATION_RECEIVED(true, true),
@@ -25,6 +27,7 @@ public enum NotificationType {
     SUPPORT_TICKET_CLOSED(true, true),
     ACCESS_TOKEN_EXPIRING(true, true),          // E20: a personal access token expires within a week
     TWO_FACTOR_RESET(true, true),               // E23: an administrator reset your second factor (not in the form)
+    SIGN_IN_PAUSED(true, true),                 // #1165 (AW-3): ten wrong passwords paused password logins
     SIGN_IN_METHOD_CHANGED(true, true),         // E37-S01: 42 linked or unlinked, a password set, changed or removed
     PASSWORD_RESET_LINK(false, true),           // E37-S03: the "Forgot password?" link, by email only
     SIGN_IN_LINK(false, true),                  // E37-S06: an admin's one-time sign-in link, by email only
@@ -71,7 +74,8 @@ public enum NotificationType {
     public Group group() {
         return switch (this) {
             case NEW_POST, NEW_COMMENT, NEW_REPLY, JOIN_REQUEST_RECEIVED, JOIN_REQUEST_DECIDED, OWNERSHIP_INVITATION_RECEIVED,
-                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED, CLUB_MEMBERSHIP_REMOVED -> Group.CLUBS;
+                 OWNERSHIP_CHANGED, CLUB_APPROVED, CLUB_REJECTED, CLUB_ARCHIVED, CLUB_REVIVED, CLUB_MEMBERSHIP_REMOVED, CLUB_RESTORED,
+                 CLUB_ARCHIVED_CLOSED -> Group.CLUBS;
             case EVENT_SCHEDULED, EVENT_UPDATED, EVENT_CANCELLED, EVENT_REMINDER, EVENT_HOST_CHANGED -> Group.EVENTS;
             case NEW_DIRECT_MESSAGE, DIRECT_MESSAGE_MENTION, GROUP_INVITED, GROUP_REMOVED -> Group.MESSAGES;
             case GOAL_DUE_SOON -> Group.GOALS;
@@ -87,7 +91,7 @@ public enum NotificationType {
      * Always sent in-app and by email: not in the form, and no switch or stored choice turns it off. Security alerts,
      * an ownership offer, and SM-6's admin actions on your account (#1328).
      */
-    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
+    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == SIGN_IN_PAUSED || this == PASSWORD_RESET_LINK
         || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCESS_REMOVED || this == ACCOUNT_MERGED || this == CLUB_MEMBERSHIP_REMOVED
         || this == OWNERSHIP_INVITATION_RECEIVED || this == PROFILE_PICTURE_REMOVED || this == FT_LOGIN_HIDDEN_BY_ADMIN
         || this == FT_LOGIN_SHOWN_BY_ADMIN || this == CLUBROOM_NAME_ASSIGNED || admin(); }

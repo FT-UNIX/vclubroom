@@ -1,6 +1,7 @@
 import { useMyInvitations, OwnershipInvitations } from "@/features/membership";
 import { BusyHomeCard, useBusyForDays } from "@/features/presence";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { UpdatedHomeCard, useUpdateCardDue } from "./UpdatedHomeCard";
 
 /**
  * LY-8 (#1208): the cards above Home's content, in this order, at most two:
@@ -25,18 +26,20 @@ export function pickHomeCards(applies: Partial<Record<HomeCard, boolean>>): Home
 }
 
 /**
- * Home's cards, picked by LY-8. Clubroom has been updated (AN-3), Getting started (FD-4, #1195), While you were
- * away (FC-7) and quiet clubs (QS-2's card) aren't built yet: they join HOME_CARD_ORDER's list here when they are.
+ * Home's cards, picked by LY-8. Getting started (FD-4, #1195), While you were away (FC-7) and quiet clubs (QS-2's
+ * card) aren't built yet: they join HOME_CARD_ORDER's list here when they are.
  */
 export function HomeCards() {
   const { data: invitations, isError, refetch, isRefetching } = useMyInvitations();
   const busy = useBusyForDays();
-  const shown = pickHomeCards({ waiting: (invitations?.length ?? 0) > 0 || (isError && !invitations), busy });
+  const updated = useUpdateCardDue();
+  const shown = pickHomeCards({ waiting: (invitations?.length ?? 0) > 0 || (isError && !invitations), updated, busy });
   if (shown.length === 0) return null;
   return (
     <div className="flex flex-col gap-3">
       {shown.map((card) => card === "waiting"
         ? (isError && !invitations ? <ErrorState key={card} compact what="your invitations" onRetry={() => void refetch()} retrying={isRefetching} /> : <OwnershipInvitations key={card} />)
+        : card === "updated" ? <UpdatedHomeCard key={card} />
         : card === "busy" ? <BusyHomeCard key={card} /> : null)}
     </div>
   );

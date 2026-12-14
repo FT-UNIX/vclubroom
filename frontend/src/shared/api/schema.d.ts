@@ -132,6 +132,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings/forty-two-logins/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How many people a switch to `mode` would email, before Save (#1178). Admin only. */
+        get: {
+            parameters: {
+                query: {
+                    mode: "SHOWN" | "HIDDEN";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": {
+                            /** Format: int32 */
+                            emails: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings/forty-two-logins": {
         parameters: {
             query?: never;
@@ -259,6 +300,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["welcomeSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/update-card/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissUpdateCard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4665,6 +4722,8 @@ export interface components {
         PasswordChange: {
             currentPassword?: string;
             newPassword?: string;
+            /** @description #1188 SD-1 (hand-written until the backend's snapshot): on a first password, also log out other devices (absent means yes) */
+            logOutOtherDevices?: boolean;
         };
         ArchivedChannelNotice: {
             name?: string;
@@ -5012,6 +5071,8 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+            /** @description #1603 (hand-written until the backend's snapshot): "Clubroom setup" for the nil actor; null for people, looked up as before */
+            actorLabel?: string | null;
         };
         AuditPage: {
             items?: components["schemas"]["AuditEntry"][];
@@ -5791,6 +5852,13 @@ export interface components {
             provider?: string;
             admin?: boolean;
             twoFactorSetupRequired?: boolean;
+            /** @description #1236 RD-5 (hand-written until the backend's snapshot): an account from before the 1.5.0 cut that hasn't dismissed AN-3's card */
+            updateCardDue?: boolean;
+            /**
+             * Format: date-time
+             * @description AN-1 (#1236; hand-written until the backend's snapshot): when this carried-over login ends (U-219 A), else absent
+             */
+            sessionEndsAt?: string | null;
         };
         LoginRequest: {
             username: string;
@@ -7235,6 +7303,25 @@ export interface operations {
         };
     };
     welcomeSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    /** #1236 RD-5 (hand-written until the backend's snapshot): AN-3's Dismiss; 204, also when already dismissed */
+    dismissUpdateCard: {
         parameters: {
             query?: never;
             header?: never;

@@ -16,6 +16,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
 import { showServerErrors } from "@/shared/api/formErrors";
+import { ApiError } from "@/shared/api/errors";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -28,6 +29,9 @@ const AUDIENCE: Record<string, string> = {
  * Schedule an event (no event given) or edit one (08-frontend §9.3). The space decides the audience and stays
  * fixed once the event exists; times are entered in Lisbon time, like every date in the app.
  */
+/** GC-1 (#1197): copy.json event.calendarCaveat; the two-sentence form waits for single-event Add to calendar (#782). */
+const CALENDAR_CAVEAT = "People who subscribed with their calendar link see the change within a few hours.";
+
 export function EventDialog({ clubId, event, open, onOpenChange }: {
   clubId: string;
   event?: ClubEvent;
@@ -47,7 +51,8 @@ export function EventDialog({ clubId, event, open, onOpenChange }: {
 function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEvent; onDone: () => void }) {
   const navigate = useNavigate();
   // load-state: picker options in a form
-  const { data: spaces = [] } = useClubSpaces(clubId);
+  const spacesQuery = useClubSpaces(clubId);
+  const { data: spaces = [] } = spacesQuery;
   const openSpaces = spaces.filter((space) => !space.archived);
   const schedule = useScheduleEvent(clubId);
   const edit = useEditEvent(event?.id ?? "");
@@ -64,6 +69,11 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
   useEffect(() => {                                       // the spaces may arrive after the dialog opened
     if (!event && firstSpaceId && !form.getValues("spaceId")) form.setValue("spaceId", firstSpaceId);
   }, [event, firstSpaceId, form]);
+
+  // EV-1: what changed against the saved event
+  const original = event ? eventToForm(event) : undefined;
+  const timeChanged = !!original && (form.watch("startsAt") !== original.startsAt || form.watch("endsAt") !== original.endsAt);
+  const placeChanged = !!original && (form.watch("location") ?? "").trim() !== (original.location ?? "").trim();
 
   const submit = form.handleSubmit(async (values) => {
     try {
@@ -82,7 +92,12 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
     } catch (error) {
       // FC2-7: the failure in our words, never an exception's own message
       const action = event ? "save the event" : "schedule the event";
-      showServerErrors(form, error, action);              // #1146 (FC2-4): on the fields where they belong, else at the form
+      // EV-4 (#1585), #1609: the space no longer lets them (SPACE_READ_DENIED) or the club took EVENT_MANAGE away
+      // (PERMISSION_DENIED); other 403s (an expired XSRF cookie, a held-back admin) say their own thing
+      const refused = error instanceof ApiError && error.status === 403 && (error.code === "SPACE_READ_DENIED" || error.code === "PERMISSION_DENIED");
+      const root = refused ? "You can't schedule events in this space any more." : undefined;
+      if (refused) void spacesQuery.refetch();             // P1585-2: the picker shows where they still can, without closing
+      showServerErrors(form, error, action, { root });     // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 
@@ -134,16 +149,15 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
             <FieldError errors={[errors.endsAt]} />
           </Field>
         </div>
+        {/* EV-1, GC-1 (#1197): said beside the change, before saving; one sentence until single-event Add to calendar */}
+        {timeChanged && !placeChanged && <FieldDescription>{CALENDAR_CAVEAT}</FieldDescription>}
         <Field data-invalid={!!errors.location}>
           <FieldLabel htmlFor="event-location">Where</FieldLabel>
           <Input id="event-location" placeholder="Cluster 2, the cafeteria…" {...form.register("location")} />
           <FieldError errors={[errors.location]} />
           {/* ED-1, F370-5: said beside the change, before saving, not in a long toast after it */}
-          {event && (form.watch("location") ?? "").trim() !== (event.location ?? "").trim() && (
-            <FieldDescription>
-              People who added this event to Google or Outlook see the new place within a few hours. Those who subscribed by link may see the old place until their calendar refreshes.
-            </FieldDescription>
-          )}
+          {/* P1197-1: said once; with both changed, under Where, the lower of the two */}
+          {placeChanged && <FieldDescription>{CALENDAR_CAVEAT}</FieldDescription>}
         </Field>
         <Field data-invalid={!!errors.onlineUrl}>
           <FieldLabel htmlFor="event-url">Online link</FieldLabel>
@@ -163,12 +177,13 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
           </Field>
         )}
       </FieldGroup>
-      <FieldError errors={[errors.root]} />
-      <DialogFooter>
+      {/* PH-3 (#1585): the failure sits in the sticky footer, above the buttons, so it shows with the keyboard up */}
+      <DialogFooter className="sm:flex-wrap">
         <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
         <Button type="submit" disabled={form.formState.isSubmitting || cover.uploading}>
           {cover.uploading ? "Uploading…" : event ? "Save changes" : "Schedule event"}
         </Button>
+        <FieldError errors={[errors.root]} className="order-last w-full sm:order-first sm:basis-full" />
       </DialogFooter>
     </form>
   );

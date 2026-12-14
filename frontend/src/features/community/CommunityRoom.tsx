@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
 import { useBlocks } from "@/features/profiles";
@@ -9,13 +9,15 @@ import {
   useRemoveRoomMessage, useRoomHistory, useSendRoomMessage,
 } from "./api";
 import { isolate } from "@/shared/lib/bidi";
+import { jumpTo } from "@/shared/lib/jumpTo";
+import { toast } from "sonner";
 
 /**
  * A topic's live room (E32-S02): its history, then new messages as they arrive. Messages by people I blocked are hidden
  * here; the server leaves them out of the history both ways. E58-S05: the shared chat thread, with replies, reactions,
  * edits and attachments as in the other chats.
  */
-export function CommunityRoom({ topic }: { topic: Topic }) {
+export function CommunityRoom({ topic, target }: { topic: Topic; target?: number }) {
   const slug = topic.slug ?? "";
   const { data: me } = useMe();
   const { data: blocks } = useBlocks();
@@ -53,6 +55,22 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
     return [...byId.values()].sort((a, b) => (a.id ?? 0) - (b.id ?? 0)).filter((m) => !blocked.has(m.author?.id));
   }, [data, live, blocked]);
   const mine = (m: RoomMessage) => !!me?.id && m.author?.id === me.id;
+
+  // #1080: a linked message: load older pages until it's there, then bring it into view, highlighted, with focus
+  const reached = useRef(false);
+  useEffect(() => {
+    if (!target || reached.current || isPending || isFetchingNextPage) return;
+    const row = document.getElementById(`message-${target}`);
+    if (row && messages.some((m) => m.id === target && !m.deleted)) {
+      reached.current = true;
+      jumpTo(row);
+    } else if (hasNextPage) {
+      void fetchNextPage();                                      // older than what's loaded
+    } else {
+      reached.current = true;
+      toast("This message isn't available.");                    // deleted, removed again, or from someone blocked
+    }
+  }, [target, messages, isPending, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // IV2-3: a failed load says so with Try again, never "No messages yet"
   const failed = failedLoad(history, "the room's messages");
