@@ -4,10 +4,15 @@ import { useLocation, useNavigate, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
-import { useCancelJoinRequest, useJoinClub, useLeaveClub, useMyMembership } from "./api";
+import { useCancelJoinRequest, useJoinClub, useMyMembership } from "./api";
+import { LeaveDialog, preloadLeaveDialog, useLeaveDialogLoading } from "./LazyLeaveDialog";
 import { arriveThenSay } from "@/shared/lib/arriveThenSay";
+import { toastError } from "@/shared/ui/toastError";
+import { ApiError, failureLine } from "@/shared/api/errors";
+import { rememberJoinIntent, takeJoinIntent } from "@/shared/lib/joinIntent";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { isolate } from "@/shared/lib/bidi";
 
 export interface JoinableClub {
   id: string;
@@ -23,7 +28,9 @@ export interface JoinableClub {
 /**
  * The club header's main action (08-frontend §11.1): "Join club" (OPEN) or "Request to join" (APPROVAL),
  * "Request sent" (with "Cancel request") while a request waits, and for members a menu with "Leave club".
- * A link to /c/<slug>?intent=join joins as soon as the page opens, so a join started before logging in resumes.
+ * A link to /c/<slug>?intent=join joins as soon as the page opens when our own Join button set it (a join started
+ * before logging in resumes); from any other link, an open club asks first, and a club that approves sends nothing
+ * (#1565).
  */
 export function JoinButton({ club }: { club: JoinableClub }) {
   const { data: me } = useMe();
@@ -34,31 +41,54 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   const join = useJoinClub(club.id);
   const cancel = useCancelJoinRequest(club.id);
   const [leaving, setLeaving] = useState(false);
+  const leaveLoading = useLeaveDialogLoading(leaving);           // #1556: the dialog loads on first use
+  const memberMenu = useRef<HTMLButtonElement>(null);
+  // F1556-2: Leave club opens from a menu item that's gone once the menu closes, so focus goes back to the menu's button
+  const closeLeave = () => {
+    setLeaving(false);
+    window.setTimeout(() => memberMenu.current?.focus(), 0);
+  };
   const intentHandled = useRef(false);
+  // #1519: asking again too soon after a decline says when, as a line by the button, not only a passing toast
+  const [tooSoon, setTooSoon] = useState<string | null>(null);
 
   const joinable = club.status === "ACTIVE" && !!membership && !membership.member && !membership.pendingRequest;
   const wantsToJoin = params.get("intent") === "join";
 
+  // the arrival's wait and toast stop if the button goes away first (a test, or leaving the page meanwhile)
+  const arrival = useRef<(() => void) | null>(null);
+  useEffect(() => () => arrival.current?.(), []);
+
+  // #1565: a join link that didn't come from our own button asks first ("Join Robot Lab?")
+  const [asking, setAsking] = useState(false);
+
   useEffect(() => {
     if (!wantsToJoin || !membership || intentHandled.current) return;
     intentHandled.current = true;
+    const ours = takeJoinIntent(location.pathname);
     const rest = new URLSearchParams(params);
     rest.delete("intent");
     setParams(rest, { replace: true });
-    if (joinable) {
-      join.mutate(undefined, joinFeedback(club.name));                // errors: joinFeedback has onError
+    if (!joinable) return;
+    if (ours) {
+      join.mutate(undefined, joinFeedback(club.name, setTooSoon, (cancel) => { arrival.current = cancel; }));   // errors: joinFeedback has onError
+    } else if (club.joinPolicy === "OPEN" && !membership.mustAsk) {
+      setAsking(true);                                       // a club that approves: its Request to join is right there
     }
-  }, [wantsToJoin, membership, params, setParams, joinable, join, club.name]);
+  }, [wantsToJoin, membership, params, setParams, joinable, join, club.name, club.joinPolicy, location.pathname]);
 
   if (!me) {
     const returnTo = encodeURIComponent(`${location.pathname}?intent=join`);
-    return <Button onClick={() => navigate(`/login?returnTo=${returnTo}`)}>Log in to join</Button>;
+    return <Button onClick={() => { rememberJoinIntent(location.pathname); navigate(`/login?returnTo=${returnTo}`); }}>Log in to join</Button>;
   }
-  if (!membership || club.status !== "ACTIVE") return null;
+  // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
+  const archived = club.status === "ARCHIVED";
+  if (!membership || (club.status !== "ACTIVE" && !(archived && membership.member))) return null;
 
   const action = membership.member ? (
     <DropdownMenu>
-      <DropdownMenuTrigger className={buttonVariants({ variant: "secondary" })}>
+      <DropdownMenuTrigger ref={memberMenu} className={buttonVariants({ variant: "secondary" })} aria-busy={leaveLoading || undefined}
+                           onPointerEnter={preloadLeaveDialog} onFocus={preloadLeaveDialog}>
         <CheckIcon /> Member <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -76,7 +106,7 @@ export function JoinButton({ club }: { club: JoinableClub }) {
         <DropdownMenuItem
           onClick={() => cancel.mutate(undefined, {
             onSuccess: () => toast.success("Request cancelled."),
-            onError: (error) => toast.error(error.message),
+            onError: (error) => toastError(error, "cancel the request"),
           })}
         >
           <XIcon /> Cancel request
@@ -84,43 +114,46 @@ export function JoinButton({ club }: { club: JoinableClub }) {
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name)) /* errors: joinFeedback has onError */}>
-      {club.joinPolicy === "OPEN" ? "Join club" : "Request to join"}
+    <Button disabled={join.isPending} onClick={() => join.mutate(undefined, joinFeedback(club.name, setTooSoon)) /* errors: joinFeedback has onError */}>
+      {/* #1519 (CM2-10): someone removed for moderation asks, even where anyone can join (mustAsk) */}
+      {club.joinPolicy === "OPEN" && !membership.mustAsk ? "Join club" : "Request to join"}
     </Button>
   );
   return (
     <>
       {action}
+      {tooSoon && !membership.member && <p role="status" className="text-xs text-muted-foreground">{tooSoon}</p>}
       {/* Outside the member branch: leaving switches the button to "Join club", and the dialog must stay mounted
           until the leave request has finished, or its success callback (toast, close) would never run. */}
-      <LeaveDialog club={club} open={leaving} onClose={() => setLeaving(false)} />
+      <LeaveDialog club={club} owner={!!membership.owner} roles={membership.roles} open={leaving} onClose={closeLeave} />
+      <ConfirmDialog open={asking} onClose={() => setAsking(false)} tone="default" action={`join ${isolate(club.name)}`}
+                     title={`Join ${isolate(club.name)}?`} description="You'll see its chat, posts and events, and its members will see you."
+                     confirmLabel="Join" cancelLabel="Not now" busyLabel="Joining…"
+                     onConfirm={() => join.mutateAsync().then((outcome) => joinFeedback(club.name, setTooSoon).onSuccess(outcome))} />
     </>
   );
 }
 
-/** The same toasts whether the join comes from a click or from ?intent=join. */
-function joinFeedback(clubName: string) {
+/**
+ * The same toasts whether the join comes from a click or from ?intent=join. AX-8: "Joined Robot Lab." After arriving
+ * by link (`arrived`, which keeps the cancel), the club's name takes focus and the toast waits for the page title to
+ * be read (R7F-24).
+ */
+function joinFeedback(clubName: string, tooSoon: (line: string) => void, arrived?: (cancel: () => void) => void) {
   return {
-    onSuccess: (outcome: { status?: string }) =>
-      toast.success(outcome.status === "JOINED" ? `Welcome to ${clubName}!` : "Request sent. The owners will review it."),
-    onError: (error: Error) => toast.error(error.message),
+    onSuccess: (outcome: { status?: string }) => {
+      const line = outcome.status === "JOINED" ? joinedLine(clubName) : `Request sent. You'll be told when ${clubName} answers.`;
+      if (arrived) arrived(arriveThenSay(() => toast.success(line)));   // F388-3: waits for the club's name, then speaks
+      else toast.success(line);
+    },
+    onError: (error: Error) => {
+      // JOIN_REQUEST_TOO_SOON: "Robot Lab didn't accept your last request. You can ask again on 21 Dec." (the server's words)
+      if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${clubName}`));
+      else toastError(error, `join ${clubName}`);
+    },
   };
 }
 
-function LeaveDialog({ club, open, onClose }: { club: JoinableClub; open: boolean; onClose: () => void }) {
-  const leave = useLeaveClub(club.id);
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const home = club.hidden ? "/clubs" : club.slug ? `/c/${club.slug}` : null;
-  return (
-    <ConfirmDialog open={open} onClose={onClose} title={`Leave ${club.name}?`}
-                   description={club.joinPolicy === "OPEN" ? "You can join again at any time." : "To come back you will have to request to join again."}
-                   confirmLabel="Leave club" busyLabel="Leaving…"
-                   // e.g. LAST_OWNER: "Invite a co-owner first." shows in the dialog
-                   onConfirm={() => leave.mutateAsync(undefined).then(() => {
-                     // #1288: a channel, settings or members page is for members; the club's home is for everyone
-                     if (home && pathname !== home) navigate(home, { replace: true });
-                     arriveThenSay(() => toast.success(`You left ${club.name}.`));
-                   })} />
-  );
-}
+/** AX-8's confirmation of a join. */
+export const joinedLine = (clubName: string) => `Joined ${clubName}.`;
+

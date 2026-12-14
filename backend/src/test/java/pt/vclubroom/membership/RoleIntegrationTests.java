@@ -78,7 +78,7 @@ class RoleIntegrationTests {
     @Autowired
     UserRepository users;
 
-    private final UUID founder = UUID.randomUUID();
+    private UUID founder;   // a real account, so the owner's own row shows in the member list
     private UUID ada;
     private UUID bob;
     private UUID clubId;
@@ -119,6 +119,7 @@ class RoleIntegrationTests {
     /** An OPEN club: its founder (owner) and two members, ada and bob. */
     @BeforeEach
     void aClubWithMembers() throws Exception {
+        founder = person("Fay Founder");
         ada = person("Ada Lopes");
         bob = person("Bob Martins");
         clubId = clubs.requestCreation(new Actor(founder, false),
@@ -211,7 +212,9 @@ class RoleIntegrationTests {
         assign(founder, ada, roleManager).andExpect(status().isOk());                          // ada manages roles now
         send(post("/api/clubs/{id}/roles", clubId), ada, "{\"name\":\"Events too\",\"permissions\":[\"EVENT_MANAGE\"]}")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_ESCALATION"));
-        createRole(ada, "Helpers", "\"ROLE_MANAGE\"");                                         // within her own
+        createRole(ada, "Helpers", "");                                                        // below her own
+        send(post("/api/clubs/{id}/roles", clubId), ada, "{\"name\":\"Twin\",\"permissions\":[\"ROLE_MANAGE\"]}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROLE_WOULD_EQUAL_YOU"));    // U-299 A: not level
         assign(ada, bob, eventLead)
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_ESCALATION"));
         send(patch("/api/clubs/{id}/roles/{roleId}", clubId, eventLead), ada, "{\"name\":\"Events\"}")
@@ -241,5 +244,81 @@ class RoleIntegrationTests {
         assign(founder, ada, moderator, eventLead).andExpect(status().isOk());                // now ada holds all of bob's
         assign(ada, bob).andExpect(status().isOk());
         send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), ada, "").andExpect(status().isNoContent());
+    }
+
+    /**
+     * U-299 A: equals don't act on each other. Two Moderators can't remove or re-role one another, a role manager can't
+     * change a role level with their own, nor make one; and the lists say so per row (canChangeRoles, canRemove,
+     * a role's canAct); the owner still can.
+     */
+    /** #525 (U-299 A): a role edit can't make a holder your equal through their other roles. */
+    @Test
+    void aRoleEditMakesNobodyYourEqualThroughTheirOtherRoles() throws Exception {
+        String lead = createRole(founder, "Lead", "\"ROLE_MANAGE\",\"MEMBER_REMOVE\",\"CONTENT_MODERATE\"");
+        String x = createRole(founder, "Door", "\"MEMBER_REMOVE\"");
+        String y = createRole(founder, "Mods", "\"CONTENT_MODERATE\"");
+        assign(founder, ada, lead).andExpect(status().isOk());
+        assign(founder, bob, x, y).andExpect(status().isOk());
+        String bobs = users.findById(bob).orElseThrow().displayName();
+
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, x), ada, "{\"permissions\":[\"MEMBER_REMOVE\",\"ROLE_MANAGE\"]}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_WOULD_EQUAL_YOU"))
+            .andExpect(jsonPath("$.detail").value("That would give " + bobs + " every power you have, so only an owner can do that."));
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, x), founder, "{\"permissions\":[\"MEMBER_REMOVE\",\"ROLE_MANAGE\"]}")
+            .andExpect(status().isOk());                                                     // an owner may
+    }
+
+    /** #525: removing yourself would end as a removal; Leave club is the way out. */
+    @Test
+    void nobodyRemovesThemself() throws Exception {
+        String door = createRole(founder, "Door", "\"MEMBER_REMOVE\"");
+        assign(founder, ada, door).andExpect(status().isOk());
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_SELF"))
+            .andExpect(jsonPath("$.detail").value("You can't remove yourself. To leave, use Leave club in the club's menu."));
+    }
+
+    @Test
+    void equalsDontActOnEachOther() throws Exception {
+        String moderator = createRole(founder, "Moderator", "\"ROLE_MANAGE\",\"MEMBER_REMOVE\"");
+        String helpers = createRole(founder, "Helpers", "\"MEMBER_REMOVE\"");
+        assign(founder, ada, moderator).andExpect(status().isOk());
+        assign(founder, bob, moderator).andExpect(status().isOk());
+        String bobs = users.findById(bob).orElseThrow().displayName();
+
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"))
+            .andExpect(jsonPath("$.detail").value(bobs + " has the same powers as you, so only an owner can change their roles or remove them."));
+        assign(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"));
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, moderator), ada, "{\"name\":\"Mods\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROLE_NOT_BELOW_YOU"))
+            .andExpect(jsonPath("$.detail").value("Moderator has every power you have, so only an owner can change it."));
+        send(delete("/api/clubs/{id}/roles/{roleId}", clubId, moderator), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROLE_NOT_BELOW_YOU"));
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, helpers), ada, "{\"name\":\"Helpers team\"}").andExpect(status().isOk());
+
+        mvc.perform(get("/api/clubs/{id}/members", clubId).with(user(ada, false)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + bob + "')].canChangeRoles", contains(false)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + bob + "')].canRemove", contains(false)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + ada + "')].canChangeRoles", contains(true)))   // her own roles
+            .andExpect(jsonPath("$.items[?(@.userId == '" + ada + "')].canRemove", contains(false)))       // never herself
+            .andExpect(jsonPath("$.items[?(@.userId == '" + founder + "')].canRemove", contains(false)));
+        mvc.perform(get("/api/clubs/{id}/roles", clubId).with(user(ada, false)))
+            .andExpect(jsonPath("$[?(@.id == '" + moderator + "')].canAct", contains(false)))
+            .andExpect(jsonPath("$[?(@.id == '" + helpers + "')].canAct", contains(true)));
+        mvc.perform(get("/api/clubs/{id}/members", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + bob + "')].canRemove", contains(true)))
+            .andExpect(jsonPath("$.items[?(@.userId == '" + founder + "')].canChangeRoles", contains(true)));   // owner on own row
+        // ...nor make a role level with her own, nor make someone level with her
+        send(post("/api/clubs/{id}/roles", clubId), ada, "{\"name\":\"Twin\",\"permissions\":[\"ROLE_MANAGE\",\"MEMBER_REMOVE\"]}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROLE_WOULD_EQUAL_YOU"))
+            .andExpect(jsonPath("$.detail").value("Twin would have every power you have, so only an owner can do that."));
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, helpers), ada, "{\"permissions\":[\"ROLE_MANAGE\",\"MEMBER_REMOVE\"]}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ROLE_WOULD_EQUAL_YOU"));
+        UUID cy = person("Cy Newcomer");
+        send(post("/api/clubs/{id}/join", clubId), cy, "{}").andExpect(status().isCreated());
+        assign(ada, cy, moderator).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_WOULD_EQUAL_YOU"))
+            .andExpect(jsonPath("$.detail").value("That would give Cy Newcomer every power you have, so only an owner can do that."));
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), founder, "").andExpect(status().isNoContent());
     }
 }

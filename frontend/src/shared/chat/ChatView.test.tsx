@@ -5,6 +5,9 @@ import { ChatMessages, ChatView, MessageRow } from "./ChatView";
 import { ChatLayoutProvider } from "./chatLayout";
 import { placeMessages } from "./grouping";
 
+/** A thread's list items without its day and New dividers (CK-3 made them plain list items). */
+const messageRows = (list: HTMLElement) => within(list).getAllByRole("listitem").filter((li) => !li.hasAttribute("data-divider"));
+
 afterEach(cleanup);
 
 const dave = { id: "d", login: "dave", displayName: "Dave Costa" };
@@ -42,9 +45,9 @@ describe("ChatView (E58-S01)", () => {
   it("shows the name and avatar once per group, and keeps the author for screen readers on the rest", () => {
     render(<Frame />);
     const list = screen.getByRole("list", { name: "Messages" });
-    const rows = within(list).getAllByRole("listitem");
+    const rows = messageRows(list);
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]!).getByRole("link", { name: "Profile of Dave Costa" })).toBeTruthy();
+    expect(within(rows[0]!).getByRole("link", { name: "Dave Costa" })).toBeTruthy();
     expect(within(rows[0]!).getByText("22:10").getAttribute("title")).toBe("8 Dec 2026, 22:10");
     expect(within(rows[1]!).queryByRole("link")).toBeNull();
     expect(rows[1]!.textContent).toContain("Dave Costa, 22:11");                 // sr-only author, compact time
@@ -52,14 +55,16 @@ describe("ChatView (E58-S01)", () => {
 
   it("puts the day and the New divider right above their messages", () => {
     render(<Frame newId={2} />);
-    const separators = screen.getAllByRole("separator");
-    expect(separators.map((s) => s.getAttribute("aria-label"))).toEqual([expect.any(String), "New messages"]);
-    expect(separators[1]!.nextElementSibling?.textContent).toContain("quotes still break");
+    // CK-3: plain list items whose text is read, not separators
+    const dividers = [...screen.getByRole("list", { name: "Messages" }).querySelectorAll("[data-divider]")];
+    expect(dividers.map((d) => d.getAttribute("data-divider"))).toEqual(["day", "new"]);
+    expect(screen.getByRole("heading", { name: "New messages" })).toBeTruthy();             // F1347-2: H jumps there
+    expect(dividers[1]!.nextElementSibling?.textContent).toContain("quotes still break");
   });
 
   it("calls my own messages You", () => {
     render(<TestRouter><ul><MessageRow author={dave} createdAt={items[0]!.at} first mine>hi</MessageRow></ul></TestRouter>);
-    expect(screen.getByRole("link", { name: "Profile of Dave Costa" }).textContent).toBe("You");
+    expect(screen.getByRole("link", { name: "You" }).getAttribute("href")).toBe("/u/dave");
   });
 
 describe("a message that wasn't sent (PT-12)", () => {
@@ -67,16 +72,16 @@ describe("a message that wasn't sent (PT-12)", () => {
     <MessageRow author={dave} first mine status={{ error, onRetry: () => {}, onDiscard: () => {} }}>hi</MessageRow>
   </ul></TestRouter>);
 
-  it("doesn't show people a bare status code", () => {
-    failed("HTTP 500");
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toMatch(/^Not sent\.Retry/);
-    expect(alert.textContent).not.toContain("500");
+  it("shows why, in the words it was given (MG-1: usePendingSends stores failureText's)", () => {
+    failed("You're offline. We'll try again when you're back.");
+    const line = screen.getByText(/^Not sent\./).closest("p")!;
+    expect(line.textContent).toMatch(/^Not sent\. You're offline\./);
+    expect(screen.queryByRole("alert")).toBeNull();                                // CK-2: the row isn't live
   });
 
-  it("shows the server's own reason", () => {
-    failed("You can't message this person.");
-    expect(screen.getByRole("alert").textContent).toContain("You can't message this person.");
+  it("says just Not sent when there are no words", () => {
+    failed("");
+    expect(screen.getByText(/^Not sent\./).closest("p")!.textContent).toMatch(/^Not sent\.Try again/);
   });
 });
 });

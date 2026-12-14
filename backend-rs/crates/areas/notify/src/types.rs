@@ -52,17 +52,22 @@ types! {
     SupportTicketClosed = (true, true),
     AccessTokenExpiring = (true, true),
     TwoFactorReset = (true, true),
+    SignInPaused = (true, true),
     SignInMethodChanged = (true, true),
     PasswordResetLink = (false, true),
     SignInLink = (false, true),
     AccessRestored = (true, true),
+    // #1399 (DE-1): a reset, a restore or your choice removed your tokens and app access.
+    AccessRemoved = (true, true),
     AccountMerged = (true, true),
     ClubroomNameAssigned = (true, true),
     FtLoginShownAgain = (true, false),
     FtLoginHiddenByAdmin = (true, true),
-    FtLoginShownByAdmin = (true, false),
+    FtLoginShownByAdmin = (true, true),
     ProfilePictureRemoved = (true, true),
     TwoFactorLockouts = (true, true),
+    // R9A-10/11: another admin made, removed, disabled or reset an admin (Java sends it).
+    AdminRightsChanged = (true, true),
     ReportReceived = (true, false),
     ReportHandled = (true, false),
     FriendRequestReceived = (true, false),
@@ -75,6 +80,8 @@ types! {
     EventHostChanged = (true, true),
     GroupInvited = (true, false),
     GroupRemoved = (true, false),
+    ClubMembershipRemoved = (true, true),
+    FortyTwoAppRejected = (true, true),
 }
 
 /// The areas of the preferences form (E34-S05), each switched on or off at once.
@@ -86,7 +93,13 @@ pub enum Group {
     Messages,
     Goals,
     People,
+    /// Hidden until a badge type exists (E83).
+    Badges,
+    /// Reports to review (moderators only) and what happened to yours (everyone).
+    Moderation,
     Account,
+    /// Platform admins only.
+    Admin,
 }
 
 impl Group {
@@ -112,38 +125,70 @@ impl Type {
 
     /// Which area a type belongs to, by its name, as Java decides it.
     #[must_use]
-    pub fn group(self) -> Group {
-        let n = self.name();
-        if n.starts_with("EVENT_") {
-            Group::Events
-        } else if n.starts_with("GOAL_") {
-            Group::Goals
-        } else if n == "NEW_DIRECT_MESSAGE"
-            || n == "DIRECT_MESSAGE_MENTION"
-            || n == "GROUP_INVITED"
-            || n == "GROUP_REMOVED"
-        {
-            Group::Messages
-        } else if n.starts_with("FRIEND_") || n.starts_with("COMMUNITY_") {
-            Group::People
-        } else if [
-            "SUPPORT_",
-            "ACCESS_TOKEN_",
-            "TWO_FACTOR_",
-            "SIGN_IN_",
-            "PASSWORD_",
-            "ACCESS_RESTORED",
-            "CLUBROOM_NAME_",
-            "FT_LOGIN_",
-        ]
-        .iter()
-        .any(|p| n.starts_with(p))
-            || n == "ACCOUNT_MERGED"
-            || n == "PROFILE_PICTURE_REMOVED"
-        {
-            Group::Account
-        } else {
-            Group::Clubs
+    pub const fn group(self) -> Group {
+        // #1328 (NT-9): named per type, so a new type doesn't compile until it has a group.
+        match self {
+            Self::NewPost
+            | Self::NewComment
+            | Self::NewReply
+            | Self::JoinRequestReceived
+            | Self::JoinRequestDecided
+            | Self::OwnershipInvitationReceived
+            | Self::OwnershipChanged
+            | Self::ClubApproved
+            | Self::ClubRejected
+            | Self::ClubArchived
+            | Self::ClubRevived
+            | Self::ClubMembershipRemoved => Group::Clubs,
+            Self::EventScheduled
+            | Self::EventUpdated
+            | Self::EventCancelled
+            | Self::EventReminder
+            | Self::EventHostChanged => Group::Events,
+            Self::NewDirectMessage | Self::DirectMessageMention | Self::GroupInvited | Self::GroupRemoved => {
+                Group::Messages
+            }
+            Self::GoalDueSoon => Group::Goals,
+            Self::FriendRequestReceived
+            | Self::FriendRequestAccepted
+            | Self::CommunityContentRemoved
+            | Self::CommunityRulesUpdated => Group::People,
+            Self::ReportReceived | Self::ReportHandled => Group::Moderation,
+            Self::SupportTicketReceived
+            | Self::SupportTicketReplied
+            | Self::SupportTicketUpdated
+            | Self::SupportTicketClosed
+            | Self::AccessTokenExpiring
+            | Self::TwoFactorReset
+            | Self::SignInMethodChanged
+            | Self::SignInPaused
+            | Self::PasswordResetLink
+            | Self::SignInLink
+            | Self::AccessRestored
+            | Self::AccessRemoved
+            | Self::AccountMerged
+            | Self::ClubroomNameAssigned
+            | Self::FtLoginShownAgain
+            | Self::FtLoginHiddenByAdmin
+            | Self::FtLoginShownByAdmin
+            | Self::ProfilePictureRemoved => Group::Account,
+            // #1363: the 42 app notice is about Clubroom itself, for its admins (and locked, so never in the form).
+            Self::ClubCreationSubmitted
+            | Self::ClubRevivalRequested
+            | Self::TwoFactorLockouts
+            | Self::FortyTwoAppRejected
+            | Self::AdminRightsChanged => Group::Admin,
+        }
+    }
+
+    /// #1328: whether this person gets the type's row in the form. Admin rows are admins' only; reports to review are
+    /// for people who moderate (the outcome of their own report is everyone's).
+    #[must_use]
+    pub const fn shown_to(self, admin: bool, moderator: bool) -> bool {
+        match self {
+            // F407-2: admins get every report too (ReportNotificationListener), so they must be able to turn them off.
+            Self::ReportReceived => moderator || admin,
+            _ => !matches!(self.group(), Group::Admin) || admin,
         }
     }
 
@@ -154,18 +199,48 @@ impl Type {
             self,
             Self::TwoFactorReset
                 | Self::SignInMethodChanged
+                | Self::SignInPaused
                 | Self::PasswordResetLink
                 | Self::SignInLink
                 | Self::AccessRestored
+                | Self::AccessRemoved
                 | Self::AccountMerged
-        )
+                // #1328: an ownership offer, and SM-6's admin actions on your account, always reach you.
+                | Self::OwnershipInvitationReceived
+                | Self::ProfilePictureRemoved
+                | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ClubroomNameAssigned
+                | Self::ClubMembershipRemoved
+        ) || self.admin()
+    }
+
+    /// #1363: about Clubroom itself, for its admins (the `FORTY_TWO_APP_` family, #1361's expiry notices too): locked,
+    /// bell and email, never pushed, with an admin's email footer.
+    #[must_use]
+    pub fn admin(self) -> bool {
+        self.name().starts_with("FORTY_TWO_APP_")
+    }
+
+    /// Locked, so always in the bell and by email, but never pushed (#407): not urgent, and one admin switch would
+    /// reach hundreds of phones at once.
+    #[must_use]
+    pub const fn quiet(self) -> bool {
+        matches!(self, Self::FtLoginHiddenByAdmin | Self::FtLoginShownByAdmin | Self::ClubroomNameAssigned)
     }
 
     /// Emailed even while the person is Busy (owner decision, 2026-12-03).
     #[must_use]
     pub fn security(self) -> bool {
         let n = self.name();
-        n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_")
+        n.starts_with("TWO_FACTOR_") || n.starts_with("SIGN_IN_") || matches!(self, Self::AccessRemoved)
+    }
+
+    /// #1543: its link holds a secret (a login or reset token): cleared once the email went or stopped, and its
+    /// outbox row isn't kept.
+    #[must_use]
+    pub const fn carries_secret(self) -> bool {
+        matches!(self, Self::PasswordResetLink | Self::SignInLink)
     }
 
     /// About one of your support tickets: sent as a support email, from its own address (E17-S03).
@@ -178,7 +253,36 @@ impl Type {
     /// and the confirmation of a ticket you just sent).
     #[must_use]
     pub const fn pushable(self) -> bool {
-        !matches!(self, Self::PasswordResetLink | Self::SignInLink | Self::SupportTicketReceived)
+        // #1142: a club removal is locked (bell and email) but never pushed: the lock screen shows no such news.
+        !matches!(
+            self,
+            Self::PasswordResetLink
+                | Self::SignInLink
+                | Self::SupportTicketReceived
+                | Self::ClubMembershipRemoved
+                | Self::FortyTwoAppRejected
+        )
+    }
+
+    /// #541: whether its push body is Clubroom's own words and names only, nothing anyone wrote (push.md: content
+    /// goes, names stay). It stays on the lock screen with "Show message text in push" off; every other body is
+    /// replaced then, or dropped (`hidden::drops_body`).
+    #[must_use]
+    pub const fn body_is_ours(self) -> bool {
+        matches!(
+            self,
+            Self::AccessTokenExpiring
+                | Self::TwoFactorReset
+                | Self::TwoFactorLockouts
+                | Self::SignInMethodChanged
+                | Self::AccessRestored
+                | Self::AccountMerged
+                | Self::ClubroomNameAssigned
+                | Self::FtLoginShownAgain
+                | Self::FtLoginHiddenByAdmin
+                | Self::FtLoginShownByAdmin
+                | Self::ProfilePictureRemoved
+        )
     }
 
     /// Push when nobody chose otherwise (PU-3's "On by default"). Locked types push whatever was stored.
@@ -189,11 +293,13 @@ impl Type {
             Self::NewDirectMessage
                 | Self::DirectMessageMention
                 | Self::GroupInvited
+                | Self::GroupRemoved
                 | Self::NewComment
                 | Self::NewReply
                 | Self::FriendRequestReceived
                 | Self::EventReminder
                 | Self::EventCancelled
+                | Self::EventHostChanged
                 | Self::JoinRequestDecided
                 | Self::JoinRequestReceived
                 | Self::OwnershipInvitationReceived
@@ -204,10 +310,13 @@ impl Type {
                 | Self::CommunityContentRemoved
                 | Self::ProfilePictureRemoved
                 | Self::SignInMethodChanged
+                | Self::SignInPaused
                 | Self::TwoFactorReset
                 | Self::AccessRestored
+                | Self::AccessRemoved
                 | Self::AccountMerged
                 | Self::TwoFactorLockouts
+                | Self::AdminRightsChanged
         )
     }
 
@@ -223,9 +332,19 @@ impl Type {
 mod tests {
     use super::*;
 
+    /// #1363: the admin family is locked (bell and email), in no form, and never pushes.
+    #[test]
+    fn the_42_app_notice_is_an_admins_locked_email_that_never_pushes() {
+        let t = Type::FortyTwoAppRejected;
+        assert_eq!(t.name(), "FORTY_TWO_APP_REJECTED");
+        assert!(t.admin() && t.locked() && !t.pushable() && !t.pushes_from_rows() && !t.push_default());
+        assert_eq!(t.group(), Group::Admin);
+        assert_eq!(Type::ALL.iter().filter(|t| t.admin()).count(), 1);
+    }
+
     #[test]
     fn names_round_trip_as_java_s() {
-        assert_eq!(Type::ALL.len(), 46);
+        assert_eq!(Type::ALL.len(), 51);
         for t in Type::ALL {
             assert_eq!(Type::parse(&t.name()), Some(*t));
         }
@@ -245,8 +364,18 @@ mod tests {
         assert_eq!(Type::GroupRemoved.group(), Group::Messages);
         assert_eq!(Type::CommunityRulesUpdated.group(), Group::People);
         assert_eq!(Type::AccountMerged.group(), Group::Account);
+        // #1399: a security notice, always sent, emailed even while Busy.
+        assert_eq!(Type::AccessRemoved.group(), Group::Account);
+        assert!(Type::AccessRemoved.locked() && Type::AccessRemoved.security() && Type::AccessRemoved.push_default());
         assert_eq!(Type::FtLoginShownAgain.group(), Group::Account);
-        assert_eq!(Type::ReportHandled.group(), Group::Clubs);
+        assert_eq!(Type::ReportHandled.group(), Group::Moderation);
+        assert_eq!(Type::TwoFactorLockouts.group(), Group::Admin);
+        assert_eq!(Type::AdminRightsChanged.name(), "ADMIN_RIGHTS_CHANGED");
+        assert!(Type::AdminRightsChanged.shown_to(true, false) && !Type::AdminRightsChanged.shown_to(false, true));
+        assert!(!Type::TwoFactorLockouts.shown_to(false, true) && Type::TwoFactorLockouts.shown_to(true, false));
+        assert!(Type::ReportReceived.shown_to(true, false) && Type::ReportReceived.shown_to(false, true));
+        assert!(!Type::ReportReceived.shown_to(false, false));
+        assert!(Type::ReportHandled.shown_to(false, false) && Type::NewPost.shown_to(false, false));
         assert_eq!(Type::NewPost.group(), Group::Clubs);
         assert!(Type::PasswordResetLink.locked() && !Type::TwoFactorLockouts.locked());
         assert!(Type::TwoFactorLockouts.security() && Type::SignInLink.security() && !Type::AccountMerged.security());
@@ -254,13 +383,38 @@ mod tests {
         assert_eq!(Type::SupportTicketReceived.defaults(), (false, true));
     }
 
+    /// SM-6 (#1328): admin actions on your account and an ownership offer always reach you. `ACCOUNT_DISABLED`,
+    /// `CLUB_MEMBERSHIP_REMOVED` and `CLUB_ROLES_CHANGED` join this list (and `locked()`) in the PRs that add them.
+    #[test]
+    fn what_must_reach_you_is_locked() {
+        for name in [
+            "OWNERSHIP_INVITATION_RECEIVED",
+            "PROFILE_PICTURE_REMOVED",
+            "FT_LOGIN_HIDDEN_BY_ADMIN",
+            "FT_LOGIN_SHOWN_BY_ADMIN",
+            "CLUBROOM_NAME_ASSIGNED",
+        ] {
+            assert!(Type::parse(name).is_some_and(Type::locked), "{name} must be locked");
+        }
+    }
+
     #[test]
     fn push_follows_pu_3() {
         let on = Type::ALL.iter().filter(|t| t.push_default()).count();
         let never: Vec<_> = Type::ALL.iter().filter(|t| !t.pushable()).collect();
-        assert_eq!((on, never.len()), (22, 3));
+        assert_eq!((on, never.len()), (27, 5)); // #1165 sign-in paused, #1399 access removed and R9A-10/11 admin changes
+        // push; #1142 club removal, #1363 42 app: never pushed
         assert!(never.iter().all(|t| !t.push_default()), "an email-only type is never on");
-        assert!(Type::ALL.iter().filter(|t| t.locked() && t.pushable()).all(|t| t.push_default()), "locked ones push");
+        let loud = |t: &&Type| t.locked() && t.pushable() && !t.quiet();
+        assert!(Type::ALL.iter().filter(loud).all(|t| t.push_default()), "locked ones push");
+        assert!(
+            Type::ALL.iter().filter(|t| t.quiet()).all(|t| t.locked() && !t.push_default()),
+            "quiet ones are locked, unpushed"
+        );
+        assert!(
+            Type::ALL.iter().filter(|t| t.locked()).all(|t| t.defaults().1),
+            "#407: locked ones are always emailed"
+        );
         assert!(!Type::NewDirectMessage.pushes_from_rows() && Type::NewComment.pushes_from_rows());
         assert!(!Type::NewPost.push_default() && !Type::GoalDueSoon.push_default());
     }

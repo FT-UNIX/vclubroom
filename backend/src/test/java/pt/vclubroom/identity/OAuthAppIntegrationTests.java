@@ -116,6 +116,20 @@ class OAuthAppIntegrationTests {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("APP_HOMEPAGE_INVALID"));
         register(me, "{\"name\":\"Phone app\",\"redirectUris\":[\"com.example.clubroom:/callback\"]}")
             .andExpect(status().isCreated());                                         // a mobile app's own scheme
+        // DV-37 (#1026): "Clubroom" and "42" would make an app look first-party; only Verified apps use them
+        for (String name : new String[] {"Clubroom Team", "42 Intra", "my clubroom helper",
+                                         "ClubroomTeam", "C1ubroom", "\u0421lubroom", "42Intra", "Robot (42)"}) {   // folded first
+            register(me, "{\"name\":\"" + name + "\",\"redirectUris\":[\"https://app.example/cb\"]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("APP_NAME_RESERVED"));
+        }
+        register(me, "{\"name\":\"Intra42 stats\",\"redirectUris\":[\"https://app.example/cb\"]}")
+            .andExpect(status().isCreated());                                         // a word, not any "42"
+        register(me, "{\"name\":\"Room 421\",\"redirectUris\":[\"https://app.example/cb\"]}")
+            .andExpect(status().isCreated());                                         // 421 isn't a 42
+        for (String name : new String[] {"Robot\u202eTeam", "Zero\u200bWidth", "Bell\\u0007"}) {   // the code review on #581
+            register(me, "{\"name\":\"" + name + "\",\"redirectUris\":[\"https://app.example/cb\"]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("APP_NAME_INVALID"));
+        }
     }
 
     @Test

@@ -10,22 +10,45 @@ import { useState } from "react";
 import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
 import { type Report, useDecideReport, useRemoveReported, useRemoveReportedPicture } from "./api";
 import { RemoveWithReasonDialog } from "./RemoveWithReasonDialog";
+import { toastError } from "@/shared/ui/toastError";
+import { failedLoad, type LoadedQuery } from "@/shared/ui/failedLoad";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/shared/api/errors";
+import { personName } from "@/shared/lib/bidi";
+
+/**
+ * RQ-1 (#1448): someone else decided the report first, or it's about me. The server's words (approved with the ticket),
+ * and the queue is read again so the row goes.
+ */
+const DECIDED_ELSEWHERE: Record<string, string> = {
+  REPORT_ALREADY_HANDLED: "Someone already handled this report.",
+  REPORT_ABOUT_YOU: "This report is about you, so someone else will decide it.",
+};
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
 const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE: "Chat message", USER: "Person", DIRECT_MESSAGE: "Direct message",
   COMMUNITY_POST: "Community post", ROOM_MESSAGE: "Community chat message", EMOJI: "Custom emoji", PROFILE_PICTURE: "Profile picture" };
 
 /** Open reports, newest first: what, by whom it was written, why, and Dismiss / Handled (E25-S02). */
-export function ReportQueue({ reports, isPending }: { reports: Report[] | undefined; isPending: boolean }) {
+export function ReportQueue({ query }: { query: LoadedQuery & { data: Report[] | undefined; isPending: boolean } }) {
+  const reports = query.data;
   const decide = useDecideReport();
+  const queryClient = useQueryClient();
+  const deciding = decide.isPending;
   const [removing, setRemoving] = useState<Report | null>(null);
   const [removingContent, setRemovingContent] = useState<Report | null>(null);
-  if (isPending) return <Skeleton className="h-32" />;
+  if (query.isPending) return <Skeleton className="h-32" />;
+  const failed = failedLoad(query, "the reports");            // IV2-1: never "No open reports" after a failed load
+  if (failed) return failed;
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
+  // AC-9 (#1185): a dismissal tells the reporter no rule was broken, not that it was "dealt with"
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
-    // AC-9 (#1185): a dismissal tells the reporter no rule was broken, not that it was "dealt with"
-    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told we didn't find a rule broken."),
-    onError: (error) => toast.error(error.message),
+    // AC-9 (#1185), F426: either way everyone who reported it is told, with no count to get singular or plural
+    onSuccess: () => toast.success(handled ? "Marked handled. Everyone who reported it is told." : "Dismissed. Everyone who reported it is told no rule was broken."),
+    onError: (error) => {
+      toastError(error, "update the report", { known: DECIDED_ELSEWHERE, retry: () => act(reportId, handled) });
+      if (error instanceof ApiError && error.code && error.code in DECIDED_ELSEWHERE) void queryClient.invalidateQueries({ queryKey: ["reports"] });
+    },
   });
   return (
     <ul aria-label="Reports" className="space-y-3">
@@ -35,22 +58,22 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
             <Badge variant="secondary">{WHAT[r.targetType ?? ""] ?? r.targetType}</Badge>
             <Badge variant="outline">{REASON[r.reason ?? ""] ?? r.reason}</Badge>
             <span className="text-muted-foreground">
-              by {r.targetAuthor?.displayName ?? "someone"}{r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
+              by <bdi>{personName(r.targetAuthor)}</bdi>{r.createdAt && <> · reported <span suppressHydrationWarning>{formatRelative(r.createdAt)}</span></>}
             </span>
           </p>
           {r.pictureUrl && (                                                   // E42-S02: the picture as it was reported
-            <img src={r.pictureUrl} alt={`Reported picture of ${r.targetAuthor?.displayName ?? "someone"}`}
+            <img src={r.pictureUrl} alt={`Reported picture of ${personName(r.targetAuthor)}`}
                  className="size-24 rounded-full border object-cover" />
           )}
           {r.deleted ? <p className="italic text-muted-foreground">Already deleted.</p>
-            : r.excerpt && <blockquote className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
-          {r.details && <p className="text-muted-foreground">“{r.details}”</p>}
+            : r.excerpt && <blockquote dir="auto" className="border-l-2 pl-3 break-words">{r.excerpt}</blockquote>}
+          {r.details && <p className="text-muted-foreground">“<bdi>{r.details}</bdi>”</p>}
           <div className="flex flex-wrap gap-2">
             {r.link && <Link to={r.link} className="text-link self-center underline underline-offset-4">Open</Link>}
-            <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => act(r.id ?? "", false)}>Dismiss</Button>
+            <Button size="sm" variant="outline" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", false); }}>Dismiss</Button>
             {r.targetType === "PROFILE_PICTURE"
               ? <Button size="sm" variant="destructive" onClick={() => setRemoving(r)}>Remove picture</Button>
-              : <Button size="sm" disabled={decide.isPending} onClick={() => act(r.id ?? "", true)}>Handled</Button>}
+              : <Button size="sm" aria-disabled={deciding || undefined} onClick={() => { if (!deciding) act(r.id ?? "", true); }}>Mark handled</Button>}
             {/* OM-4 (#1185): one step from the queue, no trip to the post */}
             {(r.targetType === "POST" || r.targetType === "COMMENT") && !r.deleted && r.clubId && (
               <Button size="sm" variant="destructive" onClick={() => setRemovingContent(r)}>Remove…</Button>
@@ -70,7 +93,7 @@ function RemoveContentDialog({ report, onClose }: { report: Report | null; onClo
   const name = shown?.targetAuthor?.displayName;
   const what = shown?.targetType === "COMMENT" ? "comment" : "post";
   return (
-    <RemoveWithReasonDialog open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
+    <RemoveWithReasonDialog action={`remove the ${what}`} open={report !== null} onClose={onClose} confirmLabel={`Remove ${what}`}
                             title={`Remove ${name ? `${name}'s` : "this"} ${what}?`}
                             description="It disappears for members. They're told the reason and your note, never who removed it."
                             onConfirm={(removal) => remove.mutateAsync({ report: report!, removal })
@@ -87,7 +110,7 @@ function RemovePictureDialog({ report, onClose }: { report: Report | null; onClo
   const shown = useLastNonNull(report);                        // keeps the name while the dialog fades out
   const name = shown?.targetAuthor?.displayName;
   return (
-    <ConfirmDialog open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
+    <ConfirmDialog action="remove the picture" open={report !== null} onClose={onClose} title={`Remove ${name ? `${name}'s` : "this"} picture?`}
                    description="Their profile shows initials instead. An uploaded picture is deleted; a 42 picture can't be used again until it changes on 42. They're told an admin removed it, but not your reason."
                    withReason confirmLabel="Remove picture" busyLabel="Removing…"
                    onConfirm={(reason) => remove.mutateAsync({ reportId: report?.id ?? "", reason: reason ?? "" })

@@ -2,7 +2,6 @@ import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import { BackLink } from "@/shared/ui/BackLink";
 import { useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "@/shared/navigation";
-import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
@@ -13,16 +12,25 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
+import { readOnlyLine } from "./readOnlyLine";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
+import { toastError } from "@/shared/ui/toastError";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { ApiError } from "@/shared/api/errors";
+import { isolate } from "@/shared/lib/bidi";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
   const { goalId = "" } = useParams();
-  const club = useOutletContext<{ slug?: string }>();
-  const { data: goal, isPending, isError, error } = useGoal(goalId);
+  const club = useOutletContext<{ slug?: string; name?: string; status?: string }>();
+  // GA-1 (R6D-6): an archived club's goals can be read, not ticked, checked in to or changed
+  const clubOpen = !club.status || club.status === "ACTIVE";
+  const goalQuery = useGoal(goalId);
+  const { data: goal, isPending, error } = goalQuery;
+  const gone = error instanceof ApiError && (error.status === 404 || error.status === 403);
   const [view, setView] = useState<"mine" | "everyone">("mine");
   const [deleting, setDeleting] = useState(false);
   const join = useJoinGoal(goalId);
@@ -30,16 +38,19 @@ export function GoalPage() {
   const remove = useDeleteGoal(goalId);
   const tick = useTickWithUndo();
   const navigate = useNavigate();
-  usePageTitle(goal?.title ?? "Goal");
+  usePageTitle(gone ? "Goal isn't available" : goal?.title ?? "Goal");
 
   if (isPending) return <Skeleton className="h-48" />;
-  if (isError || !goal) return <EmptyState title="Goal not found" description={error?.message} />;
+  // EO-26 (S-3): missing or not mine read "isn't available", never the server's words; any other failure, Try again
+  const failed = gone ? null : failedLoad(goalQuery, "this goal");
+  if (failed) return failed;
+  if (gone || !goal) return <EmptyState title="This goal isn't available." />;
   const personal = goal.progress === "PERSONAL";
   const total = goal.itemCount ?? 0;
   const done = goal.myDone ?? 0;
-  const writable = !goal.ended;
+  const writable = !goal.ended && clubOpen;
   const canTick = writable && (personal || goal.joined || goal.canManage);
-  const onError = (e: Error) => toast.error(e.message);
+  const onError = (e: Error) => toastError(e, "change the goal");
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -47,18 +58,19 @@ export function GoalPage() {
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Goals
       </BackLink>
       <header className="space-y-2">
-        <h2 className="text-2xl font-semibold">{goal.title}</h2>
+        <h2 dir="auto" className="text-2xl font-semibold">{goal.title}</h2>
         <p className="text-sm text-muted-foreground">
           {goal.kind === "MILESTONES" ? "Milestones" : goal.kind === "CHALLENGE" ? (goal.cadence === "WEEKLY" ? "Weekly challenge" : "Daily challenge") : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
           {goal.ended && " · Ended"}
         </p>
         {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
+        {!clubOpen && <p className="text-sm text-muted-foreground">{readOnlyLine(club.name, club.status)}</p>}
         {goal.challenge ? (
           <div className="space-y-2">
             <StreakRow challenge={goal.challenge} />
             <div className="flex flex-wrap items-center gap-3 text-sm">
               {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} />}
-              <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 4 a.m.</span>
+              <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 04:00</span>
             </div>
           </div>
         ) : (
@@ -87,7 +99,7 @@ export function GoalPage() {
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
             <button type="button" disabled={!canTick} aria-pressed={!!item.doneByMe}
-                    aria-label={item.doneByMe ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
+                    aria-label={item.doneByMe ? `Mark "${isolate(item.title)}" not done` : `Mark "${isolate(item.title)}" done`}
                     onClick={() => tick(item.id ?? "", !item.doneByMe, item.title)}
                     className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg border-2 transition-colors disabled:opacity-50",
                       item.doneByMe ? "border-duck bg-duck text-on-duck" : "border-border hover:bg-muted")}>
@@ -110,7 +122,7 @@ export function GoalPage() {
         ))}
       </ol>}
       {goal.challenge && <LeaderboardPanel goal={goal} />}
-      {goal.canManage && (
+      {goal.canManage && clubOpen && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
           {writable && goal.challenge && (
             <Button variant="outline" size="sm" aria-pressed={!!goal.leaderboard}
@@ -132,10 +144,10 @@ export function GoalPage() {
           <Button variant="outline" size="sm" onClick={() => change.mutate({ archived: !goal.archived }, { onError })}>
             {goal.archived ? "Reopen goal" : "End goal"}
           </Button>
-          <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>Delete</Button>
+          <Button variant="outline" size="sm" onClick={() => setDeleting(true)}>Delete…</Button>
         </section>
       )}
-      <ConfirmDialog open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
+      <ConfirmDialog action="delete the goal" open={deleting} title={`Delete "${isolate(goal.title)}"?`} description="Its items and everyone's progress go too. This can't be undone."
                      confirmLabel="Delete" onClose={() => setDeleting(false)}
                      onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />
     </div>

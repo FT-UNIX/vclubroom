@@ -1,15 +1,47 @@
+import { useEffect, useState } from "react";
+import { personalKey } from "@/shared/lib/signedInAs";
+
 /**
  * What someone was writing in each chat place (a channel, a DM, a Community room), kept for this tab (WA-2, WA-3,
  * #1155): the composer's text and the message being replied to. Switching away and back restores both; sending or
- * cancelling clears them. sessionStorage, so a reload keeps them and another tab doesn't see them.
+ * cancelling clears them. sessionStorage, so a reload keeps them and another tab doesn't see them. Keyed by the person
+ * too (F408-1): after a logout and someone else's login in this tab, they find an empty composer, not the last one's text.
  */
-const DRAFT = "clubroom.draft.";
-const REPLY = "clubroom.reply.";
+const DRAFT = "draft.";
+const REPLY = "reply.";
 
-function read(key: string): string | null {
+/**
+ * RD-8 (#1359): before F408-1 drafts were keyed by place alone ("clubroom.draft.<place>", "clubroom.reply.<place>"). A
+ * tab still belongs to whoever wrote them (a reload for the update keeps the same person), so the first time this tab
+ * knows who's logged in, each moves to that person's key, unless they already have a newer one there. Until then,
+ * nothing is touched.
+ */
+let adopted = false;
+function adoptUnowned() {
+  if (adopted || !personalKey("")) return;
+  adopted = true;
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (!key || !(key.startsWith("clubroom.draft.") || key.startsWith("clubroom.reply."))) continue;
+      const mine = personalKey(key.slice("clubroom.".length));
+      const value = sessionStorage.getItem(key);
+      if (mine && value && sessionStorage.getItem(mine) === null) sessionStorage.setItem(mine, value);
+      sessionStorage.removeItem(key);
+    }
+  } catch { /* storage off */ }
+}
+
+function read(name: string): string | null {
+  adoptUnowned();
+  const key = personalKey(name);
+  if (!key) return null;
   try { return sessionStorage.getItem(key); } catch { return null; }
 }
-function write(key: string, value: string | null) {
+function write(name: string, value: string | null) {
+  adoptUnowned();
+  const key = personalKey(name);
+  if (!key) return;
   try {
     if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key);
   } catch { /* storage full or off: the draft lives as long as the page */ }
@@ -26,3 +58,38 @@ export function readReply<M>(place: string | undefined): M | null {
 export const writeReply = (place: string | undefined, message: unknown) => {
   if (place) write(REPLY + place, message ? JSON.stringify(message) : null);
 };
+
+/**
+ * FUB-1 (UP-1, SO-1): a composer's text kept as this person's draft for `place` (a channel's new post, a Community
+ * topic, a post's comment or reply), so a reload for an update, or leaving and coming back, finds it again. Set the
+ * text to "" after a successful send to clear the draft. Without a place (or without storage) it's plain state.
+ */
+export function useDraftText(place: string | undefined): [string, (next: string | ((previous: string) => string)) => void] {
+  const [shown, setShown] = useState({ place, text: readDraft(place) });
+  // another place in the same composer (a topic switch): its own draft
+  const current = shown.place === place ? shown : { place, text: readDraft(place) };
+  if (current !== shown) setShown(current);
+  useEffect(() => { writeDraft(current.place, current.text); }, [current.place, current.text]);
+  const setText = (next: string | ((previous: string) => string)) =>
+    setShown((was) => ({ place: was.place, text: typeof next === "function" ? next(was.text) : next }));
+  return [current.text, setText];
+}
+
+/** Whether drafts can be kept at all (sessionStorage off or full: a reload loses unsent text). */
+export function draftsKept(): boolean {
+  try {
+    const probe = "clubroom.probe";
+    sessionStorage.setItem(probe, "1");
+    sessionStorage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A send's variables without the draft it came from (the hooks clear that draft; the server never sees it). */
+export function withoutDraft<T extends { draft?: string }>(variables: T): Omit<T, "draft"> {
+  const copy: Partial<T> = { ...variables };
+  delete copy.draft;
+  return copy as Omit<T, "draft">;
+}

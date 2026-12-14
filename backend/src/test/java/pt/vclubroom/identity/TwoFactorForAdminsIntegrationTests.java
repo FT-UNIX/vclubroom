@@ -48,6 +48,12 @@ class TwoFactorForAdminsIntegrationTests {
     @Autowired
     TwoFactorService twoFactor;
 
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    pt.vclubroom.identity.application.SessionRevocationService sessions;
+
+    @Autowired
+    pt.vclubroom.identity.application.AccessTokenService tokens;
+
     private User admin;
 
     @BeforeEach
@@ -72,7 +78,7 @@ class TwoFactorForAdminsIntegrationTests {
     private byte[] setUp(User who) throws Exception {
         String body = as(who, post("/api/me/two-factor"), "{\"password\":\"secret\"}").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         byte[] secret = base32Decode(com.jayway.jsonpath.JsonPath.read(body, "$.secret"));
-        as(who, post("/api/me/two-factor/confirm"), "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) - 1) + "\"}")
+        as(who, post("/api/me/two-factor/confirm"), "{\"password\":\"secret\",\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) - 1) + "\"}")
             .andExpect(status().isOk());
         return secret;
     }
@@ -95,7 +101,7 @@ class TwoFactorForAdminsIntegrationTests {
     @Test
     void anAdministratorCantTurnItOff() throws Exception {
         byte[] secret = setUp(admin);
-        as(admin, delete("/api/me/two-factor"), "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now())) + "\"}")
+        as(admin, delete("/api/me/two-factor"), "{\"password\":\"secret\",\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now())) + "\"}")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TWO_FACTOR_REQUIRED_FOR_ADMINS"));
     }
 
@@ -104,16 +110,31 @@ class TwoFactorForAdminsIntegrationTests {
         User member = account(PlatformRole.USER);
         setUp(member);
         setUp(admin);
+        String token = tokens.create(member.id(), "script", java.util.Set.of("profile:read"), null).token();
 
         as(admin, delete("/api/admin/users/{id}/two-factor", admin.id()).param("reason", "Lost phone"), "")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_RESET_OWN_TWO_FACTOR"));
-        as(admin, delete("/api/admin/users/{id}/two-factor", member.id()).param("reason", "Lost phone"), "").andExpect(status().isNoContent());
+        as(admin, delete("/api/admin/users/{id}/two-factor", member.id()), "{\"reason\":\"Lost phone\"}")   // #496: the body
+            .andExpect(status().isNoContent());
 
         as(member, get("/api/me/two-factor"), "").andExpect(jsonPath("$.enabled").value(false));
+        org.mockito.Mockito.verify(sessions).revokeAll(member.id());          // #1114: signed in with the old factor
+        mvc.perform(get("/api/me").with(pt.vclubroom.TestRequests.bearer(token))).andExpect(status().isOk());   // tokens stay
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(member, get("/api/notifications"), "")
             .andExpect(jsonPath("$.items[*].type", hasItem("TWO_FACTOR_RESET"))));
         as(admin, delete("/api/admin/users/{id}/two-factor", member.id()).param("reason", "Lost phone"), "")
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TWO_FACTOR_NOT_ON"));
+    }
+
+    /** #1525 (owner, A): no admin resets another admin's two-factor; the owner handles a locked-out admin. */
+    @Test
+    void noAdministratorResetsAnothersTwoFactor() throws Exception {
+        User other = account(PlatformRole.ADMIN);
+        setUp(other);
+        setUp(admin);
+        as(admin, delete("/api/admin/users/{id}/two-factor", other.id()).param("reason", "Lost phone"), "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ADMIN_ACCOUNT"));
+        as(other, get("/api/me/two-factor"), "").andExpect(jsonPath("$.enabled").value(true));
     }
 
     @Test

@@ -29,7 +29,7 @@ class ClubDetailsAssembler {
             club.eras().stream()
                 .map(e -> new ClubDetails.Era(e.number(), e.startedAt(), e.startReason().name(),
                     e.endedAt(), e.endReason()))
-                .toList());
+                .toList(), null);
     }
 
     private static String url(Map<UUID, MediaView> media, UUID id) {

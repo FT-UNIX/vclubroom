@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { CommunityTab } from "./CommunityTab";
 import { CommunityThreadPage } from "./CommunityThreadPage";
@@ -34,6 +35,16 @@ afterEach(() => {
 });
 
 describe("CommunityTab (E32-S01)", () => {
+  it("opens a linked room, and says when a linked room isn't there (#1080)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
+      : { items: [], nextBefore: null } })) as never);
+    renderAt(`/community?room=${topics[1]!.slug}&message=7`, <CommunityTab />, "/community");
+    expect((await screen.findAllByLabelText("Help room", {}, { timeout: 3000 })).length).toBeGreaterThan(0);   // the room, in Chat
+    cleanup();
+    renderAt("/community?room=gone&message=7", <CommunityTab />, "/community");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("This message isn't available."));
+  });
+
   it("lists everyone's posts, filters by topic, and posts in the chosen topic", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string, init?: { params?: { query?: { topic?: string } } }) =>
       Promise.resolve({ data: path === "/api/community/topics" ? topics
@@ -45,6 +56,8 @@ describe("CommunityTab (E32-S01)", () => {
     expect(within(list).getByText("How do I join a club?")).toBeTruthy();
     expect(within(list).getByRole("link", { name: "Replies: 2" }).getAttribute("href")).toBe("/community/posts/p1");
 
+    // CF2-1 (#1209): the composer keeps the rules in reach
+    expect(screen.getAllByRole("link", { name: "Community rules" })[0]!.getAttribute("href")).toBe("/rules");
     fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Hello everyone" } });
     expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);    // no topic yet
     await choose(screen.getByRole("combobox", { name: "Topic" }), "General");
@@ -115,9 +128,10 @@ describe("CommunityThreadPage (E32-S01)", () => {
   });
 
   it("says so when the post is gone", async () => {
-    vi.mocked(api.GET).mockResolvedValue({ error: { detail: "This post doesn't exist any more." } } as never);
+    vi.mocked(api.GET).mockRejectedValue(new ApiError(404, { status: 404, code: "COMMUNITY_POST_NOT_FOUND" }));
     renderAt("/community/posts/x", <CommunityThreadPage />, "/community/posts/:postId");
-    expect(await screen.findByText("Post not found")).toBeTruthy();
+    expect(await screen.findByText("This post isn't available.")).toBeTruthy();          // R3A-1: never "not found"
+    expect(screen.getByRole("link", { name: "Back to Community" }).getAttribute("href")).toBe("/community");
   });
 });
 

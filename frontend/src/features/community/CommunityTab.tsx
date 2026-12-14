@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
@@ -10,11 +10,18 @@ import { TabRow, tabClass } from "@/shared/ui/TabRow";
 import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
-import { CommunityRoom } from "./CommunityRoom";
 import { PeopleMovedHint } from "./PeopleMovedHint";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { useShortScreen } from "@/shared/lib/visualViewport";
+import { isolate } from "@/shared/lib/bidi";
+import { useSearchParams } from "@/shared/navigation";
+import { toast } from "sonner";
+
+// A topic's chat (the whole chat thread) loads when Chat is first picked: Posts is the view Community opens on, and the
+// page stays within its size budget (E43-S15)
+const CommunityRoom = lazy(() => import("./CommunityRoom").then((m) => ({ default: m.CommunityRoom })));
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
@@ -38,26 +45,41 @@ export function CommunityTab() {
 function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const { data: topics } = useTopics();
   const { data: moderation } = useCommunityModeration();
-  const [topic, setTopic] = useState("");                         // a slug; "" for every topic
-  const [view, setView] = useState<"posts" | "chat">("posts");
+  // #1080: /community?room=<slug>&message=<id> (a restored message's notice) opens that room at that message
+  const [params] = useSearchParams();
+  const linkedRoom = params.get("room") ?? "";
+  const linkedMessage = Number(params.get("message")) || undefined;
+  const [topic, setTopic] = useState(linkedRoom);                 // a slug; "" for every topic
+  const [view, setView] = useState<"posts" | "chat">(linkedRoom ? "chat" : "posts");
+  const roomGone = useRef(false);
+  useEffect(() => {
+    if (!linkedRoom || !topics || roomGone.current || topics.some((t) => t.slug === linkedRoom)) return;
+    roomGone.current = true;                                      // a room that's gone, or not for them
+    toast(linkedMessage ? "This message isn't available." : "This room isn't available.");
+    setTopic("");
+    setView("posts");
+  }, [linkedRoom, linkedMessage, topics]);
   const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   const inRoom = !!current && view === "chat";
+  // TL-08 (#1089): a room on a short screen gets the phone's one-row bar at every width, so the chat keeps the height
+  const short = useShortScreen();
+  const compact = short ? "hidden" : "max-sm:hidden";
   return (
     // a room on a phone: the thread starts right under the row's border (design review)
-    <div className={cn(inRoom ? cn(FILL, "max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
+    <div className={cn(inRoom ? cn(FILL, short ? "space-y-0" : "max-sm:space-y-0 sm:space-y-4") : "space-y-4")}>
       {moderation?.moderator && (
-        <p className={cn("text-right text-sm", inRoom && "max-sm:hidden")}><Link to="/community/reports" className="text-link underline underline-offset-4">Community reports</Link></p>
+        <p className={cn("text-right text-sm", inRoom && compact)}><Link to="/community/reports" className="text-link underline underline-offset-4">Community reports</Link></p>
       )}
       {inRoom && (
         <RoomBar topics={topics ?? []} current={current} onTopic={(slug) => { setTopic(slug); if (!slug) setView("posts"); }}
-                 onPosts={() => setView("posts")} onPeople={onPeople} />
+                 onPosts={() => setView("posts")} onPeople={onPeople} everywhere={short} />
       )}
       {/* E59-S03 (design review): topics are underline tabs, as People's are under the same chips; Following is a filter
           on any topic, not a topic, so it's a toggle button after the row: outline while off, the muted fill of a state while on */}
-      <TabRow as="div" label="Topics" className={cn(inRoom && "max-sm:hidden")}
+      <TabRow as="div" label="Topics" className={cn(inRoom && compact)}
               end={<Button type="button" size="sm" variant={following ? "secondary" : "outline"} aria-pressed={following} title="Only posts from people you follow"
                            onClick={() => setFollowing((f) => !f)} className="pointer-coarse:h-11">
                      {following ? <CheckIcon aria-hidden="true" /> : <UsersRoundIcon aria-hidden="true" />}Following
@@ -71,15 +93,15 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         ))}
       </TabRow>
       {current && (
-        <div className={cn("flex flex-wrap items-center justify-between gap-2", inRoom && "max-sm:hidden")}>
+        <div className={cn("flex flex-wrap items-center justify-between gap-2", inRoom && compact)}>
           <p className="text-sm text-muted-foreground">{current.description}</p>
           <SegmentedControl label="View" value={view} onValueChange={setView} options={VIEWS} />
         </div>
       )}
       {/* One room per topic (#951): its live messages and draft stay its own */}
-      {inRoom ? <CommunityRoom key={current.slug} topic={current} /> : (<>
+      {inRoom ? <Suspense fallback={<Skeleton className="h-64" />}><CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} /></Suspense> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
-                         placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
+                         placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (
@@ -106,17 +128,18 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
  * A topic's room on a phone (E58-S05, design review): one sticky row instead of the page's three, so the chat gets the
  * height. The topic's name opens a sheet of the topics (and People); Posts | Chat stays at the right.
  */
-function RoomBar({ topics, current, onTopic, onPosts, onPeople }: {
+/** everywhere: at every width (a short screen, TL-08), not only on phones. */
+function RoomBar({ topics, current, onTopic, onPosts, onPeople, everywhere = false }: {
   topics: { slug?: string; name?: string }[]; current: { slug?: string; name?: string };
-  onTopic: (slug: string) => void; onPosts: () => void; onPeople: () => void;
+  onTopic: (slug: string) => void; onPosts: () => void; onPeople: () => void; everywhere?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-none hover:bg-muted focus-visible:bg-muted";
+  const row = "flex min-h-12 w-full items-center gap-3 px-5 text-left text-base outline-hidden hover:bg-muted focus-visible:bg-muted";
   const choose = (action: () => void) => () => { setOpen(false); action(); };
   return (
-    <div className="sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4 sm:hidden">
+    <div className={cn("sticky top-0 z-10 -mx-4 flex min-h-[52px] items-center justify-between gap-2 border-b bg-background px-4", !everywhere && "sm:hidden")}>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+              className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-base font-semibold outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
         <span className="truncate">{current.name}</span>
         <span className="sr-only">, change topic</span>
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

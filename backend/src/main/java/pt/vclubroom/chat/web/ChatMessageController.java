@@ -43,7 +43,13 @@ class ChatMessageController {
     @ResponseStatus(HttpStatus.CREATED)
     ChatMessageView send(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("channelId") UUID channelId,
                          @Valid @RequestBody SendMessageRequest request) {
-        return chat.send(me.actor(), channelId, request.toCommand());
+        var command = request.toCommand();
+        try {
+            return chat.send(me.actor(), channelId, command);
+        } catch (org.springframework.dao.DataIntegrityViolationException raced) {
+            // #1522 (NIT): two sends of one message at once; the unique nonce kept the first, which both get
+            return chat.sent(me.actor(), channelId, command.clientNonce()).orElseThrow(() -> raced);
+        }
     }
 
     /** E40-S01: I'm typing; the client sends this at most every few seconds while I type. */

@@ -30,7 +30,7 @@ function useUserSearch(query: string) {
 function Person({ person, presence, me }: { person: PersonSummary; presence?: Presence; me?: string }) {
   const name = person.displayName ?? person.login ?? "";
   return (
-    <PersonRow avatar={<PresenceAvatar name={name} url={person.avatarUrl} presence={presence} />} name={name} login={person.login}
+    <PersonRow avatar={<PresenceAvatar name={name} url={person.avatarUrl} presence={presence} withLine />} name={name} login={person.login}
                tags={<AccountLabel label={person.label} className="ml-0" />} line={presenceLine(presence)}
                actionsBelow actions={person.id && person.id !== me && <>
                  <FollowButton userId={person.id} name={name} />
@@ -48,7 +48,9 @@ export function PeopleView() {
   const [query, setQuery] = useState(() => params.get("q") ?? "");   // "Search everyone for …" from a club's members
   const deferred = useDeferredValue(query);
   const searching = deferred.trim().length >= 2;
+  // load-state: both handle isError below, with Try again
   const { data: found = [], isFetching, isError: searchFailed, refetch: retrySearch } = useUserSearch(deferred);
+  // load-state: handles isError below, with Try again
   const { data: active = [], isPending: activePending, isError: activeFailed, refetch: retryActive } = useActiveNow();
   const { data: foundPresence } = usePresence(searching ? found.map((p) => p.id) : []);
 

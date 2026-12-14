@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, last_read_message_id, last_read_at FROM conversation.participants\n         WHERE conversation_id = $1 AND user_id = ANY($2) AND left_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.participants",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_read_message_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "conversation.participants",
+            "name": "last_read_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "last_read_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "conversation.participants",
+            "name": "last_read_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "481f25201bb1bda17900097c0affc33e49a66b42036ed141f03a70af19c102da"
+}

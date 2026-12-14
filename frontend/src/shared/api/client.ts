@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
-import { ApiError, type ProblemDetail } from "./errors";
+import { ApiError, type ProblemDetail, waitWords } from "./errors";
+import { noteServerVersion } from "@/shared/lib/appUpdate";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -24,14 +25,41 @@ const csrfMiddleware: Middleware = {
   },
 };
 
+/**
+ * Whether a request is the app's own doing, not the person's (#1188): polls, refetches on focus, reconnects. The server
+ * doesn't count those as activity, so a tab left open on a shared iMac doesn't keep its session alive forever. A request
+ * within 5 s of a key, a tap, a click or a scroll is the person's; anything later is marked `X-Vc-Background: 1`.
+ */
+const ACTIVE_FOR = 5_000;
+let lastInput = 0;
+if (typeof window !== "undefined") {
+  const noteInput = () => { lastInput = Date.now(); };
+  for (const type of ["keydown", "pointerdown", "wheel", "touchstart", "scroll"]) {
+    window.addEventListener(type, noteInput, { capture: true, passive: true });
+  }
+}
+
+export function isBackground(now = Date.now()): boolean {
+  return now - lastInput > ACTIVE_FOR;
+}
+
+const backgroundMiddleware: Middleware = {
+  async onRequest({ request }) {
+    if (isBackground()) request.headers.set("X-Vc-Background", "1");
+    return request;
+  },
+};
+
 /** Turns RFC 9457 problem details into typed exceptions (TanStack Query surfaces them as `error`). Also used by web/'s server client. */
 export const errorMiddleware: Middleware = {
   async onResponse({ response }) {
     if (response.ok) return response;
     const problem = (await response.clone().json().catch(() => null)) as ProblemDetail | null;
     if (response.status === 429) {                       // E25-S03: say what to do, in the app's words
+      const retryAfter = Number(response.headers.get("Retry-After"));
       throw new ApiError(429, { ...problem, status: 429, code: problem?.code ?? "RATE_LIMITED",
-        detail: slowDown(response.headers.get("Retry-After")) });
+        detail: slowDown(response.headers.get("Retry-After")),
+        retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined });
     }
     throw new ApiError(response.status, problem);
   },
@@ -40,10 +68,7 @@ export const errorMiddleware: Middleware = {
 /** The message for a 429: how long to wait, from Retry-After (seconds), when the server says. */
 export function slowDown(retryAfter: string | null): string {
   const seconds = Number(retryAfter);
-  if (!Number.isFinite(seconds) || seconds <= 0) return "You're going a bit fast. Wait a moment, then try again.";
-  if (seconds < 90) return `You're going a bit fast. Try again in ${Math.ceil(seconds)} second${Math.ceil(seconds) === 1 ? "" : "s"}.`;
-  const minutes = Math.ceil(seconds / 60);
-  return `You're going a bit fast. Try again in ${minutes} minutes.`;
+  return waitWords(Number.isFinite(seconds) ? seconds : undefined);         // the limits pass's RATE_LIMITED words
 }
 
 /**
@@ -62,8 +87,19 @@ async function send(request: Request): Promise<Response> {
   return fetch(request.url, { method: request.method, headers: request.headers, body, credentials: request.credentials, keepalive: true });
 }
 
+/**
+ * UP-1 (EF-4): every answer may say which release the server runs; a different one puts up the update bar. Browser
+ * only: web/'s server client doesn't use it, so one person's request never marks the server's render.
+ */
+const versionMiddleware: Middleware = {
+  async onResponse({ response }) {
+    noteServerVersion(response.headers.get("X-Clubroom-Version"));
+    return response;
+  },
+};
+
 export const api = createClient<paths>({ baseUrl: "", fetch: send }); // same origin: nginx (prod) / Vite proxy (dev)
-api.use(csrfMiddleware, errorMiddleware);
+api.use(csrfMiddleware, backgroundMiddleware, versionMiddleware, errorMiddleware);
 
 /** Call once at startup so the XSRF-TOKEN cookie exists before the first unsafe request. */
 export async function bootstrapCsrf(): Promise<void> {

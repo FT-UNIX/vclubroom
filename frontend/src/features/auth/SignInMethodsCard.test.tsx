@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { answerConfirm, confirmAsked } from "@/shared/lib/confirmIdentity";
 import { SignInMethodsCard } from "./SignInMethodsCard";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() } }));
@@ -19,6 +21,12 @@ function wrap() {
 }
 
 describe("Sign-in methods (E37-S01)", () => {
+  it("back from linking 42 without a reason, says the neutral line (LF-1)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: false, passwordSet: true, canRemovePassword: false, canUnlinkFortyTwo: false } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/settings/account?link-error=forty-two"><SignInMethodsCard /></TestRouter></QueryClientProvider>);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Linking 42 didn't work. Try again, or tell us if it keeps happening."));
+  });
+
   it("a password account confirms with its password before going to 42", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: false, passwordSet: true, canRemovePassword: false, canUnlinkFortyTwo: false } } as never);
     vi.mocked(api.POST).mockResolvedValue({ data: { redirect: "/oauth2/authorization/fortytwo" } } as never);
@@ -29,6 +37,9 @@ describe("Sign-in methods (E37-S01)", () => {
     expect((screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Link 42 first, so you can still log in.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Link 42" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));                                  // #404: empty, stopped here
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter your password.");
+    expect(api.POST).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Your password, to confirm"), { target: { value: "secret-pass" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/sign-in-methods/forty-two", { body: { password: "secret-pass" } }));
@@ -36,7 +47,7 @@ describe("Sign-in methods (E37-S01)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("a 42 account can't unlink without a password, and is asked to sign in again when needed", async () => {
+  it("a 42 account can't unlink without a password, and is asked to confirm it's you when needed", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { fortyTwoLinked: true, fortyTwoLogin: "ana", passwordSet: false, canUnlinkFortyTwo: false } } as never);
     vi.mocked(api.PUT).mockRejectedValue(new ApiError(403, { code: "SIGN_IN_AGAIN", detail: "Sign in again first" } as never));
     wrap();
@@ -44,9 +55,10 @@ describe("Sign-in methods (E37-S01)", () => {
     expect((screen.getByRole("button", { name: "Unlink" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Add a password first, so you can still log in.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "long-enough-1" } });
-    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "long-enough-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "long-enough-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Log in again" })).toBeTruthy();
+    await waitFor(() => expect(confirmAsked()).not.toBeNull());            // SD-2: "Confirm it's you", not a log-in-again note
+    expect(screen.queryByText(/last 10 minutes/)).toBeNull();
+    answerConfirm(false);
   });
 });

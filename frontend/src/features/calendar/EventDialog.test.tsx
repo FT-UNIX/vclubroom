@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import type { ClubEvent } from "./api";
 import { EventDialog } from "./EventDialog";
+import { ApiError } from "@/shared/api/errors";
 
 let router: TestRouterHandle;
 
@@ -53,6 +54,37 @@ describe("EventDialog", () => {
       body: { spaceId: "s1", title: "Blitz night", startsAt: "2026-10-23T17:00:00.000Z", endsAt: "2026-10-23T20:00:00.000Z" },
     }));
     await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
+  }, SLOW);
+
+  it("says a failed save in its own words, never the error's message (FC2-7)", async () => {
+    renderDialog();
+    vi.mocked(api.POST).mockRejectedValue(new Error("e.map is not a function"));    // not a TypeError: that reads as offline
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    type("Starts", "2026-10-23T18:00");
+    type("Ends", "2026-10-23T21:00");
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+
+    const failed = await screen.findByText("Couldn't schedule the event. Try again.");
+    expect(screen.queryByText(/is not a function/)).toBeNull();
+    // PH-3: in the sticky footer, with the buttons; everything typed stays
+    expect(failed.closest('[data-slot="dialog-footer"]')).toBeTruthy();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Blitz night");
+  }, SLOW);
+
+  it("says the space no longer lets them schedule, keeping what they typed (EV-4, #1585)", async () => {
+    renderDialog();
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(403, { status: 403, code: "SPACE_WRITE_DENIED" } as never));
+    await screen.findByText("Everyone can see this event, members or not.", {}, { timeout: 3000 });
+    type("Title", "Blitz night");
+    type("Starts", "2026-10-23T18:00");
+    type("Ends", "2026-10-23T21:00");
+    fireEvent.click(screen.getByRole("button", { name: "Schedule event" }));
+    expect(await screen.findByText("You can't schedule events in this space any more.")).toBeTruthy();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Blitz night");
+    expect(screen.getByRole("button", { name: "Schedule event" })).toBeTruthy();         // the dialog stays open
+    // P1585-2: the spaces are read again, so the picker offers where they still can schedule
+    await waitFor(() => expect((vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/clubs/{clubId}/spaces").length).toBeGreaterThan(1));
   }, SLOW);
 
   it("edits every field but the space", async () => {

@@ -1,5 +1,6 @@
 import { HistoryIcon, NewspaperIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { toast } from "sonner";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -8,6 +9,7 @@ import { useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts } fro
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
 
 /** What the forum needs from the channel the space module found (ChannelView). */
 export interface FeedChannel {
@@ -19,6 +21,8 @@ export interface FeedChannel {
 /**
  * A forum channel: the composer (if you may write), the pinned posts (E09-S04), then the others, newest first,
  * loading older ones as you scroll. ?era=n shows an earlier era of the club, read-only (BR-15), without pins.
+ * ?post=<id>&comment=<id> opens at a post or comment (#981, a notification's link through /posts/:id): older pages load
+ * until the post is there, and its card takes it from there.
  */
 export function ChannelFeed({ channel }: { channel: FeedChannel }) {
   const [params] = useSearchParams();
@@ -33,10 +37,33 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
     markRead(channel.id);
     return () => markRead(channel.id ?? "");
   }, [channel.id, viewingHistory, markRead]);
+  // load-state: the pinned strip is extra; the feed is guarded
   const { data: pinned = [] } = usePinnedPosts(viewingHistory ? "" : channel.id ?? "");
   const shownPinned = viewingHistory ? [] : pinned;
   const pinnedIds = new Set(shownPinned.map((post) => post.id));
   const posts = (data?.pages.flatMap((page) => page.items ?? []) ?? []).filter((post) => !pinnedIds.has(post.id));
+
+  const targetPost = params.get("post");
+  const target = { comment: params.get("comment") ?? undefined };
+  const targetShown = !!targetPost && [...shownPinned, ...posts].some((post) => post.id === targetPost);
+  const gaveUp = useRef(false);
+  useEffect(() => {
+    if (!targetPost || targetShown || gaveUp.current || isPending || isFetchingNextPage) return;
+    if (hasNextPage) void fetchNextPage();                  // older than what's loaded
+    else {
+      gaveUp.current = true;
+      toast("This post isn't available.");                // P981-1: removed and blocked posts aren't deleted
+    }
+  }, [targetPost, targetShown, isPending, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  // P981-2: reaching an older post can take a few pages; after about 1 s the feed says it's still loading
+  const seeking = !!targetPost && !targetShown && (isPending || isFetchingNextPage || hasNextPage);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!seeking) return;
+    const timer = window.setTimeout(() => setSlow(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, [seeking]);
+  const cardOf = (post: (typeof posts)[number]) => <PostCard post={post} target={post.id === targetPost ? target : undefined} />;
 
   // Infinite scroll: load the next page when the end of the list comes into view (the button works without it).
   const end = useRef<HTMLDivElement>(null);
@@ -63,7 +90,7 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         <section aria-labelledby="pinned-heading" className="space-y-3">
           <h2 id="pinned-heading" className="text-sm font-semibold text-muted-foreground">Pinned</h2>
           <ul className="space-y-4">
-            {shownPinned.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} /></li>)}
+            {shownPinned.map((post) => <li key={post.id} className="empty:hidden">{cardOf(post)}</li>)}
           </ul>
         </section>
       )}
@@ -80,10 +107,13 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
         />
       ) : (
         <ul className="space-y-4">
-          {posts.map((post) => <li key={post.id} className="empty:hidden"><PostCard post={post} /></li>)}
+          {posts.map((post) => <li key={post.id} className="empty:hidden">{cardOf(post)}</li>)}
         </ul>
       )}
 
+      {seeking && slow && !isPending && (
+        <Loading label="Loading older posts…"><Skeleton className="h-24" /></Loading>
+      )}
       <div ref={end} />
       {hasNextPage && (
         <div className="flex justify-center">

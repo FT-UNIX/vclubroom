@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();                                              // a stubbed matchMedia goes back to the phone
   cleanup();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -55,7 +56,22 @@ describe("ClubEventsPage", () => {
     await waitFor(() => expect(router.location().pathname).toBe("/events/e1"));
   });
 
+  it("shows phones the List only, with no switch, and keeps a remembered Month for wider screens (#1568)", async () => {
+    localStorage.setItem("calendar.view", "month");                                       // chosen on a laptop
+    renderPage("ACTIVE", []);                                                              // test-setup: a phone
+    expect(await screen.findByRole("link", { name: /Blitz night/ })).toBeTruthy();        // the List
+    expect(screen.queryByRole("button", { name: "Month" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    expect(localStorage.getItem("calendar.view")).toBe("month");
+    localStorage.removeItem("calendar.view");
+  });
+
   it("loads the Month grid when picked, and remembers it", async () => {
+    // from 640 px the switch is there (a phone gets the List only, #1568)
+    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query.includes("min-width: 40rem"), media: query, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+    }) as MediaQueryList);
     renderPage("ACTIVE", []);
     await screen.findByRole("link", { name: /Blitz night/ });
     fireEvent.click(screen.getByRole("button", { name: "Month" }));

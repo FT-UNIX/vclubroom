@@ -7,9 +7,9 @@ import {
   clampView, DOUBLE_TAP_ZOOM, IDENTITY, type Pinch, pinchView, settleView, startPinch, swipeAxis, swipeCloses, swipeSteps, type View, zoomAt,
 } from "./viewerGestures";
 
-const barButton = "inline-flex size-11 items-center justify-center rounded-full text-white/90 outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-white/60";
+const barButton = "inline-flex size-11 items-center justify-center rounded-full text-white/90 outline-hidden hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white";
 /** A chip that stays findable over a dark picture or the dark backdrop, in both themes. */
-const arrowButton = "absolute top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/12 bg-[rgb(23_27_48/0.75)] text-white outline-none hover:bg-[rgb(23_27_48/0.9)] focus-visible:ring-3 focus-visible:ring-white/60 pointer-coarse:hidden";
+const arrowButton = "absolute top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/12 bg-[rgb(23_27_48/0.75)] text-white outline-hidden hover:bg-[rgb(23_27_48/0.9)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white pointer-coarse:hidden";
 
 const matches = (query: string) => window.matchMedia?.(query).matches ?? false;
 /** Reduce Motion (MV-5): pictures swap at once; swipes still work. */
@@ -52,7 +52,7 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
                                                     pull === 0 && "motion-safe:transition-opacity motion-safe:duration-200")}
                                   style={pull > 0 ? { opacity: Math.max(0.4, 1 - pull / 400) } : undefined} />
         <DialogPrimitive.Popup data-media-viewer aria-label="Picture viewer" initialFocus={closeRef} finalFocus={false} onKeyDown={onKeyDown}
-                               className="fixed inset-0 z-50 flex touch-none flex-col overscroll-contain text-white outline-none">
+                               className="fixed inset-0 z-50 flex touch-none flex-col overscroll-contain text-white outline-hidden">
           <div onFocus={() => setBars(true)}
                className={cn("flex shrink-0 items-center justify-between gap-2 py-2",
                              "pointer-coarse:absolute pointer-coarse:inset-x-0 pointer-coarse:top-0 pointer-coarse:z-10 pointer-coarse:pb-10",
@@ -96,7 +96,7 @@ export default function MediaViewer({ items, index, onIndex, onClose }: {
             <div role="group" aria-label="All pictures" className="flex shrink-0 touch-pan-x justify-center gap-2 overflow-x-auto overscroll-contain px-4 py-3 max-sm:hidden">
               {items.map((m, i) => (
                 <button key={m.id ?? m.url ?? i} type="button" onClick={() => onIndex(i)} aria-label={`Picture ${i + 1}: ${m.alt}`} aria-current={i === index || undefined}
-                        className={cn("size-14 shrink-0 overflow-hidden rounded-md outline-none focus-visible:ring-3 focus-visible:ring-white/60",
+                        className={cn("size-14 shrink-0 overflow-hidden rounded-md outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white",
                                       i === index ? "ring-2 ring-duck" : "opacity-60 hover:opacity-100")}>
                   {m.kind === "VIDEO"
                     ? <video src={m.url} preload="metadata" muted aria-hidden="true" tabIndex={-1} className="pointer-events-none size-full object-cover" />
@@ -369,9 +369,9 @@ function Stage({ item, prev, next, onBackdrop, onStep, onTap, onPull }: {
         <p>This picture couldn't load.</p>
         <span className="flex gap-2">
           <button type="button" onClick={() => { setBroken(false); setAttempt((a) => a + 1); }}
-                  className="rounded-md border border-white/40 px-3 py-1.5 text-sm outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-white/60">Retry</button>
+                  className="rounded-md border border-white/40 px-3 py-1.5 text-sm outline-hidden hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white">Try again</button>
           <a href={item.url} target="_blank" rel="noopener noreferrer"
-             className="rounded-md border border-white/40 px-3 py-1.5 text-sm outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-white/60">Open original</a>
+             className="rounded-md border border-white/40 px-3 py-1.5 text-sm outline-hidden hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white">Open original</a>
         </span>
       </div>
     );

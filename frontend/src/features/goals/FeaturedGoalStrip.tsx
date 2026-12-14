@@ -6,13 +6,18 @@ import { Faces } from "./Faces";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakCount } from "./StreakCount";
 import { useTickWithUndo } from "./useTickWithUndo";
+export { readOnlyLine } from "./readOnlyLine";
 
 /**
  * The club's featured goal, as a slim strip on the club page (E36-S01): one focal point, finishers' faces only, and a
  * one-tap "I'm done" for my next unfinished item. A featured challenge reads like the goals list instead: streak, who
  * checked in today, and the check-in button. Nothing for non-members, or when nothing is featured.
  */
-export function FeaturedGoalStrip({ clubId, slug }: { clubId: string; slug: string }) {
+export function FeaturedGoalStrip({ clubId, slug, readOnly }: {
+  clubId: string; slug: string;
+  /** GA-1 (R6D-6): set while the club isn't active, saying why (readOnlyLine); no check-in or tick then. */
+  readOnly?: string;
+}) {
   const { data: goals } = useClubGoals(clubId);
   const tick = useTickWithUndo();
   const goal = goals?.find((g) => g.featured);
@@ -26,9 +31,10 @@ export function FeaturedGoalStrip({ clubId, slug }: { clubId: string; slug: stri
       <section aria-label="Featured goal" className="flex flex-wrap items-center gap-3 rounded-xl bg-duck-soft px-4 py-3 text-sm text-on-duck-soft">
         <Link to={`/c/${slug}/goals/${goal.id}`} className="font-bold hover:underline">{goal.title}</Link>
         <span><StreakCount value={goal.challenge.currentStreak} /> · {goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in</span>
-        {!goal.ended && (
+        {!goal.ended && !readOnly && (
           <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} className="ml-auto" />
         )}
+        {readOnly && <ReadOnly line={readOnly} />}
       </section>
     );
   }
@@ -42,12 +48,17 @@ export function FeaturedGoalStrip({ clubId, slug }: { clubId: string; slug: stri
           <Faces people={lastDone.finishers} /> {lastDone.doneCount} of {goal.joiners} at “{lastDone.title}”
         </span>
       )}
-      {next && !goal.ended && (goal.progress === "PERSONAL" || goal.joined || goal.canManage) && (
+      {readOnly && <ReadOnly line={readOnly} />}
+      {next && !goal.ended && !readOnly && (goal.progress === "PERSONAL" || goal.joined || goal.canManage) && (
         <button type="button" onClick={() => tick(next.id ?? "", true, next.title)}
                 className={buttonVariants({ variant: "primary", className: "ml-auto" })}>
-          I'm done: {next.title}
+          I'm done: <bdi>{next.title}</bdi>
         </button>
       )}
     </section>
   );
+}
+
+function ReadOnly({ line }: { line: string }) {
+  return <span className="ml-auto text-xs">{line}</span>;
 }

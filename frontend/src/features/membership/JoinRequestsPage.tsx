@@ -1,7 +1,7 @@
 import { InboxIcon, LockIcon } from "lucide-react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
-import { formatRelative } from "@/shared/lib/dates";
+import { formatDate, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -10,22 +10,34 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { type JoinRequest, useDecideJoinRequest, useJoinRequests, useMyMembership } from "./api";
 import { can } from "./can";
+import { toastError } from "@/shared/ui/toastError";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { personName } from "@/shared/lib/bidi";
 
 /**
  * Club settings › Join requests (MEMBER_APPROVE). The club frame passes the club down as outlet context; this page
  * reads it directly, because importing useCurrentClub from the clubs feature would create an import cycle
  * (clubs already imports membership for the join button).
  */
+
+/** CM2-10's own choices read on as a sentence ("broke the club's rules"); a rule or someone's words stay as written. */
+const asReason = (reason: string) => (/^(Broke the club's rules|Spam or a fake account)$/.test(reason) ? reason[0]!.toLowerCase() + reason.slice(1) : reason);
+
 export function JoinRequestsPage() {
   const club = useOutletContext<{ id?: string }>();
   const clubId = club.id ?? "";
-  const { data: membership } = useMyMembership(clubId);
+  const membershipQuery = useMyMembership(clubId);
+  const membership = membershipQuery.data;
   const allowed = can(membership, "MEMBER_APPROVE");
-  const { data: requests } = useJoinRequests(clubId, allowed);
+  const requestsQuery = useJoinRequests(clubId, allowed);
+  const requests = requestsQuery.data;
   // One mutation for the whole page: it stays mounted while the decided card disappears, so the toasts still run.
   const decide = useDecideJoinRequest(clubId);
   const undo = useUndoable();                                   // E57-S03: declining offers Undo
 
+  // EO-38, IV2-1: a failed load says so with Try again; never a spinner forever, never "No pending requests"
+  const failed = failedLoad([membershipQuery, requestsQuery], "join requests");
+  if (failed) return failed;
   if (!membership) return <FullPageSpinner />;
   if (!allowed) {
     return <EmptyState icon={LockIcon} title="Only approvers see join requests" description="Ask an owner for a role with the Approve members permission." />;
@@ -34,16 +46,16 @@ export function JoinRequestsPage() {
   const waiting = requests.filter((request) => !undo.isHidden(request.id ?? ""));
 
   function onDecide(request: JoinRequest, approve: boolean) {
-    const name = request.requester?.displayName ?? "This student";
+    const name = personName(request.requester);                 // PD-1
     if (!approve) {
-      undo.run(request.id ?? "", {
+      undo.run(request.id ?? "", { action: "decline the request",
         message: `Request from ${name} declined.`, commit: () => decide.mutateAsync({ requestId: request.id ?? "", approve: false }),
       });
       return;
     }
     decide.mutate({ requestId: request.id ?? "", approve }, {
       onSuccess: () => toast.success(`${name} is now a member.`),
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "answer the request"),
     });
   }
 
@@ -69,7 +81,7 @@ export function JoinRequestsPage() {
 }
 
 function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: boolean; onDecide: (approve: boolean) => void }) {
-  const name = request.requester?.displayName ?? "Unknown user";
+  const name = personName(request.requester);
   return (
     <Card size="sm">
       <CardContent className="flex flex-wrap items-start gap-4">
@@ -80,6 +92,12 @@ function RequestCard({ request, busy, onDecide }: { request: JoinRequest; busy: 
             {request.requester?.login && <span className="text-muted-foreground"> @{request.requester.login}</span>}
           </p>
           {request.createdAt && <p className="text-xs text-muted-foreground">Asked <span suppressHydrationWarning>{formatRelative(request.createdAt)}</span></p>}
+          {/* #1519 (CM2-10, JR-1): removed before, with why for approvers who moderate: "Removed on 3 Dec: broke the club's rules" */}
+          {request.removedAt && (
+            <p className="text-xs text-muted-foreground">
+              Removed on {formatDate(request.removedAt)}{request.removalReason && <>: <span dir="auto">{asReason(request.removalReason)}</span></>}
+            </p>
+          )}
           {request.message && <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground">{request.message}</blockquote>}
         </div>
         <div className="flex gap-2">

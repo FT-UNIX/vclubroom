@@ -37,4 +37,10 @@ describe("inviteMetadata", () => {
       expect(meta.description).toBe("Clubs and events at 42 Lisboa.");
     }
   });
+
+  it("asks with the visitor's address (#1467)", async () => {
+    fetchMock.mockResolvedValueOnce(answer(404));
+    await inviteMetadata("tok", { "cf-connecting-ip": "203.0.113.7" });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ "cf-connecting-ip": "203.0.113.7" });
+  });
 });

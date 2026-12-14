@@ -28,7 +28,10 @@ fn leaving_says_how_many_answers_and_goals_go() {
         let (owner, member) = (person("lea").await, person("leo").await);
         let club = club(&owner, &[&member]).await;
         let (none_rsvps, none_goals) = counts(&member.browser, &club).await;
-        assert_eq!((none_rsvps, none_goals), (json!({"count": 0, "first": []}), json!({"count": 0, "first": []})));
+        assert_eq!(
+            (none_rsvps, none_goals),
+            (json!({"count": 0, "first": [], "hostedCount": 0, "hosted": []}), json!({"count": 0, "first": []}))
+        );
 
         // Two events I answered, one I declined, one cancelled; a goal I joined and one I didn't.
         let spaces = owner.browser.get(&format!("/api/clubs/{club}/spaces")).await;

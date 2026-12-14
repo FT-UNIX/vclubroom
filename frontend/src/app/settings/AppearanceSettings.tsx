@@ -20,7 +20,7 @@ function AnimatedEmojiSetting() {
 export function AppearanceSettings() {
   return (
     <>
-      <PageHeader title="Appearance" />
+      <PageHeader section="Settings" title="Appearance" />
       <div className="space-y-8">
         <ThemeToggle />
         <AnimatedEmojiSetting />

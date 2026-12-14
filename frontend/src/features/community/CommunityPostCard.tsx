@@ -1,5 +1,5 @@
 import { MessageCircleIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { toast } from "sonner";
 import { MediaGallery } from "@/features/media";
@@ -9,17 +9,22 @@ import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
 import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, usePinToProfile, useRepost } from "./api";
-import { CommunityComposer } from "./CommunityComposer";
+import { CommunityComposer, communityDraft } from "./CommunityComposer";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { EmojiText } from "@/shared/ui/customEmoji";
+import { toastError } from "@/shared/ui/toastError";
+import { discardDraft } from "@/shared/chat/discardDraft";
+import { personName } from "@/shared/lib/bidi";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
-  if (post.deleted) return <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground italic">This post was removed.</p>;
+  // #1482 (the design rule): removed or deleted, the server sends the quote without its text; it says so, never an
+  // author with nothing under them
+  if (post.deleted || post.body == null) return <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground italic">This post isn't available.</p>;
   return (
     <Link to={`/community/posts/${post.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-muted/50">
-      <span className="font-medium">{post.author?.displayName ?? post.author?.login}</span>
-      <span className="ml-1.5 text-muted-foreground">@{post.author?.login}</span>
+      <bdi className="font-medium">{personName(post.author)}</bdi>
+      {post.author?.displayName && post.author.login && <span className="ml-1.5 text-muted-foreground">@{post.author.login}</span>}
       {post.body && <span className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></span>}
     </Link>
   );
@@ -39,6 +44,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const repost = useRepost();
   const pin = usePinToProfile();
   const [quoting, setQuoting] = useState(false);
+  const quoteButton = useRef<HTMLButtonElement>(null);                // PT-6: Cancel gives focus back to Quote
   const remove = useDeletePost();
   const moderate = useRemovePost();
   const react = useReactToPost();
@@ -73,7 +79,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
       {post.quoteOf && <QuotedPost post={post.quoteOf} />}
       <div className="flex flex-wrap items-center gap-1">
         <ReactionBar counts={post.reactionCounts} mine={post.myReactions}
-                     onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toast.error(e.message) })} />
+                     onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toastError(e, add ? "add the reaction" : "remove the reaction") })} />
         {linkToThread && !post.rootId && (
           <Link to={`/community/posts/${post.id}`} aria-label={`Replies: ${post.replyCount ?? 0}`}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">
@@ -84,24 +90,24 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <>
             <Button variant="ghost" size="sm" aria-pressed={!!post.repostedByMe} disabled={repost.isPending}
                     aria-label={post.repostedByMe ? `Undo repost (${post.repostCount ?? 0})` : `Repost (${post.repostCount ?? 0})`}
-                    onClick={() => repost.mutate({ postId: post.id ?? "", repost: !post.repostedByMe }, { onError: (e) => toast.error(e.message) })}
+                    onClick={() => repost.mutate({ postId: post.id ?? "", repost: !post.repostedByMe }, { onError: (e) => toastError(e, post.repostedByMe ? "undo the repost" : "repost") })}
                     className={post.repostedByMe ? "text-emerald-600" : undefined}>
               <Repeat2Icon aria-hidden="true" className="size-3.5" /> {post.repostCount ? post.repostCount : ""}
             </Button>
-            <Button variant="ghost" size="sm" aria-label="Quote" onClick={() => setQuoting((q) => !q)}>
+            <Button ref={quoteButton} variant="ghost" size="sm" aria-label="Quote" onClick={() => setQuoting((q) => !q)}>
               <QuoteIcon aria-hidden="true" className="size-3.5" />
             </Button>
           </>
         )}
         {post.mine && !post.rootId && (
           <Button variant="ghost" size="sm" aria-label="Pin to my profile" disabled={pin.isPending}
-                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile"), onError: (e) => toast.error(e.message) })}>
+                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile."), onError: (e) => toastError(e, "pin the post") })}>
             <PinIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}
         {post.mine ? (
           <Button variant="ghost" size="sm" aria-label="Delete"
-                  onClick={() => undo.run(post.id ?? "", {
+                  onClick={() => undo.run(post.id ?? "", { action: "delete the post",
                     message: "Post deleted.", keepHidden: true, commit: () => remove.mutateAsync(post.id ?? ""),
                   })}>
             <Trash2Icon aria-hidden="true" className="size-3.5" />
@@ -113,14 +119,16 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <Button variant="ghost" size="sm" aria-label="Remove as moderator" disabled={moderate.isPending}
                   onClick={() => moderate.mutate(post.id ?? "", {
                     onSuccess: () => toast.success("Removed. The author is told."),
-                    onError: (e) => toast.error(e.message),
+                    onError: (e) => toastError(e, "remove the post"),
                   })}>
             <ShieldXIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}
       </div>
       {quoting && (
-        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)} />
+        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)}
+                           onCancel={(text) => discardDraft(communityDraft({ quoteOf: post.id }), text, "Quote discarded.",
+                             { close: () => { setQuoting(false); quoteButton.current?.focus(); }, reopen: () => setQuoting(true) })} />
       )}
     </li>
   );

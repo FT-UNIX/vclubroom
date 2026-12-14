@@ -3,6 +3,7 @@ import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { forumKeys } from "./keys";
+import { withoutDraft, writeDraft } from "@/shared/chat/placeDrafts";
 
 export type Post = components["schemas"]["PostResponse"];
 export type NewPost = components["schemas"]["CreatePostRequest"];
@@ -41,13 +42,19 @@ export function useClubFeed(clubId: string, era: number | null) {
   });
 }
 
+/** FUB-1 (#1359 review): the draft a send came from; cleared here, so it goes even if the page was left mid-send. */
+type Drafted = { draft?: string };
+
 export function useCreatePost(channelId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: NewPost) =>
-      (await api.POST("/api/channels/{channelId}/posts", { params: { path: { channelId } }, body })).data as Post,
+    mutationFn: async (variables: NewPost & Drafted) =>
+      (await api.POST("/api/channels/{channelId}/posts", { params: { path: { channelId } }, body: withoutDraft(variables) })).data as Post,
     // The new post must appear on top: reload the channel's pages and the feeds (E10-S01 pushes it to the others).
-    onSuccess: () => Promise.all(postKeys(channelId).map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+    onSuccess: (_post, { draft }) => {
+      if (draft) writeDraft(draft, "");
+      return Promise.all(postKeys(channelId).map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    },
   });
 }
 
@@ -112,9 +119,10 @@ export function useComments(postId: string) {
 export function useAddComment(postId: string, channelId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { body: string; parentId?: string }) =>
-      (await api.POST("/api/posts/{postId}/comments", { params: { path: { postId } }, body })).data as Comment,
-    onSuccess: (comment) => {
+    mutationFn: async (variables: { body: string; parentId?: string } & Drafted) =>
+      (await api.POST("/api/posts/{postId}/comments", { params: { path: { postId } }, body: withoutDraft(variables) })).data as Comment,
+    onSuccess: (comment, { draft }) => {
+      if (draft) writeDraft(draft, "");
       // The post's counter goes up in the cached pages: cheaper than reloading every page of posts.
       if (!countedByPush.has(comment.id ?? "")) {
         postKeys(channelId).forEach((key) => updateCachedItems<PostPage>(queryClient, key, postId,
@@ -251,7 +259,7 @@ export function useChannelLive(channelId: string) {
         updateCachedItems<PostPage>(queryClient, key, payload.targetId, (post) => ({ ...post, reactionCounts: payload.counts ?? {} }));
       }
     });
-  });
+  }, { resync: () => void refreshPosts(queryClient, channelId) });   // #1084: what came before the subscription
 }
 
 /** An open thread listens to its post: new, edited and deleted comments reload it, comment reactions update their counts. */
@@ -265,7 +273,7 @@ export function usePostLive(postId: string) {
     if (type === "reactions.changed" && payload.targetId) {
       updateCachedItems<{ items?: Comment[] }>(queryClient, key, payload.targetId, (comment) => ({ ...comment, reactionCounts: payload.counts ?? {} }));
     }
-  });
+  }, { resync: () => void queryClient.invalidateQueries({ queryKey: forumKeys.comments(postId) }) });   // #1084
 }
 
 /** Unread posts per forum channel of a club (E24-S02); 100 means "99+". */

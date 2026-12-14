@@ -1,15 +1,17 @@
+import { cn } from "@/shared/lib/utils";
 import { CountBadge } from "@/shared/ui/CountBadge";
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
-import { useCampusCalendar, useNextEvents } from "@/features/calendar";
+import { placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
+import { HomeCards } from "./HomeCards";
 import { TodayStrip } from "@/features/goals";
 import { useForumUnread } from "@/features/forum";
-import { formatTime } from "@/shared/lib/dates";
+import { formatDayLabel, formatTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -17,6 +19,8 @@ import { Duck } from "@/shared/ui/Duck";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type MyClub, useMyClubs } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
+import { Loading } from "@/shared/ui/Loading";
+import { isolate } from "@/shared/lib/bidi";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -51,21 +55,29 @@ export function HomePage() {
           Hey{firstName ? `, ${firstName}` : ""}
           <span aria-hidden="true" className="ml-1 inline-block h-[0.8em] w-[0.4em] translate-y-[0.06em] bg-duck motion-safe:animate-[ns-blink_1.1s_steps(1)_infinite]" />
         </h1>
+        {/* LY-8 (#1208): at most two cards, in one fixed order */}
+        <HomeCards />
         <TodayStrip />
-        {live.map((event) => (
-          <section key={event.id} aria-label="Happening now"
-                   className="max-w-2xl rounded-xl border-2 border-dashed border-duck bg-card p-4">
-            <p className="flex items-center gap-2 font-mono text-xs text-live-ink">
-              <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
-              happening now · {event.clubName}
-            </p>
-            <p className="mt-1 text-[17px] font-bold">{event.title}</p>
-            <p className="font-mono text-xs text-muted-foreground">
-              {event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
-            </p>
-            <Link to={`/events/${event.id}`} className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
+        {/* R7F-11: one region for every live event; each names itself with a heading, and its link says which */}
+        {live.length > 0 && (
+          <section aria-label="Happening now" className="flex flex-col gap-4">
+            {live.map((event) => (
+              <div key={event.id} className="max-w-2xl rounded-xl border-2 border-dashed border-duck bg-card p-4">
+                <p className="flex items-center gap-2 font-mono text-xs text-live-ink">
+                  <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
+                  happening now · {event.clubName}
+                </p>
+                <h2 className="mt-1 text-[17px] font-bold">{event.title}</h2>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {/* ED-3: where to go, first */}
+                  {placeOf(event) ? `${placeOf(event)} · ` : ""}{event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
+                </p>
+                <Link to={`/events/${event.id}`} aria-label={`Open event: ${isolate(event.title)}`}
+                      className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
+              </div>
+            ))}
           </section>
-        ))}
+        )}
       </div>
       <aside className="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-6">
         <MyClubs />
@@ -96,8 +108,8 @@ function MyClubs() {
   return (
     <section aria-label="My clubs">
       <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
-      {isPending ? <Skeleton className="h-24" /> : isError && !clubs ? (
-        <ErrorState compact what="your clubs" onRetry={refetch} retrying={isRefetching} />
+      {isPending ? <Loading label="Loading your clubs…"><Skeleton className="h-24" /></Loading> : isError && !clubs ? (
+        <ErrorState compact polite what="your clubs" onRetry={refetch} retrying={isRefetching} />
       ) : !clubs?.length && waiting.length === 0 ? (
         <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
           <Duck pose="clipboard" size={60} />
@@ -122,16 +134,19 @@ function MyClubs() {
 }
 
 function ClubTile({ club }: { club: MyClub }) {
-  const { data: chat } = useChatUnread(club.clubId ?? "");
-  const { data: forum } = useForumUnread(club.clubId ?? "");
+  const archived = club.status === "ARCHIVED";
+  // an archived club gets no new messages: no unread to ask for
+  const { data: chat } = useChatUnread(archived ? "" : club.clubId ?? "");
+  const { data: forum } = useForumUnread(archived ? "" : club.clubId ?? "");
   const unread = [...(chat ?? []), ...(forum ?? [])].reduce((sum, c) => sum + (c.unread ?? 0), 0);
   const name = club.name ?? "Club";
   return (
     <li className="w-20 shrink-0">
       <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-            aria-label={unread > 0 ? `${name}, ${unread} unread` : name}>
-        <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
+            aria-label={archived ? `${name}, archived` : unread > 0 ? `${name}, ${unread} unread` : name}>
+        <span className={cn("[&>[data-slot=avatar]]:size-14", archived && "opacity-60 grayscale")}><ClubAvatar name={name} url={club.avatarUrl} size="lg" shape="square" /></span>
         <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
+        {archived && <span aria-hidden="true" className="font-mono text-[10px] leading-3 text-muted-foreground lowercase">Archived</span>}
         <CountBadge count={unread} className="absolute top-0 right-1" />
       </Link>
     </li>
@@ -158,7 +173,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
   return (
     <section aria-label="Next up">
       <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
-      {pending ? <Skeleton className="h-28" /> : failed ? <ErrorState compact what="your events" onRetry={onRetry} /> : events.length === 0 ? (
+      {pending ? <Loading label="Loading your events…"><Skeleton className="h-28" /></Loading> : failed ? <ErrorState compact polite what="your events" onRetry={onRetry} /> : events.length === 0 ? (
         <NothingSoon after={new Date(Date.now() + 14 * DAY).toISOString()} />
       ) : (
         <ul className="flex flex-col gap-3">
@@ -166,15 +181,15 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
             const start = new Date(event.start!);
             return (
               <li key={event.id}>
-                <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
+                <Link to={`/events/${event.id}`} aria-label={nextUpLabel(event)} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
-                    <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
+                    <span className="font-mono text-xs leading-3 lowercase">{weekday.format(start)}</span>
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
-                      {event.clubName} · {timeOf(event.start!)}{event.going ? ` · ${event.going} going` : ""}
+                      {event.clubName} · {timeOf(event.start!)}{placeOf(event) ? ` · ${placeOf(event)}` : ""}{event.going ? ` · ${event.going} going` : ""}
                     </span>
                   </span>
                 </Link>
@@ -188,6 +203,14 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
 }
 
 const timeOf = (iso: string) => formatTime(iso);
+
+/** R7F-12, AX-8: "Today, 18:00, Robot Night, Robot Lab, 3 going" ("Tomorrow, …", else "Sun 20 Dec, …"): no date sums by ear. */
+export function nextUpLabel(event: { start?: string; title?: string; clubName?: string; going?: number }, now = new Date()): string {
+  const start = event.start!;
+  const day = formatDayLabel(start, now) === "Today" ? "Today"
+    : formatDayLabel(start, new Date(now.getTime() + 86_400_000)) === "Today" ? "Tomorrow" : formatDayLabel(start, now);
+  return `${day}, ${timeOf(start)}, ${event.title}${event.clubName ? `, ${event.clubName}` : ""}${event.going ? `, ${event.going} going` : ""}`;
+}
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
 const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });
 
