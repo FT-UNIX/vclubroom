@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "@/shared/navigation";
-import { toast } from "sonner";
 import { BusyDateDialog, CustomStatusDialog, StatusMenuItems, useMyPresence } from "@/features/presence";
 import { promptInstall, useCanInstall } from "@/shared/lib/installPrompt";
 import {
@@ -10,6 +9,8 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu-real";   // already loaded on demand (#718): no second step
 import { logout } from "./logout";
+import { showLogoutFailed } from "./logoutFailed";
+import { endSessionHere } from "./sessionEnd";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
 import { pageForReport } from "@/shared/lib/pageForReport";
@@ -32,12 +33,11 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
     try {
       await logout();
     } catch {
-      toast.error("Logging out didn't work. Try again.");
+      showLogoutFailed();                    // SD-3: a banner that stays, not a toast
       return;
     }
     queryClient.clear();                     // nothing cached for this user survives
-    queryClient.setQueryData(["me"], null);  // the top bar switches to "Log in" immediately
-    navigate("/", { replace: true });
+    endSessionHere(me.provider !== "LOCAL" || !!me.fortyTwoLogin);   // every tab, then a full load of Log in
   }
 
   return (
