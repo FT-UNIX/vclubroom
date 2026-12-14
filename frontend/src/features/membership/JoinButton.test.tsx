@@ -347,7 +347,7 @@ describe("JoinButton", () => {
     backend(member);
     dialog = await openDialog();
     expect(await within(dialog).findByText("Your RSVP to Blitz night is removed (the host sees you're not going).")).toBeTruthy();
-    expect(within(dialog).getByText("Your progress on Run 5k is kept for 30 days in case you come back. Badges you earned stay.")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on Run 5k is removed. Badges you earned stay.")).toBeTruthy();
     cleanup();
 
     leaving = {
@@ -357,7 +357,7 @@ describe("JoinButton", () => {
     backend({ ...member, owner: true });
     dialog = await openDialog();
     expect(await within(dialog).findByText("Your 5 upcoming RSVPs are removed (the hosts see you're not going): A, B, C and 2 more.")).toBeTruthy();
-    expect(within(dialog).getByText("Your progress on 2 goals is kept for 30 days in case you come back. Badges you earned stay.")).toBeTruthy();
+    expect(within(dialog).getByText("Your progress on 2 goals is removed. Badges you earned stay.")).toBeTruthy();
     expect(within(dialog).getByText(/If you're its only owner, invite a co-owner or transfer ownership in/)).toBeTruthy();
   });
 });
