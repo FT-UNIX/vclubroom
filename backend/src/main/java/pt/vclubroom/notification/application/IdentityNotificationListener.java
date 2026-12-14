@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.identity.api.UserDirectory;
@@ -63,18 +64,23 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
-    /** E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. */
-    @ApplicationModuleListener
+    /**
+     * E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. #1543: in the
+     * publishing transaction (a plain listener), as for a reset link below: the event carries the link's token.
+     */
+    @EventListener
     void on(pt.vclubroom.identity.events.AccessRestored e) {
-        String method = "SIGN_IN_LINK".equals(e.method()) ? "a one-time sign-in link" : "a temporary password";
+        // #1290 (LJ-1): "login", as everywhere the app says it
+        String method = "SIGN_IN_LINK".equals(e.method()) ? "a one-time login link" : "a temporary password";
         if (e.token() != null) {
-            dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom sign-in link",
+            dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom login link",
                 "An admin sent you this link to get back into your account. It works once, for 30 minutes.",
                 pt.vclubroom.shared.web.AppLinks.signInLink(e.token()), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
                 Set.of(e.userId()));
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
-            "An admin helped you get back into your account using " + method + ". If this wasn't you, change your password and tell us.",
+            "An admin helped you get back into your account using " + method + ". If this wasn't you, change "
+                + (e.hasPassword() ? "your password" : "your 42 password on the intra") + " and tell us.",   // #1317
             AppLinks.securitySettings(), Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
@@ -96,8 +102,12 @@ class IdentityNotificationListener {
             AppLinks.login(), Map.of("keptLogin", e.keptLogin()), key + ":closed"), Set.of(e.mergedId()));
     }
 
-    /** E37-S03: the reset link, by email only; never shown in the app. */
-    @ApplicationModuleListener
+    /**
+     * E37-S03: the reset link, by email only; never shown in the app. #1543: the event carries the link's token, so
+     * it's handled in the publishing transaction (a plain listener: the notice and its outbox row commit with the
+     * reset), not as a module listener, whose publication Modulith stores, token and all, in event_publication.
+     */
+    @EventListener
     void on(pt.vclubroom.identity.events.PasswordResetRequested e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.PASSWORD_RESET_LINK, "Reset your Clubroom password",
             "Someone asked to reset the password of your account. If it was you, open the link within 30 minutes. "
