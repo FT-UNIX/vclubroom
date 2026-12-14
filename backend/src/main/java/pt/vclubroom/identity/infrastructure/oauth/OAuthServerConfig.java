@@ -209,7 +209,11 @@ class OAuthServerConfig {
     @Order(0)
     SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, SecurityContextRepository sessions, ObjectMapper json,
                                                        OidcSigningKeys keys, Clock clock, OAuthAccessTokens appTokens,
-                                                       AuthorizationServerSettings settings) throws Exception {
+                                                       AuthorizationServerSettings settings,
+                                                       pt.vclubroom.identity.application.SessionRevocationService revocation,
+                                                       @org.springframework.beans.factory.annotation.Value("${app.session.idle:14d}") java.time.Duration idle,
+                                                       @org.springframework.beans.factory.annotation.Value("${app.session.absolute:14d}") java.time.Duration absolute)
+        throws Exception {
         OAuth2AuthorizationServerConfigurer server = new OAuth2AuthorizationServerConfigurer();
         http
             .securityMatcher(server.getEndpointsMatcher())
@@ -227,7 +231,9 @@ class OAuthServerConfig {
             .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
             .securityContext(ctx -> ctx.securityContextRepository(sessions))
             .requestCache(cache -> cache.requestCache(new NullRequestCache()))
-            .addFilterAfter(new ConsentAnswerFilter(json), SecurityContextHolderFilter.class)
+            .addFilterBefore(new pt.vclubroom.identity.infrastructure.security.SessionClockFilter(revocation, clock, idle, absolute),
+                SecurityContextHolderFilter.class)                                                 // #1188-1: the same limits here
+            .addFilterAfter(new ConsentAnswerFilter(json, clock), SecurityContextHolderFilter.class)
             .addFilterAfter(new ReauthenticationFilter(clock), ConsentAnswerFilter.class)       // E28-S04
             .cors(cors -> cors.configurationSource(endpointCors()))
             .exceptionHandling(ex -> {

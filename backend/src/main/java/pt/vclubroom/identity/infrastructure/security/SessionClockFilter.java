@@ -26,7 +26,7 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
  * {@code X-Vc-Original-Uri}, which it always sets itself. An ended session is invalidated (its WebSocket closes with
  * it) and its push devices go too, before Spring Security reads it: the request goes on as nobody's.
  */
-final class SessionClockFilter extends OncePerRequestFilter {
+public final class SessionClockFilter extends OncePerRequestFilter {
 
     static final String LAST_ACTIVE = SessionRevocationService.LAST_ACTIVE;
     static final String STARTED = "vclubroom.started";
@@ -36,7 +36,7 @@ final class SessionClockFilter extends OncePerRequestFilter {
     private final Duration idle;
     private final Duration absolute;
 
-    SessionClockFilter(SessionRevocationService revocation, Clock clock, Duration idle, Duration absolute) {
+    public SessionClockFilter(SessionRevocationService revocation, Clock clock, Duration idle, Duration absolute) {
         this.revocation = revocation;
         this.clock = clock;
         this.idle = idle;
