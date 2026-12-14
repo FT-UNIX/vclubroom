@@ -15,13 +15,14 @@ import { type Post, useDeletePost } from "./api";
 import { Comments } from "./Comments";
 import { PostActions } from "./PostActions";
 import { Reactions } from "./Reactions";
+import { personName } from "@/shared/lib/bidi";
 
 /**
  * One post: author and time, optional title, Markdown body, players for its media, and its thread on demand.
  * context: where it was posted, for lists that mix channels (the club feed). The menu holds what the viewer may do.
  */
 export function PostCard({ post, context }: { post: Post; context?: ReactNode }) {
-  const author = post.author?.displayName ?? "Unknown user";
+  const author = personName(post.author);                       // PD-1
   const [showComments, setShowComments] = useState(false);       // closed by default: no request per post on a page
   const count = post.commentCount ?? 0;
   const remove = useDeletePost(post.channelId ?? "");
@@ -58,7 +59,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
           </p>
         ) : (
           <>
-            {post.title && <h3 className="text-lg font-semibold">{post.title}</h3>}
+            {post.title && <h3 dir="auto" className="text-lg font-semibold">{post.title}</h3>}
             {post.body && <Markdown onImage={onImage}>{post.body}</Markdown>}
             {!!post.media?.length && <MediaGallery media={post.media} viewer={viewer} />}
             {viewer.element}

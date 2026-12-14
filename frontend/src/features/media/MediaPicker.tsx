@@ -4,6 +4,7 @@ import { failureLine } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { ANY_ACCEPT, ANY_HINT, IMAGE_ACCEPT, kindOf, PICTURE_HINT, problemWith, tooBig, wrongType } from "./limits";
 import { isAborted, type MediaPurpose, uploadMedia, UploadTooLarge } from "./uploadMedia";
+import { isolate } from "@/shared/lib/bidi";
 
 export { kindOf } from "./limits";
 
@@ -164,7 +165,7 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
                 {item.status === "uploading" && (
                   <div
                     role="progressbar"
-                    aria-label={`Uploading ${item.file.name}`}
+                    aria-label={`Uploading ${isolate(item.file.name)}`}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={item.progress}
@@ -182,11 +183,11 @@ export function MediaPicker({ purpose, onChange, max = 4, picturesOnly: only, co
                 )}
               </div>
               {item.status === "error" && item.retry && (
-                <Button type="button" variant="outline" size="sm" aria-label={`Try again: ${item.file.name}`} onClick={() => retry(item.key)}>
+                <Button type="button" variant="outline" size="sm" aria-label={`Try again: ${isolate(item.file.name)}`} onClick={() => retry(item.key)}>
                   <RotateCwIcon aria-hidden="true" /> Try again
                 </Button>
               )}
-              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${item.file.name}`} onClick={() => remove(item.key)}>
+              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${isolate(item.file.name)}`} onClick={() => remove(item.key)}>
                 <XIcon />
               </Button>
             </li>

@@ -20,6 +20,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type MyClub, useMyClubs } from "./api";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Loading } from "@/shared/ui/Loading";
+import { isolate } from "@/shared/lib/bidi";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -71,7 +72,7 @@ export function HomePage() {
                   {/* ED-3: where to go, first */}
                   {placeOf(event) ? `${placeOf(event)} · ` : ""}{event.going ? `${event.going} going · ` : ""}until {timeOf(event.end!)}
                 </p>
-                <Link to={`/events/${event.id}`} aria-label={`Open event: ${event.title}`}
+                <Link to={`/events/${event.id}`} aria-label={`Open event: ${isolate(event.title)}`}
                       className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
               </div>
             ))}

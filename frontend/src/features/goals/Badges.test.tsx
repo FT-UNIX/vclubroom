@@ -67,7 +67,7 @@ describe("Badges and system rows (E36-S03)", () => {
 
   it("a system row names the person, with an icon and no actions", () => {
     wrap(<SystemRow kind="GOAL_FINISHED" person={{ login: "ana", displayName: "Ana" }} body="finished Read Dune" />);
-    expect(screen.getByRole("link", { name: "Profile of Ana" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ana" })).toBeTruthy();
     expect(screen.getByText(/finished Read Dune/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { RolesEditor } from "./RolesEditor";
+import { wholeText } from "@/shared/ui/wholeText";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -71,7 +72,7 @@ describe("RolesEditor", () => {
   it("shows a role at my level read-only, saying only an owner changes it (CS-U2, U-299 A)", async () => {
     const moderator = { id: "r5", name: "Moderator", color: "#10b981", system: false, owner: false, permissions: ["EVENT_MANAGE", "ROLE_MANAGE"], memberCount: 1 };
     renderEditor(["EVENT_MANAGE", "ROLE_MANAGE"], [...roles, moderator]);
-    const said = await screen.findByText("Moderator has every power you have, so only an owner can change it.", {}, { timeout: 3000 });
+    const said = await screen.findByText(wholeText("Moderator has every power you have, so only an owner can change it."), {}, { timeout: 3000 });
     expect(within(said.closest("li") as HTMLElement).queryByRole("button")).toBeNull();
     expect(within(said.closest("li") as HTMLElement).getByText("Manage roles")).toBeTruthy();       // its powers still show
     const lead = screen.getByText("Event lead").closest("li") as HTMLElement;

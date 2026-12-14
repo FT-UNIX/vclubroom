@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { loadPage } from "@/shared/lib/loadPage";
 import { ConsentPage } from "./ConsentPage";
+import { wholeText } from "@/shared/ui/wholeText";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 vi.mock("@/shared/lib/loadPage", () => ({ loadPage: vi.fn() }));
@@ -45,7 +46,7 @@ describe("ConsentPage", () => {
   it("shows the app and one line per thing it asks for, and authorizes all of it (U-23)", async () => {
     renderConsent();
 
-    expect(await screen.findByText("Club stats wants to:", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText(wholeText("Club stats wants to:"), {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText(/Made by Omar Owner/)).toBeTruthy();
     expect(screen.getByText(/Logged in as @ada.lopes/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "stats.example" }).getAttribute("href")).toBe("https://stats.example/about");
