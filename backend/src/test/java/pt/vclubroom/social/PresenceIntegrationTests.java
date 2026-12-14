@@ -129,7 +129,8 @@ class PresenceIntegrationTests {
     void busyUntilTomorrowAtSixAndSavingAgainKeepsTheEnd() throws Exception {
         User rui = person("Rui");
         java.time.ZoneId lisbon = java.time.ZoneId.of("Europe/Lisbon");
-        Instant expected = Instant.now().atZone(lisbon).toLocalDate().plusDays(1).atTime(18, 0).atZone(lisbon).toInstant();
+        java.time.LocalDate clubDay = Instant.now().atZone(lisbon).toLocalDateTime().minusHours(4).toLocalDate();   // turns at 04:00
+        Instant expected = clubDay.plusDays(1).atTime(18, 0).atZone(lisbon).toInstant();
         String set = as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"duration\":\"TOMORROW_18\"}").andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertThat(Instant.parse(com.jayway.jsonpath.JsonPath.read(set, "$.busyUntil"))).isEqualTo(expected);

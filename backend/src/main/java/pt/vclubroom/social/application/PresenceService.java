@@ -135,10 +135,14 @@ public class PresenceService implements Presence {
         };
     }
 
-    /** #1575: 18:00 in Lisbon tomorrow ("Until tomorrow at 18:00"). */
+    /**
+     * #1575: 18:00 in Lisbon on the day after the club day ("Until tomorrow at 18:00"). The club day turns at 04:00
+     * Lisbon, as Busy's default end does (U-04): picked at 01:30 on Tuesday, it's still Monday's, so Tuesday at 18:00.
+     */
     static Instant tomorrowAtSixPm(Instant now) {
         java.time.ZoneId lisbon = java.time.ZoneId.of("Europe/Lisbon");
-        return now.atZone(lisbon).toLocalDate().plusDays(1).atTime(18, 0).atZone(lisbon).toInstant();
+        java.time.LocalDate clubDay = now.atZone(lisbon).toLocalDateTime().minusHours(4).toLocalDate();
+        return clubDay.plusDays(1).atTime(18, 0).atZone(lisbon).toInstant();
     }
 
     static Instant nextFourAm(Instant now) {

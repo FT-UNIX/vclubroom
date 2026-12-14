@@ -200,7 +200,8 @@ fn busy_until(
     }
 }
 
-/// #1575: 18:00 in Lisbon tomorrow ("Until tomorrow at 18:00").
+/// #1575: 18:00 in Lisbon on the day after the club day ("Until tomorrow at 18:00"). The club day turns at 04:00
+/// Lisbon, as Busy's default end does (U-04): picked at 01:30 on Tuesday, it's still Monday's, so Tuesday at 18:00.
 ///
 /// # Panics
 /// Never: the time zone database is built in, as for [`next_four_am`].
@@ -209,8 +210,10 @@ pub fn tomorrow_at_six_pm(now: OffsetDateTime) -> OffsetDateTime {
     let lisbon = jiff::tz::TimeZone::get("Europe/Lisbon").expect("the bundled time zone database has Lisbon");
     let Ok(at) = jiff::Timestamp::from_nanosecond(now.unix_timestamp_nanos()) else { return now };
     at.to_zoned(lisbon.clone())
-        .date()
-        .tomorrow()
+        .datetime()
+        .checked_sub(jiff::SignedDuration::from_hours(4))
+        .map(jiff::civil::DateTime::date)
+        .and_then(jiff::civil::Date::tomorrow)
         .and_then(|d| d.at(18, 0, 0, 0).to_zoned(lisbon))
         .ok()
         .and_then(|z| OffsetDateTime::from_unix_timestamp_nanos(z.timestamp().as_nanosecond()).ok())
@@ -314,10 +317,26 @@ mod tests {
     fn tomorrow_at_six_and_a_busy_saved_again_keeps_its_end() {
         let tomorrow = decide(&Wanted { duration: Some("TOMORROW_18".into()), ..wanted("BUSY") }, None, NOW).unwrap();
         assert_eq!(tomorrow.busy_until, Some(datetime!(2026-12-01 18:00 UTC)), "winter: Lisbon is UTC");
+        // the club day turns at 04:00 Lisbon (U-04): 01:30 on Tuesday is still Monday's, so "tomorrow" is Tuesday
+        assert_eq!(
+            tomorrow_at_six_pm(datetime!(2026-12-15 01:30 UTC)),
+            datetime!(2026-12-15 18:00 UTC),
+            "01:30: same day"
+        );
+        assert_eq!(
+            tomorrow_at_six_pm(datetime!(2026-12-15 05:00 UTC)),
+            datetime!(2026-12-16 18:00 UTC),
+            "05:00: next day"
+        );
         assert_eq!(
             tomorrow_at_six_pm(datetime!(2026-07-01 23:30 UTC)),
-            datetime!(2026-07-03 17:00 UTC),
-            "past midnight in Lisbon"
+            datetime!(2026-07-02 17:00 UTC),
+            "summer: 00:30 in Lisbon is still the club day before; UTC+1"
+        );
+        assert_eq!(
+            tomorrow_at_six_pm(datetime!(2027-03-27 23:30 UTC)),
+            datetime!(2027-03-28 17:00 UTC),
+            "the night the clocks go forward: Sunday 18:00 is already summer time"
         );
         let friday = datetime!(2026-12-04 18:00 UTC);
         let on = Status { busy_until: Some(friday), ..decide(&wanted("BUSY"), None, NOW).unwrap() };
