@@ -87,15 +87,17 @@ describe("EventDialog", () => {
     await waitFor(() => expect((vi.mocked(api.GET).mock.calls as unknown as [string][]).filter(([path]) => path === "/api/clubs/{clubId}/spaces").length).toBeGreaterThan(1));
   }, SLOW);
 
-  it("says how calendars catch a change, under the time and under the place, only when each changed (EV-1, GC-1)", async () => {
+  it("says once how calendars catch a change, under what changed, the lower field when both did (EV-1, P1197-1)", async () => {
     renderDialog({ id: "e1", spaceId: "s2", title: "Blitz night", location: "Cluster 2", startsAt: "2026-10-23T17:00:00Z", endsAt: "2026-10-23T20:00:00Z" });
     await screen.findByText("Only club members can see this event.", {}, { timeout: 3000 });
     const line = "People who subscribed with their calendar link see the change within a few hours.";
     expect(screen.queryByText(line)).toBeNull();
-    type("Where", "Cluster 3");
-    expect(screen.getAllByText(line)).toHaveLength(1);
     type("Starts", "2026-10-23T18:30");
-    expect(screen.getAllByText(line)).toHaveLength(2);
+    expect(screen.getAllByText(line)).toHaveLength(1);
+    expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeFalsy();  // under the time
+    type("Where", "Cluster 3");
+    expect(screen.getAllByText(line)).toHaveLength(1);                                    // still once, now under Where
+    expect(screen.getByText(line).closest('[data-slot="field"]')?.querySelector("#event-location")).toBeTruthy();
   }, SLOW);
 
   it("leaves other refusals to the usual words, not the space line (#1609)", async () => {

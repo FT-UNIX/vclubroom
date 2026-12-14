@@ -150,12 +150,13 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
           </Field>
         </div>
         {/* EV-1, GC-1 (#1197): said beside the change, before saving; one sentence until single-event Add to calendar */}
-        {timeChanged && <FieldDescription>{CALENDAR_CAVEAT}</FieldDescription>}
+        {timeChanged && !placeChanged && <FieldDescription>{CALENDAR_CAVEAT}</FieldDescription>}
         <Field data-invalid={!!errors.location}>
           <FieldLabel htmlFor="event-location">Where</FieldLabel>
           <Input id="event-location" placeholder="Cluster 2, the cafeteria…" {...form.register("location")} />
           <FieldError errors={[errors.location]} />
           {/* ED-1, F370-5: said beside the change, before saving, not in a long toast after it */}
+          {/* P1197-1: said once; with both changed, under Where, the lower of the two */}
           {placeChanged && <FieldDescription>{CALENDAR_CAVEAT}</FieldDescription>}
         </Field>
         <Field data-invalid={!!errors.onlineUrl}>

@@ -102,7 +102,7 @@ export function EventPage() {
       <Attendees eventId={event.id ?? ""} />
       {/* EV-3 (#1197, ED-12): from 24 h before, the people running it are pointed to where those coming will read */}
       {event.canManage && event.status !== "CANCELLED" && startsWithinADay(event.startsAt) && (
-        <p className="text-sm text-muted-foreground">Need to tell people something? Post in # Lounge so people coming see it.</p>
+        <p className="text-sm text-muted-foreground">Need to tell people something? Post in the club's chat, so people coming see it.</p>
       )}
       {event.canManage && (
         <div className="flex gap-2">
