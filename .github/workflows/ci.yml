@@ -249,6 +249,8 @@ jobs:
         run: |
           docker build -t vclubroom-proxy:ci -f frontend/Dockerfile .   # the root: the workspace's lockfile is there
           docker build -t vclubroom-frontend:ci -f web/Dockerfile .     # the Next.js app (E43), off in the stack below
+      - name: deploy.sh's reason for a failed migration (#1604)
+        run: deploy/tests/migration-failure.sh
       - name: Build the migrate image (not pushed; #1604, the stack below migrates with it before the backends start)
         run: docker build -t vclubroom-migrate:ci -f deploy/migrate/Dockerfile .
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

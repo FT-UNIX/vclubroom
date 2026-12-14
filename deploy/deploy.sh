@@ -361,7 +361,7 @@ has_migrate() { compose config --services 2>/dev/null | grep -qx migrate; }
 # rollback stay inside a caller's 30 minutes.
 migrate_database() {
   has_migrate || return 0
-  local limit=${MIGRATE_TIMEOUT:-300} out started cmd status=0 version error
+  local limit=${MIGRATE_TIMEOUT:-300} out started cmd status=0 version
   [[ $limit =~ ^[1-9][0-9]*$ ]] || limit=300
   [ "$limit" -le 900 ] || limit=900
   say "Migrating the database…"
@@ -376,21 +376,29 @@ migrate_database() {
     say "The database is at version ${version:-unknown}."
     return 0
   fi
+  REASON=$(migration_failure "$out" "$status" "$limit")
+  rm -f "$out"
+  say "$REASON"
+  return 1
+}
+
+# The reason a migration failed, from Flyway's output (FILE) and exit STATUS (124: it ran past LIMIT seconds): which
+# migration and what PostgreSQL said, "V202612180900 (club tags): column "x" does not exist". PostgreSQL's words are
+# cut to 300 characters, so the final line still ends with "vY is live again." within what a caller shows (Halite
+# Deploy: 4096 bytes).
+migration_failure() {
+  local file=$1 status=$2 limit=$3 at error
   if [ "$status" = 124 ]; then
     error="it took more than $limit s"
   else
-    # which migration, and what PostgreSQL said: "V202612180900 (club tags): column "x" does not exist"
-    local at
-    at=$(sed -n 's/^ERROR: Migration of schema .* to version "\([^"]*\)" failed.*/\1/p' "$out" | head -1)
-    error=$(sed -n 's/^Message *: ERROR: //p' "$out" | head -1)
-    [ -n "$error" ] || error=$(sed -n 's/^ERROR: //p' "$out" | head -1)
+    at=$(sed -n 's/^ERROR: Migration of schema .* to version "\([^"]*\)" failed.*/\1/p' "$file" | head -1)
+    error=$(sed -n 's/^Message *: ERROR: //p' "$file" | head -1)
+    [ -n "$error" ] || error=$(sed -n 's/^ERROR: //p' "$file" | head -1)
+    error=${error%.}
+    [ "${#error}" -le 300 ] || error="${error:0:299}…"
     [ -z "$at" ] || error="V${at%% - *} (${at#* - }): $error"
   fi
-  rm -f "$out"
-  error=${error%.}
-  REASON="The database migration failed: ${error:-Flyway stopped (exit $status)}."
-  say "$REASON"
-  return 1
+  printf 'The database migration failed: %s.' "${error:-Flyway stopped (exit $status)}"
 }
 
 # One Flyway command in a container of its own, within SECONDS, its output kept in FILE. `migrate` streams its lines
