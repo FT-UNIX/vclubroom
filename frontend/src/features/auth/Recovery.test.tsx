@@ -42,7 +42,7 @@ describe("Recovery through support (E37-S06)", () => {
     vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
     wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "my-own-password-1" } });
-    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "my-own-password-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "my-own-password-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save password" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/temporary-password", { body: { newPassword: "my-own-password-1" } }));
   });

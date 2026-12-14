@@ -31,7 +31,7 @@ export function ChooseNewPasswordGate({ me }: { me: Me }) {
               {pw.nextError}
             </Field>
             <Field>
-              <FieldLabel htmlFor="own-again">New password again</FieldLabel>
+              <FieldLabel htmlFor="own-again">New password, again</FieldLabel>
               <Input {...pw.againInput} />
               {pw.againError}
             </Field>

@@ -98,7 +98,7 @@ export function ResetPasswordPage() {
           {pw.nextError}
         </Field>
         <Field>
-          <FieldLabel htmlFor="reset-again">New password again</FieldLabel>
+          <FieldLabel htmlFor="reset-again">New password, again</FieldLabel>
           <Input {...pw.againInput} />
           {pw.againError}
         </Field>

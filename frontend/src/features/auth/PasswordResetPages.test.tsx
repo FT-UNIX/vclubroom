@@ -39,7 +39,7 @@ describe("Forgot password (E37-S03)", () => {
     vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(400, { code: "RESET_LINK_INVALID", detail: "This link has expired or was already used." } as never));
     wrap(<ResetPasswordPage />, "/reset-password?token=abc");
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "brand-new-pass-1" } });
-    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "brand-new-pass-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "brand-new-pass-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
     expect(await screen.findByRole("link", { name: "Ask for a new link" })).toBeTruthy();
     expect(api.POST).toHaveBeenCalledWith("/api/public/password-reset/confirm", { body: { token: "abc", newPassword: "brand-new-pass-1" } });
@@ -56,9 +56,9 @@ describe("Forgot password (E37-S03)", () => {
     fireEvent.change(screen.getByLabelText("New password"), { target: { value: "brand-new-pass-1" } });
     fireEvent.click(set);
     expect(screen.getByText("The two passwords don't match.")).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByLabelText("New password again"));
+    expect(document.activeElement).toBe(screen.getByLabelText("New password, again"));
     expect(api.POST).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "brand-new-pass-1" } });
+    fireEvent.change(screen.getByLabelText("New password, again"), { target: { value: "brand-new-pass-1" } });
     fireEvent.click(set);
     expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong on our side. Try again. ");
     expect(screen.queryByText(/NullPointer/)).toBeNull();
