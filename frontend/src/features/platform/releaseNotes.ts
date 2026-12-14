@@ -16,7 +16,7 @@ export type ReleaseNotesText = {
 };
 
 /** Merged on main when this was written (2026-12-14); the release lead updates it at the tag. */
-export const SHIPPED: readonly string[] = ["#375", "#1142", "#1251", "#1468", "#1519", "#1591", "#1593", "U-242", "U-243"];
+export const SHIPPED: readonly string[] = ["#375", "#1142", "#1251", "#1468", "#1519", "#1565", "#1591", "#1593", "U-242", "U-243"];
 
 /** JS-3: the session end (cut + 7 days); "Logged out once?" shows from then for 14 days. Set at the tag. */
 export const LOGGED_OUT_ONCE_FROM: string | null = null;

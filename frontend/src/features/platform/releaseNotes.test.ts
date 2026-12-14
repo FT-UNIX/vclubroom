@@ -26,4 +26,8 @@ describe("release notes (#1562)", () => {
     expect(loggedOutOnceShows(Date.parse(end) + 14 * 86_400_000, end)).toBe(false);
     expect(loggedOutOnceShows(Date.now(), null)).toBe(false);
   });
+
+  it("lists the merged #1565 (P1562-1): Club links ask first", () => {
+    expect(notesFor("1.5.0")!.sections[0]!.lines.some((l) => l.md.startsWith("**Club links ask first.**"))).toBe(true);
+  });
 });
