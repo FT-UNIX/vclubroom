@@ -23,7 +23,7 @@ describe("SiteFooter", () => {
     expect(links[0]!.getAttribute("href")).toBe("/rules");
     expect(within(nav).getByRole("link", { name: "API docs" }).getAttribute("href")).toBe("/developers/api");
     expect(within(nav).getByRole("link", { name: "Status" }).getAttribute("href")).toBe("/status");
-    expect(within(nav).getByRole("link", { name: "Changelog" }).getAttribute("href")).toBe("/changelog");
+    expect(within(nav).getByRole("link", { name: "What's new" }).getAttribute("href")).toBe("/whats-new");
     expect(await screen.findByText("Clubroom App v1.1.0")).toBeTruthy();
   });
 });
