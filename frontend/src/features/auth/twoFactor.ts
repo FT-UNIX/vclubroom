@@ -54,7 +54,8 @@ export function useRegenerateRecoveryCodes() {
   return useProofAction(() =>
     withProof(async ({ password, code }) =>
       (await api.POST("/api/me/two-factor/recovery-codes", { body: { code: code ?? "", password } })).data?.recoveryCodes ?? [],
-    { askFirst: true, code: true, resume: { form: "two-factor-codes", action: "New recovery codes", section: "two-factor" } }));
+    { askFirst: true, code: true, resume: { form: "two-factor-codes", action: "New recovery codes", section: "two-factor" },
+      title: "Make new recovery codes?", consequence: "Your old codes stop working." }));   // SS-2
 }
 
 /** #1188: turning it off needs the password and a code (or a recent 42 login and a code), asked in "Confirm it's you". */
@@ -63,5 +64,6 @@ export function useTurnOffTwoFactor() {
     withProof(async ({ password, code }) => {
       await api.DELETE("/api/me/two-factor", { body: { code: code ?? "", password } });
       return [];
-    }, { askFirst: true, code: true, resume: { form: "two-factor-off", action: "Turn off", section: "two-factor" } }));
+    }, { askFirst: true, code: true, resume: { form: "two-factor-off", action: "Turn off", section: "two-factor" },
+         title: "Turn off two-factor login?", consequence: "After this, your password alone logs you in. Confirm it's you to turn it off." }));   // SS-2
 }
