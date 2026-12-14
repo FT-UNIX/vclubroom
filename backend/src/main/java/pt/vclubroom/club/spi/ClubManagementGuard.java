@@ -13,6 +13,9 @@ public interface ClubManagementGuard {
 
     boolean canManageSettings(UUID clubId, Actor actor);
 
+    /** #1393: owners archive and restore their own club. */
+    boolean isOwner(UUID clubId, UUID userId);
+
     /** #1142: whether the club's moderators blocked this person (they can't revive it either). */
     boolean isBlocked(UUID clubId, UUID userId);
 

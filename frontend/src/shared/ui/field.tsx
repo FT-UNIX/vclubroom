@@ -192,6 +192,7 @@ function FieldError({
       ...new Map(errors.map((error) => [error?.message, error])).values(),
     ]
 
+    // a form's own validation words, not a caught error's
     if (uniqueErrors?.length == 1) {
       return uniqueErrors[0]?.message
     }
@@ -200,6 +201,7 @@ function FieldError({
       <ul className="ml-4 flex list-disc flex-col gap-1">
         {uniqueErrors.map(
           (error, index) =>
+            // eslint-disable-next-line no-restricted-syntax -- a form's own validation words, not a caught error's (TO-1)
             error?.message && <li key={index}>{error.message}</li>
         )}
       </ul>

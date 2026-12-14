@@ -1,6 +1,6 @@
 import { CrownIcon, LockIcon } from "lucide-react";
-import { useState } from "react";
-import { Link, useNavigate, useOutletContext } from "@/shared/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useOutletContext, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { formatDate } from "@/shared/lib/dates";
@@ -86,6 +86,14 @@ function InviteOwner({ clubId }: { clubId: string }) {
   const invite = useInviteOwner(clubId);
   const [invitee, setInvitee] = useState<UserSummary | null>(null);
   const [nobody, setNobody] = useState(false);
+  // MS-14 (#1070): FC-8's "didn't answer in 7 days" notice lands ready to invite again: the member search, focused
+  const [params, setParams] = useSearchParams();
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (params.get("focus") !== "invite-again") return;
+    card.current?.querySelector<HTMLInputElement>("input")?.focus();
+    setParams((p) => { p.delete("focus"); return p; }, { replace: true });
+  }, [params, setParams]);
 
   function send(transfer: boolean) {
     if (invite.isPending) return;
@@ -104,7 +112,7 @@ function InviteOwner({ clubId }: { clubId: string }) {
   }
 
   return (
-    <Card>
+    <Card ref={card}>
       <CardHeader>
         <CardTitle>Invite an owner</CardTitle>
         <CardDescription>

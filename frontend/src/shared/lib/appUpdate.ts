@@ -18,7 +18,7 @@ const parse = (version: string | null | undefined): Semver | null => {
 };
 
 /** What the update bar needs: whether this tab is behind, and whether it may be hidden (not for a major version). */
-export type AppUpdate = { behind: boolean; required: boolean; hidden: boolean };
+export type AppUpdate = { behind: boolean; required: boolean; hidden: boolean; rolledBack?: boolean };
 let state: AppUpdate = { behind: false, required: false, hidden: false };
 const listeners = new Set<() => void>();
 const set = (next: AppUpdate) => { state = next; listeners.forEach((l) => l()); };
@@ -46,18 +46,24 @@ function reloadedFor(now = Date.now()): string | null {
 }
 
 /**
- * UP-1 (EF-4): an API response's X-Clubroom-Version. Only a release newer than this build's means the tab is behind (an
- * older or rolled-back server doesn't); until the backend sends the header, nothing happens. Development builds
+ * UP-1 (EF-4): an API response's X-Clubroom-Version. A release newer than this build's means the tab is behind; an
+ * older one means the server rolled back (FP-3), with its own words; until the backend sends the header, nothing happens. Development builds
  * ("local", "ci", "dev", "") never compare. Once a Reload was for that release, it isn't offered again in this tab:
  * version skew (an old cached file) can't leave a bar that Reload can't clear.
  */
 export function noteServerVersion(header: string | null, build = BUILD_VERSION) {
   const server = parse(header);
   const mine = parse(build);
-  if (!server || !mine || !newer(server, mine) || reloadedFor() === server.join(".")) return;
+  if (!server || !mine || reloadedFor() === server.join(".")) return;
+  // FP-3 (#1611): the server went back to an older release (a rollback): Reload to match it, in its own words
+  if (newer(mine, server)) {
+    if (!state.rolledBack) set({ behind: true, required: false, hidden: false, rolledBack: true });
+    return;
+  }
+  if (!newer(server, mine)) return;
   latest = server;
   const required = server[0] > mine[0];
-  if (state.behind && state.required === required) return;
+  if (state.behind && !state.rolledBack && state.required === required) return;
   set({ behind: true, required, hidden: state.hidden && !required });
 }
 
