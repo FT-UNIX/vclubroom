@@ -46,11 +46,14 @@ class AuthController {
     private final UserDirectoryService userDirectory;
     private final SecondFactorSessions secondFactor;
     private final TwoFactorService twoFactor;
+    private final pt.vclubroom.identity.application.LoginThrottle throttle;
     private final SessionAuthenticationStrategy sessionStrategy = new ChangeSessionIdAuthenticationStrategy();
 
     AuthController(@Qualifier("localAuthenticationManager") AuthenticationManager localAuthenticationManager,
                    UserDirectoryService userDirectory, SecondFactorSessions secondFactor, TwoFactorService twoFactor,
-                   pt.vclubroom.identity.infrastructure.security.TemporaryPasswords temporary) {
+                   pt.vclubroom.identity.infrastructure.security.TemporaryPasswords temporary,
+                   pt.vclubroom.identity.application.LoginThrottle throttle) {
+        this.throttle = throttle;
         this.localAuthenticationManager = localAuthenticationManager;
         this.userDirectory = userDirectory;
         this.secondFactor = secondFactor;
@@ -73,8 +76,21 @@ class AuthController {
      */
     @PostMapping("/login")
     MeResponse login(@Valid @RequestBody LoginRequest body, HttpServletRequest request, HttpServletResponse response) {
-        Authentication checked = localAuthenticationManager.authenticate(
-            UsernamePasswordAuthenticationToken.unauthenticated(body.username(), body.password()));
+        String subject = throttle.subject(body.username());               // #1165: per account, on top of nginx's per address
+        throttle.requireNotPaused(subject);                               // 429 PASSWORD_PAUSED, the password unread
+        Authentication checked;
+        try {
+            checked = localAuthenticationManager.authenticate(    // the name as the throttle counts it (the code review)
+                UsernamePasswordAuthenticationToken.unauthenticated(body.username() == null ? null : body.username().strip(),
+                    body.password()));
+        } catch (org.springframework.security.authentication.DisabledException e) {
+            throttle.right(subject);                                      // the password was right (#1215)
+            throw e;
+        } catch (AuthenticationException e) {
+            throttle.wrong(subject);
+            throw e;
+        }
+        throttle.right(subject);
 
         UserDetails details = (UserDetails) checked.getPrincipal();
         MeResponse me = userDirectory.requireMeByLogin(details.getUsername());

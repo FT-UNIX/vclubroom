@@ -15,8 +15,9 @@ import pt.vclubroom.shared.error.TooManyTriesException;
  * like a wrong login. Ten wrong in 15 minutes pause password checks for that account for 15 minutes from the tenth;
  * tries during the pause are refused without counting, so nobody can keep it paused, and an empty password doesn't
  * count either (F404-4). Keyed by user id, never by a name: a rename would reset the count, and someone taking the
- * old name would inherit it (F404-3). The login throttle (#1165) maps the login name to the user id and shares these
- * keys.
+ * old name would inherit it (F404-3). The login form (#1165, {@link LoginThrottle}) counts in the same keys: a name
+ * that's an account with a password counts under its id, so ten wrong anywhere pause both; any other name under its
+ * hash, so a pause looks the same whether or not the account exists.
  */
 @Component
 public class PasswordCheck {
@@ -34,37 +35,62 @@ public class PasswordCheck {
     }
 
     static String triesKey(UUID userId) {
-        return "password-tries:" + userId;
+        return triesKey(userId.toString());
     }
 
     static String pausedKey(UUID userId) {
-        return "password-paused:" + userId;
+        return pausedKey(userId.toString());
+    }
+
+    /** subject: a user id, or (#1165) "name:" and a login name's hash. */
+    static String triesKey(String subject) {
+        return "password-tries:" + subject;
+    }
+
+    static String pausedKey(String subject) {
+        return "password-paused:" + subject;
     }
 
     /** PASSWORD_WRONG (400) for a wrong or missing one; PASSWORD_PAUSED (429) while paused. */
     public void check(User user, String password) {
-        UUID id = user.id();
-        Long left = redis.getExpire(pausedKey(id), TimeUnit.SECONDS);
+        String id = user.id().toString();
+        requireNotPaused(id);
+        if (password == null || password.isEmpty()) {
+            throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");     // F404-4: not a try
+        }
+        if (user.passwordHash() != null && passwords.matches(password, user.passwordHash())) {
+            right(id);
+            return;
+        }
+        wrong(id);
+        throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
+    }
+
+    /** PASSWORD_PAUSED (429) while this subject's password checks are paused, in the same words for anyone. */
+    void requireNotPaused(String subject) {
+        Long left = redis.getExpire(pausedKey(subject), TimeUnit.SECONDS);
         if (left != null && left > 0) {
             long minutes = Math.max(1, (left + 59) / 60);
             throw new TooManyTriesException("PASSWORD_PAUSED", "Too many tries. Wait " + minutes + (minutes == 1 ? " minute" : " minutes")
                 + " and try again, or reset your password.", left);
         }
-        if (password == null || password.isEmpty()) {
-            throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");     // F404-4: not a try
-        }
-        if (user.passwordHash() != null && passwords.matches(password, user.passwordHash())) {
-            redis.delete(triesKey(id));
-            return;
-        }
-        Long tries = redis.opsForValue().increment(triesKey(id));
+    }
+
+    /** A wrong one counted; true when it's the tenth, which starts the pause. */
+    boolean wrong(String subject) {
+        Long tries = redis.opsForValue().increment(triesKey(subject));
         if (tries != null && tries == 1) {
-            redis.expire(triesKey(id), WINDOW);
+            redis.expire(triesKey(subject), WINDOW);
         }
         if (tries != null && tries >= TRIES) {
-            redis.opsForValue().setIfAbsent(pausedKey(id), "1", PAUSE);
-            redis.delete(triesKey(id));
+            redis.delete(triesKey(subject));
+            return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(pausedKey(subject), "1", PAUSE));
         }
-        throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
+        return false;
+    }
+
+    /** The right one: the count starts again. */
+    void right(String subject) {
+        redis.delete(triesKey(subject));
     }
 }
