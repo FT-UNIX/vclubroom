@@ -45,27 +45,60 @@ async function context(browser: Browser, baseURL: string, options: BrowserContex
  * People's rows (AP-2, v1.6.0).
  */
 const ALLOWED_CUTS = ["header [data-club-title]"];
+/**
+ * Two-line clamps by design: the bell's notice bodies (NT-1:23; NM-8's security notice shows two lines there, and the
+ * Notifications page shows every body in full). Only the bell's rows, nothing else.
+ */
+const ALLOWED_CLAMPS = [...ALLOWED_CUTS, "[role=menuitem] *"];
 const CUT_PAGES_ALLOWED = ["/admin/people"];
 
-/** LY-5: on the phone, a button or link the size of a fingertip (44 px), apart from links inside running text. */
+/**
+ * LY-5: on the phone, a button or link the size of a fingertip (44 px), apart from links inside running text. The 44 px
+ * may come from an invisible ::before/::after (HIT_AREA_44) or from the row or label around a switch or checkbox, which
+ * is the target; hidden ones (sr-only, clipped, a transparent file input under its label) aren't targets at all.
+ */
 async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button, a[href], [role=button], [role=tab], select, input:not([type=hidden])")]
-    .filter((el) => {
-      const style = getComputedStyle(el);
-      if (style.display === "inline" || style.visibility === "hidden" || el.closest("p, [aria-hidden=true]")) return false;
+  return page.evaluate(() => {
+    const short = (r: { width: number; height: number }) => Math.min(r.width, r.height);
+    const hidden = (el: HTMLElement, style: CSSStyleDeclaration) => style.visibility === "hidden" || style.opacity === "0"
+      || /rect\(0/.test(style.clip) || /inset\(50%|inset\(100%/.test(style.clipPath) || el.closest("[aria-hidden=true], .sr-only") !== null;
+    const pseudo = (el: Element, which: "::before" | "::after") => {
+      const p = getComputedStyle(el, which);
+      if (p.content === "none" || p.position !== "absolute") return 0;
       const box = el.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) return false;
-      return Math.min(box.width, box.height) < 43.5 && !(el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio"));
-    })
-    .map((el) => `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`));
+      const px = (v: string) => (v.endsWith("px") ? Number.parseFloat(v) : 0);
+      // a negative inset grows the pseudo element past its box
+      return Math.min(box.width - px(p.left) - px(p.right), box.height - px(p.top) - px(p.bottom));
+    };
+    return [...document.querySelectorAll<HTMLElement>("button, a[href], [role=button], [role=tab], [role=switch], select, input:not([type=hidden])")]
+      .filter((el) => {
+        const style = getComputedStyle(el);
+        if (style.display === "inline" || el.closest("p") || hidden(el, style) || el.closest("[data-hit44]")) return false;   // data-hit44: HIT_AREA_44 says so
+        const box = el.getBoundingClientRect();
+        if (box.width <= 1 || box.height <= 1) return false;
+        const size = Math.max(short(box), pseudo(el, "::before"), pseudo(el, "::after"));
+        if (size >= 43.5) return false;
+        // a switch, checkbox or radio: its label or row is the target
+        const toggle = el.getAttribute("role") === "switch" || el.getAttribute("role") === "checkbox" || el.getAttribute("role") === "radio"
+          || (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio"));
+        const holder = toggle ? el.closest("label, li, [data-slot=field], tr") : null;
+        return !(holder && short(holder.getBoundingClientRect()) >= 43.5);
+      })
+      .map((el) => `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}"`);
+  });
 }
 
-/** LY-9: a product word cut short (text-overflow: ellipsis on a name, title or label that doesn't fit). */
+/** LY-9: a product word cut short: an ellipsis on one line, or a line clamp, on a name, title or label that doesn't fit. */
 async function cutWords(page: Page): Promise<string[]> {
-  return page.evaluate((allowed) => [...document.querySelectorAll<HTMLElement>("body *")]
-    .filter((el) => getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1
-      && !allowed.some((selector) => el.matches(selector)))
-    .map((el) => (el.textContent ?? "").trim().slice(0, 40)), ALLOWED_CUTS);
+  return page.evaluate(([cuts, clamps]) => [...document.querySelectorAll<HTMLElement>("body *")]
+    .filter((el) => {
+      const style = getComputedStyle(el) as CSSStyleDeclaration & { webkitLineClamp?: string };
+      if (style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1) return !cuts.some((s) => el.matches(s));
+      const clamp = style.webkitLineClamp ?? style.getPropertyValue("-webkit-line-clamp");
+      if (clamp && clamp !== "none" && el.scrollHeight > el.clientHeight + 1) return !clamps.some((s) => el.matches(s));
+      return false;
+    })
+    .map((el) => (el.textContent ?? "").trim().slice(0, 40)), [ALLOWED_CUTS, ALLOWED_CLAMPS] as const);
 }
 
 /** LY-9: Tab through the page once; no fixed or sticky bar may sit over the focused element. */
