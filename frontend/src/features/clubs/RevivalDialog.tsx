@@ -12,7 +12,7 @@ import { CharacterCount, overLimitError, textLength } from "@/shared/ui/Characte
 import { toastError } from "@/shared/ui/toastError";
 
 /**
- * "Request a revival" on an archived club (D-14): a motivation for the admins. If they approve, the club starts a
+ * "Ask to revive…" on an archived club (D-14): a motivation for the admins. If they approve, the club starts a
  * new era with you as its owner; its history stays as it is.
  */
 export function RevivalDialog({ club }: { club: Club }) {
@@ -42,7 +42,7 @@ export function RevivalDialog({ club }: { club: Club }) {
 
   return (
     <>
-      <Button variant="outline" size="sm" className="mt-2" onClick={() => setOpen(true)}>Request a revival</Button>
+      <Button variant="outline" size="sm" className="mt-2" onClick={() => setOpen(true)}>Ask to revive…</Button>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <form onSubmit={onSubmit} className="space-y-4">

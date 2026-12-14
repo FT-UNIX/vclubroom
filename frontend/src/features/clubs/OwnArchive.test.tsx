@@ -112,10 +112,10 @@ describe("owners restore within 30 days (CM2-11)", () => {
     const member = { ...archived, restoreUntil: null };
     const { unmount } = wrap(<ArchivedBanner club={{ ...member, restorable: true }} />);
     expect(await screen.findByText("Its owners can still restore it.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Request a revival" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to revive…" })).toBeNull();
     unmount();
     wrap(<ArchivedBanner club={{ ...member, restorable: false }} />);
-    expect(await screen.findByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();
     expect(screen.queryByText(/can still restore/)).toBeNull();
   });
 
@@ -134,7 +134,7 @@ describe("owners restore within 30 days (CM2-11)", () => {
     wrap(<ArchivedBanner club={byAdmins} />);
     await waitFor(() => expect(api.GET).toHaveBeenCalled());
     expect(screen.queryByText(/restore/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Request a revival" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to revive…" })).toBeNull();
   });
 
   it("Settings › Ownership's card says the same as the banner once archived", async () => {
@@ -160,17 +160,17 @@ describe("owners restore within 30 days (CM2-11)", () => {
     as(true);
     const { unmount } = wrap(<ArchivedBanner club={past} />);
     expect(await screen.findByText("It's been more than 30 days, so Robot Lab can't be restored. Anyone who was in it can ask to revive it.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ask to revive…" })).toBeTruthy();
     unmount();
     as(false);
     wrap(<ArchivedBanner club={past} />);
-    expect(await screen.findByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();
     expect(screen.queryByText(/more than 30 days/)).toBeNull();
   });
 
   it("an older server without restorable keeps today's revival offer for members", async () => {
     as(false);
     wrap(<ArchivedBanner club={{ ...archived, restoreUntil: null }} />);
-    expect(await screen.findByRole("button", { name: "Request a revival" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ask to revive…" })).toBeTruthy();
   });
 });
