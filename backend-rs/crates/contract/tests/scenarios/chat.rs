@@ -37,7 +37,7 @@ fn chat_sends_pages_edits_reacts_and_counts_unread_the_same() {
         assert_eq!(sent.body["body"], "hello");
         let again = member.browser.post(&url, json!({"body": "other", "clientNonce": nonce})).await;
         assert_eq!(
-            (again.status, again.body["id"].clone()),
+            (again.status.as_u16(), again.body["id"].clone()),
             (201, sent.body["id"].clone()),
             "a retry finds the first send"
         );

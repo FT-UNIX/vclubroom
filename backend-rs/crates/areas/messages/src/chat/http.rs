@@ -6,6 +6,7 @@ use domain::problem::{FieldError, Problem};
 use domain::text::java_len;
 use identity::UserSummary;
 use media::View as MediaView;
+use platform::http::ApiProblem;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -106,7 +107,7 @@ fn size(errors: &mut Vec<FieldError>, field: &str, value: Option<&str>, max: usi
 impl SendRequest {
     /// # Errors
     /// 400 `VALIDATION_FAILED`: a body over 4000, more than 10 files, no `clientNonce`.
-    pub fn validate(self) -> Result<Send, Problem> {
+    pub fn validate(self) -> Result<Send, ApiProblem> {
         let mut errors = Vec::new();
         size(&mut errors, "body", self.body.as_deref(), super::MAX_BODY);
         if self.media_ids.as_ref().is_some_and(|m| m.len() > super::MAX_ATTACHMENTS) {
@@ -122,7 +123,7 @@ impl SendRequest {
                 client_nonce,
                 reply_to_id: self.reply_to_id,
             }),
-            _ => Err(Problem::validation_failed(errors)),
+            _ => Err(Problem::validation_failed(errors).into()),
         }
     }
 }
@@ -133,13 +134,17 @@ impl EditRequest {
     ///
     /// # Errors
     /// 400 `VALIDATION_FAILED`.
-    pub fn validate(self) -> Result<String, Problem> {
+    pub fn validate(self) -> Result<String, ApiProblem> {
         let mut errors = Vec::new();
         if self.body.as_deref().is_none_or(|b| b.chars().all(|c| c <= '\u{20}')) {
             errors.push(FieldError { field: "body".into(), message: "must not be blank".into() });
         }
         size(&mut errors, "body", self.body.as_deref(), super::MAX_BODY);
-        if errors.is_empty() { Ok(self.body.unwrap_or_default()) } else { Err(Problem::validation_failed(errors)) }
+        if errors.is_empty() {
+            Ok(self.body.unwrap_or_default())
+        } else {
+            Err(Problem::validation_failed(errors).into())
+        }
     }
 }
 
@@ -150,10 +155,10 @@ mod tests {
     #[test]
     fn sends_and_edits_are_validated_as_java_validates_them() {
         let missing = SendRequest { body: Some("hi".into()), ..SendRequest::default() }.validate().err().unwrap();
-        assert_eq!(missing.errors[0].field, "clientNonce");
+        assert_eq!(missing.0.errors[0].field, "clientNonce");
         let long =
             SendRequest { body: Some("x".repeat(4001)), client_nonce: Some(Uuid::nil()), ..SendRequest::default() };
-        assert_eq!(long.validate().err().unwrap().errors[0].message, "size must be between 0 and 4000");
+        assert_eq!(long.validate().err().unwrap().0.errors[0].message, "size must be between 0 and 4000");
         assert!(EditRequest { body: Some(" \t".into()) }.validate().is_err());
         assert_eq!(EditRequest { body: Some("\u{2003}".into()) }.validate().unwrap(), "\u{2003}", "not blank to Java");
     }

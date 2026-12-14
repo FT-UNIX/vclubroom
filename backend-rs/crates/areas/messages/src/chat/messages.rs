@@ -74,6 +74,7 @@ async fn tell(
 }
 
 /// History, oldest first: up to `limit` (1 to 100, 50 by default) before `before`, of one era or all.
+#[allow(clippy::too_many_arguments)] // the route's inputs (channel, before, era, limit), as Java's controller takes them
 pub async fn history(
     conn: &mut PgConnection,
     files: Files<'_>,

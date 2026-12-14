@@ -58,7 +58,7 @@ fn direct_and_group_messages_answer_and_notify_the_same() {
             .post(&format!("/api/conversations/{dm}/messages"), json!({"body": "x", "clientNonce": nonce}))
             .await;
         assert_eq!(
-            (again.status, again.body["id"].clone()),
+            (again.status.as_u16(), again.body["id"].clone()),
             (201, sent.body["id"].clone()),
             "a retry finds the first send"
         );

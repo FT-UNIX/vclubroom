@@ -265,13 +265,15 @@ async fn reading_clears_the_notices_of_what_was_read() {
 async fn a_reply_doesn_t_show_what_came_before_you_joined() {
     let Some(w) = world().await else { return };
     let f = files(&w.public);
-    let (ada, bob, dan) = (w.person("rada").await, w.person("rbob").await, w.person("rdan").await);
-    for o in [bob, dan] {
+    let (ada, bob, cat) = (w.person("rada").await, w.person("rbob").await, w.person("rcat").await);
+    let dan = w.person("rdan").await;
+    for o in [bob, cat, dan] {
         w.friends(ada, o).await;
     }
     let mut conn = w.pool.acquire().await.unwrap();
     let t = now();
-    let g = c::start(&mut conn, f, ada, Some(vec![Some(bob)]), Some("Surprise"), t).await.unwrap();
+    // A group (three people at the start): a conversation of two takes nobody new (NOT_A_GROUP).
+    let g = c::start(&mut conn, f, ada, Some(vec![Some(bob), Some(cat)]), Some("Surprise"), t).await.unwrap();
     let secret = m::send(&mut conn, f, ada, g.id, says("Dan's gift: a bike"), t).await.unwrap();
     c::add(&mut conn, f, ada, g.id, Some(dan), t + time::Duration::seconds(1)).await.unwrap();
     let reply = NewMessage { reply_to_id: Some(secret.id), ..says("Shh, he's here") };

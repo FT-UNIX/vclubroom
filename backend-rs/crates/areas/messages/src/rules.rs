@@ -156,7 +156,7 @@ mod tests {
         let ada = Uuid::parse_str(ADA).unwrap();
         let text = format!("hi <@{ADA}> and <@{ADA}> and <@{}>", ADA.to_uppercase());
         assert_eq!(mentions(&text), vec![ada]);
-        assert!(mentions("<@not-a-uuid> <@").is_empty());
+        assert_eq!(mentions("<@not-a-uuid> <@"), Vec::<Uuid>::new());
         let logins = HashMap::from([(ada, "ada".to_owned())]);
         let other = "11111111-1111-1111-1111-111111111111";
         assert_eq!(plain(&format!("hi <@{ADA}>, <@{other}>!"), &logins), "hi @ada, @someone!");
