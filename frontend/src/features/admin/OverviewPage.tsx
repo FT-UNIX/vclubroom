@@ -79,7 +79,7 @@ export function OverviewPage() {
             return (
               <li key={c.key}>
                 <Link to={c.to} className={cn("block h-full rounded-xl border bg-card p-4 hover:bg-muted/50")}>
-                  <span className="block font-display text-[44px] leading-none">{c.n}</span>
+                  <span className="block font-display text-[2.75rem] leading-none">{c.n}</span>
                   <span className="block text-sm font-semibold">{c.n === 1 ? c.one : c.many}</span>
                 </Link>
               </li>
