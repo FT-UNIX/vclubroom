@@ -1,5 +1,5 @@
 {
- "sha": "f64afce1",
+ "sha": "5dcbf975",
  "rules": {
   "PT-30": {
    "kind": "pattern",
@@ -83,11 +83,8 @@
   "PT-9": {
    "kind": "pattern",
    "level": "warn",
-   "total": 4,
-   "files": {
-    "frontend/src/features/notifications/PushOffer.tsx": 1,
-    "frontend/src/features/notifications/PushSettings.tsx": 3
-   }
+   "total": 0,
+   "files": {}
   },
   "FC2-7": {
    "kind": "pattern",
@@ -133,7 +130,7 @@
   "TYPE-REM": {
    "kind": "pattern",
    "level": "error",
-   "total": 29,
+   "total": 28,
    "files": {
     "frontend/src/app/settings/SettingsIndex.tsx": 1,
     "frontend/src/app/settings/SettingsLayout.tsx": 1,
@@ -149,7 +146,6 @@
     "frontend/src/features/conversations/ConversationAvatar.tsx": 1,
     "frontend/src/features/home/HomePage.tsx": 7,
     "frontend/src/features/media/MediaGallery.tsx": 1,
-    "frontend/src/features/notifications/PreferencesForm.tsx": 1,
     "frontend/src/shared/ui/EmptyState.tsx": 1,
     "frontend/src/shared/ui/card.tsx": 1,
     "web/app/global-error.tsx": 1
