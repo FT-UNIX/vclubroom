@@ -29,10 +29,10 @@ function backend({ owners = [ada], invitations = [] as object[] } = {}) {
   vi.mocked(api.DELETE).mockResolvedValue({} as never);
 }
 
-function renderPanel() {
+function renderPanel(url = "/ownership") {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TestRouter url="/ownership" path="/ownership" routes={{ "/c/rowing": <p>club home</p> }} outletContext={{ id: "c1", slug: "rowing", name: "Rowing Club" }}><OwnershipPanel /></TestRouter>
+      <TestRouter url={url} path="/ownership" routes={{ "/c/rowing": <p>club home</p> }} outletContext={{ id: "c1", slug: "rowing", name: "Rowing Club" }}><OwnershipPanel /></TestRouter>
     </QueryClientProvider>,
   );
 }
@@ -43,6 +43,13 @@ afterEach(() => {
 });
 
 describe("OwnershipPanel", () => {
+  it("lands ready to invite again from FC-8's notice: the member search focused (MS-14, #1070)", async () => {
+    backend();
+    renderPanel("/ownership?focus=invite-again");
+    const search = await screen.findByLabelText("Search members", {}, { timeout: 3000 });
+    await waitFor(() => expect(document.activeElement).toBe(search));
+  });
+
   it("transfers ownership to a member found by search", async () => {
     backend();
     renderPanel();
