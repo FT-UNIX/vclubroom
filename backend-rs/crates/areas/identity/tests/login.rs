@@ -176,3 +176,51 @@ async fn a_disabled_account_is_told_after_its_password_and_two_factor_waits_for_
         "a new cookie each time"
     );
 }
+
+/// #597 C2: the code at sign-in: a recovery code is used up by it, a wrong one counts as Settings' do; without the
+/// second factor on there's nothing to check.
+#[tokio::test]
+async fn a_recovery_code_finishes_a_sign_in_once() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let tag = &Uuid::now_v7().simple().to_string()[22..];
+    let rae = person(&pool, &format!("rae{tag}"), &format!("r{tag}"), "rae's long password").await;
+    let mut c = pool.acquire().await.unwrap();
+    assert!(matches!(
+        identity::two_factor::verify_sign_in(&mut c, None, rae, None, Some("abcd-efgh-ijkl"), now()).await,
+        Err(identity::two_factor::Error::Refused(identity::two_factor::Refusal::NotOn))
+    ));
+    sqlx::query("INSERT INTO identity.two_factor (user_id, secret, created_at, confirmed_at) VALUES ($1, '\\x01', now(), now())")
+        .bind(rae)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO identity.two_factor_recovery_codes (id, user_id, code_hash, created_at) VALUES ($1, $2, $3, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(rae)
+    .bind(secrets::recovery_code_hash("abcd-efgh-ijkl"))
+    .execute(&mut *c)
+    .await
+    .unwrap();
+    assert!(matches!(
+        identity::two_factor::verify_sign_in(&mut c, None, rae, Some("123456"), Some("zzzz-zzzz-zzzz"), now()).await,
+        Err(identity::two_factor::Error::Refused(identity::two_factor::Refusal::RecoveryCodeWrong))
+    ));
+    identity::two_factor::verify_sign_in(&mut c, None, rae, Some("ignored"), Some("ABCD EFGH IJKL"), now())
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            identity::two_factor::verify_sign_in(&mut c, None, rae, None, Some("abcd-efgh-ijkl"), now()).await,
+            Err(identity::two_factor::Error::Refused(identity::two_factor::Refusal::RecoveryCodeWrong))
+        ),
+        "used up"
+    );
+    let failed: i32 = sqlx::query_scalar("SELECT failed_attempts FROM identity.two_factor WHERE user_id = $1")
+        .bind(rae)
+        .fetch_one(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(failed, 1, "the right one reset the count; the used-up one counted");
+}

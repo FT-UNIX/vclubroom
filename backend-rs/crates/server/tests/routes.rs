@@ -458,6 +458,8 @@ async fn every_api_route_declares_its_access() {
             // #597 C2: sign-in's own routes (behind BACKEND_RS_WHOAMI=rust-login)
             ("GET", "/api/me", Access::ScopeWhileChangingPassword(Scope::ProfileRead)),
             ("POST", "/api/auth/login", Access::Public),
+            ("GET", "/api/auth/two-factor", Access::Public),
+            ("POST", "/api/auth/two-factor", Access::Public),
         ]
     );
 }

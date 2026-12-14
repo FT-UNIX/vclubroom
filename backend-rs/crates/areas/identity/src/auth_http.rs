@@ -22,7 +22,10 @@ use crate::{me, sessions};
 
 /// These routes: public (anyone may try to sign in); CSRF applies, as Java's.
 pub fn routes() -> ApiRoutes<AppState> {
-    ApiRoutes::new().post("/api/auth/login", Access::Public, login)
+    ApiRoutes::new()
+        .post("/api/auth/login", Access::Public, login)
+        .get("/api/auth/two-factor", Access::Public, waiting)
+        .post("/api/auth/two-factor", Access::Public, second_factor)
 }
 
 /// `{noop}` passwords: never in production (the code review); `APP_NOOP_PASSWORDS=true` for development only.
@@ -108,6 +111,111 @@ async fn login(State(state): State<AppState>, headers: HeaderMap, Body(body): Bo
         }
     };
     for cookie in signed_in_cookies(&logged_in.cookie) {
+        if let Ok(value) = HeaderValue::from_str(&cookie) {
+            response.headers_mut().append(header::SET_COOKIE, value);
+        }
+    }
+    response
+}
+
+/// The sign-in waiting for its second factor behind this browser's cookie, while it lasts (Java's 10 minutes: the
+/// record's own time to live).
+async fn pending(
+    redis: &platform::kv::ConnectionManager,
+    headers: &HeaderMap,
+) -> Option<(String, Uuid, sessions::Record)> {
+    let cookie = platform::http::csrf::cookie(headers, sessions::COOKIE)?;
+    let record = sessions::read(redis, cookie).await.ok()??;
+    let user = record.user()?;
+    (record.fields.get("factor").map(String::as_str) == Some("pending")).then(|| (cookie.to_owned(), user, record))
+}
+
+#[derive(serde::Serialize)]
+struct Waiting {
+    waiting: bool,
+}
+
+/// GET /api/auth/two-factor: whether a sign-in waits for its code here (Java's `{waiting}`).
+async fn waiting(State(state): State<AppState>, headers: HeaderMap) -> Json<Waiting> {
+    Json(Waiting { waiting: pending(&state.redis, &headers).await.is_some() })
+}
+
+/// Java's `TwoFactorLoginRequest`: `code` up to 16 characters, `recoveryCode` up to 32.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CodeBody {
+    code: Option<String>,
+    recovery_code: Option<String>,
+}
+
+/// POST /api/auth/two-factor: the code (or a recovery code) finishes the sign-in: the waiting session goes, a new one
+/// signed in comes, with a new `XSRF-TOKEN`, as at a login. A wrong code's count and lock are kept.
+async fn second_factor(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Body(body): Body<Option<CodeBody>>,
+) -> Response {
+    let body = body.unwrap_or_default();
+    let mut errors = Vec::new();
+    for (name, value, max) in [("code", body.code.as_deref(), 16), ("recoveryCode", body.recovery_code.as_deref(), 32)]
+    {
+        if value.is_some_and(|v| domain::text::java_len(v) > max) {
+            errors.push(FieldError { field: name.to_owned(), message: format!("size must be between 0 and {max}") });
+        }
+    }
+    if !errors.is_empty() {
+        return problem_response(Problem::validation_failed(errors), None);
+    }
+    let Some((_, user, waiting)) = pending(&state.redis, &headers).await else {
+        return problem_response(
+            Problem::new(409, "NO_SIGN_IN_WAITING", "Sign in again: this sign-in has ended."),
+            None,
+        );
+    };
+    let now = OffsetDateTime::now_utc();
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(e) => return internal("the database", &e),
+    };
+    let key = crate::two_factor::settings().key.as_ref();
+    let checked =
+        crate::two_factor::verify_sign_in(&mut tx, key, user, body.code.as_deref(), body.recovery_code.as_deref(), now)
+            .await;
+    match checked {
+        Ok(()) => {}
+        Err(crate::two_factor::Error::Refused(r)) => {
+            // a wrong code counts (and may lock): kept, as Java's
+            if r.keeps_changes()
+                && let Err(e) = tx.commit().await
+            {
+                return internal("the database", &e);
+            }
+            return problem_response(r.problem(), r.retry_after());
+        }
+        Err(e) => return internal("the second factor", &format!("{e:?}")),
+    }
+    if let Err(e) = login::logged_in(&mut tx, user, now).await {
+        return internal("the database", &e);
+    }
+    let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok());
+    let created = sessions::create(&state.redis, user, "pwd otp", false, now, agent).await;
+    let (cookie, record) = match created {
+        Ok(made) => made,
+        Err(e) => return internal("Redis", &e),
+    };
+    if let Err(e) = sessions::revoke(&state.redis, &waiting.hash, user).await {
+        return internal("Redis", &e);
+    }
+    let me = match me::of(&mut tx, user, record.started(), sessions::cutover(), now).await {
+        Ok(Some(me)) => me,
+        Ok(None) => return problem_response(Problem::new(404, "USER_NOT_FOUND", "User not found"), None),
+        Err(e) => return internal("the database", &e),
+    };
+    if let Err(e) = tx.commit().await {
+        return internal("the database", &e);
+    }
+    let mut response = Json(me).into_response();
+    for cookie in signed_in_cookies(&cookie) {
         if let Ok(value) = HeaderValue::from_str(&cookie) {
             response.headers_mut().append(header::SET_COOKIE, value);
         }

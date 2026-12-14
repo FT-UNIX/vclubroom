@@ -476,6 +476,37 @@ async fn app_or_recovery_code(
     if bare.len() == 6 && bare.bytes().all(|b| b.is_ascii_digit()) {
         return app_code(conn, key, user, row, code, now).await;
     }
+    use_recovery_code(conn, user, row, code, now).await
+}
+
+/// #597 C2: the code at sign-in (Java's `TwoFactorService.verify`): a recovery code when one is given, else the app's
+/// code. Its wrong-code count and lock are Settings' own.
+///
+/// # Errors
+/// `TWO_FACTOR_NOT_ON`, `TWO_FACTOR_LOCKED`, a wrong code or recovery code (kept: the caller commits); the database's.
+pub async fn verify_sign_in(
+    conn: &mut PgConnection,
+    key: Option<&TwoFactorKey>,
+    user: Uuid,
+    code: Option<&str>,
+    recovery: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
+    let row = locked_row(conn, user).await?.filter(|r| r.confirmed_at.is_some()).ok_or(Refusal::NotOn)?;
+    if let Some(recovery) = recovery.filter(|r| !r.trim().is_empty()) {
+        return use_recovery_code(conn, user, &row, recovery, now).await;
+    }
+    app_code(conn, key, user, &row, code.unwrap_or_default(), now).await
+}
+
+/// Java's `useRecoveryCode`: an unused one, used up by this; a wrong one counts as a wrong code.
+async fn use_recovery_code(
+    conn: &mut PgConnection,
+    user: Uuid,
+    row: &Row,
+    code: &str,
+    now: OffsetDateTime,
+) -> Result<(), Error> {
     locked(row, now)?;
     let spent = sqlx::query!(
         "UPDATE identity.two_factor_recovery_codes SET used_at = $3
