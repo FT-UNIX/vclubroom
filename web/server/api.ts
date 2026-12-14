@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 import { errorMiddleware } from "@/shared/api/client";
 import type { paths } from "@/shared/api/schema";
+import { visitorHeaders } from "./visitor";
 
 /*
  * The API client for server code (D2), next to the browser's (frontend/src/shared/api/client.ts). It calls the API as
@@ -46,10 +47,11 @@ export async function serverApi() {
   // refuses in a prerender
   await connection();
   const [jar, incoming] = await Promise.all([cookies(), headers()]);
-  const visitor = incoming.get("x-forwarded-for")?.split(",")[0]?.trim();
+  // #1467 (#1188): a router prefetch is the browser getting ahead, not the visitor doing something
+  const background = incoming.has("next-router-prefetch") ? { "x-vc-background": "1" } : {};
   const client = createClient<paths>({
     baseUrl: ORIGIN,
-    headers: { cookie: jar.toString(), accept: "application/json", ...(visitor ? { "cf-connecting-ip": visitor } : {}) },
+    headers: { cookie: jar.toString(), accept: "application/json", ...visitorHeaders(incoming), ...background },
     cache: "no-store",
     fetch: fetchWithLimit,
   });

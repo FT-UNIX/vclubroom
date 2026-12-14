@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
 import { ApiError, type ProblemDetail, waitWords } from "./errors";
+import { noteServerVersion } from "@/shared/lib/appUpdate";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -86,8 +87,19 @@ async function send(request: Request): Promise<Response> {
   return fetch(request.url, { method: request.method, headers: request.headers, body, credentials: request.credentials, keepalive: true });
 }
 
+/**
+ * UP-1 (EF-4): every answer may say which release the server runs; a different one puts up the update bar. Browser
+ * only: web/'s server client doesn't use it, so one person's request never marks the server's render.
+ */
+const versionMiddleware: Middleware = {
+  async onResponse({ response }) {
+    noteServerVersion(response.headers.get("X-Clubroom-Version"));
+    return response;
+  },
+};
+
 export const api = createClient<paths>({ baseUrl: "", fetch: send }); // same origin: nginx (prod) / Vite proxy (dev)
-api.use(csrfMiddleware, backgroundMiddleware, errorMiddleware);
+api.use(csrfMiddleware, backgroundMiddleware, versionMiddleware, errorMiddleware);
 
 /** Call once at startup so the XSRF-TOKEN cookie exists before the first unsafe request. */
 export async function bootstrapCsrf(): Promise<void> {

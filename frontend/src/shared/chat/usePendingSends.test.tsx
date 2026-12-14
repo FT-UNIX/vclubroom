@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
-import { SEND_TIMEOUT_MS, usePendingSends } from "./usePendingSends";
+import { keepUnsentAsDrafts, SEND_TIMEOUT_MS, usePendingSends } from "./usePendingSends";
 
 afterEach(cleanup);
 
@@ -131,5 +131,23 @@ describe("usePendingSends (E58-S02)", () => {
     await act(async () => { window.dispatchEvent(new Event("online")); });
     expect(send).toHaveBeenCalledTimes(1);                       // only A's own try, never again as B
     expect(screen.queryByText(/from A/)).toBeNull();
+  });
+});
+
+describe("keepUnsentAsDrafts (UP-1, U-142 A)", () => {
+  function Place({ place, fails, body }: { place: string; fails: boolean; body: string }) {
+    const outbox = usePendingSends<{ body: string }>(() => (fails ? Promise.reject(new Error("offline")) : new Promise(() => {})), () => false, place);
+    return <button onClick={() => outbox.send({ body })}>Send in {place}</button>;
+  }
+
+  it("puts a place's failed text back above its draft before a reload, but not what's still sending", async () => {
+    render(<><Place place="dm-failed" fails body="not sent" /><Place place="dm-sending" fails={false} body="still sending" /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Send in dm-failed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send in dm-sending" }));
+    await act(async () => { await Promise.resolve(); });
+    const drafts = new Map([["dm-failed", "half a thought"]]);
+    keepUnsentAsDrafts((place) => drafts.get(place) ?? "", (place, body) => { drafts.set(place, body); });
+    expect(drafts.get("dm-failed")).toBe("not sent\n\nhalf a thought");
+    expect(drafts.has("dm-sending")).toBe(false);                       // the server may have it already
   });
 });
