@@ -318,8 +318,9 @@ class MemberListIntegrationTests {
         assertThat(authorization.isOwner(clubId, founder)).isTrue();
         assertThat(authorization.activeMemberIds(clubId)).doesNotContain(dan);
 
-        mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(UUID.randomUUID(), true)).with(xsrf(mvc))
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"userId\":\"" + dan + "\"}"))
+        mvc.perform(post("/api/admin/clubs/{id}/owners", clubId).with(user(UUID.randomUUID(), true)).with(xsrf(mvc))   // #496: with a reason,
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)                                       // still refused for the block
+                .content("{\"userId\":\"" + dan + "\",\"reason\":\"The club needs an owner\"}"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CLUB_BLOCKED"))
             .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(
                 ". Unblock them in the club's Settings › Blocked first, or pick someone else.")));
