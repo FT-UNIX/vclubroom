@@ -37,7 +37,7 @@ struct ChangelogAnswer {
 async fn changelog_route(State(state): State<AppState>) -> Json<ChangelogAnswer> {
     Json(ChangelogAnswer {
         changelog: changelog::read(state.release_notes.as_deref()).as_ref().clone(),
-        sessions_end_at: changelog::sessions_end_at(),
+        sessions_end_at: changelog::sessions_end_at(time::OffsetDateTime::now_utc()),
     })
 }
 

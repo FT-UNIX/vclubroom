@@ -190,13 +190,18 @@ class SwitchDayIntegrationTests {
         me(cookie).andExpect(status().isOk()).andExpect(jsonPath("$.sessionEndsAt").doesNotExist());
     }
 
-    /** #1611 SWW-4: public pages read when carried-over logins end from the changelog, signed in or not. */
+    /**
+     * #1611 SWW-4: public pages read when carried-over logins end from the changelog, signed in or not; FP-1: only once
+     * the cut-over has passed, never a date set ahead of time.
+     */
     @Test
     void theChangelogSaysWhenCarriedOverLoginsEnd() throws Exception {
         mvc.perform(get("/api/public/changelog")).andExpect(status().isOk()).andExpect(jsonPath("$.sessionsEndAt").doesNotExist());
-        Instant at = Instant.parse("2026-12-20T10:00:00Z");
+        cut(Instant.now().plus(Duration.ofHours(1)));
+        mvc.perform(get("/api/public/changelog")).andExpect(jsonPath("$.sessionsEndAt").doesNotExist());
+        Instant at = Instant.parse("2026-12-01T10:00:00Z");
         cut(at);
-        mvc.perform(get("/api/public/changelog")).andExpect(jsonPath("$.sessionsEndAt").value("2026-12-27T10:00:00Z"));
+        mvc.perform(get("/api/public/changelog")).andExpect(jsonPath("$.sessionsEndAt").value("2026-12-08T10:00:00Z"));
     }
 
     /** #597 UD-2: what Rust reads, byte for byte: a JDK-serialized java.lang.String holding the JSON. */
