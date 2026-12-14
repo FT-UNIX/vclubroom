@@ -10,6 +10,7 @@ import { GroupInviteActions } from "@/features/conversations";
 import { NotificationItem } from "./NotificationItem";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { BackTo } from "@/shared/ui/BackLink";
 import { toastError } from "@/shared/ui/toastError";
 
 /** /notifications: the whole inbox, newest first; All or Unread; a click opens the target and marks it read. */
@@ -30,6 +31,7 @@ export function NotificationsPage() {
 
   return (
     <>
+      <BackTo to="/" label="Home" />
       <PageHeader title="Notifications" />
       <div className="mb-4"><BusyBanner /></div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

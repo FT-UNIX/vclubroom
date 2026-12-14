@@ -17,6 +17,7 @@ import { type ClubEvent, useCancelEvent, useEvent } from "./api";
 import { Attendees } from "./Attendees";
 import { LazyEventDialog } from "./LazyEventDialog";
 import { RsvpButtons } from "./RsvpButtons";
+import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
 
@@ -52,6 +53,7 @@ export function EventPage() {
   const cancelled = event.status === "CANCELLED";
   return (
     <article className="mx-auto max-w-2xl space-y-6">
+      <BackTo to="/calendar" label="Calendar" className="-mb-4" />
       {event.cover && <MediaView media={event.cover} />}
       <header className="space-y-2">
         <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-link hover:underline">{event.clubName}</Link>

@@ -16,7 +16,9 @@ import { toastError } from "@/shared/ui/toastError";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
-  if (post.deleted) return <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground italic">This post was removed.</p>;
+  // #1482 (the design rule): removed or deleted, the server sends the quote without its text; it says so, never an
+  // author with nothing under them
+  if (post.deleted || post.body == null) return <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground italic">This post isn't available.</p>;
   return (
     <Link to={`/community/posts/${post.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-muted/50">
       <span className="font-medium">{post.author?.displayName ?? post.author?.login}</span>
