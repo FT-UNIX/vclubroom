@@ -2,8 +2,10 @@
 //! whom), and since #597 A people's own profile settings: finding people, profiles, pictures and Clubroom
 //! names. Sign-in, sessions and the rest move here in #597's later slices.
 
+pub mod auth_http;
 pub mod credentials;
 pub mod http;
+pub mod login;
 pub mod me;
 pub mod names;
 pub mod notices;

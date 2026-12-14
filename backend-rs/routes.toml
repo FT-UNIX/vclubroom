@@ -58,7 +58,7 @@ route = [
   { method = "DELETE", path = "/api/admin/users/{userId}/tokens",                        served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
   { method = "DELETE", path = "/api/admin/users/{userId}/two-factor",                    served = "java", crate = "identity", role = "api", java = "identity/AdminUserController" },
   { method = "GET", path = "/api/auth/csrf",                                             served = "java", crate = "identity", role = "api", java = "identity/AuthController" },
-  { method = "POST", path = "/api/auth/login",                                           served = "java", crate = "identity", role = "api", java = "identity/AuthController" },
+  { method = "POST", path = "/api/auth/login",                                           served = "rust", crate = "identity", role = "api", java = "identity/AuthController" },
   { method = "GET", path = "/api/auth/two-factor",                                       served = "java", crate = "identity", role = "api", java = "identity/AuthController" },
   { method = "POST", path = "/api/auth/two-factor",                                      served = "java", crate = "identity", role = "api", java = "identity/AuthController" },
   { method = "GET", path = "/api/calendar",                                              served = "rust", crate = "calendar", role = "api", java = "calendar/CalendarController" },

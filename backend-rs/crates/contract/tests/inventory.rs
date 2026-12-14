@@ -214,7 +214,10 @@ impl Locations {
                 Target::Elsewhere // a subrequest of nginx's own (#597 C1: /_vc/whoami may ask Rust), never a route
             } else if body.contains("backend-rs-public.conf") {
                 Target::RustPublic
-            } else if body.contains("backend-rs-auth.conf") || body.contains("backend-rs-login.conf") {
+            } else if body.contains("backend-rs-auth.conf")
+                || body.contains("backend-rs-login.conf")
+                || body.contains("backend-rs-login-open.conf")
+            {
                 // #597 C2: backend-rs-login.conf is Rust's with BACKEND_RS_WHOAMI=rust-login (production's aim)
                 Target::RustApi
             } else {

@@ -1,0 +1,178 @@
+//! #597 C2: logging in with a password against a real database and Redis, as Java's login answers, with the throttle
+//! in Java's own keys. Skipped without `TEST_DATABASE_URL` and `TEST_REDIS_URL`.
+
+use identity::login::{self, Error, Refusal};
+use identity::password_check;
+use identity::secrets;
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+fn now() -> OffsetDateTime {
+    OffsetDateTime::now_utc()
+}
+
+/// The vector both backends key typed names by (Java's `LoginNamesContractTests` reads it too).
+#[test]
+fn typed_names_are_keyed_as_java_keys_them() {
+    let vector: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../contracts/login-names.json")).unwrap();
+    for name in vector["names"].as_array().unwrap() {
+        let typed = name["typed"].as_str().unwrap();
+        assert_eq!(password_check::normalized_name(typed), name["normalized"].as_str().unwrap(), "{typed:?}");
+        assert_eq!(password_check::name_subject(typed), name["subject"].as_str().unwrap(), "{typed:?}");
+    }
+}
+
+/// Someone with a password; their sign-in login and Clubroom name.
+async fn person(pool: &PgPool, login: &str, handle: &str, password: &str) -> Uuid {
+    let id = identity::test_person(pool, &format!("lg{}", &Uuid::now_v7().simple().to_string()[22..]), None).await;
+    sqlx::query("UPDATE identity.users SET login = $2, handle = $3, password_hash = $4 WHERE id = $1")
+        .bind(id)
+        .bind(login)
+        .bind(handle)
+        .bind(secrets::hash_password(password).unwrap())
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+fn refused(r: Result<login::LoggedIn, Error>) -> Refusal {
+    match r {
+        Err(Error::Refused(r)) => r,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_name_signs_in_to_a_login_first_then_a_clubroom_name() {
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let tag = &Uuid::now_v7().simple().to_string()[22..];
+    let bob = format!("bob{tag}");
+    let a = person(&pool, &bob, &format!("ann{tag}"), "a's long password").await;
+    let b = person(&pool, &format!("bee{tag}"), &bob, "b's long password").await;
+    let mut c = pool.acquire().await.unwrap();
+    let signed =
+        login::login(&mut c, &redis, &bob.to_uppercase(), "a's long password", None, false, now()).await.unwrap();
+    assert_eq!(signed.user, a, "the login wins, in any case");
+    assert_eq!(
+        refused(login::login(&mut c, &redis, &bob, "b's long password", None, false, now()).await),
+        Refusal::InvalidCredentials,
+        "B's password doesn't sign in to A"
+    );
+    let by_handle =
+        login::login(&mut c, &redis, &format!("ann{tag}"), "a's long password", None, false, now()).await.unwrap();
+    assert_eq!(by_handle.user, a, "A's own Clubroom name signs in to A");
+    let b_signed =
+        login::login(&mut c, &redis, &format!("bee{tag}"), "b's long password", None, false, now()).await.unwrap();
+    assert_eq!(b_signed.user, b);
+    assert!(!signed.second_factor_waiting && signed.record.fields["factor"] == "done");
+    assert_eq!(signed.record.amr(), Some("pwd"));
+    let last: Option<OffsetDateTime> = sqlx::query_scalar("SELECT last_login_at FROM identity.users WHERE id = $1")
+        .bind(a)
+        .fetch_one(&mut *c)
+        .await
+        .unwrap();
+    assert!(last.is_some(), "recorded");
+}
+
+#[tokio::test]
+async fn ten_wrong_pause_the_account_and_the_typed_name_in_java_s_keys() {
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let tag = &Uuid::now_v7().simple().to_string()[22..];
+    let name = format!("tess{tag}");
+    let tess = person(&pool, &name, &format!("t{tag}"), "tess's long password").await;
+    let mut c = pool.acquire().await.unwrap();
+    for _ in 0..10 {
+        let r = login::login(&mut c, &redis, &format!("  {}\t", name.to_uppercase()), "nope", None, false, now()).await;
+        assert_eq!(refused(r), Refusal::InvalidCredentials);
+    }
+    let mut r = redis.clone();
+    let paused = |key: String| {
+        let mut r = r.clone();
+        async move { redis::cmd("EXISTS").arg(key).query_async::<bool>(&mut r).await.unwrap() }
+    };
+    assert!(paused(format!("password-paused:{tess}")).await, "the account, as Java's PasswordCheck keys it");
+    assert!(paused(format!("password-paused:{}", password_check::name_subject(&name))).await, "and the typed name");
+    let still = login::login(&mut c, &redis, &name, "tess's long password", None, false, now()).await;
+    assert!(matches!(refused(still), Refusal::Paused(left) if left > 0), "the right password waits too");
+    let told: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox.messages WHERE kind = 'notify.requested' AND payload->'recipients' ? $1
+           AND payload->'draft'->>'title' = 'Someone tried to log in to your account'",
+    )
+    .bind(tess.to_string())
+    .fetch_one(&mut *c)
+    .await
+    .unwrap();
+    assert_eq!(told, 1);
+    let () = redis::cmd("DEL").arg(format!("password-paused:{tess}")).query_async(&mut r).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_name_that_isn_t_an_account_pauses_the_same_way_and_tells_nobody() {
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let nobody = format!("nobody{}", &Uuid::now_v7().simple().to_string()[22..]);
+    let mut c = pool.acquire().await.unwrap();
+    for _ in 0..10 {
+        assert_eq!(
+            refused(login::login(&mut c, &redis, &nobody, "nope", None, false, now()).await),
+            Refusal::InvalidCredentials
+        );
+    }
+    assert!(matches!(
+        refused(login::login(&mut c, &redis, &nobody, "nope", None, false, now()).await),
+        Refusal::Paused(_)
+    ));
+}
+
+#[tokio::test]
+async fn a_disabled_account_is_told_after_its_password_and_two_factor_waits_for_the_code() {
+    let (Some(pool), Some(redis)) = (platform::testing::database().await, platform::testing::redis().await) else {
+        return;
+    };
+    let tag = &Uuid::now_v7().simple().to_string()[22..];
+    let off = person(&pool, &format!("off{tag}"), &format!("o{tag}"), "off's long password").await;
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = $1").bind(off).execute(&pool).await.unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    assert_eq!(
+        refused(login::login(&mut c, &redis, &format!("off{tag}"), "wrong", None, false, now()).await),
+        Refusal::InvalidCredentials,
+        "a wrong password says nothing of the account"
+    );
+    assert_eq!(
+        refused(login::login(&mut c, &redis, &format!("off{tag}"), "off's long password", None, false, now()).await),
+        Refusal::Disabled
+    );
+
+    let two = person(&pool, &format!("two{tag}"), &format!("w{tag}"), "two's long password").await;
+    sqlx::query("INSERT INTO identity.two_factor (user_id, secret, created_at, confirmed_at) VALUES ($1, '\\x01', now(), now())")
+        .bind(two)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let waiting =
+        login::login(&mut c, &redis, &format!("two{tag}"), "two's long password", None, false, now()).await.unwrap();
+    assert!(waiting.second_factor_waiting);
+    assert_eq!(waiting.record.fields["factor"], "pending");
+    let ttl: i64 = redis::cmd("PTTL")
+        .arg(identity::revocation::keys::rust_session(&waiting.record.hash))
+        .query_async(&mut redis.clone())
+        .await
+        .unwrap();
+    assert!(ttl > 0 && ttl <= 600_000, "Java's 10 minutes: {ttl}");
+    assert_ne!(
+        waiting.cookie,
+        login::login(&mut c, &redis, &format!("two{tag}"), "two's long password", None, false, now())
+            .await
+            .unwrap()
+            .cookie,
+        "a new cookie each time"
+    );
+}

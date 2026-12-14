@@ -378,6 +378,53 @@ pub async fn read_handoff(redis: &ConnectionManager, java_id: &str) -> redis::Re
     Ok(bytes.as_deref().and_then(handoff))
 }
 
+/// How long a sign-in waits for its second factor (Java's `SecondFactorPending.TIMEOUT`).
+pub const PENDING: Duration = Duration::minutes(10);
+
+/// A new session (§16's create: the record, its time to live, its index entry, at once); its cookie, never one a
+/// browser sent before (#597 C2: a sign-in always changes it). `pending`: waiting for the second factor, for
+/// [`PENDING`]; else signed in, timed by the idle and absolute limits from now.
+///
+/// # Errors
+/// Redis's.
+pub async fn create(
+    redis: &ConnectionManager,
+    user: Uuid,
+    amr: &'static str,
+    pending: bool,
+    now: OffsetDateTime,
+    user_agent: Option<&str>,
+) -> redis::RedisResult<(String, Record)> {
+    let cookie = new_cookie();
+    let hash = hash(&cookie);
+    let at = instant(now);
+    let mut fields: Vec<(&str, String)> = vec![
+        ("v", "1".to_owned()),
+        ("userId", user.to_string()),
+        ("factor", if pending { "pending" } else { "done" }.to_owned()),
+        ("started", at.clone()),
+        ("lastActive", at.clone()),
+        ("authTime", at.clone()),
+        ("amr", amr.to_owned()),
+    ];
+    if !pending {
+        fields.push(("lastProof", at));
+    }
+    if let Some(agent) = user_agent.filter(|a| !a.is_empty()) {
+        fields.push(("userAgent", agent.chars().take(300).collect()));
+    }
+    let ttl = if pending { PENDING } else { IDLE.min(ABSOLUTE) };
+    redis::pipe()
+        .atomic()
+        .hset_multiple(keys::rust_session(&hash), &fields)
+        .pexpire(keys::rust_session(&hash), i64::try_from(ttl.whole_milliseconds()).unwrap_or(i64::MAX))
+        .sadd(keys::rust_index(user), &hash)
+        .query_async::<()>(&mut redis.clone())
+        .await?;
+    let record = Record { hash, fields: fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect() };
+    Ok((cookie, record))
+}
+
 /// A Java login made a Rust session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conversion {
