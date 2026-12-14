@@ -82,6 +82,9 @@ public class MemberService {
             throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_TOO_LONG", "Use 200 characters or fewer for the reason.");
         }
         authorization.require(clubId, actor, ClubPermission.MEMBER_REMOVE);   // CLUB_NOT_ACTIVE / PERMISSION_DENIED
+        if (actor.userId().equals(userId)) {                                     // #525: it would end as a removal
+            throw new ForbiddenException("CANNOT_REMOVE_SELF", "You can't remove yourself. Use Leave club instead.");
+        }
         Optional<ClubRole> owner = roles.findSystemRoleForUpdate(clubId, SystemRole.OWNER);
         Membership member = memberships.findActive(clubId, userId)
             .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND", "This person is not a member of the club."));

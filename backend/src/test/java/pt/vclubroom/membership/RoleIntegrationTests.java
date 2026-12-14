@@ -251,6 +251,33 @@ class RoleIntegrationTests {
      * change a role level with their own, nor make one; and the lists say so per row (canChangeRoles, canRemove,
      * a role's canAct); the owner still can.
      */
+    /** #525 (U-299 A): a role edit can't make a holder your equal through their other roles. */
+    @Test
+    void aRoleEditMakesNobodyYourEqualThroughTheirOtherRoles() throws Exception {
+        String lead = createRole(founder, "Lead", "\"ROLE_MANAGE\",\"MEMBER_REMOVE\",\"CONTENT_MODERATE\"");
+        String x = createRole(founder, "Door", "\"MEMBER_REMOVE\"");
+        String y = createRole(founder, "Mods", "\"CONTENT_MODERATE\"");
+        assign(founder, ada, lead).andExpect(status().isOk());
+        assign(founder, bob, x, y).andExpect(status().isOk());
+        String bobs = users.findById(bob).orElseThrow().displayName();
+
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, x), ada, "{\"permissions\":[\"MEMBER_REMOVE\",\"ROLE_MANAGE\"]}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_WOULD_EQUAL_YOU"))
+            .andExpect(jsonPath("$.detail").value("That would give " + bobs + " every power you have, so only an owner can do that."));
+        send(patch("/api/clubs/{id}/roles/{roleId}", clubId, x), founder, "{\"permissions\":[\"MEMBER_REMOVE\",\"ROLE_MANAGE\"]}")
+            .andExpect(status().isOk());                                                     // an owner may
+    }
+
+    /** #525: removing yourself would end as a removal; Leave club is the way out. */
+    @Test
+    void nobodyRemovesThemself() throws Exception {
+        String door = createRole(founder, "Door", "\"MEMBER_REMOVE\"");
+        assign(founder, ada, door).andExpect(status().isOk());
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_REMOVE_SELF"))
+            .andExpect(jsonPath("$.detail").value("You can't remove yourself. Use Leave club instead."));
+    }
+
     @Test
     void equalsDontActOnEachOther() throws Exception {
         String moderator = createRole(founder, "Moderator", "\"ROLE_MANAGE\",\"MEMBER_REMOVE\"");
