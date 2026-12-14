@@ -1,0 +1,207 @@
+[
+ {
+  "glob": "frontend/src/features/calendar/**",
+  "specs": [
+   "calendar.md#CA-1",
+   "calendar.md#CA-2",
+   "calendar.md#CA-3",
+   "calendar.md#CA-4",
+   "calendar.md#CA-5",
+   "event-day.md",
+   "events-in-depth.md"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/clubs/**",
+  "specs": [
+   "club-management.md#CM2-1",
+   "club-management.md#CM2-5",
+   "club-management.md#CM2-8",
+   "app-gaps.md#CD-1",
+   "hidden-clubs.md",
+   "layout.md#LY-9"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/membership/**",
+  "specs": [
+   "club-management.md#CM2-2",
+   "club-management.md#CM2-3",
+   "club-management.md#CM2-9",
+   "club-management.md#CM2-10",
+   "app-gaps.md#CD-1"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/spaces/**",
+  "specs": [
+   "club-management.md#CM2-13",
+   "club-management.md#CM2-12",
+   "shared-patterns.md#PT-5"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/forum/**",
+  "specs": [
+   "community-goals-r2.md",
+   "moderation-system.md#MO-10",
+   "people-safety.md#PF-7"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/chat/**",
+  "specs": [
+   "a11y-journeys.md",
+   "conversation-menu.md",
+   "errors-offline.md#EF-3",
+   "people-safety.md#PF-7",
+   "a11y-journeys.md#AX-3"
+  ]
+ },
+ {
+  "glob": "frontend/src/shared/chat/**",
+  "specs": [
+   "a11y-journeys.md",
+   "conversation-menu.md",
+   "errors-offline.md#EF-1",
+   "errors-offline.md#EF-3"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/conversations/**",
+  "specs": [
+   "people-safety.md#PF-1",
+   "people-safety.md#PF-2",
+   "mobile-shell.md#MS-1b",
+   "errors-offline.md#EF-1"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/community/**",
+  "specs": [
+   "goals-community-help.md#CO-2b",
+   "goals-community-help.md#CO-4b",
+   "community-goals-r2.md",
+   "moderation-system.md#MO-9"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/reports/**",
+  "specs": [
+   "moderation-system.md#MO-10",
+   "moderation-system.md#MO-11",
+   "moderation-system.md#MO-12",
+   "admin-console.md#AC-2"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/admin/**",
+  "specs": [
+   "admin-console.md#AC-2",
+   "admin-console.md#AC-6",
+   "admin-console.md#AC-14",
+   "admin-console.md#AR-1b",
+   "admin-phone.md"
+  ]
+ },
+ {
+  "glob": "frontend/src/app/settings/**",
+  "specs": [
+   "settings-map.md#SM-1",
+   "settings-map.md#SM-3",
+   "privacy-page.md"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/notifications/**",
+  "specs": [
+   "settings-map.md#SM-3",
+   "push.md#PU-4",
+   "notifications-cold.md#NT-9",
+   "focus-and-catch-up.md#FC-3"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/goals/**",
+  "specs": [
+   "goals-community-help.md#GO-1",
+   "goals-community-help.md#GO-4",
+   "goals-community-help.md#GO-5",
+   "goals-community-help.md#GO-7",
+   "people-privacy-search.md#GA-2"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/auth/**",
+  "specs": [
+   "shared-devices.md#SD-2b",
+   "failure-copy.md",
+   "first-day-42.md",
+   "errors-offline.md#EF-1"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/profiles/**",
+  "specs": [
+   "people-privacy-search.md",
+   "people-safety.md#PF-6",
+   "people-safety.md#PF-7",
+   "person-sheet.md"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/people/**",
+  "specs": [
+   "people-privacy-search.md",
+   "people-safety.md",
+   "journeys.md#JR-5"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/support/**",
+  "specs": [
+   "help-requests.md",
+   "help-support.md",
+   "account-deletion.md"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/developer/**",
+  "specs": [
+   "api-docs.md",
+   "developer-experience.md"
+  ]
+ },
+ {
+  "glob": "frontend/src/features/home/**",
+  "specs": [
+   "mobile-shell.md#MS-1",
+   "layout.md#LY-8",
+   "journeys.md#JR-2"
+  ]
+ },
+ {
+  "glob": "frontend/src/app/layouts/**",
+  "specs": [
+   "mobile-shell.md#MS-1",
+   "mobile-shell.md#MS-1b",
+   "shared-patterns.md#PT-5",
+   "a11y-journeys.md#AX-3"
+  ]
+ },
+ {
+  "glob": "frontend/src/shared/ui/**",
+  "specs": [
+   "shared-patterns.md",
+   "failure-copy.md#FC2-7"
+  ]
+ },
+ {
+  "glob": "web/**",
+  "specs": [
+   "mobile-shell.md#MS-1b",
+   "app-gaps.md#CD-1",
+   "discord-move.md#DV2-10"
+  ]
+ }
+]

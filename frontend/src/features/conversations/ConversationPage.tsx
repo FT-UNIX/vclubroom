@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
+import { PushOffer } from "@/features/notifications";
 import { ApiError } from "@/shared/api/errors";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -39,6 +40,7 @@ export function ConversationPage() {
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [sentHere, setSentHere] = useState(false);
   usePageTitle(conversationName(conversation, me?.id), "Messages");          // MG-2: a 404's title is NotFoundState's
 
   const list = flatten(messages.data);
@@ -113,6 +115,12 @@ export function ConversationPage() {
 
   const mine = (m: { author?: { id?: string } }) => !!me?.id && m.author?.id === me.id;
   const people = conversation.people ?? [];
+  // PU-1: after I send here, or when I open it with something new; once per account and device
+  const firstName = (others[0]?.displayName || others[0]?.login || "").split(/\s+/)[0];
+  const offer = (
+    <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
+               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
+  );
 
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
@@ -134,10 +142,11 @@ export function ConversationPage() {
                   send: ({ body, mediaIds, replyTo }, clientNonce) => {
                     typing.stop();
                     // errors: the thread shows "Not sent" with Retry
-                    return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
+                    return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id }).then((sent) => { setSentHere(true); return sent; });
                   },
                 } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
+                aboveComposer={offer}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
                 // errors: the thread toasts them
