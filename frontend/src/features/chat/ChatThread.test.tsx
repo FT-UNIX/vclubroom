@@ -124,7 +124,7 @@ describe("one chat thread (E58-S05)", () => {
     expect(document.activeElement).toBe(box());
   });
 
-  it("finds a kept reply again by its id once the messages are in, and drops one that's gone (#1436)", () => {
+  it("finds a kept reply again by its id once the messages are in, and keeps one further up by its id (#1436, F483-1)", () => {
     const send = vi.fn(() => new Promise(() => {}));
     writeReply("c", 1);                                                    // kept across the login, as an id only
     const { rerender } = render(<Thread messages={[]} loading write={{ send, replies: true }} />);
@@ -133,9 +133,12 @@ describe("one chat thread (E58-S05)", () => {
     expect(screen.getByText(/Replying to/).textContent).toContain("Carol Silva: who's in tonight?");
     cleanup();
 
-    writeReply("c", 99);                                                   // not there any more, or not readable now
+    writeReply("c", 99);                                                   // further up: not loaded after the reload
     render(<Thread messages={[{ id: 1, author: carol, body: "who's in tonight?", createdAt: at(1) }]} write={{ send, replies: true }} />);
-    expect(screen.queryByText(/Replying to/)).toBeNull();
+    expect(screen.getByText("Replying to a message further up")).toBeTruthy();   // never dropped
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "yes!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ body: "yes!", replyTo: { id: 99 } }), expect.anything());
     writeReply("c", null);
   });
 

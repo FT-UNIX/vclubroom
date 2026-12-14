@@ -2,6 +2,8 @@ import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack
 import { ApiError } from "@/shared/api/errors";
 import { isSessionEnded, markSessionEnded, onSessionEnded } from "@/shared/lib/sessionEnded";
 import { forgetKeptMe } from "@/shared/lib/sessionTabs";
+import { pausePushHere } from "@/shared/lib/forgetPushDevice";
+import { signedInAs } from "@/shared/lib/signedInAs";
 
 /**
  * The app's query client. A 401 from any request means the session ended (it expired, the password was changed in
@@ -23,7 +25,10 @@ export function createQueryClient(): QueryClient {
   });
   // U-293 A (#1436): on a shared campus computer, or after the owner ended every session in a recovery, nothing of
   // theirs (messages, who they blocked, notifications) stays readable until someone presses Log in
-  onSessionEnded(() => forgetPrivateQueries(client));
+  onSessionEnded(() => {
+    forgetPrivateQueries(client);
+    void pausePushHere(signedInAs());                     // #1436: no more pushes for them on this browser
+  });
   refuseWritesWhileEnded(client);
   return client;
 }

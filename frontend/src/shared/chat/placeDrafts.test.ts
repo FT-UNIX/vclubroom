@@ -58,7 +58,7 @@ describe("placeDrafts (F408-1)", () => {
     const signedIn = await import("@/shared/lib/signedInAs");
     const drafts = await import("./placeDrafts");
     sessionStorage.setItem("clubroom.draft.c1", "written before the update");
-    sessionStorage.setItem("clubroom.reply.c1", JSON.stringify({ id: "m1" }));
+    sessionStorage.setItem("clubroom.reply.c1", JSON.stringify({ id: 7, body: "someone else's words" }));
     sessionStorage.setItem("clubroom.draft.c2", "older text");
 
     signedIn.setSignedInAs(undefined);
@@ -68,7 +68,8 @@ describe("placeDrafts (F408-1)", () => {
     signedIn.setSignedInAs("ada");
     sessionStorage.setItem("clubroom:u:ada:draft.c2", "newer text");     // a newer draft of hers wins
     expect(drafts.readDraft("c1")).toBe("written before the update");
-    expect(drafts.readReply<{ id: string }>("c1")?.id).toBe("m1");
+    expect(drafts.readReply("c1")).toBe(7);
+    expect(sessionStorage.getItem("clubroom:u:ada:reply.c1")).toBe("7");   // #1436: only the id stays, not their words
     expect(drafts.readDraft("c2")).toBe("newer text");
     expect(sessionStorage.getItem("clubroom.draft.c1")).toBeNull();      // moved, not left behind
     signedIn.setSignedInAs(undefined);

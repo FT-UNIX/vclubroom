@@ -154,7 +154,8 @@ export function ChatThread<M extends ThreadMessage>({
   const [replyId, setReplyId] = useState<number | null>(() => readReply(resetKey));
   useEffect(() => writeReply(resetKey, replyId), [resetKey, replyId]);
   const replyingTo = replyId === null ? null : messages.find((m) => m.id === replyId) ?? null;
-  if (replyId !== null && !replyingTo && !loading) setReplyId(null);
+  // F483-1 (#1436): a kept reply to a message that isn't loaded (further up, after a reload) stays, by its id
+  const replyFurtherUp = replyId !== null && !replyingTo && !loading;
   const setReplyingTo = (message: M | null) => setReplyId(typeof message?.id === "number" ? message.id : null);
   const [reporting, setReporting] = useState<M | null>(null);
   const [removing, setRemoving] = useState<M | null>(null);
@@ -238,13 +239,15 @@ export function ChatThread<M extends ThreadMessage>({
       <TypingLine names={typing?.names ?? []} />
       <MessageComposer draftKey={resetKey} placeholder={writing.placeholder} maxLength={writing.maxLength} attachments={!!writing.attachments} people={writing.people}
                        onTyping={writing.onTyping}
-                       describedBy={replyingTo ? "replying-to" : undefined} autoFocus={focusComposer} fieldRef={composerField}
-                       onEscape={replyingTo ? cancelReply : undefined}
-                       above={replyingTo && (
+                       describedBy={replyingTo || replyFurtherUp ? "replying-to" : undefined} autoFocus={focusComposer} fieldRef={composerField}
+                       onEscape={replyingTo || replyFurtherUp ? cancelReply : undefined}
+                       above={(replyingTo || replyFurtherUp) && (
                          <div className="mb-1 flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
                            <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                            <span id="replying-to" className="min-w-0 flex-1 truncate">
-                             {replyGone ? "Replying to a deleted message" : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
+                             {!replyingTo ? "Replying to a message further up"
+                               : replyGone ? "Replying to a deleted message"
+                               : <>Replying to <span className="font-medium">{nameOf(replyingTo)}</span>: {plainText(replyingTo.body, replyingTo.mentions)}</>}
                            </span>
                            <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={cancelReply}>
                              <XIcon />
@@ -253,8 +256,10 @@ export function ChatThread<M extends ThreadMessage>({
                        )}
                        onSend={(body, mediaIds) => {
                          scroll.stickToBottom();
-                         outbox.send({ body, mediaIds, replyTo: replyGone ? undefined : replyingTo ?? undefined });
-                         if (replyingTo) say("Reply sent.");                  // AX-8
+                         // a reply further up is sent by its id; gone on the server, it goes as a plain message (REPLY_NOT_FOUND)
+                         const replyTo = replyGone ? undefined : replyingTo ?? (replyFurtherUp ? ({ id: replyId } as M) : undefined);
+                         outbox.send({ body, mediaIds, replyTo });
+                         if (replyTo) say("Reply sent.");                     // AX-8
                          setReplyingTo(null);
                        }} />
     </div>
@@ -336,7 +341,10 @@ function ReplyQuote({ reply, you, loaded, gone }: { reply: NonNullable<ThreadMes
   if (gone) {                                               // DA-1: the hint lives in the reply, never as a row of its own
     return <p className={look}><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">Original message deleted</span></p>;
   }
-  const text = (
+  const text = !reply.author && reply.body === undefined ? (
+    // F483-1: a reply sent by id to a message further up, until the server's copy carries its author and words
+    <><CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" /><span className="italic">A message further up</span></>
+  ) : (
     <>
       <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
       <bdi className="font-medium">{you ? "You" : personName(reply.author)}</bdi>
