@@ -115,7 +115,7 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
         </ul>
       ))}
       {hasNextPage && (
-        <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+        <Button variant="ghost" size="sm" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
           {isFetchingNextPage ? "Loading…" : "Load more comments"}
         </Button>
       )}
@@ -124,16 +124,20 @@ export function Comments({ post, target, onTargetGone }: { post: Post; target?: 
   );
 }
 
-/** id: where a link can jump to (#981), on the comment itself, not its replies. */
+/**
+ * id: where a link can jump to (#981), on the comment itself, not its replies. KB-1: it's an article named by its author
+ * and time, so the focus a jump gives it reads as that comment, not a bare group.
+ */
 function CommentItem({ id, comment, readOnly, onDeleteOwn }: { id: string; comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
+  const head = `${id}-head`;
   if (comment.systemKind && !comment.deleted) {                                     // E36-S03: a goal's milestone marker
-    return <div id={id}><SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} /></div>;
+    return <div id={id} role="article" aria-labelledby={head}><div id={head}><SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} /></div></div>;
   }
-  return <div id={id} className="rounded-md"><UserComment comment={comment} readOnly={readOnly} onDeleteOwn={onDeleteOwn} /></div>;
+  return <div id={id} role="article" aria-labelledby={head} className="rounded-md"><UserComment headId={head} comment={comment} readOnly={readOnly} onDeleteOwn={onDeleteOwn} /></div>;
 }
 
 /** onDeleteOwn: set for your own comment without replies, which goes with Undo. Otherwise Delete asks first. */
-function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
+function UserComment({ headId, comment, readOnly, onDeleteOwn }: { headId?: string; comment: Comment; readOnly: boolean; onDeleteOwn?: () => void }) {
   const author = personName(comment.author);                    // PD-1
   const postId = comment.postId ?? "";
   const edit = useEditComment(postId);
@@ -145,7 +149,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
     <div className="flex gap-2 text-sm">
       <ClubAvatar name={author} url={comment.author?.avatarUrl} size="sm" />
       <div className="min-w-0 flex-1">
-        <p>
+        <p id={headId}>
           <PersonLink login={comment.author?.login} name={author} className="font-medium" />{" "}
           {comment.createdAt && (
             <time suppressHydrationWarning dateTime={comment.createdAt} title={formatDateTime(comment.createdAt)} className="text-xs text-muted-foreground">

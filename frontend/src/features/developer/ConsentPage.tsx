@@ -48,7 +48,7 @@ export function ConsentPage() {
   if (isPending) return <FullPageSpinner />;
   // EO-25: an app that's gone or a request that can't be allowed says why; any other failure couldn't load, with Try again
   const known = error instanceof ApiError && (error.status === 404 || error.status === 400 || error.code === "UNKNOWN_SCOPE");
-  const failed = known ? null : failedLoad(requestQuery, "this app's request");
+  const failed = known ? null : failedLoad(requestQuery, "this request");             // MD-4: "Couldn't load this request."
   if (failed) return failed;
   if (error || !request) return <Notice>{consentFailure(error)}</Notice>;
 
@@ -167,7 +167,7 @@ export function ConsentPage() {
 function consentFailure(error: Error | null): string {
   if (error instanceof ApiError && error.status === 404) return "This app doesn't exist any more.";
   if (error instanceof ApiError && error.code === "UNKNOWN_SCOPE") {
-    return "This app asks for access Clubroom doesn't have, so it can't be allowed. Tell the app's maker.";
+    return "This app asked for something Clubroom doesn't offer.";                 // MD-4 (#1026)
   }
   if (error instanceof ApiError && error.status === 400) return "This app's request isn't valid. Start again from the app.";
   return "Something went wrong on our side, so the request can't be shown. Reload the page, or try again later.";

@@ -107,8 +107,11 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         Type::NewPost => {
             let place = match id("postId") {
                 Some(post) => match sqlx::query!(
-                    "SELECT c.name AS club, s.name AS space FROM forum.posts p
-                     JOIN club.clubs c ON c.id = p.club_id JOIN space.spaces s ON s.id = p.space_id WHERE p.id = $1",
+                    // #1422 (the design lead): the channel, the same place as NT-T3's stored title; its space if the
+                    // channel row is gone, never a silent push
+                    r#"SELECT c.name AS club, coalesce(ch.name, s.name) AS "space!" FROM forum.posts p
+                       JOIN club.clubs c ON c.id = p.club_id JOIN space.spaces s ON s.id = p.space_id
+                       LEFT JOIN space.channels ch ON ch.id = p.channel_id WHERE p.id = $1"#,
                     post
                 )
                 .fetch_optional(&mut *conn)
@@ -191,6 +194,11 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
                 |t| format!("The Clubroom team answered your request {t}"),
             ))
         }
+        // HR-8 (#1422): the request's own title never reaches a lock screen
+        Type::SupportTicketReceived => {
+            let ticket = draft.data.get("ticket").and_then(Value::as_str);
+            Said::Title(ticket.map_or_else(|| "We got your request".to_owned(), |t| format!("We got your request {t}")))
+        }
         // Names, places and Clubroom's own words only. Listed one by one, so a new type doesn't compile until someone
         // decides what its lock screen says.
         Type::ClubCreationSubmitted
@@ -206,7 +214,6 @@ pub(crate) async fn title(conn: &mut PgConnection, draft: &Draft, actor: Option<
         | Type::OwnershipInvitationReceived
         | Type::OwnershipChanged
         | Type::NewReply
-        | Type::SupportTicketReceived
         | Type::SupportTicketUpdated
         | Type::SupportTicketClosed
         | Type::AccessTokenExpiring
@@ -279,6 +286,11 @@ fn lisbon(at: OffsetDateTime, pattern: &str) -> String {
         .ok()
         .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
         .map_or_else(String::new, |z| z.strftime(pattern).to_string())
+}
+
+/// HR-8 (#1422): support notices push Clubroom's own words whatever "Show message text in push" says.
+pub(crate) const fn always_quiet(kind: Type) -> bool {
+    matches!(kind, Type::SupportTicketReceived | Type::SupportTicketReplied)
 }
 
 #[cfg(test)]

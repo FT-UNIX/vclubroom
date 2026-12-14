@@ -152,9 +152,9 @@ export function SignInMethodsCard() {
           {/* UXM-118: the same fields as Change password, with visible names and the length rule */}
           <Field>
             <FieldLabel htmlFor="new-sign-in-password">New password</FieldLabel>
-            <Input {...pw.nextInput} aria-describedby={[pw.nextInput["aria-describedby"], "new-sign-in-password-hint"].filter(Boolean).join(" ")} />
-            <p id="new-sign-in-password-hint" className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>
-            {pw.nextError}
+            {/* #1384: the error takes the hint's place (the same words), never beside it */}
+            <Input {...pw.nextInput} aria-describedby={pw.nextError ? pw.nextInput["aria-describedby"] : "new-sign-in-password-hint"} />
+            {pw.nextError || <p id="new-sign-in-password-hint" className="text-xs text-muted-foreground">Use at least {MIN_PASSWORD} characters.</p>}
           </Field>
           <Field>
             <FieldLabel htmlFor="new-sign-in-password-again">New password, again</FieldLabel>

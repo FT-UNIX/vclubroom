@@ -128,7 +128,7 @@ export function MembersPage() {
       ))}
       {hasNextPage && (
         <div className="mt-4 flex justify-center">
-          <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          <Button variant="outline" aria-disabled={isFetchingNextPage || undefined} onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }}>
             {isFetchingNextPage ? "Loading…" : "More members"}
           </Button>
         </div>

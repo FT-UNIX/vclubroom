@@ -113,6 +113,7 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
 }) {
   const save = useSaveRole(clubId);
   const [name, setName] = useState(role?.name ?? "");
+  const [noName, setNoName] = useState(false);
   const [color, setColor] = useState(role?.color ?? COLORS[0]!);
   const [permissions, setPermissions] = useState<Set<ClubPermission>>(new Set(role?.permissions ?? []));
   const system = role?.system ?? false;
@@ -133,6 +134,12 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
 
   function onSave() {
     setFailed(null);
+    if (save.isPending) return;
+    if (!system && !name.trim()) {                                 // SR-2 (PT-30): say what's missing, at the field
+      setNoName(true);
+      document.getElementById("role-name")?.focus();
+      return;
+    }
     const body = system ? { permissions: [...permissions] } : { name: name.trim(), color, permissions: [...permissions] };
     save.mutate({ roleId: role?.id, body }, {
       onSuccess: (saved) => {
@@ -158,7 +165,9 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
           <>
             <Field>
               <FieldLabel htmlFor="role-name">Name</FieldLabel>
-              <Input id="role-name" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} placeholder="Event lead" />
+              <Input id="role-name" maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setNoName(false); }} placeholder="Event lead"
+                     aria-invalid={noName || undefined} aria-describedby={noName ? "role-name-error" : undefined} />
+              {noName && <p id="role-name-error" className="text-xs font-medium text-destructive-ink">Give the role a name.</p>}
             </Field>
             <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2 pointer-coarse:gap-3">
               {COLORS.map((c) => (
@@ -188,7 +197,7 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
         {failed && <p id={failedId} tabIndex={-1} role="alert" className="text-sm text-destructive-ink">{failed}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!system && !name.trim()} busy={save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
+          <Button busy={save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
