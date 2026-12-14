@@ -68,17 +68,130 @@ class ClubroomNameIntegrationTests {
         return out.toString();
     }
 
-    /** Someone took a new student's 42 login as their Clubroom name before that student first logged in: they still can. */
+    /**
+     * FD-12 (#1172): someone took a new student's 42 login as their Clubroom name before that student first logged in.
+     * The student gets it; the other person gets a made-up name, is told, may pick another at once, and it's audited.
+     */
     @Test
-    void aStudentWhoseLoginIsAlreadySomeonesNameCanStillSignUp() throws Exception {
+    void aStudentTakesBackTheirLoginFromWhoeverChoseItAsTheirName() throws Exception {
         UUID early = student("early-" + letters(), "Early " + letters());
         String login = "late" + letters();
         send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        jdbc.update("insert into identity.retired_handles (handle, user_id, until) values (?, ?, now() + interval '30 days')",
+            login + "x", early);                                         // their own earlier names keep their reservation
 
         UUID late = student(login, "Late " + letters());
-        org.assertj.core.api.Assertions.assertThat(late).isNotEqualTo(early);
-        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select handle from identity.users where id = ?", String.class, late))
-            .isNotEqualTo(login);
+        String handleOf = "select handle from identity.users where id = ?";
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(handleOf, String.class, late)).isEqualTo(login);
+        String now = jdbc.queryForObject(handleOf, String.class, early);
+        org.assertj.core.api.Assertions.assertThat(now).isNotEqualToIgnoringCase(login).startsWith("early.");
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from identity.retired_handles where lower(handle) = lower(?)", Integer.class, login)).isZero();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from audit.entries where action = 'CLUBROOM_NAME_RECLAIMED' and target_id = ? and actor_id = ?"
+                + " and details->>'name' = ?", Integer.class, early.toString(), late, login)).isEqualTo(1);
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and type = 'CLUBROOM_NAME_ASSIGNED'"
+                + " and title = ? and body = ?", Integer.class, early, "Your Clubroom name changed to @" + now,
+            "@" + login + " is a 42 student's login, so it went to them. Pick a new name for free.") == 1);
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + "fresh" + letters() + "\"}")
+            .andExpect(status().isOk());                                 // no 30-day wait for a name they lost
+    }
+
+    @Autowired
+    pt.vclubroom.identity.application.SignInMethodsService signInMethods;
+
+    private String handleOf(UUID who) {
+        return jdbc.queryForObject("select handle from identity.users where id = ?", String.class, who);
+    }
+
+    private int reclaims(UUID holder) {
+        return jdbc.queryForObject("select count(*) from audit.entries where action = 'CLUBROOM_NAME_RECLAIMED' and target_id = ?",
+            Integer.class, holder.toString());
+    }
+
+    /** The code review on #1172: while logins are hidden the student won't go by theirs, so nobody loses it, or hears. */
+    @Test
+    void whileLoginsAreHiddenNobodyLosesTheirName() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "hid" + letters();
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        jdbc.update("update identity.platform_settings set value = 'HIDDEN' where key = 'ft_logins_on_profiles'");
+        student(login, "Hidden " + letters());
+        assertThat(handleOf(early)).isEqualTo(login);
+        assertThat(reclaims(early)).isZero();
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(4))
+            .until(() -> notices(early, "CLUBROOM_NAME_ASSIGNED") == 0);
+    }
+
+    /**
+     * The design lead on #1172: a 42 login always wins at a first link too. A local account that links 42 keeps its own
+     * name; whoever went by its login loses it and is told.
+     */
+    @Test
+    void linkingFortyTwoFreesItsLoginFromWhoeverHeldIt() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "lnk" + letters();
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        String local = "lo" + letters();
+        UUID linker = UUID.fromString(com.jayway.jsonpath.JsonPath.read(send(post("/api/admin/users"), ADMIN, true,
+            "{\"username\":\"%s\",\"displayName\":\"Lo Cal\",\"temporaryPassword\":\"temporary-pass-1\"}".formatted(local))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        signInMethods.completeLink(linker, new FortyTwoProfile(System.nanoTime(), login, null, "Lo Cal", null, 2024, "march",
+            false, false, List.of("Lisboa"), List.of()));
+        String now = handleOf(early);
+        assertThat(now).isNotEqualToIgnoringCase(login);
+        assertThat(reclaims(early)).isEqualTo(1);
+        assertThat(handleOf(linker)).isEqualTo(local);                    // it keeps the name it has
+        // the holder hears it's kept for the student (option a); the linker hears nothing
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and type = 'CLUBROOM_NAME_ASSIGNED'"
+                + " and title = ? and body = ?", Integer.class, early, "Your Clubroom name changed to @" + now,
+            "@" + login + " is a 42 student's login, so it's kept for them. Pick a new name for free.") == 1);
+        assertThat(notices(linker, "CLUBROOM_NAME_ASSIGNED")).isZero();
+        // kept for them while their 42 account stays linked: nobody else may take it; they may, at once
+        UUID other = student("other-" + letters(), "Other " + letters());
+        send(put("/api/me/clubroom-name"), other, false, "{\"handle\":\"" + login + "\"}")
+            .andExpect(jsonPath("$.code").value("HANDLE_IS_A_42_LOGIN"));
+        send(put("/api/me/password"), linker, false,
+            "{\"currentPassword\":\"temporary-pass-1\",\"newPassword\":\"own-pass-123\"}").andExpect(status().isNoContent());
+        // unlinking 42 frees it for others
+        signInMethods.unlinkFortyTwo(linker, "own-pass-123", java.time.Instant.now());
+        send(put("/api/me/clubroom-name"), other, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+    }
+
+    /** #1172 (a): the student may take the login kept for them at once (no wait). */
+    @Test
+    void theStudentTakesTheLoginKeptForThem() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "kpt" + letters();
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        UUID linker = UUID.fromString(com.jayway.jsonpath.JsonPath.read(send(post("/api/admin/users"), ADMIN, true,
+            "{\"username\":\"%s\",\"displayName\":\"Lo Cal\",\"temporaryPassword\":\"temporary-pass-1\"}".formatted("lo" + letters()))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        signInMethods.completeLink(linker, new FortyTwoProfile(System.nanoTime(), login, null, "Lo Cal", null, 2024, "march",
+            false, false, List.of("Lisboa"), List.of()));
+        send(put("/api/me/password"), linker, false,
+            "{\"currentPassword\":\"temporary-pass-1\",\"newPassword\":\"own-pass-123\"}").andExpect(status().isNoContent());
+        send(put("/api/me/clubroom-name"), linker, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        assertThat(handleOf(linker)).isEqualTo(login);
+    }
+
+    /** The design lead on #1172: a prepared account's first Login with 42 takes its login back the same way. */
+    @Test
+    void aPreparedAccountsFirstLoginTakesItsLoginBack() throws Exception {
+        UUID early = student("early-" + letters(), "Early " + letters());
+        String login = "prp" + letters();
+        jdbc.update("update identity.users set handle = ? where id = ?", login, early);   // chosen before the account was prepared
+        String local = "pr" + letters();
+        UUID prepared = UUID.fromString(com.jayway.jsonpath.JsonPath.read(send(post("/api/admin/users"), ADMIN, true,
+            ("{\"username\":\"%s\",\"displayName\":\"Pre Pared\",\"temporaryPassword\":\"temporary-pass-1\","
+                + "\"expectedFortyTwoLogin\":\"%s\"}").formatted(local, login))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id"));
+        assertThat(student(login, "Pre Pared")).isEqualTo(prepared);
+        assertThat(handleOf(early)).isNotEqualToIgnoringCase(login);
+        assertThat(reclaims(early)).isEqualTo(1);
+        assertThat(handleOf(prepared)).isEqualTo(local);                  // the admin gave it a name: it stays
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, UUID who, boolean admin, String json) throws Exception {
