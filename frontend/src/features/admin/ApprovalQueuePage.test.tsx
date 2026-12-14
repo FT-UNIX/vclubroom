@@ -56,7 +56,7 @@ describe("ApprovalQueuePage", () => {
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Turn down" });
     fireEvent.click(confirm);                                     // no reason yet
-    expect(await screen.findByText("Add a reason.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
 
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Same as the Chess Club" } });
     fireEvent.click(confirm);
