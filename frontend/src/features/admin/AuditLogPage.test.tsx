@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -21,6 +21,34 @@ afterEach(() => {
 });
 
 describe("AuditLogPage (E35-S02)", () => {
+  it("says nothing matches the filters, with Clear filters; names a deleted target instead of its id; days are Lisbon's (#1430)", async () => {
+    const gone = [{ id: "e3", at: "2026-12-03T08:00:00Z", actorId: "a1", action: "CLUB_ARCHIVED", targetType: "CLUB", targetId: "c9", details: {} }];
+    vi.mocked(api.GET).mockImplementation(((path: string, init?: { params?: { query?: { action?: string } } }) => Promise.resolve({ data:
+      path === "/api/admin/audit/actions" ? ["CLUB_ARCHIVED"]
+      : path === "/api/admin/audit/actors" ? ["a1"]
+      : path === "/api/users/{userId}" ? { id: "a1", login: "omar", displayName: "Omar" }
+      : { items: init?.params?.query?.action ? [] : gone, nextBefore: null } })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><AuditLogPage /></TestRouter></QueryClientProvider>);
+
+    const log = await screen.findByRole("list", { name: "Audit log" });
+    expect(within(log).getByText("a deleted club")).toBeTruthy();                       // AD-5
+    expect(within(log).queryByText(/c9/)).toBeNull();
+    expect(within(log).queryByRole("link", { name: "a deleted club" })).toBeNull();
+
+    await choose(screen.getByRole("combobox", { name: "Action" }), "Club archived");
+    expect(await screen.findByText("Nothing matches these filters.")).toBeTruthy();       // AD-3
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByText("a deleted club")).toBeTruthy();
+
+    // AD-4: 8 Dec in Lisbon (UTC+0 in winter) starts at midnight UTC, whatever the device's zone; the field shows it
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-08" } });
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit", { params: { query: { from: "2026-12-08T00:00:00.000Z" } } }));
+    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-12-08");
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-07-08" } });   // summer: UTC+1
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit",
+      { params: { query: { from: "2026-12-08T00:00:00.000Z", to: "2026-07-08T22:59:59.999Z" } } }));
+  });
+
   it("lists who did what to what, and filters by action", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
       path === "/api/admin/audit/actions" ? ["CLUB_ARCHIVED", "COMMUNITY_POST_REMOVED"]

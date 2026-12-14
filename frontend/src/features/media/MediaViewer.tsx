@@ -369,7 +369,7 @@ function Stage({ item, prev, next, onBackdrop, onStep, onTap, onPull }: {
         <p>This picture couldn't load.</p>
         <span className="flex gap-2">
           <button type="button" onClick={() => { setBroken(false); setAttempt((a) => a + 1); }}
-                  className="rounded-md border border-white/40 px-3 py-1.5 text-sm outline-hidden hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white">Retry</button>
+                  className="rounded-md border border-white/40 px-3 py-1.5 text-sm outline-hidden hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white">Try again</button>
           <a href={item.url} target="_blank" rel="noopener noreferrer"
              className="rounded-md border border-white/40 px-3 py-1.5 text-sm outline-hidden hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-white">Open original</a>
         </span>

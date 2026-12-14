@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { logout } from "./logout";
+import { endSessionHere } from "./sessionEnd";
 import { resumesOnServer } from "./returnTo";
 
 /** Whether this browser's sign-in waits for a code (E23-S02). */
@@ -90,7 +91,9 @@ export function SecondFactorPage() {
         setExpired(true);                                          // the 5 minutes ran out
         return;
       }
-      setError((caught instanceof Error && caught.message) || "That code didn't work. Try again.");   // design QA (#348)
+      // FC2-7: never an exception's own message. A wrong or locked code is the server's own line (it counts the minutes)
+      setError(caught instanceof ApiError && (caught.status === 400 || caught.status === 422) && caught.problem?.detail
+        ? caught.problem.detail : "That code didn't work. Try again.");
       // PW-C: what was typed stays, selected, so a typo is fixed and a new code typed straight over it
       requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
     } finally {
@@ -100,8 +103,9 @@ export function SecondFactorPage() {
 
   async function signOut() {
     await logout().catch(() => undefined);
-    queryClient.clear();                     // nothing cached in this tab survives a sign-out
-    queryClient.setQueryData(["auth", "two-factor"], false);
+    // #1188: every tab, then a full load of Log in, nothing kept in memory. The code step doesn't say whether this
+    // sign-in came through 42, so Log in also says they may still be logged in at 42 intra (SD-5).
+    endSessionHere(true);
   }
 
   return (

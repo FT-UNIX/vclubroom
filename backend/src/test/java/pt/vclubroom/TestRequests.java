@@ -21,6 +21,19 @@ public final class TestRequests {
     }
 
     /**
+     * #1188 (SD-2): a real session signed in just now, as a cookie (Spring Session replaces MockMvc's own sessions), for
+     * what needs a recent sign-in: making a token or a calendar feed link.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static Cookie signedInNow(org.springframework.session.SessionRepository sessions) {
+        org.springframework.session.Session session = sessions.createSession();
+        session.setAttribute("vclubroom.authTime", java.time.Instant.now());
+        sessions.save(session);
+        return new Cookie("SESSION", java.util.Base64.getEncoder()
+            .encodeToString(session.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    /**
      * CSRF the way the SPA does it: GET /api/auth/csrf, then echo the cookie in X-XSRF-TOKEN. Never use
      * spring-security-test's csrf() here: it swaps the shared context's cookie repository for a session-based one,
      * and every test that runs after it in the same context stops receiving the XSRF-TOKEN cookie.

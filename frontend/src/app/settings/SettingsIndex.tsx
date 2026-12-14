@@ -19,7 +19,7 @@ export function SettingsIndex() {
 
   const now: Record<string, string | undefined> = {
     appearance: THEME[preference],
-    security: twoFactor?.available ? (twoFactor.enabled ? "Two-factor sign-in is on" : "Two-factor sign-in is off") : undefined,
+    security: twoFactor?.available ? (twoFactor.enabled ? "Two-factor login is on" : "Two-factor login is off") : undefined,
   };
   const name = me?.displayName || me?.login || "Me";
 

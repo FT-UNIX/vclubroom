@@ -11,6 +11,7 @@
 
 pub mod dispatch;
 pub mod email;
+mod hidden;
 pub mod inbox;
 pub mod preferences;
 pub mod push;

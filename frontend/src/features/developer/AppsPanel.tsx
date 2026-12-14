@@ -7,6 +7,8 @@ import { Input } from "@/shared/ui/input";
 import { useOrigin } from "@/shared/lib/useOrigin";
 import { type App, type RegisteredApp, useApps, useDeleteApp, useNewAppSecret } from "./api";
 import { AppDialog } from "./AppDialog";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { copyText } from "@/shared/lib/copyText";
 
 /** Apps per person (backend OAuthAppService.MAX_APPS), like 42's intra. */
@@ -19,7 +21,10 @@ export const MAX_APPS = 3;
  */
 export function AppsPanel() {
   const origin = useOrigin();                       // the discovery address, once in the browser (E43-S07)
-  const { data: apps } = useApps();
+  const appsQuery = useApps();
+  const { data: apps } = appsQuery;
+  // LS-2 (#1573): loading and a failed load never read as "No apps yet.", nor offer a new app
+  const loaded = !appsQuery.isPending && !appsQuery.isError;
   const newSecret = useNewAppSecret();
   const remove = useDeleteApp();
   const [editing, setEditing] = useState<App | "new" | null>(null);
@@ -31,11 +36,11 @@ export function AppsPanel() {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
-        Build an app other students sign in to with their Clubroom account (OAuth 2, authorization code with PKCE).
+        Build an app other students log in to with their Clubroom account (OAuth 2, authorization code with PKCE).
         It asks them for the scopes it needs, and they can take its access back at any time.
       </p>
       <p className="text-muted-foreground">
-        To offer “Sign in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
+        To offer “Log in with Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
         nonce, the token response includes an ID token with the person's id, username and name. Discovery:{" "}
         <code>{origin}/.well-known/openid-configuration</code>. Add <code>clubs:roles</code> to learn,
         if they allow it, their clubs: a <code>clubs</code> claim with each club's <code>slug</code>, <code>owner</code>,
@@ -45,14 +50,15 @@ export function AppsPanel() {
         <div className="space-y-2 rounded-lg border p-3">
           <p className="font-medium">The client secret of “{secret.app?.name}”. Copy it now: it won't be shown again.</p>
           <div className="flex gap-2">
-            <Input id="client-secret" aria-label="Client secret" readOnly value={secret.clientSecret ?? ""} className="font-mono text-xs"
+            <Input id="client-secret" aria-label="Client secret" readOnly value={secret.clientSecret ?? ""} className="font-mono text-base sm:pointer-fine:text-xs"
                    onFocus={(e) => e.target.select()} />
             <Button variant="outline" onClick={() => void copyText(secret.clientSecret ?? "", "Secret", { select: "client-secret" })}><CopyIcon aria-hidden="true" /> Copy</Button>
           </div>
           <p className="text-muted-foreground">Keep it on your server only, never in a browser or a mobile app.</p>
         </div>
       )}
-      {apps?.length === 0 && <p>You have no apps.</p>}
+      {appsQuery.isPending ? <div className="space-y-2" aria-hidden="true"><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : failedLoad(appsQuery, "your apps", { compact: true })}
+      {loaded && apps?.length === 0 && <p>No apps yet.</p>}
       <ul aria-label="Your apps" className="space-y-2">
         {apps?.map((app) => (
           <li key={app.id} className="space-y-2 rounded-lg border p-3">
@@ -69,16 +75,16 @@ export function AppsPanel() {
             </div>
             {app.description && <p className="text-muted-foreground">{app.description}</p>}
             <p className="flex flex-wrap items-center gap-2 text-xs">
-              Client ID <code className="rounded bg-muted px-1">{app.clientId}</code>
-              <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${app.name}`} onClick={() => void copyText(app.clientId ?? "", "Client ID")}>
+              Client ID <code id={`client-id-${app.id}`} className="min-w-0 rounded bg-muted px-1 wrap-anywhere">{app.clientId}</code>
+              <Button variant="ghost" size="sm" aria-label={`Copy the client ID of ${app.name}`} onClick={() => void copyText(app.clientId ?? "", "Client ID", { select: `client-id-${app.id}` })}>
                 <CopyIcon aria-hidden="true" />
               </Button>
             </p>
-            <p className="text-xs text-muted-foreground">Redirects to {(app.redirectUris ?? []).join(", ")}</p>
+            <p className="text-xs text-muted-foreground wrap-anywhere">Redirects to {(app.redirectUris ?? []).join(", ")}</p>
           </li>
         ))}
       </ul>
-      <Button disabled={full} onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> Register an app</Button>
+      {loaded && <Button disabled={full} onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> Register an app</Button>}
       {full && <p className="text-muted-foreground">You have {MAX_APPS} apps: delete one to register another.</p>}
       {editing && (
         <AppDialog app={editing === "new" ? undefined : editing} onClose={() => setEditing(null)}
@@ -87,12 +93,12 @@ export function AppsPanel() {
                      setSecret(registered.clientSecret ? registered : null);
                    }} />
       )}
-      <ConfirmDialog open={renewing !== null} tone="default" title={`A new secret for ${renewing?.name ?? ""}?`} confirmLabel="New secret"
+      <ConfirmDialog action="make a new secret" open={renewing !== null} tone="default" title={`A new secret for ${renewing?.name ?? ""}?`} confirmLabel="New secret"
                      description="The current secret stops working at once: put the new one on your server straight away."
                      onConfirm={async () => setSecret(await newSecret.mutateAsync(renewing?.id ?? ""))}
                      onClose={() => setRenewing(null)} />
-      <ConfirmDialog open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
-                     description="Nobody can sign in to it any more, and everyone's access through it ends. This can't be undone."
+      <ConfirmDialog action="delete the app" open={deleting !== null} title={`Delete ${deleting?.name ?? ""}?`} confirmLabel="Delete"
+                     description="Nobody can log in to it any more, and everyone's access through it ends. This can't be undone."
                      onConfirm={async () => {
                        await remove.mutateAsync(deleting?.id ?? "");
                        if (secret?.app?.id === deleting?.id) setSecret(null);
