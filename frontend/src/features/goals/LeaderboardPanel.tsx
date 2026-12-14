@@ -1,7 +1,7 @@
-import { toast } from "sonner";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { StreakCount } from "./StreakCount";
 import { type Goal, type Leaderboard, useHideFromLeaderboard, useLeaderboard } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 type Entry = NonNullable<Leaderboard["top"]>[number];
 
@@ -39,7 +39,7 @@ export function LeaderboardPanel({ goal }: { goal: Goal }) {
         <h3 id="leaderboard-heading" className="text-sm font-semibold">Leaderboard</h3>
         {goal.joined && (
           <button type="button" className="text-link text-xs underline underline-offset-4" disabled={hide.isPending}
-                  onClick={() => hide.mutate(!board.hidden, { onError: (e) => toast.error(e.message) })}>
+                  onClick={() => hide.mutate(!board.hidden, { onError: (e) => toastError(e, "change the leaderboard") })}>
             {board.hidden ? "Show me on the leaderboard" : "Hide me from the leaderboard"}
           </button>
         )}

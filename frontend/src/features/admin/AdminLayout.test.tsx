@@ -31,4 +31,18 @@ describe("AdminLayout", () => {
       expect(screen.getByRole("link", { name: new RegExp(`^${section}`) })).toBeTruthy();
     }
   });
+
+  it("counts every report queue on Reports, and only decisions on Clubs (#1064 AC-7)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/admin/reports/club-content" ? { items: [], totalElements: 2 }
+        : path === "/api/admin/reports" ? [{ id: "p1" }, { id: "p2" }]
+        : path === "/api/community/reports" ? [{ id: "c1" }]
+        : path === "/api/admin/clubs" ? { items: [{ clubId: "orphan" }], page: 0, size: 100, totalElements: 3 }   // ownerless too
+        : { items: [], page: 0, size: 100, totalElements: 1 },
+    })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/admin"><AdminLayout /></TestRouter></QueryClientProvider>);
+    expect(await screen.findByRole("link", { name: "Reports, 5 waiting" })).toBeTruthy();   // club content, people, Community
+    expect(screen.getByRole("link", { name: "Clubs, 4 waiting" })).toBeTruthy();             // 3 to approve + 1 revival, no owner apart
+  });
 });
+

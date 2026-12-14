@@ -44,6 +44,7 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   SUPPORT_TICKET_CLOSED: { label: "My request is closed" },
   ACCESS_TOKEN_EXPIRING: { label: "One of my tokens expires within a week" },
   TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
+  FORTY_TWO_APP_REJECTED: { label: "42 stops accepting Clubroom's app (Log in with 42 fails)", adminOnly: true },
   ADMIN_RIGHTS_CHANGED: { label: "An admin's rights change", adminOnly: true },        // #1251: told to the other admins
   // #1149 (NT-6): every type has its own words, never its code
   CLUBROOM_NAME_ASSIGNED: { label: "I get a Clubroom name" },
@@ -52,10 +53,12 @@ export const LABELS: Record<string, { label: string; adminOnly?: boolean } | und
   FT_LOGIN_SHOWN_BY_ADMIN: { label: "An admin shows my 42 login again" },
   TWO_FACTOR_RESET: { label: "An admin resets my two-factor login" },
   SIGN_IN_METHOD_CHANGED: { label: "My login methods change" },
+  SIGN_IN_PAUSED: { label: "Password logins to my account are paused after wrong tries" },
   PASSWORD_RESET_LINK: { label: "I ask to reset my password" },
   SIGN_IN_LINK: { label: "An admin sends me a login link" },
   ACCESS_RESTORED: { label: "I get back into my account" },
   ACCOUNT_MERGED: { label: "Two of my accounts become one" },
+  ACCESS_REMOVED: { label: "My tokens and app access are removed after a password reset or a restore" },   // #1399
   // coming with #1001, #1080 and #1149's withdrawn invitations
   CLUB_MEMBERSHIP_REMOVED: { label: "I'm removed from a club" },
   CLUB_ROLES_CHANGED: { label: "My roles in a club change" },

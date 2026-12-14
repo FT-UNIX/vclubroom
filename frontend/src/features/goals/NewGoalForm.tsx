@@ -12,10 +12,11 @@ import { clubToday } from "./endsOn";
 import { TemplatePicker } from "./TemplatePicker";
 import { failureLine } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
+import { CharacterCount, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { END_DATE_KNOWN } from "./failures";
 
 type Ends = "NONE" | "7" | "30" | "100" | "DATE";
-type Errors = { title?: string; items?: string; endsOn?: string };
+type Errors = { title?: string; description?: string; items?: string; endsOn?: string };
 
 /**
  * Managers start a goal (E36-S01): milestones (with due dates), a checklist or a challenge, personal or shared progress;
@@ -55,6 +56,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   const check = (): Errors => {
     const found: Errors = {};
     if (!title.trim()) found.title = "Give it a title.";
+    if (textLength(description) > 1000) found.description = overLimitError(textLength(description), 1000) ?? undefined;   // FM-1
     if (!challenge && !items.some((i) => i.title.trim())) found.items = `Add at least one ${itemWord}.`;
     if (ends === "DATE" && (!endsOn || endsOn < today)) found.endsOn = "Pick an end date from today on.";
     return found;
@@ -64,7 +66,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
     e.preventDefault();
     const found = check();
     setErrors(found);
-    const first = found.title ? `${id}-title` : found.items ? `${id}-item-${items[0]?.key}` : found.endsOn ? `${id}-ends-on` : null;
+    const first = found.title ? `${id}-title` : found.description ? `${id}-description` : found.items ? `${id}-item-${items[0]?.key}` : found.endsOn ? `${id}-ends-on` : null;
     if (first) { document.getElementById(first)?.focus(); return; }
     create.mutate({
       title, description, kind, progress: challenge ? "PERSONAL" : progress, ...(challenge ? { cadence } : {}),
@@ -108,10 +110,15 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
                onChange={(e) => { setTitle(e.target.value); if (errors.title) setErrors((x) => ({ ...x, title: undefined })); }} />
         <FieldError errors={[errors.title ? { message: errors.title } : undefined]} />
       </Field>
-      <Field>
+      <Field data-invalid={!!errors.description}>
         <FieldLabel htmlFor={`${id}-description`}>Description</FieldLabel>
-        <Textarea id={`${id}-description`} placeholder="What is it, and why? (optional)" rows={2} maxLength={1000}
-                  value={description} onChange={(e) => setDescription(e.target.value)} />
+        {/* FM-1: the counter says how much is left; over the limit is said under it on Start goal */}
+        <Textarea id={`${id}-description`} placeholder="What is it, and why? (optional)" rows={2}
+                  value={description} aria-invalid={!!errors.description || undefined}
+                  aria-describedby={`${id}-description-count${errors.description ? ` ${id}-description-error` : ""}`}
+                  onChange={(e) => { setDescription(e.target.value); if (errors.description) setErrors((x) => ({ ...x, description: undefined })); }} />
+        <CharacterCount id={`${id}-description-count`} length={textLength(description)} limit={1000} className="block" />
+        {errors.description && <span id={`${id}-description-error`} className="text-xs font-medium text-destructive-ink">{errors.description}</span>}
       </Field>
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         <RadioFieldset legend="Kind" groupClassName="flex flex-wrap gap-x-3 gap-y-0" value={kind} onValueChange={(k) => setKind(k as typeof kind)}>
@@ -129,7 +136,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
           </RadioFieldset>
         )}
       </div>
-      {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 4 a.m.</p> : (
+      {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 04:00</p> : (
         <fieldset className="space-y-3" aria-describedby={errors.items ? `${id}-items-error` : undefined}>
           <legend className="text-sm font-medium">{kind === "MILESTONES" ? "Milestones" : "Items"}</legend>
           {items.map((item, i) => (

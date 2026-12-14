@@ -116,8 +116,11 @@ pub struct MemberLeft {
 }
 
 /// Someone who left a club, or was removed, no longer comes to its events that haven't started: their answers go, so
-/// they leave the attendee lists and get no reminders. Past answers stay as history. Idempotent.
+/// they leave the attendee lists and get no reminders. Past answers stay as history. #1549: the upcoming events they
+/// host pass to the club's longest-standing owner, as on a disable ([`account_disabled`]), so the leave dialog's
+/// promise holds. Idempotent.
 pub async fn member_left(pool: &PgPool, left: MemberLeft, now: OffsetDateTime) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
     sqlx::query!(
         "DELETE FROM calendar.rsvps WHERE user_id = $2 AND event_id IN
            (SELECT id FROM calendar.events WHERE club_id = $1 AND starts_at > $3)",
@@ -125,9 +128,10 @@ pub async fn member_left(pool: &PgPool, left: MemberLeft, now: OffsetDateTime) -
         left.user_id,
         now
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    hand_over(&mut tx, left.user_id, Some(left.club_id), now).await?;
+    tx.commit().await
 }
 
 /// What `club.archived` carries that this service needs.
@@ -182,6 +186,20 @@ pub struct AccountDisabled {
 /// events stay as they are and the club shows as ownerless (AW-5). Idempotent: a replay finds nothing still theirs.
 pub async fn account_disabled(pool: &PgPool, e: AccountDisabled, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    let moved = hand_over(&mut tx, e.user_id, None, now).await?;
+    tx.commit().await?;
+    Ok(moved)
+}
+
+/// The handover itself: `user`'s upcoming scheduled events (in `club`, or every club) go to each club's
+/// longest-standing owner who can still sign in, other than them, and each new host is told, never why. In the
+/// caller's transaction; how many moved.
+async fn hand_over(
+    tx: &mut sqlx::PgConnection,
+    user: Uuid,
+    club: Option<Uuid>,
+    now: OffsetDateTime,
+) -> Result<u64, sqlx::Error> {
     let moved = sqlx::query!(
         "UPDATE calendar.events ev SET created_by = o.user_id, updated_at = $2, version = ev.version + 1
          FROM (SELECT DISTINCT ON (m.club_id) m.club_id, m.user_id
@@ -192,15 +210,17 @@ pub async fn account_disabled(pool: &PgPool, e: AccountDisabled, now: OffsetDate
                  AND m.user_id NOT IN (SELECT user_id FROM membership.disabled_accounts)
                ORDER BY m.club_id, m.joined_at, m.user_id) o
          WHERE ev.club_id = o.club_id AND ev.created_by = $1 AND ev.status = 'SCHEDULED' AND ev.starts_at > $2
+           AND ($3::uuid IS NULL OR ev.club_id = $3)
          RETURNING ev.id, ev.club_id, ev.title, ev.starts_at, o.user_id AS \"host!\"",
-        e.user_id,
-        micros(now)
+        user,
+        micros(now),
+        club
     )
     .fetch_all(&mut *tx)
     .await?;
     if !moved.is_empty() {
-        let before = identity::summaries(&mut *tx, &[e.user_id]).await?;
-        let name = before.get(&e.user_id).map_or("Their host", |p| p.display_name.as_str()).to_owned();
+        let before = identity::summaries(&mut *tx, &[user]).await?;
+        let name = before.get(&user).map_or("Their host", |p| p.display_name.as_str()).to_owned();
         let club_ids: Vec<Uuid> = moved.iter().map(|m| m.club_id).collect();
         let names = clubs::find_many(&mut *tx, &club_ids).await?;
         for m in &moved {
@@ -214,10 +234,9 @@ pub async fn account_disabled(pool: &PgPool, e: AccountDisabled, now: OffsetDate
                 dedup_key: format!("EVENT_HOST_CHANGED:{}:{}", m.id, m.host),
             };
             let request = notify::Request { draft, recipients: vec![m.host], actor_id: None, through_busy: false };
-            notify::request(&mut tx, &request).await?;
+            notify::request(&mut *tx, &request).await?;
         }
     }
-    tx.commit().await?;
     Ok(moved.len() as u64)
 }
 

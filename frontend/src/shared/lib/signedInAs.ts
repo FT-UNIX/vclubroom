@@ -6,7 +6,18 @@
 let who: string | null | undefined;
 
 export const signedInAs = (): string | null | undefined => who;
-export function setSignedInAs(next: string | null | undefined) { who = next; }
+/** Run when this tab stops being someone (A → nobody, or A → B): what's held in memory for them goes (#1188). */
+const leaving = new Set<() => void>();
+export function onPersonLeft(run: () => void): () => void {
+  leaving.add(run);
+  return () => { leaving.delete(run); };
+}
+
+export function setSignedInAs(next: string | null | undefined) {
+  const was = who;
+  who = next;
+  if (was && next !== was) leaving.forEach((run) => run());
+}
 
 /** "clubroom:u:<id>:<name>" for the person logged in here; null when nobody is (or not known yet): keep nothing. */
 export function personalKey(name: string): string | null {

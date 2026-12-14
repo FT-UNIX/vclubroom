@@ -81,6 +81,9 @@
           "bannerUrl" : {
             "type" : "string"
           },
+          "blocked" : {
+            "type" : "boolean"
+          },
           "category" : {
             "type" : "string"
           },
@@ -170,6 +173,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "disabledAsAdmin" : {
+            "type" : "boolean"
+          },
           "displayName" : {
             "type" : "string"
           },
@@ -208,6 +214,9 @@
           },
           "mergedIntoHandle" : {
             "type" : "string"
+          },
+          "onlyAdmin" : {
+            "type" : "boolean"
           },
           "provider" : {
             "enum" : [ "FORTY_TWO", "LOCAL" ],
@@ -307,6 +316,9 @@
       },
       "AssignOwnerRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "userId" : {
             "format" : "uuid",
             "type" : "string"
@@ -452,6 +464,39 @@
         },
         "type" : "object"
       },
+      "BlockedMember" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "blockedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "blockedBy" : {
+            "$ref" : "#/components/schemas/Blocker",
+            "type" : [ "object", "null" ]
+          },
+          "canUnblock" : {
+            "type" : "boolean"
+          },
+          "displayName" : {
+            "type" : [ "string", "null" ]
+          },
+          "login" : {
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "blockedBy", "canUnblock" ],
+        "type" : "object"
+      },
       "BlockedPerson" : {
         "properties" : {
           "blockedAt" : {
@@ -460,6 +505,21 @@
           },
           "person" : {
             "$ref" : "#/components/schemas/UserSummary"
+          }
+        },
+        "type" : "object"
+      },
+      "Blocker" : {
+        "properties" : {
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -682,6 +742,9 @@
             "maxLength" : 128,
             "minLength" : 0,
             "type" : "string"
+          },
+          "removeAccess" : {
+            "type" : "boolean"
           }
         },
         "required" : [ "currentPassword", "newPassword" ],
@@ -939,6 +1002,9 @@
       },
       "ClubGroupView" : {
         "properties" : {
+          "canEdit" : {
+            "type" : "boolean"
+          },
           "description" : {
             "type" : "string"
           },
@@ -1028,6 +1094,9 @@
           "bannerUrl" : {
             "type" : "string"
           },
+          "blocked" : {
+            "type" : "boolean"
+          },
           "category" : {
             "type" : "string"
           },
@@ -1085,6 +1154,9 @@
       },
       "ClubRoleView" : {
         "properties" : {
+          "canAct" : {
+            "type" : "boolean"
+          },
           "color" : {
             "type" : "string"
           },
@@ -1112,6 +1184,19 @@
           },
           "system" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "CoOwner" : {
+        "properties" : {
+          "lastLoginOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -1303,8 +1388,17 @@
           "name" : {
             "type" : "string"
           },
+          "ownerHandle" : {
+            "type" : "string"
+          },
           "ownerName" : {
             "type" : "string"
+          },
+          "returnHosts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "scopes" : {
             "items" : {
@@ -1487,6 +1581,9 @@
           },
           "label" : {
             "enum" : [ "STAFF", "ALUMNI", "GUEST", "PARTNER" ],
+            "type" : "string"
+          },
+          "reason" : {
             "type" : "string"
           },
           "temporaryPassword" : {
@@ -1781,12 +1878,43 @@
         },
         "type" : "object"
       },
+      "DeleteRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DescriptionRequest" : {
         "properties" : {
           "description" : {
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "DirectMessageReplyPreview" : {
+        "properties" : {
+          "author" : {
+            "$ref" : "#/components/schemas/UserSummary",
+            "type" : [ "object", "null" ]
+          },
+          "beforeYouJoined" : {
+            "type" : "boolean"
+          },
+          "body" : {
+            "type" : [ "string", "null" ]
+          },
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "author", "beforeYouJoined", "body", "deleted", "id" ],
         "type" : "object"
       },
       "DirectMessageRequest" : {
@@ -1872,7 +2000,7 @@
             "type" : "object"
           },
           "replyTo" : {
-            "$ref" : "#/components/schemas/ReplyPreview"
+            "$ref" : "#/components/schemas/DirectMessageReplyPreview"
           },
           "system" : {
             "type" : "boolean"
@@ -2203,6 +2331,22 @@
           },
           "listsVisible" : {
             "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "FortyTwoAppHealth" : {
+        "properties" : {
+          "checkedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "since" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -2633,6 +2777,9 @@
       },
       "JoinRequestView" : {
         "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -2644,6 +2791,13 @@
           "message" : {
             "type" : "string"
           },
+          "removalReason" : {
+            "type" : "string"
+          },
+          "removedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "requester" : {
             "$ref" : "#/components/schemas/UserSummary"
           },
@@ -2652,6 +2806,7 @@
             "type" : "string"
           }
         },
+        "required" : [ "blocked" ],
         "type" : "object"
       },
       "JoinResponse" : {
@@ -2800,6 +2955,15 @@
         },
         "type" : "object"
       },
+      "LoggedOut" : {
+        "properties" : {
+          "loggedOut" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "password" : {
@@ -2928,6 +3092,12 @@
           "avatarUrl" : {
             "type" : "string"
           },
+          "canChangeRoles" : {
+            "type" : "boolean"
+          },
+          "canRemove" : {
+            "type" : "boolean"
+          },
           "displayName" : {
             "type" : "string"
           },
@@ -2995,7 +3165,19 @@
       },
       "MembershipView" : {
         "properties" : {
+          "blocked" : {
+            "type" : "boolean"
+          },
+          "coOwners" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CoOwner"
+            },
+            "type" : "array"
+          },
           "member" : {
+            "type" : "boolean"
+          },
+          "mustAsk" : {
             "type" : "boolean"
           },
           "owner" : {
@@ -3040,6 +3222,31 @@
             "type" : "array"
           }
         },
+        "required" : [ "count", "key", "names" ],
+        "type" : "object"
+      },
+      "MergePreview" : {
+        "properties" : {
+          "blockers" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "keep" : {
+            "$ref" : "#/components/schemas/MergeSide"
+          },
+          "mergeIn" : {
+            "$ref" : "#/components/schemas/MergeSide"
+          },
+          "moves" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MergeCount"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "blockers", "keep", "mergeIn", "moves" ],
         "type" : "object"
       },
       "MergeRequest" : {
@@ -3066,6 +3273,52 @@
             "type" : "array"
           }
         },
+        "type" : "object"
+      },
+      "MergeSide" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "fortyTwoLogin" : {
+            "type" : [ "string", "null" ]
+          },
+          "handle" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "owns" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MergeCount"
+            },
+            "type" : "array"
+          },
+          "password" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "twoFactor" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "displayName", "handle", "id", "login", "owns", "password", "role", "status", "twoFactor" ],
         "type" : "object"
       },
       "MessageView" : {
@@ -3246,6 +3499,47 @@
         },
         "type" : "object"
       },
+      "NeedsYou" : {
+        "properties" : {
+          "clubApprovals" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "deletionsDue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "helpWaiting" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lockedOut" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "noOwner" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "offers" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reports" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reviews" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "revivals" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "NewCommunityPost" : {
         "properties" : {
           "body" : {
@@ -3384,7 +3678,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED" ],
             "type" : "string"
           }
         },
@@ -3394,6 +3688,9 @@
         "properties" : {
           "emails" : {
             "$ref" : "#/components/schemas/EmailBacklog"
+          },
+          "fortyTwoApp" : {
+            "$ref" : "#/components/schemas/FortyTwoAppHealth"
           },
           "measuredAt" : {
             "format" : "date-time",
@@ -3571,14 +3868,23 @@
           "currentPassword" : {
             "type" : "string"
           },
+          "logOutOtherDevices" : {
+            "type" : "boolean"
+          },
           "newPassword" : {
             "type" : "string"
+          },
+          "removeAccess" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"
       },
       "PasswordRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "temporaryPassword" : {
             "maxLength" : 128,
             "minLength" : 0,
@@ -3742,7 +4048,7 @@
             "type" : "boolean"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED" ],
             "type" : "string"
           }
         },
@@ -3768,7 +4074,7 @@
             "type" : "boolean"
           },
           "type" : {
-            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED" ],
+            "enum" : [ "CLUB_CREATION_SUBMITTED", "CLUB_APPROVED", "CLUB_REJECTED", "CLUB_ARCHIVED", "CLUB_REVIVAL_REQUESTED", "CLUB_REVIVED", "JOIN_REQUEST_RECEIVED", "JOIN_REQUEST_DECIDED", "OWNERSHIP_INVITATION_RECEIVED", "OWNERSHIP_CHANGED", "NEW_POST", "NEW_COMMENT", "NEW_REPLY", "EVENT_SCHEDULED", "EVENT_UPDATED", "EVENT_CANCELLED", "EVENT_REMINDER", "SUPPORT_TICKET_RECEIVED", "SUPPORT_TICKET_REPLIED", "SUPPORT_TICKET_UPDATED", "SUPPORT_TICKET_CLOSED", "ACCESS_TOKEN_EXPIRING", "TWO_FACTOR_RESET", "SIGN_IN_PAUSED", "SIGN_IN_METHOD_CHANGED", "PASSWORD_RESET_LINK", "SIGN_IN_LINK", "ACCESS_RESTORED", "ACCESS_REMOVED", "ACCOUNT_MERGED", "CLUBROOM_NAME_ASSIGNED", "FT_LOGIN_SHOWN_AGAIN", "FT_LOGIN_HIDDEN_BY_ADMIN", "FT_LOGIN_SHOWN_BY_ADMIN", "PROFILE_PICTURE_REMOVED", "TWO_FACTOR_LOCKOUTS", "ADMIN_RIGHTS_CHANGED", "REPORT_RECEIVED", "REPORT_HANDLED", "FRIEND_REQUEST_RECEIVED", "FRIEND_REQUEST_ACCEPTED", "NEW_DIRECT_MESSAGE", "DIRECT_MESSAGE_MENTION", "COMMUNITY_CONTENT_REMOVED", "COMMUNITY_RULES_UPDATED", "GOAL_DUE_SOON", "EVENT_HOST_CHANGED", "GROUP_INVITED", "GROUP_REMOVED", "CLUB_MEMBERSHIP_REMOVED", "FORTY_TWO_APP_REJECTED" ],
             "type" : "string"
           }
         },
@@ -3776,6 +4082,11 @@
       },
       "PresenceView" : {
         "properties" : {
+          "busyUntil" : {
+            "description" : "#1190 (FC-10): when Busy ends, for BUSY only; null if it lasts until turned off",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "emoji" : {
             "type" : "string"
           },
@@ -3792,29 +4103,6 @@
           "userId" : {
             "format" : "uuid",
             "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "Preview" : {
-        "properties" : {
-          "blockers" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "keep" : {
-            "$ref" : "#/components/schemas/Side"
-          },
-          "mergeIn" : {
-            "$ref" : "#/components/schemas/Side"
-          },
-          "moves" : {
-            "items" : {
-              "$ref" : "#/components/schemas/MergeCount"
-            },
-            "type" : "array"
           }
         },
         "type" : "object"
@@ -4042,6 +4330,28 @@
         },
         "type" : "object"
       },
+      "Removal" : {
+        "properties" : {
+          "moderation" : {
+            "type" : "boolean"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RemoveOwnerRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "RemovePictureRequest" : {
         "properties" : {
           "reason" : {
@@ -4226,6 +4536,9 @@
           },
           "motivation" : {
             "type" : "string"
+          },
+          "requesterBlocked" : {
+            "type" : "boolean"
           },
           "requesterId" : {
             "format" : "uuid",
@@ -4517,54 +4830,30 @@
         },
         "type" : "object"
       },
-      "ShowRequest" : {
+      "SessionView" : {
         "properties" : {
-          "show" : {
+          "current" : {
             "type" : "boolean"
+          },
+          "device" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "lastActiveAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string"
           }
         },
         "type" : "object"
       },
-      "Side" : {
+      "ShowRequest" : {
         "properties" : {
-          "avatarUrl" : {
-            "type" : "string"
-          },
-          "displayName" : {
-            "type" : "string"
-          },
-          "email" : {
-            "type" : "string"
-          },
-          "fortyTwoLogin" : {
-            "type" : "string"
-          },
-          "handle" : {
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "login" : {
-            "type" : "string"
-          },
-          "owns" : {
-            "items" : {
-              "$ref" : "#/components/schemas/MergeCount"
-            },
-            "type" : "array"
-          },
-          "password" : {
-            "type" : "boolean"
-          },
-          "role" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "string"
-          },
-          "twoFactor" : {
+          "show" : {
             "type" : "boolean"
           }
         },
@@ -5037,6 +5326,9 @@
       },
       "TrustRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "trusted" : {
             "type" : "boolean"
           }
@@ -5047,6 +5339,11 @@
         "properties" : {
           "code" : {
             "maxLength" : 16,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "password" : {
+            "maxLength" : 200,
             "minLength" : 0,
             "type" : "string"
           }
@@ -5387,7 +5684,7 @@
     "securitySchemes" : {
       "bearer" : {
         "bearerFormat" : "vcr_pat_…",
-        "description" : "A personal access token, or an app's access token. The scopes, one read and one write per area:\n\n- `profile:read`, `profile:write`: Your profile, and the people directory\n- `clubs:read`, `clubs:write`: Clubs: their spaces, channels, members, roles and invitations\n- `forum:read`, `forum:write`: Posts, comments and reactions\n- `chat:read`, `chat:write`: Chat messages\n- `events:read`, `events:write`: Events, RSVPs and calendars\n- `notifications:read`, `notifications:write`: Notifications and their preferences\n- `support:read`, `support:write`: Support tickets\n- `media:read`, `media:write`: Uploads",
+        "description" : "A personal access token, or an app's access token. The scopes, one read and one write per area:\n\n- `profile:read`: See your name, picture, 42 login and status.\n- `profile:write`: Change your profile and status.\n- `clubs:read`: See the clubs you're in, their members, goals, emoji and badges.\n- `clubs:write`: Change clubs you manage, including members, roles, invites and goals; check in to goals as you.\n- `forum:read`: Read posts and comments in clubs and Community you can see, including other people's.\n- `forum:write`: Post and comment as you.\n- `chat:read`: Read messages in club channels and Community rooms you can see, including other people's.\n- `chat:write`: Send messages as you in those channels.\n- `events:read`: See events and your RSVPs.\n- `events:write`: Create events you're allowed to, and RSVP as you.\n- `notifications:read`: See your notifications.\n- `notifications:write`: Mark them read.\n- `support:read`: See your Help & feedback requests.\n- `support:write`: Send and reply to requests as you.\n- `media:read`: See pictures and files you uploaded.\n- `media:write`: Upload pictures and files as you.\n\nNo scope reads your direct messages.",
         "scheme" : "bearer",
         "type" : "http"
       },
@@ -5612,6 +5909,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -5741,7 +6047,7 @@
     },
     "/api/admin/clubs" : {
       "get" : {
-        "operationId" : "list_10",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -5907,6 +6213,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RemoveOwnerRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6177,6 +6492,24 @@
           }
         },
         "tags" : [ "topic-admin-controller" ]
+      }
+    },
+    "/api/admin/needs-you" : {
+      "get" : {
+        "operationId" : "counts",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NeedsYou"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "needs-you-controller" ]
       }
     },
     "/api/admin/ops" : {
@@ -6571,7 +6904,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Preview"
+                  "$ref" : "#/components/schemas/MergePreview"
                 }
               }
             },
@@ -6702,6 +7035,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6729,6 +7071,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6875,7 +7226,7 @@
     "/api/campus-groups" : {
       "get" : {
         "description" : "Token scope: `clubs:read`.",
-        "operationId" : "list_9",
+        "operationId" : "list_10",
         "responses" : {
           "200" : {
             "content" : {
@@ -7436,6 +7787,42 @@
           "bearer" : [ "clubs:read" ]
         } ],
         "tags" : [ "space-controller" ]
+      }
+    },
+    "/api/clubs/{clubId}/blocked-members" : {
+      "get" : {
+        "description" : "Token scope: `clubs:read`.",
+        "operationId" : "blocked",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "clubId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/BlockedMember"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "bearer" : [ "clubs:read" ]
+        } ],
+        "tags" : [ "member-controller" ]
       }
     },
     "/api/clubs/{clubId}/busy" : {
@@ -8360,7 +8747,7 @@
     "/api/clubs/{clubId}/join-requests" : {
       "get" : {
         "description" : "Token scope: `clubs:read`.",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "clubId",
@@ -8535,7 +8922,7 @@
     "/api/clubs/{clubId}/members" : {
       "get" : {
         "description" : "Token scope: `clubs:read`.",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "clubId",
@@ -8654,6 +9041,92 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Removal"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "csrf" : [ ],
+          "session" : [ ]
+        }, {
+          "bearer" : [ "clubs:write" ]
+        } ],
+        "tags" : [ "member-controller" ]
+      }
+    },
+    "/api/clubs/{clubId}/members/{userId}/block" : {
+      "delete" : {
+        "description" : "Token scope: `clubs:write`.",
+        "operationId" : "unblock_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "clubId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "csrf" : [ ],
+          "session" : [ ]
+        }, {
+          "bearer" : [ "clubs:write" ]
+        } ],
+        "tags" : [ "member-controller" ]
+      },
+      "post" : {
+        "description" : "Token scope: `clubs:write`.",
+        "operationId" : "block_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "clubId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Removal"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -11593,7 +12066,7 @@
     },
     "/api/me/authorized-apps" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "responses" : {
           "200" : {
             "content" : {
@@ -11885,6 +12358,27 @@
           }
         },
         "tags" : [ "clubroom-name-controller" ]
+      }
+    },
+    "/api/me/confirm-identity" : {
+      "post" : {
+        "operationId" : "confirm",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Proof"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
       }
     },
     "/api/me/feed" : {
@@ -12637,6 +13131,64 @@
           "bearer" : [ "profile:write" ]
         } ],
         "tags" : [ "me-controller" ]
+      }
+    },
+    "/api/me/sessions" : {
+      "get" : {
+        "operationId" : "list_6",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SessionView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
+      }
+    },
+    "/api/me/sessions/log-out-others" : {
+      "post" : {
+        "operationId" : "logOutOthers",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoggedOut"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
+      }
+    },
+    "/api/me/sessions/{id}" : {
+      "delete" : {
+        "operationId" : "end",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
       }
     },
     "/api/me/sign-in-methods" : {

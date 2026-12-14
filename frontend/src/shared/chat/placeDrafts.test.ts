@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setSignedInAs } from "@/shared/lib/signedInAs";
 import { readDraft, readReply, writeDraft, writeReply } from "./placeDrafts";
 
@@ -28,5 +28,26 @@ describe("placeDrafts (F408-1)", () => {
     writeDraft("c1", "anything");
     expect(sessionStorage.length).toBe(0);
     expect(readDraft("c1")).toBe("");
+  });
+
+  it("moves drafts from before 1.5.0 (keyed by place alone) to the person logged in, never deleting them (RD-8, #1359)", async () => {
+    vi.resetModules();                                   // a fresh page: nothing moved yet
+    const signedIn = await import("@/shared/lib/signedInAs");
+    const drafts = await import("./placeDrafts");
+    sessionStorage.setItem("clubroom.draft.c1", "written before the update");
+    sessionStorage.setItem("clubroom.reply.c1", JSON.stringify({ id: "m1" }));
+    sessionStorage.setItem("clubroom.draft.c2", "older text");
+
+    signedIn.setSignedInAs(undefined);
+    expect(drafts.readDraft("c1")).toBe("");             // who's logged in isn't known yet: nothing is touched
+    expect(sessionStorage.getItem("clubroom.draft.c1")).toBe("written before the update");
+
+    signedIn.setSignedInAs("ada");
+    sessionStorage.setItem("clubroom:u:ada:draft.c2", "newer text");     // a newer draft of hers wins
+    expect(drafts.readDraft("c1")).toBe("written before the update");
+    expect(drafts.readReply<{ id: string }>("c1")?.id).toBe("m1");
+    expect(drafts.readDraft("c2")).toBe("newer text");
+    expect(sessionStorage.getItem("clubroom.draft.c1")).toBeNull();      // moved, not left behind
+    signedIn.setSignedInAs(undefined);
   });
 });

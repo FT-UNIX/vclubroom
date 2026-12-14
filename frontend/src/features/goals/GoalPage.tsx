@@ -1,9 +1,9 @@
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
+import { toast } from "sonner";
 import { BackLink } from "@/shared/ui/BackLink";
 import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useOutletContext, useParams } from "@/shared/navigation";
-import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
@@ -14,7 +14,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { changeGoalKey, useAnnounceMyFinishes, useChangeGoal, useDeleteGoal, useGoal, useJoinGoal, useShareFinish } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
-import { readOnlyLine } from "./FeaturedGoalStrip";
+import { readOnlyLine } from "./readOnlyLine";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { FinishedCard } from "./FinishedCard";
 import { SegmentedBar } from "./SegmentedBar";
@@ -28,6 +28,7 @@ import { goalKeys } from "./keys";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
 import { toastError } from "@/shared/ui/toastError";
+import { isolate } from "@/shared/lib/bidi";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
 export function GoalPage() {
@@ -64,10 +65,10 @@ export function GoalPage() {
   const done = goal.myDone ?? 0;
   const writable = !goal.ended && clubOpen;
   const canTick = writable && (personal || goal.joined || goal.canManage);
-  const onError = (e: Error) => toast.error(e.message);
+  const onError = (e: Error) => toastError(e, "change the goal");
   // #1097 (R2CG-29): leaving goes at once with Undo; progress is kept 30 days anyway (U-125 A)
   const joined = !!goal.joined && !undo.isHidden("leave");
-  const leave = () => undo.run("leave", { message: `You left ${goal.title}.`, commit: () => join.mutateAsync(false) });
+  const leave = () => undo.run("leave", { action: "leave the goal", message: `You left ${isolate(goal.title)}.`, commit: () => join.mutateAsync(false) });
   const dropReopenedUndo = () => {
     if (reopenedToast.current !== null && typeof toast.dismiss === "function") toast.dismiss(reopenedToast.current);
     reopenedToast.current = null;
@@ -80,25 +81,25 @@ export function GoalPage() {
   const reopen = () => change.mutate({ archived: false }, {
     // GL-1: a page from before the 7 days ran out says so, and reads the goal again (its Reopen goes)
     onError: (error) => {
-      toastError(error, "reopen it", { known: { GOAL_REOPEN_EXPIRED: `${goal.title} ended more than 7 days ago, so it can't be reopened.` } });
+      toastError(error, "reopen it", { known: { GOAL_REOPEN_EXPIRED: `${isolate(goal.title)} ended more than 7 days ago, so it can't be reopened.` } });
       if (error instanceof ApiError && error.code === "GOAL_REOPEN_EXPIRED") void queryClient.invalidateQueries({ queryKey: goalKeys.all });
     },
     onSuccess: () => {
-      reopenedToast.current = toast.success(`${goal.title} is open again.`, { duration: UNDO_MS, action: {
+      reopenedToast.current = toast.success(`${isolate(goal.title)} is open again.`, { duration: UNDO_MS, action: {
         // GL-1: undoing ends it again, and nobody is told twice (the server sends GOAL_ENDED once), so no Undo of that
         label: "Undo", onClick: (event) => {
           // GL-1 review: read now, not from the render that made the toast, so a change still out can't race; the
           // toast stays, so Undo can be pressed again once it's saved
           if (queryClient.isMutating({ mutationKey: changeGoalKey(goalId) }) > 0) { event.preventDefault(); return; }
           reopenedToast.current = null;
-          change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${goal.title} ended.`) });
+          change.mutate({ archived: true }, { onError, onSuccess: () => toast.success(`${isolate(goal.title)} ended.`) });
         },
       } });
     },
   });
   const shareFinish = () => share.mutate(undefined, {
-    onSuccess: () => toast.success(`Shared in ${club.name ?? "the club"}'s chat.`),
-    onError: (e) => toastError(e, "share it", { known: { GOAL_ANNOUNCE_OFF: `${club.name ?? "This club"} doesn't share finishes in chat any more.` } }),   // GF-3
+    onSuccess: () => toast.success(`Shared in ${isolate(club.name ?? "the club")}'s chat.`),
+    onError: (e) => toastError(e, "share it", { known: { GOAL_ANNOUNCE_OFF: `${isolate(club.name ?? "This club")} doesn't share finishes in chat any more.` } }),   // GF-3
   });
   // the tick that finishes my own goal: "You finished …!", with Share in chat when that's mine to do (F457-1)
   const finishing = (doneByMe?: boolean) => personal && !goal.challenge && joined && !doneByMe && done + 1 >= total
@@ -110,7 +111,7 @@ export function GoalPage() {
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Goals
       </BackLink>
       <header className="space-y-2">
-        <h2 className="text-2xl font-semibold">{goal.title}</h2>
+        <h2 dir="auto" className="text-2xl font-semibold">{goal.title}</h2>
         <p className="text-sm text-muted-foreground">
           {goal.kind === "MILESTONES" ? "Milestones" : goal.kind === "CHALLENGE" ? (goal.cadence === "WEEKLY" ? "Weekly challenge" : "Daily challenge") : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
           {goal.ended && !goal.endsOn && " · Ended"}
@@ -126,7 +127,7 @@ export function GoalPage() {
             <StreakRow challenge={goal.challenge} />
             <div className="flex flex-wrap items-center gap-3 text-sm">
               {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} />}
-              <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 4 a.m.</span>
+              <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 04:00</span>
             </div>
           </div>
         ) : (
@@ -155,7 +156,7 @@ export function GoalPage() {
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
             <button type="button" disabled={!canTick} aria-pressed={!!item.doneByMe}
-                    aria-label={item.doneByMe ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
+                    aria-label={item.doneByMe ? `Mark "${isolate(item.title)}" not done` : `Mark "${isolate(item.title)}" done`}
                     onClick={() => tick(item.id ?? "", !item.doneByMe, item.title, finishing(item.doneByMe))}
                     className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg border-2 transition-colors disabled:opacity-50",
                       item.doneByMe ? "border-duck bg-duck text-on-duck" : "border-border hover:bg-muted")}>
@@ -179,7 +180,7 @@ export function GoalPage() {
       </ol>}
       {/* CG-6 (F457-1): mine to choose, only where the goal's managers allow sharing; off until I turn it on */}
       {writable && joined && goal.announceFinish && (
-        <SwitchRow label="Announce my finishes" hint={`When you finish, a short message goes to ${club.name ?? "the club"}'s chat.`}
+        <SwitchRow label="Announce my finishes" hint={`When you finish, a short message goes to ${isolate(club.name ?? "the club")}'s chat.`}
                    checked={!!goal.announceMyFinishes} busy={announceMine.isPending}
                    onChange={(on) => announceMine.mutate(on, { onError })} />
       )}
@@ -220,13 +221,13 @@ export function GoalPage() {
         </section>
       )}
       {/* GL-1: once it has ended, the server tells nobody again, and the confirm says so */}
-      <ConfirmDialog open={ending} title={goal.endedBefore ? `End ${goal.title} again?` : `End ${goal.title}?`}
+      <ConfirmDialog action="end the goal" open={ending} title={goal.endedBefore ? `End ${isolate(goal.title)} again?` : `End ${isolate(goal.title)}?`}
                      description={goal.endedBefore ? "Everyone who joined was told when it first ended, so nobody is told again."
                        : "Everyone who joined is told it ended. You can reopen it within 7 days."}
                      confirmLabel="End goal" onClose={() => setEnding(false)}
                      // no Undo: the notices have gone (GL-1)
-                     onConfirm={() => change.mutateAsync({ archived: true }).then(() => { toast.success(`${goal.title} ended.`); })} />
-      <ConfirmDialog open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
+                     onConfirm={() => change.mutateAsync({ archived: true }).then(() => { toast.success(`${isolate(goal.title)} ended.`); })} />
+      <ConfirmDialog action="delete the goal" open={deleting} title={`Delete "${isolate(goal.title)}"?`} description="Its items and everyone's progress go too. This can't be undone."
                      confirmLabel="Delete" onClose={() => setDeleting(false)}
                      onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />
     </div>

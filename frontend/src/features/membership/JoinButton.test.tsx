@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { JoinButton, type JoinableClub } from "./JoinButton";
+import { rememberJoinIntent } from "@/shared/lib/joinIntent";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -43,6 +44,8 @@ function renderButton(club: JoinableClub, url = "/c/chess-club") {
 }
 
 afterEach(() => {
+  // a leave confirmed in a test that ends before its 10 s goes now, as on leaving the page, not in the next test
+  window.dispatchEvent(new Event("pagehide"));
   leaving = { rsvps: none, goals: none };
   cleanup();
   vi.clearAllMocks();
@@ -57,7 +60,24 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Join club" }, { timeout: 3000 }));
     await waitFor(() => expect(vi.mocked(api.POST).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join"));
     expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();    // membership refetched
-    expect(toast.success).toHaveBeenCalledWith("Welcome to Chess Club!");
+    expect(toast.success).toHaveBeenCalledWith("Joined Chess Club.");   // AX-8
+  });
+
+  it("asks to join an open club after a moderation removal (mustAsk, #1519)", async () => {
+    backend({ ...visitor, mustAsk: true });
+    renderButton(open);
+    expect(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join club" })).toBeNull();
+  });
+
+  it("says when someone can ask again, by the button, after a declined request (JOIN_REQUEST_TOO_SOON, #1519)", async () => {
+    backend(visitor);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "JOIN_REQUEST_TOO_SOON",
+      detail: "Chess Club didn't accept your last request. You can ask again on 21 Dec." } as never));
+    renderButton({ ...open, joinPolicy: "APPROVAL" });
+    fireEvent.click(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 }));
+    expect((await screen.findByRole("status")).textContent).toBe("Chess Club didn't accept your last request. You can ask again on 21 Dec.");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("sends a request to an approval club, then waits", async () => {
@@ -80,6 +100,17 @@ describe("JoinButton", () => {
     await waitFor(() => expect(vi.mocked(api.DELETE).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/join-requests/mine"));
     expect(await screen.findByRole("button", { name: "Request to join" })).toBeTruthy();
     expect(toast.success).toHaveBeenCalledWith("Request cancelled.");
+  });
+
+  it("gives focus back to the Member menu when the leave dialog is closed with Stay (F1556-2)", async () => {
+    backend(member);
+    renderButton(open);
+    const menu = await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 });
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
+    const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
+    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Stay")!);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /Member/ })));
   });
 
   it("lets a member leave after confirming", async () => {
@@ -118,8 +149,11 @@ describe("JoinButton", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Member/ }, { timeout: 3000 }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Leave club/ }));
     const dialog = await screen.findByRole("dialog");
+    vi.useFakeTimers({ shouldAdvanceTime: true });                         // its held leave goes in this test, not the next
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/clubs"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });   // the arrival wait (no h1), then the 10 s
+    vi.useRealTimers();
   });
 
   it("leaving from inside a channel lands on the club's home, focused on its heading (#1288)", async () => {
@@ -139,11 +173,14 @@ describe("JoinButton", () => {
     fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Leave club")!);
 
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })));
+    // focus moves once the leave dialog has gone (arriveThenSay waits up to 5 s for it): under load that's past 1 s
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Chess Club" })), { timeout: 3000 });
     expect(toast.success).not.toHaveBeenCalled();                                // heard after the h1, not over it
     // LC-2: the line now carries Undo, so it comes with its options
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("You left Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
-  });
+    // its held leave goes in this test, not during the next one's 10 s
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalled(), { timeout: 12_000 });
+  }, 20_000);
 
   it("undoing a leave within 10 s sends nothing (LC-2)", async () => {
     backend(member, visitor);
@@ -202,7 +239,7 @@ describe("JoinButton", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      "Couldn't leave Chess Club. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first."));
+      "Couldn't leave Chess Club. You're its only owner: invite a co-owner or transfer ownership in Settings › Ownership first.", expect.anything()));
   });
 
   it("offers Try again when a held leave fails otherwise (LD-3)", async () => {
@@ -212,7 +249,7 @@ describe("JoinButton", () => {
     await confirmLeave();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     vi.useRealTimers();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't leave Chess Club.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't leave Chess Club. Try again.", expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
     const options = vi.mocked(toast.error).mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } };
     options.action.onClick();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledTimes(2));
@@ -229,15 +266,49 @@ describe("JoinButton", () => {
     await waitFor(() => expect(vi.mocked(api.DELETE).mock.calls[0]?.[0]).toBe("/api/clubs/{clubId}/members/me"));
   });
 
-  it("joins by itself when the page opens with ?intent=join, once", async () => {
+  it("joins by itself when our own Join button sent them to ?intent=join, once", async () => {
     backend(visitor, member);
     vi.mocked(api.POST).mockResolvedValue({ data: { status: "JOINED" } } as never);
+    rememberJoinIntent("/c/chess-club");                                                // "Log in to join", before the 42 login
     renderButton(open, "/c/chess-club?intent=join");
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
     expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();
     expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks first when ?intent=join came from anywhere else; Join joins (#1565, GA-8)", async () => {
+    backend(visitor, member);
+    vi.mocked(api.POST).mockResolvedValue({ data: { status: "JOINED" } } as never);
+    renderButton(open, "/c/chess-club?intent=join");
+    const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
+    expect(within(dialog).getByRole("heading", { name: "Join Chess Club?" })).toBeTruthy();
+    expect(within(dialog).getByText("You'll see its chat, posts and events, and its members will see you.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Join" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Joined Chess Club."));
+  });
+
+  it("Not now leaves the club page as it was, without joining (#1565)", async () => {
+    backend(visitor);
+    renderButton(open, "/c/chess-club?intent=join");
+    fireEvent.click(within(await screen.findByRole("dialog", {}, { timeout: 3000 })).getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("location").textContent).toBe("/c/chess-club");
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Join club" })).toBeTruthy();
+  });
+
+  it("sends nothing to a club that approves from someone else's join link; its Request to join stays (#1565)", async () => {
+    backend(visitor);
+    renderButton({ ...open, joinPolicy: "APPROVAL" }, "/c/chess-club?intent=join");
+    expect(await screen.findByRole("button", { name: "Request to join" }, { timeout: 3000 })).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toBe("/c/chess-club"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.POST).not.toHaveBeenCalled();
   });
 
   it("keeps a member's menu in an archived club, so they can leave (CM2-7, #1206)", async () => {
