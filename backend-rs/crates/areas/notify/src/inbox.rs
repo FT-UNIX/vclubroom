@@ -90,21 +90,25 @@ pub async fn page(
         .into_iter()
         .map(|r| {
             let hidden = r.space.is_some_and(|s| !readable.contains(&s));
-            let title = match (hidden, r.kind.as_str()) {
-                // the title of a post goes with its words (the design lead's "New post in Chess Club")
-                (true, "NEW_POST") => r
-                    .club
-                    .and_then(|c| names.get(&c))
-                    .map_or_else(|| "New post".to_owned(), |c| format!("New post in {}", c.name)),
-                _ => r.title.clone(),
+            // NX-3: a post I can no longer read reads as one that's gone, so it never says it still exists (the
+            // design lead, 2026-12-14): "A post in Chess Club", "This post isn't available."; never "New post…"
+            let (title, body) = match (hidden, r.kind.as_str()) {
+                (true, "NEW_POST") => (
+                    r.club
+                        .and_then(|c| names.get(&c))
+                        .map_or_else(|| "A post".to_owned(), |c| format!("A post in {}", c.name)),
+                    Some("This post isn't available.".to_owned()),
+                ),
+                (true, _) => (r.title.clone(), None),
+                (false, _) => (r.title.clone(), r.body.clone()),
             };
-            (r, hidden, title)
+            (r, title, body)
         })
-        .map(|(r, hidden, title)| View {
+        .map(|(r, title, body)| View {
             id: r.id,
             kind: r.kind,
             title,
-            body: if hidden { None } else { r.body },
+            body,
             link: r.link,
             read: r.read_at.is_some(),
             created_at: r.created_at,

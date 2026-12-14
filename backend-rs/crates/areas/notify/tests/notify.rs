@@ -503,7 +503,8 @@ async fn a_secret_link_is_cleared_once_its_email_went() {
 }
 
 /// #1482 (iii): a notice keeps its words only while I can still read where they came from. After leaving the club (or
-/// being removed, or the space closing to me) a post's notice reads "New post in {club}" with no excerpt.
+/// being removed, or the space closing to me) a post's notice reads as a gone one: "A post in {club}", "This post
+/// isn't available." (NX-3: one wording for every reason).
 #[tokio::test]
 async fn a_notice_loses_its_words_when_its_space_is_no_longer_mine() {
     let Some(pool) = db().await else { return };
@@ -546,7 +547,7 @@ async fn a_notice_loses_its_words_when_its_space_is_no_longer_mine() {
     let name: String =
         sqlx::query_scalar("SELECT name FROM club.clubs WHERE id = $1").bind(club).fetch_one(&pool).await.unwrap();
     let page = inbox::page(&mut c, ana, false, Cursor::FIRST, 10).await.unwrap();
-    assert_eq!(shown(&page.items), (format!("New post in {name}"), None));
+    assert_eq!(shown(&page.items), (format!("A post in {name}"), Some("This post isn't available.".to_owned())));
 }
 
 /// #1482: an email waiting to go is dropped when it no longer makes sense: its post was deleted, its notice was made

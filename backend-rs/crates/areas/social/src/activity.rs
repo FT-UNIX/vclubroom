@@ -141,21 +141,11 @@ mod tests {
     use super::clip;
 
     #[test]
-    fn clips_as_java_does_without_splitting_a_character() {
-        assert_eq!(clip("short", 5), "short");
-        assert_eq!(clip("abcdef", 5), "abcd\u{2026}");
-        assert_eq!(clip("abc\u{1F600}x", 5), "abc\u{2026}"); // the emoji is two units: it doesn't fit before "…"
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::clip;
-
-    #[test]
     fn titles_and_excerpts_are_clipped_as_java_clips_them() {
         assert_eq!(clip(None, 5), None);
         assert_eq!(clip(Some("short".into()), 5).as_deref(), Some("short"));
         assert_eq!(clip(Some("longer".into()), 5).as_deref(), Some("long…"));
+        // the emoji is two UTF-16 units: it doesn't fit before "…", and it's never split
+        assert_eq!(clip(Some("abc\u{1F600}x".into()), 5).as_deref(), Some("abc\u{2026}"));
     }
 }
