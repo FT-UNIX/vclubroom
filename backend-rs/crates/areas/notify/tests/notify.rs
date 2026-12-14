@@ -470,3 +470,34 @@ async fn admin_rows_for_admins_and_reports_to_review_for_moderators() {
         .unwrap();
     assert_eq!(stored, 0);
 }
+
+/// #1543: a login or reset link's token doesn't stay in the inbox row once its email went (or stopped).
+#[tokio::test]
+async fn a_secret_link_is_cleared_once_its_email_went() {
+    let Some(pool) = db().await else { return };
+    let ana = someone(&pool, "secret-ana").await;
+    let reset = email_requested(&pool, ana, Type::PasswordResetLink, &format!("R-{}", Uuid::now_v7())).await;
+    let other = email_requested(&pool, ana, Type::AccessRestored, &format!("A-{}", Uuid::now_v7())).await;
+    for id in [reset, other] {
+        sqlx::query("UPDATE notification.notifications SET link = '/reset-password?token=abc' WHERE id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let (mailer, outbox) = Mailer::memory();
+    email::send_due(&pool, &mailer, &links(), NOW).await.unwrap();
+    assert!(outbox.lock().unwrap().sent.iter().any(|m| m.text.contains("token=abc")), "the email has it");
+    let link = |id: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<String>>("SELECT link FROM notification.notifications WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(link(reset).await, None, "the stored row doesn't");
+    assert!(link(other).await.is_some(), "other links stay");
+}
