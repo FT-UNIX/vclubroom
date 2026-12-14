@@ -1,4 +1,5 @@
 import { InboxIcon } from "lucide-react";
+import { toastError } from "@/shared/ui/toastError";
 import { useState } from "react";
 import { Link, useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -181,7 +182,7 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
         toast.success(`${isolate(person!.displayName ?? person!.login)} now owns ${isolate(club!.name)}.`);
         close();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "give them the club"),
     });
   }
 
