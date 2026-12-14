@@ -4,8 +4,10 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChannelFeed, type FeedChannel } from "./ChannelFeed";
+import { toast } from "sonner";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }) }));
 // The live connection is replaced by a record of who listens where, so the test can play a push.
 const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>() }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
@@ -94,5 +96,34 @@ describe("ChannelFeed", () => {
     renderFeed({ id: "ch1", canWrite: true, currentEra: 1 });
 
     expect(await screen.findByText("Be the first to share something.")).toBeTruthy();
+  });
+
+  it("opens at a notification's post, loading older pages to reach it, highlighted and focused (#981)", async () => {
+    backend();
+    renderFeed({ id: "ch1", canWrite: false, currentEra: 1 }, "/c/chess/s/general/posts?post=p1");
+    await waitFor(() => expect(document.activeElement?.id).toBe("post-p1"));   // post 1 is on the second page
+    expect(document.getElementById("post-p1")!.hasAttribute("data-jump-target")).toBe(true);
+    expect(queryOf(1)).toMatchObject({ cursor: "c2" });
+  });
+
+  it("opens a post's comments at the comment a notification is about (#981)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string, init: { params: { query: { cursor?: string } } }) =>
+      Promise.resolve({ data: path === "/api/reactions" ? []
+        : path === "/api/posts/{postId}/comments"
+          ? { items: [{ id: "k1", postId: "p3", body: "First", author: { displayName: "Bob" } }, { id: "k2", postId: "p3", body: "Second", author: { displayName: "Eve" } }], nextCursor: null }
+          : init.params.query.cursor ? { items: [post(1)], nextCursor: null } : { items: [post(3), post(2)], nextCursor: "c2" } })) as never);
+    renderFeed({ id: "ch1", canWrite: false, currentEra: 1 }, "/c/chess/s/general/posts?post=p3&comment=k2");
+    await waitFor(() => expect(document.activeElement?.id).toBe("comment-k2"));
+    expect(screen.getByText("Second")).toBeTruthy();
+    expect(document.getElementById("comment-k2")!.hasAttribute("data-jump-target")).toBe(true);
+  });
+
+  it("says a comment from a notification isn't available when it's gone (NM-1, #981)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string, init: { params: { query: { cursor?: string } } }) =>
+      Promise.resolve({ data: path === "/api/reactions" ? []
+        : path === "/api/posts/{postId}/comments" ? { items: [{ id: "k1", postId: "p3", body: "First", author: { displayName: "Bob" } }], nextCursor: null }
+          : init.params.query.cursor ? { items: [post(1)], nextCursor: null } : { items: [post(3), post(2)], nextCursor: "c2" } })) as never);
+    renderFeed({ id: "ch1", canWrite: false, currentEra: 1 }, "/c/chess/s/general/posts?post=p3&comment=gone");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("This comment isn't available."));
   });
 });
