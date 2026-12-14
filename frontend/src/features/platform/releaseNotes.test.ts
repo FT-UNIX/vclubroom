@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loggedOutOnceShows, notesFor, sessionsEndAt } from "./releaseNotes";
+import { ALL, GUARDS, loggedOutOnceShows, notesFor, sessionsEndAt, SHIPPED } from "./releaseNotes";
 
 describe("release notes (#1562)", () => {
   it("show a guarded line only once what it needs has shipped, and one of two alternatives", () => {
@@ -35,5 +35,22 @@ describe("release notes (#1562)", () => {
     expect(sessionsEndAt({ sessionsEndAt: "2027-01-19T10:00:00Z" })).toBe("2027-01-19T10:00:00Z");
     expect(sessionsEndAt({ sessionsEndAt: null })).toBeNull();                       // LOGGED_OUT_ONCE_FROM is null today
     expect(sessionsEndAt(undefined)).toBeNull();
+  });
+
+  it("names only known guards, in every line and in SHIPPED", () => {
+    const named = ALL.flatMap((notes) => notes.sections.flatMap((section) => section.lines.flatMap((line) => [...(line.needs ?? []), ...(line.unless ?? [])])));
+    for (const key of [...named, ...SHIPPED]) expect(GUARDS, `unknown guard ${key}`).toContain(key);
+  });
+
+  it("guards the lines main doesn't do yet (#1246, #1393, #1549, #1614)", () => {
+    const now = notesFor("1.5.0", [])!;
+    const all = now.sections.flatMap((s) => s.lines.map((l) => l.md));
+    expect(all.some((l) => l.startsWith("**Who sees you online.**"))).toBe(false);
+    expect(all.some((l) => l.startsWith("**Close your club yourself.**"))).toBe(false);
+    expect(all.some((l) => l.startsWith("**Leaving a club says what happens.**"))).toBe(false);
+    expect(all.filter((l) => l.startsWith("**Phone chat.**"))).toEqual(["**Phone chat.** Long-press a message for its actions; messages and toasts stay above the keyboard."]);
+    const later = notesFor("1.5.0", ["#1614"])!.sections.flatMap((s) => s.lines.map((l) => l.md));
+    expect(later.filter((l) => l.startsWith("**Phone chat.**"))).toHaveLength(1);
+    expect(later.find((l) => l.startsWith("**Phone chat.**"))).toContain("Back closes sheets first");
   });
 });

@@ -15,6 +15,15 @@ export type ReleaseNotesText = {
   renamed: readonly { from: string; to: string; where?: string }[];
 };
 
+/**
+ * Every key a guarded line may name (release-notes-1-5.md's CONDITION marks): a typo in `needs`, `unless` or SHIPPED
+ * fails the test instead of quietly hiding or showing a line.
+ */
+export const GUARDS: readonly string[] = [
+  "#375", "#1128", "#1142", "#1194", "#1226", "#1246", "#1251", "#1309", "#1315", "#1393", "#1468", "#1512", "#1519",
+  "#1549", "#1565", "#1591", "#1593", "#1614", "U-242", "U-243",
+];
+
 /** Merged on main when this was written (2026-12-14); the release lead updates it at the tag. */
 export const SHIPPED: readonly string[] = ["#375", "#1142", "#1251", "#1468", "#1519", "#1565", "#1591", "#1593", "U-242", "U-243"];
 
@@ -36,7 +45,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Safer reports.** Moderators see what was reported even if it's edited later, and every report reaches someone." },
         { md: "**Online events: answer Going to see the link.** The meeting link shows to people going, the host and the club's event managers." },
         { md: "**Event places.** Copy a place with one tap, and open street addresses in Maps." },
-        { md: "**Who sees you online.** Only your friends and people in your clubs see when you're online." },
+        { md: "**Who sees you online.** Only your friends and people in your clubs see when you're online.", needs: ["#1246"] },
         { md: "**Groups respect people who leave.** If you left a group, nobody can add you back; they can invite you, and you choose Join or No thanks. People added to a group see messages from when they joined." },
         { md: "**Blocks reach further.** People you've blocked can't add you to groups or invite you to own a club, and you don't see each other in search, typing indicators, attendee lists or Community rooms." },
         { md: "**One login per browser.** Log out in one tab and every tab logs out, so two people never mix on a shared computer." },
@@ -50,11 +59,12 @@ const NOTES_1_5_0: ReleaseNotesText = {
         { md: "**Your sessions.** Settings › Account and security lists the devices you're logged in on, and you can log any of them out. Making a personal token or a calendar link, and logging out other devices, ask you to confirm it's you first." },
         { md: "**Notification settings in plain words.** Each switch says what it's for, like “Someone sends me a friend request”." },
         { md: "**Chat keeps your words.** A reply you started and messages that didn't send come back when you return to a chat; Undo only shows when it can undo. Each conversation keeps its own draft." },
-        { md: "**Phone chat.** Long-press a message for its actions; Back closes sheets first; messages and toasts stay above the keyboard." },
+        { md: "**Phone chat.** Long-press a message for its actions; Back closes sheets first; messages and toasts stay above the keyboard.", needs: ["#1614"] },
+        { md: "**Phone chat.** Long-press a message for its actions; messages and toasts stay above the keyboard.", unless: ["#1614"] },
         { md: "**Screen readers.** New direct and group messages are read out one at a time, every page announces its name, and buttons say what they do.", needs: ["#375"] },
         { md: "**Screen readers.** Every page announces its name, and buttons say what they do.", unless: ["#375"] },
         { md: "**Deleted means gone.** Messages, posts and comments you delete lose their text and files after 30 days." },
-        { md: "**Leaving a club says what happens.** Before you leave, you see which event answers are removed, and what happens to events you host and to your goal progress." },
+        { md: "**Leaving a club says what happens.** Before you leave, you see which event answers are removed, and what happens to events you host and to your goal progress.", needs: ["#1549"] },
         { md: "**Lost your phone?** A recovery code can turn two-factor login off or make new codes." },
         { md: "**Leaving from inside a channel** takes you to the club's page." },
         { md: "**Quiet clubs show what's next.** A club's page and your calendar show its next event, even if it's months away." },
@@ -75,7 +85,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
     },
     {
       audience: "owners", title: "For club owners", lines: [
-        { md: "**Close your club yourself.** Owners can archive their club from Club settings › Ownership, and restore it within 30 days." },
+        { md: "**Close your club yourself.** Owners can archive their club from Club settings › Ownership, and restore it within 30 days.", needs: ["#1393"] },
         { md: "**Starting a club asks how people join**, and says who can read the chat before you choose." },
         { md: "**Remove and block.** Remove someone from your club and stop them joining again. Club settings › Blocked lists them, and Unblock can be undone." },
         { md: "**Removing someone asks why.** Choose whether they asked to leave, broke the club's rules, or are spam. They see the reason, and only breaking the rules or spam makes them ask before joining again.", needs: ["#1591", "#1519"] },
@@ -113,7 +123,7 @@ const NOTES_1_5_0: ReleaseNotesText = {
   ],
 };
 
-const ALL: readonly ReleaseNotesText[] = [NOTES_1_5_0];
+export const ALL: readonly ReleaseNotesText[] = [NOTES_1_5_0];
 
 /** A release's notes with only the lines SHIPPED makes true, or null when it has none ("Small fixes and improvements."). */
 export function notesFor(version: string | undefined, shipped: readonly string[] = SHIPPED): ReleaseNotesText | null {

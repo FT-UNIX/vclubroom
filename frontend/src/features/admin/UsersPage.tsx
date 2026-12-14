@@ -264,7 +264,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         toast.success(`${isolate(user.displayName)} can now log in as ${isolate(user.login)}.`);
         onClose();
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => toastError(error, "create the account"),
     });
   }
 
@@ -393,7 +393,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={expect.isPending} onClick={() => expect.mutate({ userId: user.id ?? "", login: login.trim() }, {
             onSuccess: () => { toast.success(login.trim() ? `Waiting for ${login.trim()} to log in with 42.` : "No longer waiting for a 42 login."); onClose(); },
-            onError: (e) => toast.error(e.message),
+            onError: (e) => toastError(e, "save the 42 login"),
           })}>Save</Button>
         </DialogFooter>
       </DialogContent>
@@ -491,7 +491,7 @@ function LabelChoice({ user }: { user: AdminUser }) {
   const override = useOverrideLabel();
   return (
     <ChoiceSelect aria-label={`Label of ${isolate(user.displayName ?? user.login)}`} value={user.labelOverride ?? ""} disabled={override.isPending}
-                  onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toast.error(err.message) })}
+                  onValueChange={(labelOverride) => override.mutate({ userId: user.id ?? "", labelOverride }, { onError: (err) => toastError(err, "change the label") })}
                   options={LABEL_CHOICES} />
   );
 }
@@ -502,7 +502,7 @@ function FortyTwoLoginChoice({ user }: { user: AdminUser }) {
   return (
     <select aria-label={`42 login of ${isolate(user.displayName ?? user.login)}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
             onChange={(e) => change.mutate({ userId: user.id ?? "", visibility: e.target.value as "" | "SHOWN" | "HIDDEN" },
-              { onError: (err) => toast.error(err.message) })}
+              { onError: (err) => toastError(err, "change who sees the 42 login") })}
             className="h-8 rounded-md border bg-background px-2 text-sm">
       <option value="">42 login: as in Settings</option>
       <option value="SHOWN">42 login: always shown</option>

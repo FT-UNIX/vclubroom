@@ -119,17 +119,20 @@ export function ConfirmIdentityDialog() {
     window.location.assign("/oauth2/authorization/fortytwo");
   }
 
-  const description = current === "fortyTwo"
+  // SS-2: an action can say what it does first (its consequence); then what this step asks for
+  const consequence = ask?.consequence;
+  const asks = current === "fortyTwo"
     ? "Log in with 42 again to confirm it's you. You'll come back to this page with what you typed."
     : current === "code" && !hasPassword
       ? "Enter a two-factor or recovery code to finish confirming it's you."
-      : "This is a sensitive change. Enter your password.";
+      : consequence ? "Enter your password." : "This is a sensitive change. Enter your password.";
+  const description = consequence ? `${consequence} ${asks}` : asks;
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) close(false); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Confirm it's you</DialogTitle>
+          <DialogTitle>{ask?.title ?? "Confirm it's you"}</DialogTitle>
           <DialogDescription>{current ? description : "Checking how you log in…"}</DialogDescription>
         </DialogHeader>
         {current === null ? <Skeleton className="h-24" /> : current === "fortyTwo" ? (
