@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { TestRouter } from "@/shared/navigation/testing";
-import { CalendarFeedPanel } from "@/features/calendar/CalendarFeedPanel";
+import { CalendarFeedPanel } from "@/features/calendar";
 import { AppsPanel } from "./AppsPanel";
 import { AuthorizedAppsPanel } from "./AuthorizedAppsPanel";
 import { TokensPanel } from "./TokensPanel";
