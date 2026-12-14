@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContextOptions, expect, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page, test } from "@playwright/test";
 import { adminSession, sessionAs } from "./session";
 
 /**
@@ -38,7 +38,19 @@ async function someClub(baseURL: string): Promise<string | null> {
 
 async function context(browser: Browser, baseURL: string, options: BrowserContextOptions, member: boolean) {
   const storageState = member ? await (await adminSession(baseURL)).api.storageState() : undefined;
-  return browser.newContext({ ...options, baseURL, storageState });
+  return unclipped(await browser.newContext({ ...options, baseURL, storageState }));
+}
+
+/**
+ * PT-25: production clips html sideways as a safety net; the gates run without it (data-no-clip), so a page that would
+ * scroll sideways still fails here rather than being hidden.
+ */
+async function unclipped(ctx: BrowserContext): Promise<BrowserContext> {
+  await ctx.addInitScript(() => {
+    const mark = () => document.documentElement.setAttribute("data-no-clip", "");
+    if (document.documentElement) mark(); else document.addEventListener("DOMContentLoaded", mark);
+  });
+  return ctx;
 }
 
 /**
@@ -311,7 +323,7 @@ export function defineLayoutGates() {
   for (const size of [SIZES[0]!, SIZES[2]!]) {
     test(`club settings at ${size.name}: profile, invite links, roles, members, blocked`, async ({ browser, baseURL }) => {
       const fx = await longNames(baseURL!);
-      const ctx = await browser.newContext({ ...size.options, baseURL, reducedMotion: "reduce", storageState: await fx.founder.storageState() });
+      const ctx = await unclipped(await browser.newContext({ ...size.options, baseURL, reducedMotion: "reduce", storageState: await fx.founder.storageState() }));
       const page = await ctx.newPage();
       for (const sub of ["", "/profile", "/invites", "/roles", "/blocked"]) await checkPage(page, `/c/${fx.slug}/settings${sub}`, size === SIZES[0]);
       await checkPage(page, `/c/${fx.slug}/members`, size === SIZES[0]);
@@ -326,7 +338,7 @@ export function defineLayoutGates() {
    */
   test("forced colors at 1280: focus, switches and selected items show without colour (FC-1 to FC-4)", async ({ browser, baseURL }) => {
     const fx = await longNames(baseURL!);
-    const ctx = await browser.newContext({ ...SIZES[1]!.options, baseURL, storageState: await fx.founder.storageState() });
+    const ctx = await unclipped(await browser.newContext({ ...SIZES[1]!.options, baseURL, storageState: await fx.founder.storageState() }));
     const page = await ctx.newPage();
     await page.emulateMedia({ forcedColors: "active" });
     for (const path of ["/", `/c/${fx.slug}`, "/settings/profile", "/settings/notifications"]) {
