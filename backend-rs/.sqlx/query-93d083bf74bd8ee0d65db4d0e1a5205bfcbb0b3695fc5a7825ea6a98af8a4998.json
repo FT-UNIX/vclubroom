@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT page_url AS \"page!\" FROM support.tickets\n           WHERE page_url LIKE '%/invite/%' OR page_url LIKE '%token=%'",
+  "query": "SELECT page_url AS \"page!\" FROM support.tickets\n           WHERE page_url ILIKE '%/invite/%' OR page_url ILIKE '%\\%2Finvite\\%2F%' OR page_url ILIKE '%token=%'\n              OR page_url ILIKE '%token\\%3D%'",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       true
     ]
   },
-  "hash": "b7ef859dbd3f2de24f9cde4e0c21c611f7343e54eb8c40ec03adca7d607a2af6"
+  "hash": "93d083bf74bd8ee0d65db4d0e1a5205bfcbb0b3695fc5a7825ea6a98af8a4998"
 }

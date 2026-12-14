@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, club_id FROM membership.invite_links\n         WHERE token_hash = ANY($1) AND revoked_at IS NULL AND expires_at > $2 AND (max_uses IS NULL OR uses < max_uses)\n         FOR UPDATE",
+  "query": "SELECT id, club_id FROM membership.invite_links\n             WHERE token_hash = ANY($1) AND revoked_at IS NULL AND expires_at > $2 AND (max_uses IS NULL OR uses < max_uses)\n             FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -37,5 +37,5 @@
       false
     ]
   },
-  "hash": "2dc03ca28274b9d90e352350b0ec40bb920061ea1e8fb4169abdd27fb641aef9"
+  "hash": "d9911df97c0454b7c8491413706deafb4c382fe00ac1b9934de6819fe7a2bc91"
 }
