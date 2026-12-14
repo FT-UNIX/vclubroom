@@ -16,13 +16,11 @@ import {
   useTurnOffTwoFactor,
   useTwoFactorStatus,
 } from "./twoFactor";
-import { CodeField, codeReady, notReadyWords } from "./CodeField";
 import { useSignInMethods } from "./SignInMethodsCard";
 import { useMe } from "./useMe";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
-import { failureLine } from "@/shared/api/errors";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
@@ -33,7 +31,8 @@ import { copyText } from "@/shared/lib/copyText";
 export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } = {}) {
   const { data: status, isPending } = useTwoFactorStatus();
   const queryClient = useQueryClient();
-  const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
+  // #1188: the start step's password goes along with the new authenticator's first code
+  const [setup, setSetup] = useState<{ setup: TwoFactorSetup; password?: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
 
   if (isPending) return <Skeleton className="h-24" />;
@@ -45,17 +44,18 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
     return <p className="text-sm text-muted-foreground">Two-factor login isn't available yet.</p>;
   }
   if (setup) {
-    return <SetupSteps setup={setup} onCancel={() => setSetup(null)} onDone={(fresh) => { setSetup(null); setCodes(fresh); }} />;
+    return <SetupSteps setup={setup.setup} password={setup.password} onCancel={() => setSetup(null)}
+                       onDone={(fresh) => { setSetup(null); setCodes(fresh); }} />;
   }
   if (status.enabled) return <EnabledState enabledAt={status.enabledAt} left={status.recoveryCodesLeft ?? 0} onNewCodes={setCodes} />;
-  return <StartButton onStarted={setSetup} />;
+  return <StartButton onStarted={(started, password) => setSetup({ setup: started, password })} />;
 }
 
 /**
  * #376: an account with a password confirms it first, so someone at an open browser can't turn on their own
  * authenticator. An account without one (Login with 42) needs a recent sign-in, and is offered one.
  */
-function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void }) {
+function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup, password?: string) => void }) {
   const start = useStartTwoFactor();
   const { data: me } = useMe();
   const [password, setPassword] = useState("");
@@ -68,7 +68,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
     if (start.isPending) return;
     if (hasPassword && !password) { setEmpty(true); return; }
     start.mutate(hasPassword ? password : undefined, {
-      onSuccess: onStarted,
+      onSuccess: (started) => onStarted(started, hasPassword ? password : undefined),
       // a cancelled confirm says nothing (FC2-7); a wrong or paused password shows under its field
       onError: (error) => { if (!aboutThePassword(error)) toastError(error, "turn on two-factor login"); },
     });
@@ -97,7 +97,9 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
 /** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP", easier to type. */
 const grouped = (key: string) => key.match(/.{1,4}/g)?.join(" ") ?? key;
 
-function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCancel: () => void; onDone: (codes: string[]) => void }) {
+function SetupSteps({ setup, password, onCancel, onDone }: {
+  setup: TwoFactorSetup; password?: string; onCancel: () => void; onDone: (codes: string[]) => void;
+}) {
   const confirm = useConfirmTwoFactor();
   const [code, setCode] = useState("");
   const [qr, setQr] = useState<string | null>(null);
@@ -113,7 +115,7 @@ function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCanc
   return (
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
-      confirm.mutate(code, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
+      confirm.mutate({ code, password }, { onSuccess: onDone, onError: (error) => toastError(error, "check the code") });
     }}>
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li className="space-y-2">
@@ -185,68 +187,33 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
 }
 
 function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; left: number; onNewCodes: (codes: string[]) => void }) {
-  const [action, setAction] = useState<"codes" | "off" | null>(null);
-  const [code, setCode] = useState("");
-  // #1147 (PW-C): the number keypad by default; a recovery code when the phone is lost (#957), the server tells them apart
-  const [recovery, setRecovery] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement>(null);
   const regenerate = useRegenerateRecoveryCodes();
   const turnOff = useTurnOffTwoFactor();
-  const busy = regenerate.isPending || turnOff.isPending;
-  const close = () => { setAction(null); setCode(""); setRecovery(false); setProblem(null); };
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    if (!codeReady(code, recovery)) {
-      setProblem(notReadyWords(recovery));
-      field.current?.focus();
-      return;
-    }
-    // a wrong code stays, selected, with the reason under the field (PW-C), never only a toast
-    const onError = (error: Error) => {
-      setProblem(failureLine(error, "check the code"));
-      requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
-    };
-    if (action === "codes") {
-      regenerate.mutate(code, { onSuccess: (fresh) => { close(); onNewCodes(fresh); }, onError });
-    } else {
-      turnOff.mutate(code, { onSuccess: () => { close(); toast.success("Two-factor login is off."); }, onError });
-    }
-  }
+  // #1188 (SD-2b): both open "Confirm it's you" for the password and a code (or a 42 login and a code), which says a
+  // wrong one in place; a cancelled confirm says nothing (FC2-7)
+  const makeCodes = () => regenerate.mutate(undefined, {
+    onSuccess: onNewCodes,
+    onError: (error) => toastError(error, "make new recovery codes"),
+  });
+  const off = () => turnOff.mutate(undefined, {
+    onSuccess: () => toast.success("Two-factor login is off."),
+    onError: (error) => toastError(error, "turn off two-factor login"),
+  });
 
   return (
     <div className="space-y-3">
+      <ConfirmResumeNote form="two-factor-codes" />
+      <ConfirmResumeNote form="two-factor-off" />
       <p className="text-sm">
         On{enabledAt ? ` since ${formatDate(enabledAt)}` : ""}.{" "}
         <span className={left <= 2 ? "text-destructive" : "text-muted-foreground"}>
           {left === 1 ? "1 recovery code left." : `${left} recovery codes left.`}
         </span>
       </p>
-      {action === null ? (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setAction("codes")}>New recovery codes</Button>
-          <Button variant="outline" onClick={() => setAction("off")}>Turn off</Button>
-        </div>
-      ) : (
-        <form className="space-y-3" onSubmit={submit}>
-          <div className="max-w-sm">
-            <CodeField id="two-factor-current" autoFocus inputRef={field} value={code} error={problem}
-                       onChange={(next) => { setCode(next); setProblem(null); }}
-                       recovery={recovery} onRecovery={(on) => { setRecovery(on); setCode(""); setProblem(null); }}
-                       label={action === "codes" ? "A code from your app, to make new recovery codes" : "A code from your app, to turn it off"}
-                       recoveryLabel={action === "codes" ? "A recovery code, to make new ones" : "A recovery code, to turn it off"} />
-          </div>
-          <div className="flex gap-2">
-            <Button type="submit" variant={action === "off" ? "destructive" : "default"} disabled={busy} focusableWhenDisabled
-                    aria-busy={busy || undefined}>
-              {action === "codes" ? "Make new codes" : "Turn off"}
-            </Button>
-            <Button type="button" variant="ghost" onClick={close}>Cancel</Button>
-          </div>
-        </form>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" busy={regenerate.isPending} onClick={makeCodes}>New recovery codes</Button>
+        <Button variant="outline" busy={turnOff.isPending} onClick={off}>Turn off</Button>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
-import { confirmed } from "@/shared/lib/confirmIdentity";
+import { confirmed, withProof } from "@/shared/lib/confirmIdentity";
 
 export type TwoFactorStatus = components["schemas"]["TwoFactorStatus"];
 export type TwoFactorSetup = components["schemas"]["TwoFactorSetup"];
@@ -29,7 +29,7 @@ export function useStartTwoFactor() {
   });
 }
 
-function useCodeAction(run: (code: string) => Promise<string[]>) {
+function useProofAction<V>(run: (value: V) => Promise<string[]>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
@@ -37,19 +37,31 @@ function useCodeAction(run: (code: string) => Promise<string[]>) {
   });
 }
 
+/**
+ * #1188: the new authenticator's first code, with the password from the start step (42-only accounts rely on a recent
+ * 42 login). Without a fresh enough proof the server answers PROOF_REQUIRED: "Confirm it's you" asks for what the
+ * account has, and the same code goes again with it (withProof).
+ */
 export function useConfirmTwoFactor() {
-  return useCodeAction(async (code) =>
-    (await api.POST("/api/me/two-factor/confirm", { body: { code } })).data?.recoveryCodes ?? []);
+  return useProofAction(({ code, password }: { code: string; password?: string }) =>
+    withProof(async (proof) =>
+      (await api.POST("/api/me/two-factor/confirm", { body: { code, password: proof.password ?? password } })).data?.recoveryCodes ?? [],
+    { first: { password }, resume: { form: "two-factor", action: "Turn on two-factor login" } }));
 }
 
+/** #1188: new recovery codes need the password and a code (or a recent 42 login and a code), asked in "Confirm it's you". */
 export function useRegenerateRecoveryCodes() {
-  return useCodeAction(async (code) =>
-    (await api.POST("/api/me/two-factor/recovery-codes", { body: { code } })).data?.recoveryCodes ?? []);
+  return useProofAction(() =>
+    withProof(async ({ password, code }) =>
+      (await api.POST("/api/me/two-factor/recovery-codes", { body: { code: code ?? "", password } })).data?.recoveryCodes ?? [],
+    { askFirst: true, code: true, resume: { form: "two-factor-codes", action: "New recovery codes", section: "two-factor" } }));
 }
 
+/** #1188: turning it off needs the password and a code (or a recent 42 login and a code), asked in "Confirm it's you". */
 export function useTurnOffTwoFactor() {
-  return useCodeAction(async (code) => {
-    await api.DELETE("/api/me/two-factor", { body: { code } });
-    return [];
-  });
+  return useProofAction(() =>
+    withProof(async ({ password, code }) => {
+      await api.DELETE("/api/me/two-factor", { body: { code: code ?? "", password } });
+      return [];
+    }, { askFirst: true, code: true, resume: { form: "two-factor-off", action: "Turn off", section: "two-factor" } }));
 }
