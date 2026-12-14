@@ -31,7 +31,8 @@ async fn arrived(who: &Person, kind: &str) -> Vec<Value> {
 /// Mailpit's messages to this address, waiting up to 30 seconds for the first: (subject, from, text).
 /// The emails to `address` (subject, from, text), waiting up to 30 s until one whose subject starts with `subject`
 /// is among them: someone may get other mail first (a race the java run lost, #407), so the first email isn't enough.
-async fn emails_to(address: &str, subject: &str) -> Vec<(String, String, String)> {
+/// Every email to `address`, once one whose subject `wanted` accepts has arrived (or after 30 s, what came).
+async fn emails_to(address: &str, wanted: impl Fn(&str) -> bool) -> Vec<(String, String, String)> {
     let Some(mailpit) = SETTINGS.mailpit.clone() else { return Vec::new() };
     let http = reqwest::Client::new();
     let mut last = Vec::new();
@@ -63,7 +64,7 @@ async fn emails_to(address: &str, subject: &str) -> Vec<(String, String, String)
                     full["Text"].as_str().unwrap_or("").replace("\r\n", "\n"),
                 ));
             }
-            if out.iter().any(|(s, ..)| s.starts_with(subject)) {
+            if out.iter().any(|(s, ..)| wanted(s)) {
                 return out;
             }
             last = out;
@@ -163,7 +164,7 @@ fn emails_go_out_as_club_news_or_from_support() {
             )
             .await
             .status(201);
-        let mails = emails_to(&email_of(&reporter), "[Clubroom Support] ").await;
+        let mails = emails_to(&email_of(&reporter), |s| s.starts_with("[Clubroom Support] ")).await;
         let support = mails
             .iter()
             .find(|(subject, ..)| subject.starts_with("[Clubroom Support] "))
@@ -187,10 +188,10 @@ fn emails_go_out_as_club_news_or_from_support() {
             .await
             .status(200);
         sender.browser.post("/api/me/friend-requests", json!({"userId": recipient.id})).await.status(200);
-        let mails = emails_to(&email_of(&recipient), "[Clubroom] ").await;
-        let news =
-            mails.iter().find(|(subject, ..)| subject.starts_with("[Clubroom] ")).expect("a friend request email");
-        assert!(news.0.ends_with("sent you a friend request"), "{news:?}");
+        // Not just any "[Clubroom] " email: the account's own setup (its first password, #1267) sends a security one.
+        let friend_request = |s: &str| s.starts_with("[Clubroom] ") && s.ends_with("sent you a friend request");
+        let mails = emails_to(&email_of(&recipient), friend_request).await;
+        let news = mails.iter().find(|(subject, ..)| friend_request(subject)).unwrap_or_else(|| panic!("{mails:?}"));
         assert!(
             news.2.contains("Choose which emails you get: ") && news.2.contains("/settings/notifications"),
             "{news:?}"
