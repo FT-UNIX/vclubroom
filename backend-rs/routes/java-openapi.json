@@ -3088,6 +3088,31 @@
             "type" : "array"
           }
         },
+        "required" : [ "count", "key", "names" ],
+        "type" : "object"
+      },
+      "MergePreview" : {
+        "properties" : {
+          "blockers" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "keep" : {
+            "$ref" : "#/components/schemas/MergeSide"
+          },
+          "mergeIn" : {
+            "$ref" : "#/components/schemas/MergeSide"
+          },
+          "moves" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MergeCount"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "blockers", "keep", "mergeIn", "moves" ],
         "type" : "object"
       },
       "MergeRequest" : {
@@ -3114,6 +3139,52 @@
             "type" : "array"
           }
         },
+        "type" : "object"
+      },
+      "MergeSide" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "fortyTwoLogin" : {
+            "type" : [ "string", "null" ]
+          },
+          "handle" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "owns" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MergeCount"
+            },
+            "type" : "array"
+          },
+          "password" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "twoFactor" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "displayName", "handle", "id", "login", "owns", "password", "role", "status", "twoFactor" ],
         "type" : "object"
       },
       "MessageView" : {
@@ -3850,29 +3921,6 @@
         },
         "type" : "object"
       },
-      "Preview" : {
-        "properties" : {
-          "blockers" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "keep" : {
-            "$ref" : "#/components/schemas/Side"
-          },
-          "mergeIn" : {
-            "$ref" : "#/components/schemas/Side"
-          },
-          "moves" : {
-            "items" : {
-              "$ref" : "#/components/schemas/MergeCount"
-            },
-            "type" : "array"
-          }
-        },
-        "type" : "object"
-      },
       "Profile" : {
         "properties" : {
           "clubs" : {
@@ -4595,51 +4643,6 @@
       "ShowRequest" : {
         "properties" : {
           "show" : {
-            "type" : "boolean"
-          }
-        },
-        "type" : "object"
-      },
-      "Side" : {
-        "properties" : {
-          "avatarUrl" : {
-            "type" : "string"
-          },
-          "displayName" : {
-            "type" : "string"
-          },
-          "email" : {
-            "type" : "string"
-          },
-          "fortyTwoLogin" : {
-            "type" : "string"
-          },
-          "handle" : {
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "login" : {
-            "type" : "string"
-          },
-          "owns" : {
-            "items" : {
-              "$ref" : "#/components/schemas/MergeCount"
-            },
-            "type" : "array"
-          },
-          "password" : {
-            "type" : "boolean"
-          },
-          "role" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "string"
-          },
-          "twoFactor" : {
             "type" : "boolean"
           }
         },
@@ -6646,7 +6649,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Preview"
+                  "$ref" : "#/components/schemas/MergePreview"
                 }
               }
             },
