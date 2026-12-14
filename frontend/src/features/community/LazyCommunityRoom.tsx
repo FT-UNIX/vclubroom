@@ -43,7 +43,8 @@ export function CommunityRoom(props: Props) {
   if (failed) {
     const stale = failed === "stale";
     return (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-3 text-sm">
+      // HP-1: offline is said once, by the app's banner, so this line isn't an alert then; the others are news
+      <div role={failed === "offline" ? undefined : "alert"} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-3 text-sm">
         <span>{stale ? "Clubroom was updated. Reload to see the chat."
           : failed === "offline" ? "You're offline. Try again when you're back." : "Couldn't open the chat. Check your connection and try again."}</span>
         <Button variant="outline" size="sm" onClick={stale ? reloadForUpdate : () => { setFailed(null); setAttempt((n) => n + 1); }}>

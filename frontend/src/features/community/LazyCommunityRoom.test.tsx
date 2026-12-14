@@ -34,6 +34,8 @@ describe("the Community room's own loading and failure (#1431)", () => {
     vi.stubGlobal("navigator", { ...navigator, onLine: false });
     setRoomImportForTests(() => Promise.reject(new TypeError("Failed to fetch")));
     render(<CommunityRoom topic={topic} />);
-    expect((await screen.findByRole("alert")).textContent).toContain("You're offline. Try again when you're back.");
+    const line = await screen.findByText("You're offline. Try again when you're back.");
+    expect(line.closest("[role=alert], [role=status], [aria-live]")).toBeNull();          // HP-1: the banner says it
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 });
