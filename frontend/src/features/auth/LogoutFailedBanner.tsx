@@ -29,7 +29,7 @@ export function LogoutFailedBannerView() {
   }
 
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm">
+    <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-destructive/40 bg-destructive/10 py-2 text-sm">
       <p className="min-w-0 flex-1">
         <span className="font-semibold">We couldn't log you out.</span> Try again.
       </p>
