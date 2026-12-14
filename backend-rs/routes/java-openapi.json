@@ -1182,6 +1182,19 @@
         },
         "type" : "object"
       },
+      "CoOwner" : {
+        "properties" : {
+          "lastLoginOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CommentResponse" : {
         "properties" : {
           "author" : {
@@ -3139,6 +3152,12 @@
         "properties" : {
           "blocked" : {
             "type" : "boolean"
+          },
+          "coOwners" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CoOwner"
+            },
+            "type" : "array"
           },
           "member" : {
             "type" : "boolean"
