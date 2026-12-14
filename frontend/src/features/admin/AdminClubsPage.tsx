@@ -12,7 +12,13 @@ import { Card, CardContent } from "@/shared/ui/card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/shared/ui/dialog";
-import { ConfirmDialog, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { AUDIT_REASON, ConfirmDialog, REASON_MISSING, useLastNonNull } from "@/shared/ui/ConfirmDialog";
+import { overLimitError, textLength } from "@/shared/ui/CharacterCount";
+import { Field, FieldLabel } from "@/shared/ui/field";
+import { Textarea } from "@/shared/ui/textarea";
+
+/** PT-31, #496: an audit reason takes up to 500 characters. */
+const AUDIT_REASON_LIMIT = 500;
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -152,14 +158,24 @@ function ArchiveDialog({ club, onClose }: { club: AdminClub | null; onClose: () 
 function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () => void }) {
   const assign = useAssignOwner();
   const [person, setPerson] = useState<UserSummary | null>(null);
+  const [reason, setReason] = useState("");                         // #496: every power action says why
+  const [reasonError, setReasonError] = useState<string | null>(null);
 
   function close() {
     setPerson(null);
+    setReason("");
+    setReasonError(null);
     onClose();
   }
 
   function onConfirm() {
-    assign.mutate({ clubId: club!.id!, userId: person!.id! }, {
+    const problem = !reason.trim() ? REASON_MISSING : overLimitError(textLength(reason.trim()), AUDIT_REASON_LIMIT);
+    if (problem) {
+      setReasonError(problem);
+      document.getElementById("owner-reason")?.focus();
+      return;
+    }
+    assign.mutate({ clubId: club!.id!, userId: person!.id!, reason: reason.trim() }, {
       onSuccess: () => {
         toast.success(`${person!.displayName ?? person!.login} now owns ${club!.name}.`);
         close();
@@ -179,9 +195,20 @@ function OwnerDialog({ club, onClose }: { club: AdminClub | null; onClose: () =>
           </DialogDescription>
         </DialogHeader>
         {club?.id && <UserPicker label="Search the club's members" clubId={club.id} includeOwners value={person} onChange={setPerson} />}
+        {person && (
+          <p className="text-sm">They get every power in the club. {(person.displayName ?? person.login ?? "They").split(" ")[0]} and {club?.name}'s owners are told.</p>
+        )}
+        <Field>
+          <FieldLabel htmlFor="owner-reason">{AUDIT_REASON.label} (required)</FieldLabel>
+          <Textarea id="owner-reason" rows={2} placeholder={AUDIT_REASON.placeholder} value={reason} aria-required aria-invalid={!!reasonError || undefined}
+                    aria-describedby={reasonError ? "owner-reason-error owner-reason-hint" : "owner-reason-hint"}
+                    onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />
+          {reasonError && <p id="owner-reason-error" className="text-xs font-medium text-destructive-ink">{reasonError}</p>}
+          <p id="owner-reason-hint" className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
+        </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button disabled={!person || assign.isPending} onClick={onConfirm}>Make owner</Button>
+          <Button disabled={!person} busy={assign.isPending} onClick={onConfirm}>Make owner</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

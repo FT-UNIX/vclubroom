@@ -212,6 +212,9 @@ public class AccountMergeService {
         if (mergeIn.isAdmin()) {
             blockers.add("MERGE_IN_ADMIN");
         }
+        if (keep.isAdmin()) {                    // #1525, #1458: a merge would get around the admin guards (LAST_ADMIN when it
+            blockers.add("MERGE_INTO_ADMIN");    // disables, a password another admin knows when it copies one): never
+        }
         if (keep.ftId() != null && mergeIn.ftId() != null && !keep.ftId().equals(mergeIn.ftId())) {
             blockers.add("DIFFERENT_42");
         }
@@ -224,6 +227,7 @@ public class AccountMergeService {
             case "ALREADY_MERGED" -> "One of these accounts was already merged.";
             case "KEEP_NOT_ACTIVE" -> "The account to keep is disabled: enable it first.";
             case "MERGE_IN_ADMIN" -> "Remove admin rights from the account to merge in first.";
+            case "MERGE_INTO_ADMIN" -> "Login methods can't move into an admin account. Close the duplicate account instead.";
             case "DIFFERENT_42" -> "Both accounts are linked to different 42 logins, so they're probably different people. Merging isn't possible.";
             default -> "This merge isn't possible.";
         };

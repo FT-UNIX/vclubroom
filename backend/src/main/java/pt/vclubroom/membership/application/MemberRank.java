@@ -20,6 +20,11 @@ final class MemberRank {
     private MemberRank() {
     }
 
+    /** Whether the actor holds every permission the person's roles give them (none when they left: always). */
+    static boolean covers(ClubAuthorization authorization, ClubRoleRepository roles, UUID clubId, Actor actor, UUID userId) {
+        return authorization.permissionsOf(clubId, actor).containsAll(permissionsOf(roles, clubId, userId));
+    }
+
     static void ensureNotAbove(ClubAuthorization authorization, ClubRoleRepository roles, UUID clubId, Actor actor, UUID userId,
                                java.util.function.Function<UUID, String> nameOf) {
         if (actor.admin() || actor.userId().equals(userId) || authorization.isOwner(clubId, actor.userId())) {

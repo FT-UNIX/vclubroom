@@ -5015,6 +5015,8 @@ export interface components {
         };
         TrustRequest: {
             trusted?: boolean;
+            /** @description #496 (hand-written until the backend's snapshot): why, for the audit log; up to 500 characters */
+            reason?: string;
         };
         GoalItemView: {
             /** Format: uuid */
@@ -5826,6 +5828,8 @@ export interface components {
         };
         PasswordRequest: {
             temporaryPassword: string;
+            /** @description #496 (hand-written until the backend's snapshot): why, for the audit log; up to 500 characters */
+            reason?: string;
         };
         ReasonRequest: {
             reason: string;
@@ -5833,6 +5837,8 @@ export interface components {
         AssignOwnerRequest: {
             /** Format: uuid */
             userId: string;
+            /** @description #496 (hand-written until the backend's snapshot): why, for the audit log; up to 500 characters */
+            reason?: string;
         };
         CampusGroupView: {
             /** Format: uuid */
@@ -11065,6 +11071,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonRequest"];
@@ -11113,6 +11120,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonRequest"];
@@ -11163,6 +11171,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonRequest"];
@@ -13452,7 +13461,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -13474,7 +13488,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -13495,7 +13514,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description #496, R9A-7 (hand-written until the backend's snapshot): the reason in the body, never the URL */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
