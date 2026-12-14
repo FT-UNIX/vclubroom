@@ -7,6 +7,8 @@ import { Input } from "@/shared/ui/input";
 import { useOrigin } from "@/shared/lib/useOrigin";
 import { type App, type RegisteredApp, useApps, useDeleteApp, useNewAppSecret } from "./api";
 import { AppDialog } from "./AppDialog";
+import { failedLoad } from "@/shared/ui/failedLoad";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { copyText } from "@/shared/lib/copyText";
 
 /** Apps per person (backend OAuthAppService.MAX_APPS), like 42's intra. */
@@ -19,7 +21,10 @@ export const MAX_APPS = 3;
  */
 export function AppsPanel() {
   const origin = useOrigin();                       // the discovery address, once in the browser (E43-S07)
-  const { data: apps } = useApps();
+  const appsQuery = useApps();
+  const { data: apps } = appsQuery;
+  // LS-2 (#1573): loading and a failed load never read as "No apps yet.", nor offer a new app
+  const loaded = !appsQuery.isPending && !appsQuery.isError;
   const newSecret = useNewAppSecret();
   const remove = useDeleteApp();
   const [editing, setEditing] = useState<App | "new" | null>(null);
@@ -52,7 +57,8 @@ export function AppsPanel() {
           <p className="text-muted-foreground">Keep it on your server only, never in a browser or a mobile app.</p>
         </div>
       )}
-      {apps?.length === 0 && <p>You have no apps.</p>}
+      {appsQuery.isPending ? <div className="space-y-2" aria-hidden="true"><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : failedLoad(appsQuery, "your apps", { compact: true })}
+      {loaded && apps?.length === 0 && <p>No apps yet.</p>}
       <ul aria-label="Your apps" className="space-y-2">
         {apps?.map((app) => (
           <li key={app.id} className="space-y-2 rounded-lg border p-3">
@@ -78,7 +84,7 @@ export function AppsPanel() {
           </li>
         ))}
       </ul>
-      <Button disabled={full} onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> Register an app</Button>
+      {loaded && <Button disabled={full} onClick={() => setEditing("new")}><PlusIcon aria-hidden="true" /> Register an app</Button>}
       {full && <p className="text-muted-foreground">You have {MAX_APPS} apps: delete one to register another.</p>}
       {editing && (
         <AppDialog app={editing === "new" ? undefined : editing} onClose={() => setEditing(null)}
