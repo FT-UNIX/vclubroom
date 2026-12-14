@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM notification.push_subscriptions WHERE platform = 'web' AND seen_at < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "574774bc0c1207f9e5ef8fe1812f01075328cc77b1600ae4de695ffa416ba21f"
+}

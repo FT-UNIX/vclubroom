@@ -66,7 +66,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         </RadioGroup>
         )}
       </div>
-      {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 4 a.m.</p> : (
+      {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 04:00</p> : (
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{kind === "MILESTONES" ? "Milestones" : "Items"}</legend>
         {items.map((item, i) => (
