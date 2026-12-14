@@ -40,12 +40,15 @@ public class ClubroomNameService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final pt.vclubroom.audit.api.AuditTrail audit;
 
-    ClubroomNameService(UserRepository users, JdbcTemplate jdbc, Clock clock, ApplicationEventPublisher events) {
+    ClubroomNameService(UserRepository users, JdbcTemplate jdbc, Clock clock, ApplicationEventPublisher events,
+                        pt.vclubroom.audit.api.AuditTrail audit) {
         this.users = users;
         this.jdbc = jdbc;
         this.clock = clock;
         this.events = events;
+        this.audit = audit;
     }
 
     /** SHOWN or HIDDEN. */
@@ -170,26 +173,56 @@ public class ClubroomNameService {
         return user;
     }
 
-    /** A new 42 account while logins are hidden: its name is made up from the start (nobody to tell). */
+    /**
+     * A new 42 account: it takes back its login from anyone who chose it as their Clubroom name first (FD-12); while
+     * logins are hidden, its own name is made up from the start (nobody to tell).
+     */
     @Transactional
     public void nameNewAccount(User user) {
+        reclaim(user);
         boolean hidden = !platformShows() && user.ftLogin() != null && user.handle().equalsIgnoreCase(user.ftLogin());
         if (hidden || !free(user.handle(), user.id())) {                // taken: someone chose this login as their name
             user.changeHandle(generate(user.displayName(), user.id()), true, clock.instant());
         }
     }
 
-    /** ana.lopes, then ana.lopes2, ana.lopes3…; "li" becomes li2; nothing usable becomes member2, member3… */
+    /**
+     * FD-12 (U-166 A, #1172): a 42 student's login beats anyone's Clubroom name. Whoever goes by it gets a made-up name,
+     * may pick another at once, and is told; the name isn't kept for them, and a reservation of it (someone gave it up
+     * lately) ends, since it's the student's now.
+     */
+    private void reclaim(User student) {
+        String login = student.ftLogin();
+        if (login == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        users.findByHandle(login).filter(holder -> !holder.id().equals(student.id())).ifPresent(holder -> {
+            String lost = holder.handle();
+            holder.loseHandle(generate(holder.displayName(), holder.id(), login), now);
+            users.saveAndFlush(holder);                                  // before the student's row takes the name
+            events.publishEvent(new ClubroomNameNotice(holder.id(), "NAME_RECLAIMED", holder.handle(), lost, now));
+            audit.record(student.id(), "CLUBROOM_NAME_RECLAIMED", "USER", holder.id().toString(), holder.login(),
+                java.util.Map.of("name", lost, "newName", holder.handle(), "studentId", student.id().toString()));
+        });
+        jdbc.update("delete from identity.retired_handles where lower(handle) = lower(?)", login);
+    }
+
     String generate(String displayName, UUID self) {
+        return generate(displayName, self, null);
+    }
+
+    /** ana.lopes, then ana.lopes2, ana.lopes3…; "li" becomes li2; nothing usable becomes member2, member3… Never avoid. */
+    private String generate(String displayName, UUID self, String avoid) {
         String base = HandleRules.base(displayName);
         boolean usable = base.length() >= 1 && Character.isLetterOrDigit(base.charAt(0));
         String stem = usable ? base : "member";
-        if (stem.length() >= 3 && free(stem, self)) {
+        if (stem.length() >= 3 && !stem.equalsIgnoreCase(avoid) && free(stem, self)) {
             return stem;
         }
         for (int n = 2; ; n++) {
             String candidate = stem + n;
-            if (HandleRules.wellFormed(candidate) && free(candidate, self)) {
+            if (HandleRules.wellFormed(candidate) && !candidate.equalsIgnoreCase(avoid) && free(candidate, self)) {
                 return candidate;
             }
         }

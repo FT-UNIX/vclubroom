@@ -472,6 +472,12 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /** FD-12: their name went to the 42 student it's the login of; a made-up one, and they may pick another now. */
+    public void loseHandle(String newHandle, Instant now) {
+        changeHandle(newHandle, true, now);
+        this.handleChangedAt = null;
+    }
+
     public void overrideFtLoginVisibility(String override, Instant now) {
         this.ftLoginOverride = override;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);

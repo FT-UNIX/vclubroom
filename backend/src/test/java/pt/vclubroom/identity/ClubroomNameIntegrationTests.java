@@ -68,17 +68,34 @@ class ClubroomNameIntegrationTests {
         return out.toString();
     }
 
-    /** Someone took a new student's 42 login as their Clubroom name before that student first logged in: they still can. */
+    /**
+     * FD-12 (#1172): someone took a new student's 42 login as their Clubroom name before that student first logged in.
+     * The student gets it; the other person gets a made-up name, is told, may pick another at once, and it's audited.
+     */
     @Test
-    void aStudentWhoseLoginIsAlreadySomeonesNameCanStillSignUp() throws Exception {
+    void aStudentTakesBackTheirLoginFromWhoeverChoseItAsTheirName() throws Exception {
         UUID early = student("early-" + letters(), "Early " + letters());
         String login = "late" + letters();
         send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + login + "\"}").andExpect(status().isOk());
+        jdbc.update("insert into identity.retired_handles (handle, user_id, until) values (?, ?, now() + interval '30 days')",
+            login + "x", early);                                         // their own earlier names keep their reservation
 
         UUID late = student(login, "Late " + letters());
-        org.assertj.core.api.Assertions.assertThat(late).isNotEqualTo(early);
-        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select handle from identity.users where id = ?", String.class, late))
-            .isNotEqualTo(login);
+        String handleOf = "select handle from identity.users where id = ?";
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(handleOf, String.class, late)).isEqualTo(login);
+        String now = jdbc.queryForObject(handleOf, String.class, early);
+        org.assertj.core.api.Assertions.assertThat(now).isNotEqualToIgnoringCase(login).startsWith("early.");
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from identity.retired_handles where lower(handle) = lower(?)", Integer.class, login)).isZero();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from audit.entries where action = 'CLUBROOM_NAME_RECLAIMED' and target_id = ? and actor_id = ?"
+                + " and details->>'name' = ?", Integer.class, early.toString(), late, login)).isEqualTo(1);
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and type = 'CLUBROOM_NAME_ASSIGNED'"
+                + " and title = ? and body = ?", Integer.class, early, "Your Clubroom name changed to @" + now,
+            "@" + login + " is a 42 student's login, so it went to them. Pick a new name for free.") == 1);
+        send(put("/api/me/clubroom-name"), early, false, "{\"handle\":\"" + "fresh" + letters() + "\"}")
+            .andExpect(status().isOk());                                 // no 30-day wait for a name they lost
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, UUID who, boolean admin, String json) throws Exception {
