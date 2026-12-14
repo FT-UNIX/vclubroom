@@ -26,7 +26,7 @@ export const MARKDOWN_CLASS = cn(
   "[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:text-xl [&_h2]:text-lg [&_h1,&_h2,&_h3]:font-semibold",
   "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3",
   "[&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground",
-  "[&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse",
+  "[&_table]:border-collapse",                         // its scroll region wraps it (PH-2, MarkdownRenderer)
   "[&_th,&_td]:border [&_th,&_td]:px-2 [&_th,&_td]:py-1 [&_th]:bg-muted [&_th]:text-left [&_th]:font-medium",
   "[&_li:has(>input)]:list-none [&_ul:has(>li>input)]:pl-0 [&_li>input]:mr-1.5 [&_del]:text-muted-foreground",
 );

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "@/shared/ui/button";
 import { ServiceStateLabel } from "@/features/platform";
 import { formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
@@ -11,7 +12,7 @@ import { OpsCard } from "./OpsCard";
 
 /**
  * /admin/health (E34-S06, E61-S14 SP-3): one table per service in the public page's order, one row per instance, with
- * the same state words and shapes; then the background jobs, emails and ticket tracker (E15-S04). Every 15 s unless
+ * the same state words and shapes; then the background jobs, emails and issue tracker (E15-S04). Every 15 s unless
  * paused. No graphs in v1.
  */
 export function HealthPage() {
@@ -19,7 +20,7 @@ export function HealthPage() {
   const { data, isPending, isError, refetch, isRefetching } = usePlatformHealth(paused);
   return (
     <>
-      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the ticket tracker." />
+      <PageHeader title="Health" description="Each service and the processes behind it, then background jobs, emails and the issue tracker." />
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>{data?.checkedAt ? <>Checked at <span className="font-mono text-xs tabular-nums">{formatTime(data.checkedAt)}</span>. {paused ? "Paused." : "Every 15 seconds."}</> : " "}</span>
@@ -28,6 +29,13 @@ export function HealthPage() {
             Pause refresh
           </label>
         </div>
+        {/* HE-2 (#1064): a refresh that fails after a first success says so, so a dead backend never looks healthy */}
+        {isError && data && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive-ink">
+            <span>Couldn't refresh. Showing what was checked at {formatTime(data.checkedAt)}.</span>
+            <Button variant="outline" size="sm" disabled={isRefetching} onClick={() => void refetch()}>{isRefetching ? "Trying again…" : "Try again"}</Button>
+          </div>
+        )}
         {isPending ? <Skeleton className="h-64" /> : isError && !data ? (
           <ErrorState what="the platform's health" onRetry={refetch} retrying={isRefetching} />
         ) : data && (
@@ -76,7 +84,8 @@ function ServiceTable({ service, now }: { service: HealthService; now: number })
         </dl>
       )}
       {instances.length > 0 && (
-        <div className="overflow-x-auto">
+        // PH-2 (#1360): a scroll region the keyboard can reach
+        <div tabIndex={0} role="region" aria-label={`${service.name} instances`} className="overflow-x-auto rounded outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
           <table className="w-full min-w-[44rem] table-fixed text-sm">
             {/* the same columns in every service's table, so they line up down the page */}
             <colgroup><col className="w-[23%]" /><col className="w-[14%]" /><col className="w-[22%]" /><col className="w-[9%]" /><col className="w-[21%]" /><col className="w-[11%]" /></colgroup>
@@ -113,12 +122,12 @@ function InstanceRow({ instance: i, now }: { instance: HealthInstance; now: numb
       </th>
       <td className="px-2 py-2"><ServiceStateLabel state={i.status} /></td>
       <td className="px-2 py-2">
-        <span className="font-mono text-xs">{[i.version, i.revision?.slice(0, 7)].filter(Boolean).join(" · ") || "—"}</span>
+        <span className="font-mono text-xs">{[i.version, i.revision?.slice(0, 7)].filter(Boolean).join(" · ") || "None"}</span>
         {i.previousVersion && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground">Previous version</span>}
       </td>
-      <td className="px-2 py-2 font-mono text-xs tabular-nums whitespace-nowrap">{i.startedAt ? upFor(now - Date.parse(i.startedAt)) : "—"}</td>
+      <td className="px-2 py-2 font-mono text-xs tabular-nums whitespace-nowrap">{i.startedAt ? upFor(now - Date.parse(i.startedAt)) : "None"}</td>
       <td className="px-2 py-2">
-        {used == null ? "—" : (
+        {used == null ? "None" : (
           <span className="flex items-center gap-2">
             <span className="font-mono text-xs tabular-nums whitespace-nowrap">{mb(used)}{limit ? ` / ${mb(limit)}` : ""}</span>
             {share != null && (
@@ -129,7 +138,7 @@ function InstanceRow({ instance: i, now }: { instance: HealthInstance; now: numb
           </span>
         )}
       </td>
-      <td className="px-4 py-2 text-right font-mono text-xs tabular-nums whitespace-nowrap">{beat == null ? "—" : `${beat} s ago`}</td>
+      <td className="px-4 py-2 text-right font-mono text-xs tabular-nums whitespace-nowrap">{beat == null ? "None" : `${beat} s ago`}</td>
     </tr>
   );
 }

@@ -5,6 +5,7 @@
 /
 /login
 /login/two-factor
+/sign-in-link
 /reset-password
 /oauth/consent
 /posts/:postId
@@ -29,8 +30,10 @@
 /admin/revivals
 /admin/reports
 /admin/people/:id
+/admin/settings
 /settings/profile
 /settings/notifications
 /rules
 /settings/security
 /settings/developer
+/settings/calendar

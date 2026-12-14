@@ -53,6 +53,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     List<User> findByIdIn(Collection<UUID> ids);
 
+    /** #1338: whether any account has this platform role (any status). */
+    boolean existsByPlatformRole(PlatformRole role);
+
     @Query("select u.id from User u where u.platformRole = :role and u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE")
     List<UUID> findIdsByRole(@Param("role") PlatformRole role);
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fortyTwoFailure } from "./fortyTwoErrors";
+import { fortyTwoLinkFailure } from "./fortyTwoErrors";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "@/shared/navigation";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { ApiError } from "@/shared/api/errors";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { logout } from "./logout";
+import { toastError } from "@/shared/ui/toastError";
 
 const MIN = 10;
 const KEY = ["sign-in-methods"] as const;
@@ -46,8 +47,8 @@ export function SignInMethodsCard() {
   useEffect(() => {                                                      // back from 42
     if (params.get("linked") === "forty-two") toast.success("42 is linked. You can log in with it from now on.");
     if (params.get("link-error") === "forty-two") {
-      // FD-1: the backend says why (?reason=, the same codes as Log in)
-      toast.error(fortyTwoFailure(params.get("reason") ?? "linked_elsewhere")!.line);
+      // FD-1: the backend says why (?reason=, the same codes as Log in); LF-1: no reason is the neutral line
+      toast.error(fortyTwoLinkFailure(params.get("reason")));
     }
     if (params.has("linked") || params.has("link-error")) {
       params.delete("linked");
@@ -73,7 +74,7 @@ export function SignInMethodsCard() {
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
-      else toast.error(error.message);
+      else toastError(error, "change how you log in");
     },
   });
 

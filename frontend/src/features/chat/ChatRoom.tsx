@@ -10,6 +10,7 @@ import { ChatThread } from "./ChatThread";
 import { sendChatTyping } from "./typing";
 import { useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
+import { useBlockedIds } from "@/features/profiles";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
 export interface ChatChannel {
@@ -17,9 +18,10 @@ export interface ChatChannel {
   canWrite?: boolean;
   canModerate?: boolean;
   currentEra?: number;
+  /** For screen readers' "5 new messages in the lounge channel." (#1223, CY-1). */
+  name?: string;
 }
 
-const describeMedia = (count: number) => (count === 1 ? "1 attachment" : `${count} attachments`);
 
 /**
  * A chat channel (08-frontend §9.3): history that grows upwards, live messages, and my own messages shown at once as
@@ -39,9 +41,6 @@ export function ChatRoom({ channel, readFrom }: {
   const send = useSendMessage(channelId);
   const remove = useDeleteMessage(channelId);
   const { data: me } = useMe();
-  // Screen readers hear other people's new messages (aria-live); my own are already on screen as I send them.
-  const sent = useRef(new Set<string>());
-  const [announcement, setAnnouncement] = useState("");
   // E24-S02: where I stopped reading, as it was when I came in: the "New" divider stays there until I leave.
   // Kept with its channel: moving to another chat channel keeps this component mounted (ChannelPage).
   const [stopped, setStopped] = useState<{ channelId?: string; at: number | null } | undefined>(undefined);
@@ -70,13 +69,11 @@ export function ChatRoom({ channel, readFrom }: {
       if (last !== undefined) markRead({ channelId, lastSeenMessageId: last });
     };
   }, [reading, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const typists = useTypists(me?.id);
+  const blocked = useBlockedIds();
+  const typists = useTypists(me?.id, blocked);                          // R9V-13: never across a block
   const typingSignal = useTypingSignal(useCallback(() => sendChatTyping(channelId), [channelId]));
   useChatLive(viewingHistory ? "" : channelId, (message) => {
     typists.stopped(message.author?.id);                     // their message ends their typing line
-    if (!sent.current.has(message.clientNonce ?? "") && !message.deleted) {
-      setAnnouncement(`${message.author?.displayName ?? "Someone"}: ${message.body || describeMedia(message.media?.length ?? 0)}`);
-    }
   }, typists.typing);
 
   const messages = [...(data?.pages ?? [])].reverse().flatMap((page) => page.items ?? []);
@@ -95,7 +92,7 @@ export function ChatRoom({ channel, readFrom }: {
     <ChatThread key={channelId} label="Chat" me={me ?? undefined} messages={messages} loading={isPending} resetKey={`${channelId}:${era}`} firstNewId={firstUnreadId}
                 onSeen={viewingHistory ? undefined : onSeen}
                 older={{ has: !!hasNextPage, loading: isFetchingNextPage, load: fetchNextPage }}
-                announce={announcement}
+                announceWhere={!viewingHistory && (channel.name ? `in the ${channel.name} channel` : "in this channel")}
                 header={viewingHistory && (
                   <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="flex items-center gap-2"><HistoryIcon className="size-4" aria-hidden="true" /> Era {era}: read-only history.</span>
@@ -107,7 +104,6 @@ export function ChatRoom({ channel, readFrom }: {
                   replies: true, attachments: true, onTyping: typingSignal.typed,
                   send: ({ body, mediaIds, replyTo }, clientNonce) => {
                     typingSignal.stop();
-                    sent.current.add(clientNonce);
                     // errors: the thread shows "Not sent" with Retry
                     return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
                   },

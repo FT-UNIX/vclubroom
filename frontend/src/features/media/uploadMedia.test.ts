@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
-import { uploadMedia, UploadTooLarge } from "./uploadMedia";
+import { isAborted, uploadMedia, UploadTooLarge } from "./uploadMedia";
 
 vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn() } }));
 
@@ -72,6 +72,24 @@ describe("uploadMedia", () => {
 
     const upload = uploadMedia(new File(["x"], "photo.jpg", { type: "image/jpeg" }), "CLUB_BANNER");
     await expect(upload).rejects.toBeInstanceOf(UploadTooLarge);
-    await expect(upload).rejects.toThrow("This file is too big to upload. Try a smaller one: images up to 10 MB.");
+    await expect(upload).rejects.toThrow("This file is too big to upload.");
+  });
+
+  it("stops the PUT when cancelled, and never completes the upload (UP-2)", async () => {
+    class HangingXhr extends FakeXhr {
+      onabort?: () => void;
+      aborted = false;
+      override send(body: unknown) { this.body = body; }                    // the bytes are still on their way
+      abort() { this.aborted = true; this.onabort?.(); }
+    }
+    vi.stubGlobal("XMLHttpRequest", HangingXhr);
+    vi.mocked(api.POST).mockResolvedValueOnce({ data: slot } as never);
+    const controller = new AbortController();
+    const upload = uploadMedia(new File(["x"], "clip.mp4", { type: "video/mp4" }), "POST_ATTACHMENT", undefined, controller.signal);
+    await vi.waitFor(() => expect(FakeXhr.last).toBeInstanceOf(HangingXhr));
+    controller.abort();
+    await expect(upload).rejects.toSatisfy(isAborted);
+    expect((FakeXhr.last as HangingXhr).aborted).toBe(true);
+    expect(api.POST).toHaveBeenCalledTimes(1);                              // no /complete
   });
 });

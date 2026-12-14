@@ -1,6 +1,8 @@
 import { RotateCwIcon } from "lucide-react";
 import { Button } from "./button";
 import { Duck } from "./Duck";
+import { useState } from "react";
+import { TellUsLink } from "./TellUsLink";
 
 /**
  * A load that failed (E57-S02): says so, with Retry, so an outage never looks like an empty list. `compact` for a
@@ -13,8 +15,11 @@ export function ErrorState({ what = "this", onRetry, retrying = false, compact =
   retrying?: boolean;
   compact?: boolean;
 }) {
+  // HR-6: once a Try again has failed too, trying more won't fix it: offer to tell us
+  const [tried, setTried] = useState(false);
+  const tellUs = tried && !retrying && <TellUsLink />;
   const retry = onRetry && (
-    <Button variant="outline" size="sm" disabled={retrying} onClick={() => void onRetry()}>
+    <Button variant="outline" size="sm" disabled={retrying} onClick={() => { setTried(true); void onRetry(); }}>
       <RotateCwIcon aria-hidden="true" className={retrying ? "animate-spin" : undefined} /> {retrying ? "Trying again…" : "Try again"}
     </Button>
   );
@@ -22,7 +27,7 @@ export function ErrorState({ what = "this", onRetry, retrying = false, compact =
     return (
       <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-3 text-sm">
         <span>Couldn't load {what}.</span>
-        {retry}
+        <span className="flex items-center gap-3">{tellUs}{retry}</span>
       </div>
     );
   }
@@ -32,6 +37,7 @@ export function ErrorState({ what = "this", onRetry, retrying = false, compact =
       <h2 className="text-lg font-semibold">Couldn't load {what}</h2>
       <p className="max-w-md text-sm text-muted-foreground">Check your connection, then try again. If it keeps happening, it's on our side.</p>
       {retry}
+      {tellUs}
     </div>
   );
 }

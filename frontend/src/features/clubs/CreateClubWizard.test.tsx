@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -45,6 +45,21 @@ describe("CreateClubWizard", () => {
     expect(await screen.findByText("Use at least 3 characters.")).toBeTruthy();
     expect(screen.getByText("Choose a category.")).toBeTruthy();
     expect(screen.getByText("Step 1 of 4")).toBeTruthy();
+    // OJ-1: the first field in error takes focus, and step 1 has no Back
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Name")));
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
+
+  it("moves focus to the new step's heading on Next and Back (OJ-1)", async () => {
+    renderWizard();
+    type("Name", "Chess Club");
+    await chooseOption("Category", "Games");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    const step2 = await screen.findByRole("heading", { level: 2, name: "Step 2 of 4, Description and tags" });
+    await waitFor(() => expect(document.activeElement).toBe(step2));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    const step1 = await screen.findByRole("heading", { level: 2, name: "Step 1 of 4, Basics" });
+    await waitFor(() => expect(document.activeElement).toBe(step1));
   });
 
   it("walks through the four steps and submits the request", async () => {
@@ -73,6 +88,7 @@ describe("CreateClubWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
 
     expect(await screen.findByText("Request sent")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Request sent" })));   // WZ-1
     expect(screen.getByRole("link", { name: "See your request" }).getAttribute("href")).toBe("/c/chess-club");
     expect(api.POST).toHaveBeenCalledWith("/api/clubs", { body: {
       name: "Chess Club", tagline: undefined, description: "**Blitz** on Fridays", category: "Games",

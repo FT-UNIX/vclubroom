@@ -17,10 +17,10 @@ type PublicInvite = {
   club?: { name?: string; pictureUrl?: string | null; tagline?: string | null; memberCount?: number | null } | null;
 };
 
-async function publicInvite(token: string): Promise<PublicInvite | undefined> {
+async function publicInvite(token: string, visitor: Record<string, string>): Promise<PublicInvite | undefined> {
   try {
     const response = await fetch(`${ORIGIN}/api/public/invites/${encodeURIComponent(token)}`,
-      { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });   // a token: never kept, never shared
+      { cache: "no-store", headers: visitor, signal: AbortSignal.timeout(TIMEOUT_MS) });   // a token: never kept, never shared
     return response.ok ? (await response.json()) as PublicInvite : undefined;
   } catch {
     return undefined;
@@ -36,8 +36,9 @@ function card(title: string, description: string, image?: string | null): Metada
   };
 }
 
-export async function inviteMetadata(token: string): Promise<Metadata> {
-  const invite = await publicInvite(token);
+/** `visitor`: the visiting person's address headers (server/visitor.ts), for the API's per-address limit (#1467). */
+export async function inviteMetadata(token: string, visitor: Record<string, string> = {}): Promise<Metadata> {
+  const invite = await publicInvite(token, visitor);
   const name = invite?.club?.name;
   if (!name) return card(SITE_NAME, NEUTRAL_DESCRIPTION);
   const title = `${name} on ${SITE_NAME}`;

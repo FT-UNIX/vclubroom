@@ -12,6 +12,9 @@ public record TrackerChanges(List<Issue> issues, List<Comment> comments, List<Li
 
     public record Issue(int number, TicketStatus status, List<LinkedWork> links) { }
 
-    /** byTracker: written by the app's own account (the reporters' replies it passes on), never an answer. */
-    public record Comment(long id, int issue, boolean byTracker, String body) { }
+    /**
+     * byTracker: written by the app's own account (the reporters' replies it passes on), never an answer. author: the
+     * commenter's login (#1428: only the support team's /reply reaches the reporter), null when the tracker didn't say.
+     */
+    public record Comment(long id, int issue, boolean byTracker, String author, String body) { }
 }
