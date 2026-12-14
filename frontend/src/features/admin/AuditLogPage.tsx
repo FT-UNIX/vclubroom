@@ -37,9 +37,16 @@ const WORDS: Record<string, string> = {
   ROOM_MESSAGE_REMOVED: "Community chat message removed",
   TEMPORARY_PASSWORD_REMOVED: "Temporary password removed",
   RULES_UPDATED: "Community rules published",
+  // AC-12 (#1251)
+  ADMIN_GRANTED: "Made an admin",
+  ADMIN_REMOVED: "Admin rights removed",
+  ACCOUNT_DISABLED: "Account disabled",
+  ACCOUNT_ENABLED: "Account enabled",
 };
 
-function describe(action?: string) {
+function describe(action?: string, details?: Record<string, unknown>) {
+  // AC-12: disabling an admin removes their rights too (U-242), and the entry says both
+  if (action === "ADMIN_REMOVED" && String(details?.withDisable) === "true") return "Admin rights removed, account disabled";
   if (action && WORDS[action]) return WORDS[action];
   const text = (action ?? "").toLowerCase().replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -126,7 +133,7 @@ export function AuditLogPage() {
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span>
                       <span className="font-medium">{names?.get(entry.actorId ?? "") ?? "An admin"}</span>
-                      {" · "}{describe(entry.action)}{" · "}
+                      {" · "}{describe(entry.action, entry.details as Record<string, unknown> | undefined)}{" · "}
                       {link ? <Link to={link} className="text-link underline underline-offset-4">{target}</Link> : <span>{target}</span>}
                     </span>
                     <time dateTime={entry.at} className="text-xs text-muted-foreground">{entry.at ? formatDateTime(entry.at) : ""}</time>

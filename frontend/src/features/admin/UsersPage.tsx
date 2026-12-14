@@ -70,21 +70,25 @@ export function UsersPage() {
   const [confirm, setConfirm] = useState<Confirm>(null);
 
   function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
-    const name = user.displayName ?? user.login;
+    const name = isolate(user.displayName ?? user.login ?? "");
+    const first = isolate((user.displayName ?? user.login ?? "They").split(" ")[0]);
     const done = change.status === "DISABLED" ? `${name}'s account is disabled.` : change.status === "ACTIVE" ? `${name} can log in again.`
       : change.platformRole === "ADMIN" ? `${name} is an admin.` : `${name} is no longer an admin.`;
+    // AD-1..3 (#1251, AF-10; U-242 A, U-243 A): what each change does, and that other admins hear of the admin ones
     const [title, description] = change.status === "DISABLED"
-      // R9A-6 (until U-243): what Enable doesn't bring back
-      ? [`Disable ${name}'s account?`, "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and "
-        + "the apps they allowed stop working, and won't come back if you enable them again. Their clubs and posts stay."]
+      ? [`Disable ${name}'s account?`, user.role === "ADMIN"
+        ? "They're logged out everywhere, and their admin rights are removed too. If you enable the account again, they come back "
+          + "as a member, and their personal tokens and the apps they allowed work again with a member's access. Their clubs and posts stay."
+        : "They're logged out everywhere and can't log in until an admin enables the account. Their personal tokens and the apps "
+          + "they allowed are paused, and work again if you enable the account. Their clubs and posts stay."]
       : change.status === "ACTIVE"
-        // R9A-5: Enable is no longer one silent click, least of all for an admin
-        ? [`Enable ${name}'s account?`, user.role === "ADMIN"
-          ? `${name} is an admin, so they get admin rights back as soon as they log in. Remove admin first if they shouldn't.`
-          : `${name} can log in again.`]
+        // R9A-5: never one silent click; disabling took any admin rights away, so they come back as a member
+        ? [`Enable ${name}'s account?`, "They can log in again, as a member."
+          + (user.disabledAsAdmin ? " Their admin rights don't come back. Make them an admin again if they should be one." : "")]
         : change.platformRole === "ADMIN"
-          ? [`Make ${name} an admin?`, "They're logged out everywhere, and have admin rights when they log in again."]
-          : [`Remove ${name}'s admin rights?`, "They're logged out everywhere, and log in again as a regular user."];
+          ? [`Make ${name} an admin?`, "Admins can see and change everything in Admin. Everything they do is logged with their name. "
+            + `${first} will be logged out everywhere and asked to turn on two-factor login.`]
+          : [`Remove ${name}'s admin rights?`, "They're logged out everywhere. They'll still be a member of Clubroom. Other admins are told."];
     // U-21, #1251: all four ask why; the reason goes in the audit log
     const tone = change.status === "DISABLED" || change.platformRole === "USER" ? "danger" : "default";
     const busy = change.status === "ACTIVE" ? "Enabling…" : undefined;
@@ -146,9 +150,10 @@ export function UsersPage() {
                   {self && <p className="text-xs text-muted-foreground">Another admin changes your own role or status.</p>}
                   {!self && !user.mergedIntoHandle && (
                     <div className="flex flex-wrap gap-1">
-                      {user.role === "ADMIN"
+                      {/* AF-10: a disabled account has no admin role to give or take, only Enable */}
+                      {!disabled && (user.role === "ADMIN"
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin</Button>
-                        : <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin</Button>}
+                        : <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "ADMIN" }, "Make admin")}>Make admin</Button>)}
                       {disabled
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { status: "ACTIVE" }, "Enable account")}>Enable</Button>
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { status: "DISABLED" }, "Disable account")}>Disable</Button>}
