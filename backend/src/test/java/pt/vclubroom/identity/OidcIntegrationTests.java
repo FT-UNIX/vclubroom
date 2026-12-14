@@ -508,6 +508,10 @@ class OidcIntegrationTests {
             .andExpect(status().isForbidden());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/apps/{id}", app.app().id())
                 .with(user(admin, true)).with(pt.vclubroom.TestRequests.xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content("{\"trusted\":true}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));      // #496
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/apps/{id}", app.app().id())
+                .with(user(admin, true)).with(pt.vclubroom.TestRequests.xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"trusted\":true,\"reason\":\"The club platform we use\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.trusted").value(true));
         mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "openid").with(user(ada.id(), false)))
             .andExpect(jsonPath("$.verified").value(true));

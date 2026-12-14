@@ -1,5 +1,5 @@
 import { CrownIcon, LockIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, useId, useEffect } from "react";
 import { useOutletContext } from "@/shared/navigation";
 import { toast } from "sonner";
 import { Badge } from "@/shared/ui/badge";
@@ -18,7 +18,7 @@ import {
 } from "./api";
 import { can } from "./can";
 import { Checkbox } from "@/shared/ui/checkbox";
-import { toastError } from "@/shared/ui/toastError";
+import { failureLine } from "@/shared/api/errors";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { isolate } from "@/shared/lib/bidi";
 
@@ -52,6 +52,8 @@ export function RolesEditor() {
   if (!roles) return <FullPageSpinner />;
   const labels = new Map(catalogue.map((p) => [p.code, p.label]));
   const held = new Set(membership.permissions ?? []);
+  // CS-U2 (U-299 A): a role with every power I have is at my level, so only an owner changes it (ROLE_NOT_BELOW_YOU)
+  const atMyLevel = (role: ClubRole) => !membership.owner && !role.owner && [...held].every((p) => (role.permissions ?? []).includes(p));
 
   return (
     <div className="space-y-4">
@@ -71,7 +73,9 @@ export function RolesEditor() {
                     {role.memberCount} {role.memberCount === 1 ? "member" : "members"}
                   </span>
                 </CardTitle>
-                {!role.owner && (
+                {atMyLevel(role) ? (
+                  <p className="text-sm text-muted-foreground">{role.name} has every power you have, so only an owner can change it.</p>
+                ) : !role.owner && (
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setEditing(role)}>
                       {role.system ? "Edit permissions" : "Edit"}
@@ -120,14 +124,24 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
     setPermissions(next);
   }
 
+  // CS-U2, CS-U3: a refusal ("Event lead would have every power you have, so only an owner can do that.", or a holder
+  // who would equal me) is said under the list on Save (PT-30), with focus, never as a toast behind the dialog
+  const [failed, setFailed] = useState<string | null>(null);
+  const failedId = useId();
+  // the line takes focus once it's on screen, after the dialog's own focus handling
+  useEffect(() => { if (failed) document.getElementById(failedId)?.focus(); }, [failed, failedId]);
+
   function onSave() {
+    setFailed(null);
     const body = system ? { permissions: [...permissions] } : { name: name.trim(), color, permissions: [...permissions] };
     save.mutate({ roleId: role?.id, body }, {
       onSuccess: (saved) => {
         toast.success(role ? `${isolate(saved.name)} saved.` : `${isolate(saved.name)} created.`);
         onClose();
       },
-      onError: (error) => toastError(error, "save the role"),
+      onError: (error) => {
+        setFailed(failureLine(error, "save the role") || "Couldn't save the role. Try again.");
+      },
     });
   }
 
@@ -171,9 +185,10 @@ function RoleDialog({ clubId, role, catalogue, held, onClose }: {
             );
           })}
         </fieldset>
+        {failed && <p id={failedId} tabIndex={-1} role="alert" className="text-sm text-destructive-ink">{failed}</p>}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={(!system && !name.trim()) || save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
+          <Button disabled={!system && !name.trim()} busy={save.isPending} onClick={onSave}>{role ? "Save" : "Create role"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
