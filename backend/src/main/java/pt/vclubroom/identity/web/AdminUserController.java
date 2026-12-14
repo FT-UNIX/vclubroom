@@ -150,8 +150,9 @@ class AdminUserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
     void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                      @RequestBody(required = false) ReasonRequest body,
                       @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
-        String why = pt.vclubroom.shared.error.AuditReasons.require(reason);                  // U-21, F384-7
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reasonOf(body, reason));   // U-21, F384-7
         tokens.revokeAll(userId);
         audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }
@@ -161,9 +162,21 @@ class AdminUserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
     void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                        @RequestBody(required = false) ReasonRequest body,
                         @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
-        String why = pt.vclubroom.shared.error.AuditReasons.require(reason);                  // U-21, F384-7
+        String why = pt.vclubroom.shared.error.AuditReasons.require(reasonOf(body, reason));   // U-21, F384-7
         twoFactor.resetByAdmin(me.actor(), userId);
         audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
+    }
+
+    /** #496 (R9A-7): a reason goes in the body, never the URL (access logs keep URLs). */
+    record ReasonRequest(String reason) { }
+
+    /**
+     * The body's reason; the ?reason= query only while the app still sends it that way, for one release, so the two
+     * can merge in either order. Drop the query once the app sends the body.
+     */
+    private static String reasonOf(ReasonRequest body, String query) {
+        return body != null && body.reason() != null && !body.reason().isBlank() ? body.reason() : query;
     }
 }

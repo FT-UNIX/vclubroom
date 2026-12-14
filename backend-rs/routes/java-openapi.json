@@ -307,6 +307,9 @@
       },
       "AssignOwnerRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "userId" : {
             "format" : "uuid",
             "type" : "string"
@@ -4056,6 +4059,14 @@
         },
         "type" : "object"
       },
+      "RemoveOwnerRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "RemovePictureRequest" : {
         "properties" : {
           "reason" : {
@@ -5051,6 +5062,9 @@
       },
       "TrustRequest" : {
         "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
           "trusted" : {
             "type" : "boolean"
           }
@@ -5930,6 +5944,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RemoveOwnerRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6725,6 +6748,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
@@ -6752,6 +6784,15 @@
             "type" : "string"
           }
         } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "204" : {
             "description" : "No Content"
