@@ -6,10 +6,11 @@ import { toast } from "sonner";
 import { api } from "@/shared/api/client";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { Field, FieldLabel } from "@/shared/ui/field";
 import { confirmed } from "@/shared/lib/confirmIdentity";
 import { toastError } from "@/shared/ui/toastError";
 import { ConfirmResumeNote } from "./confirmResume";
-import { useNewPassword } from "./newPassword";
+import { MIN_PASSWORD, useNewPassword } from "./newPassword";
 import { aboutThePassword, PasswordLine } from "./PasswordPaused";
 
 const KEY = ["sign-in-methods"] as const;
@@ -146,10 +147,18 @@ export function SignInMethodsCard() {
         <form className="max-w-sm space-y-2" onSubmit={(e) => { e.preventDefault(); if (pw.check()) run.mutate({ action: "set" }); }}>
           <p className="text-sm font-medium">Set a password</p>
           <p className="text-xs text-muted-foreground">Then you can also log in with your Clubroom name and this password.</p>
-          <Input {...pw.nextInput} placeholder="New password" aria-label="New password" />
-          {pw.nextError}
-          <Input {...pw.againInput} placeholder="New password again" aria-label="New password again" />
-          {pw.againError}
+          {/* UXM-118: the same fields as Change password, with visible names and the length rule */}
+          <Field>
+            <FieldLabel htmlFor="new-sign-in-password">New password</FieldLabel>
+            <Input {...pw.nextInput} aria-describedby={[pw.nextInput["aria-describedby"], "new-sign-in-password-hint"].filter(Boolean).join(" ")} />
+            <p id="new-sign-in-password-hint" className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>
+            {pw.nextError}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="new-sign-in-password-again">New password, again</FieldLabel>
+            <Input {...pw.againInput} />
+            {pw.againError}
+          </Field>
           <Button type="submit" size="sm" busy={run.isPending}>Set password</Button>
         </form>
       )}
