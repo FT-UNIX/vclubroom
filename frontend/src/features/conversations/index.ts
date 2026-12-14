@@ -6,3 +6,4 @@ export { MessagesNavLink } from "./MessagesNavLink";
 
 export { MessagingSettingsForm } from "./MessagingSettingsForm";
 export { TypingSettingForm } from "./TypingSettingForm";
+export { GroupInviteActions } from "./GroupInvites";

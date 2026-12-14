@@ -8,7 +8,7 @@ import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
-import { CharacterCount, counterShown, overLimitError } from "@/shared/ui/CharacterCount";
+import { CharacterCount, counterShown, overLimitError, textLength } from "@/shared/ui/CharacterCount";
 import { AUDIT_REASON, ConfirmDialog, REASON_MISSING } from "@/shared/ui/ConfirmDialog";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -215,7 +215,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
 
   function onCreate() {
     if (admin) {
-      const problem = !reason.trim() ? REASON_MISSING : overLimitError(reason.trim().length, REASON_LIMIT);
+      const problem = !reason.trim() ? REASON_MISSING : overLimitError(textLength(reason.trim()), REASON_LIMIT);
       if (problem) {
         setReasonError(problem);
         document.getElementById("new-admin-reason")?.focus();
@@ -242,7 +242,7 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="new-username">Clubroom name</FieldLabel>
-          <Input id="new-username" maxLength={30} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
+          <Input id="new-username" maxLength={30} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} placeholder="jose.silva" />
         </Field>
         <Field>
           <FieldLabel htmlFor="new-display-name">Name</FieldLabel>
@@ -272,11 +272,11 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
             <FieldLabel htmlFor="new-admin-reason">{AUDIT_REASON.label} (required)</FieldLabel>
             <Textarea id="new-admin-reason" rows={2} placeholder={AUDIT_REASON.placeholder} value={reason} aria-required
                       aria-invalid={!!reasonError || undefined}
-                      aria-describedby={[reasonError && "new-admin-reason-error", "new-admin-reason-hint", counterShown(reason.trim().length, REASON_LIMIT) && "new-admin-reason-count"].filter(Boolean).join(" ")}
+                      aria-describedby={[reasonError && "new-admin-reason-error", "new-admin-reason-hint", counterShown(textLength(reason.trim()), REASON_LIMIT) && "new-admin-reason-count"].filter(Boolean).join(" ")}
                       onChange={(e) => { setReason(e.target.value); setReasonError(null); }} />
             {reasonError && <p id="new-admin-reason-error" className="text-xs font-medium text-destructive-ink">{reasonError}</p>}
             <p id="new-admin-reason-hint" className="text-xs text-muted-foreground">{AUDIT_REASON.hint}</p>
-            <CharacterCount id="new-admin-reason-count" length={reason.trim().length} limit={REASON_LIMIT} />
+            <CharacterCount id="new-admin-reason-count" length={textLength(reason.trim())} limit={REASON_LIMIT} />
           </Field>
         )}
         <DialogFooter>
@@ -360,7 +360,7 @@ function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: ()
         </DialogHeader>
         <Field>
           <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>
-          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
+          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

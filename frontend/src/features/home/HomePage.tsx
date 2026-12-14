@@ -8,6 +8,7 @@ import { placeOf, useCampusCalendar, useNextEvents } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { useMyClubRequests } from "@/features/clubs";
 import { ForYou } from "@/features/feed";
+import { HomeCards } from "./HomeCards";
 import { TodayStrip } from "@/features/goals";
 import { useForumUnread } from "@/features/forum";
 import { formatTime } from "@/shared/lib/dates";
@@ -52,6 +53,8 @@ export function HomePage() {
           Hey{firstName ? `, ${firstName}` : ""}
           <span aria-hidden="true" className="ml-1 inline-block h-[0.8em] w-[0.4em] translate-y-[0.06em] bg-duck motion-safe:animate-[ns-blink_1.1s_steps(1)_infinite]" />
         </h1>
+        {/* LY-8 (#1208): at most two cards, in one fixed order */}
+        <HomeCards />
         <TodayStrip />
         {live.map((event) => (
           <section key={event.id} aria-label="Happening now"
@@ -173,7 +176,7 @@ function NextUp({ events, pending, failed, onRetry }: { events: CalendarItem[]; 
               <li key={event.id}>
                 <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">
                   <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
-                    <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
+                    <span className="font-mono text-xs leading-3 lowercase">{weekday.format(start)}</span>
                     <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
                   </span>
                   <span className="min-w-0">

@@ -1849,6 +1849,29 @@
         },
         "type" : "object"
       },
+      "DirectMessageReplyPreview" : {
+        "properties" : {
+          "author" : {
+            "$ref" : "#/components/schemas/UserSummary",
+            "type" : [ "object", "null" ]
+          },
+          "beforeYouJoined" : {
+            "type" : "boolean"
+          },
+          "body" : {
+            "type" : [ "string", "null" ]
+          },
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "author", "beforeYouJoined", "body", "deleted", "id" ],
+        "type" : "object"
+      },
       "DirectMessageRequest" : {
         "properties" : {
           "body" : {
@@ -1932,7 +1955,7 @@
             "type" : "object"
           },
           "replyTo" : {
-            "$ref" : "#/components/schemas/ReplyPreview"
+            "$ref" : "#/components/schemas/DirectMessageReplyPreview"
           },
           "system" : {
             "type" : "boolean"
@@ -2887,6 +2910,15 @@
         },
         "type" : "object"
       },
+      "LoggedOut" : {
+        "properties" : {
+          "loggedOut" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "LoginRequest" : {
         "properties" : {
           "password" : {
@@ -3139,6 +3171,31 @@
             "type" : "array"
           }
         },
+        "required" : [ "count", "key", "names" ],
+        "type" : "object"
+      },
+      "MergePreview" : {
+        "properties" : {
+          "blockers" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "keep" : {
+            "$ref" : "#/components/schemas/MergeSide"
+          },
+          "mergeIn" : {
+            "$ref" : "#/components/schemas/MergeSide"
+          },
+          "moves" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MergeCount"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "blockers", "keep", "mergeIn", "moves" ],
         "type" : "object"
       },
       "MergeRequest" : {
@@ -3165,6 +3222,52 @@
             "type" : "array"
           }
         },
+        "type" : "object"
+      },
+      "MergeSide" : {
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "fortyTwoLogin" : {
+            "type" : [ "string", "null" ]
+          },
+          "handle" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "owns" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MergeCount"
+            },
+            "type" : "array"
+          },
+          "password" : {
+            "type" : "boolean"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "twoFactor" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "displayName", "handle", "id", "login", "owns", "password", "role", "status", "twoFactor" ],
         "type" : "object"
       },
       "MessageView" : {
@@ -3673,6 +3776,9 @@
           "currentPassword" : {
             "type" : "string"
           },
+          "logOutOtherDevices" : {
+            "type" : "boolean"
+          },
           "newPassword" : {
             "type" : "string"
           }
@@ -3878,6 +3984,11 @@
       },
       "PresenceView" : {
         "properties" : {
+          "busyUntil" : {
+            "description" : "#1190 (FC-10): when Busy ends, for BUSY only; null if it lasts until turned off",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "emoji" : {
             "type" : "string"
           },
@@ -3894,29 +4005,6 @@
           "userId" : {
             "format" : "uuid",
             "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
-      "Preview" : {
-        "properties" : {
-          "blockers" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "keep" : {
-            "$ref" : "#/components/schemas/Side"
-          },
-          "mergeIn" : {
-            "$ref" : "#/components/schemas/Side"
-          },
-          "moves" : {
-            "items" : {
-              "$ref" : "#/components/schemas/MergeCount"
-            },
-            "type" : "array"
           }
         },
         "type" : "object"
@@ -4636,54 +4724,30 @@
         },
         "type" : "object"
       },
-      "ShowRequest" : {
+      "SessionView" : {
         "properties" : {
-          "show" : {
+          "current" : {
             "type" : "boolean"
+          },
+          "device" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "lastActiveAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string"
           }
         },
         "type" : "object"
       },
-      "Side" : {
+      "ShowRequest" : {
         "properties" : {
-          "avatarUrl" : {
-            "type" : "string"
-          },
-          "displayName" : {
-            "type" : "string"
-          },
-          "email" : {
-            "type" : "string"
-          },
-          "fortyTwoLogin" : {
-            "type" : "string"
-          },
-          "handle" : {
-            "type" : "string"
-          },
-          "id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "login" : {
-            "type" : "string"
-          },
-          "owns" : {
-            "items" : {
-              "$ref" : "#/components/schemas/MergeCount"
-            },
-            "type" : "array"
-          },
-          "password" : {
-            "type" : "boolean"
-          },
-          "role" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "string"
-          },
-          "twoFactor" : {
+          "show" : {
             "type" : "boolean"
           }
         },
@@ -5860,7 +5924,7 @@
     },
     "/api/admin/clubs" : {
       "get" : {
-        "operationId" : "list_10",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -6690,7 +6754,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/Preview"
+                  "$ref" : "#/components/schemas/MergePreview"
                 }
               }
             },
@@ -6994,7 +7058,7 @@
     "/api/campus-groups" : {
       "get" : {
         "description" : "Token scope: `clubs:read`.",
-        "operationId" : "list_9",
+        "operationId" : "list_10",
         "responses" : {
           "200" : {
             "content" : {
@@ -8515,7 +8579,7 @@
     "/api/clubs/{clubId}/join-requests" : {
       "get" : {
         "description" : "Token scope: `clubs:read`.",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "clubId",
@@ -8690,7 +8754,7 @@
     "/api/clubs/{clubId}/members" : {
       "get" : {
         "description" : "Token scope: `clubs:read`.",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "clubId",
@@ -11834,7 +11898,7 @@
     },
     "/api/me/authorized-apps" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "responses" : {
           "200" : {
             "content" : {
@@ -12126,6 +12190,27 @@
           }
         },
         "tags" : [ "clubroom-name-controller" ]
+      }
+    },
+    "/api/me/confirm-identity" : {
+      "post" : {
+        "operationId" : "confirm",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Proof"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
       }
     },
     "/api/me/feed" : {
@@ -12878,6 +12963,64 @@
           "bearer" : [ "profile:write" ]
         } ],
         "tags" : [ "me-controller" ]
+      }
+    },
+    "/api/me/sessions" : {
+      "get" : {
+        "operationId" : "list_6",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SessionView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
+      }
+    },
+    "/api/me/sessions/log-out-others" : {
+      "post" : {
+        "operationId" : "logOutOthers",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoggedOut"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
+      }
+    },
+    "/api/me/sessions/{id}" : {
+      "delete" : {
+        "operationId" : "end",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "identity-confirmation-controller" ]
       }
     },
     "/api/me/sign-in-methods" : {

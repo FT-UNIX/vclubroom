@@ -13,6 +13,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Conversation, type DirectMessage, useConversations } from "./api";
+import { GroupInvites } from "./GroupInvites";
 import { ConversationAvatar } from "./ConversationAvatar";
 import { conversationName, othersIn } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
@@ -94,6 +95,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
           <NewMessageButton />
         </div>
       </div>
+      <GroupInvites />
       {conversations.length >= SEARCH_FROM && (
         <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-sm text-muted-foreground focus-within:border-ring focus-within:outline-2 focus-within:outline-solid focus-within:outline-ring">
           <SearchIcon aria-hidden="true" className="size-4" />
@@ -118,7 +120,7 @@ function ConversationList({ selectedId }: { selectedId?: string }) {
         ) : (
           <>
           {/* PM-2: each block has its own label; this one starts the list */}
-          <h2 id="chats-label" className="px-4 pt-1 pb-1.5 font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">Chats</h2>
+          <h2 id="chats-label" className="px-4 pt-1 pb-1.5 font-mono text-xs tracking-[0.06em] text-muted-foreground uppercase">Chats</h2>
           <ul aria-labelledby="chats-label" className="px-1.5">
             {shown.map((c) => {
               const name = conversationName(c, me?.id);

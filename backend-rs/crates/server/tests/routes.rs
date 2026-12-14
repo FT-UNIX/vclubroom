@@ -124,6 +124,7 @@ async fn a_session_reaches_the_caller_probe() {
     let a = send(via_nginx("GET", "/api/v2-probe/caller", &session(true)).body(Body::empty()).unwrap()).await;
     assert_eq!(a.status, StatusCode::OK);
     assert_eq!(a.body, serde_json::json!({ "kind": "session", "userId": USER, "admin": true }));
+    assert_eq!(a.headers["cache-control"], "no-store", "#1188: a personal answer stays out of caches");
 }
 
 #[tokio::test]
@@ -278,6 +279,7 @@ async fn every_api_route_declares_its_access() {
     let (events_read, events_write) = (Access::Scope(Scope::EventsRead), Access::Scope(Scope::EventsWrite));
     let media_write = Access::Scope(Scope::MediaWrite);
     let (forum_read, forum_write) = (Access::Scope(Scope::ForumRead), Access::Scope(Scope::ForumWrite));
+    let (chat_read, chat_write) = (Access::Scope(Scope::ChatRead), Access::Scope(Scope::ChatWrite));
     assert_eq!(
         listed,
         [
@@ -395,6 +397,37 @@ async fn every_api_route_declares_its_access() {
             ("DELETE", "/api/posts/{postId}/reactions/{code}", forum_write),
             ("PUT", "/api/comments/{commentId}/reactions/{code}", forum_write),
             ("DELETE", "/api/comments/{commentId}/reactions/{code}", forum_write),
+            ("GET", "/api/conversations", session), // messages (E61-S09a): session only, as Java
+            ("POST", "/api/conversations", session),
+            ("GET", "/api/conversations/invites", session),
+            ("POST", "/api/conversations/invites/{inviteId}/join", session),
+            ("POST", "/api/conversations/invites/{inviteId}/decline", session),
+            ("GET", "/api/conversations/{conversationId}", session),
+            ("PATCH", "/api/conversations/{conversationId}", session),
+            ("PUT", "/api/conversations/{conversationId}/picture", session),
+            ("PUT", "/api/conversations/{conversationId}/description", session),
+            ("POST", "/api/conversations/{conversationId}/participants", session),
+            ("DELETE", "/api/conversations/{conversationId}/participants/{userId}", session),
+            ("GET", "/api/conversations/{conversationId}/messages", session),
+            ("POST", "/api/conversations/{conversationId}/messages", session),
+            ("POST", "/api/conversations/{conversationId}/typing", session),
+            ("PUT", "/api/conversations/{conversationId}/read", session),
+            ("PATCH", "/api/conversation-messages/{messageId}", session),
+            ("DELETE", "/api/conversation-messages/{messageId}", session),
+            ("PUT", "/api/conversation-messages/{messageId}/reactions/{emoji}", session),
+            ("DELETE", "/api/conversation-messages/{messageId}/reactions/{emoji}", session),
+            ("GET", "/api/me/messaging", session),
+            ("PUT", "/api/me/messaging", session),
+            ("GET", "/api/users/{userId}/can-message", session),
+            ("GET", "/api/channels/{channelId}/messages", chat_read), // club chat (E61-S09b)
+            ("POST", "/api/channels/{channelId}/messages", chat_write),
+            ("PUT", "/api/channels/{channelId}/messages/read", chat_write),
+            ("POST", "/api/channels/{channelId}/typing", session),
+            ("GET", "/api/clubs/{clubId}/chat-unread", chat_read),
+            ("PATCH", "/api/messages/{messageId}", chat_write),
+            ("DELETE", "/api/messages/{messageId}", chat_write),
+            ("PUT", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
+            ("DELETE", "/api/messages/{messageId}/reactions/{emoji}", chat_write),
         ]
     );
 }

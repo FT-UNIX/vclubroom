@@ -93,6 +93,17 @@ public enum NotificationType {
     /** #1363: about Clubroom itself, for its admins (the FORTY_TWO_APP_ family, #1361's expiry notices too). */
     public boolean admin() { return name().startsWith("FORTY_TWO_APP_"); }
 
+    /**
+     * Whether Busy holds it back (focus-and-catch-up FC-3, #1178's R4D-14), as the Rust dispatcher decides: through are
+     * security notices and the locked types, what answers your own request (a join request decided, a club you asked
+     * for rejected), a Help &amp; feedback reply and the confirmation of a request just sent.
+     */
+    public boolean heldByBusy() {
+        boolean answersYou = this == JOIN_REQUEST_DECIDED || this == CLUB_REJECTED || this == SUPPORT_TICKET_REPLIED
+            || this == SUPPORT_TICKET_RECEIVED;
+        return !answersYou && !security() && !locked();
+    }
+
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }
 

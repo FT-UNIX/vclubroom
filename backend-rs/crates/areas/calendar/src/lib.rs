@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use clubs::Actor;
 use domain::problem::Problem;
 use platform::AppState;
-use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, Scope, bad_parameter};
+use platform::http::{ApiProblem, ApiRoutes, Body, Me, Params, PathParam, RecentProof, Scope, bad_parameter};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -309,10 +309,28 @@ async fn my_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::Cale
     Ok(Json(http::CalendarFeed { url: None, created_at }))
 }
 
-/// Makes or replaces my feed: the old URL stops working.
-async fn new_feed(State(state): State<AppState>, Me(me): Me) -> Answer<http::CalendarFeed> {
+/// Makes or replaces my feed: the old URL stops working. The only time its link is shown, so it asks for a recent
+/// sign-in or confirmation first, and tells its person (#1188, SD-2): the link is a key to their calendar.
+async fn new_feed(State(state): State<AppState>, Me(me): Me, _fresh: RecentProof) -> Answer<http::CalendarFeed> {
     let now = OffsetDateTime::now_utc();
-    let token = feeds::rotate(&state.pool, me.0, now).await?;
+    let mut tx = state.pool.begin().await?;
+    let token = feeds::rotate(&mut *tx, me.0, now).await?;
+    let has_password: bool = sqlx::query_scalar("SELECT password_hash IS NOT NULL FROM identity.users WHERE id = $1")
+        .bind(me.0)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or(false);
+    let draft = notify::Draft {
+        kind: notify::Type::SignInMethodChanged,
+        title: "A new calendar feed link was made".to_owned(),
+        body: Some(feed_reset_notice(now, has_password)),
+        link: Some("/settings/calendar".to_owned()),
+        data: serde_json::json!({ "change": "CALENDAR_FEED_RESET" }),
+        dedup_key: format!("CALENDAR_FEED_RESET:{}:{}", me.0, now.unix_timestamp_nanos() / 1000),
+    };
+    let request = notify::Request { draft, recipients: vec![me.0], actor_id: None, through_busy: false };
+    notify::dispatch::request(&mut tx, &request).await?;
+    tx.commit().await?;
     let created_at = feeds::created_at(&state.pool, me.0).await?;
     let url = format!("{}/ical/feeds/{token}.ics", state.public_url);
     Ok(Json(http::CalendarFeed { url: Some(url), created_at }))
@@ -350,4 +368,36 @@ async fn feed(State(state): State<AppState>, PathParam(file): PathParam<String>)
         body,
     )
         .into_response())
+}
+
+/// Q396-4/5 (#1188), the same words as Java's security notices: when it happened in Lisbon's time, then what to do if
+/// it wasn't them, ending with the password they actually have.
+fn feed_reset_notice(at: OffsetDateTime, has_password: bool) -> String {
+    let when = jiff::Timestamp::from_second(at.unix_timestamp())
+        .ok()
+        .and_then(|t| jiff::tz::TimeZone::get("Europe/Lisbon").ok().map(|z| t.to_zoned(z)))
+        .map_or_else(String::new, |z| z.strftime("%-d %b at %H:%M").to_string());
+    let password = if has_password { "your password." } else { "your 42 password on the intra." };
+    format!(
+        "This happened on {when} (Lisbon time). If this was you, nothing to do. If it wasn't you, reset your calendar \
+         link in Settings › Calendar, then log out other devices and change {password}"
+    )
+}
+
+#[cfg(test)]
+mod feed_reset_tests {
+    use super::*;
+
+    #[test]
+    fn the_notice_says_when_in_lisbon_time_and_which_password() {
+        let at = time::macros::datetime!(2026-12-13 14:05 UTC);
+        assert_eq!(
+            feed_reset_notice(at, true),
+            "This happened on 13 Dec at 14:05 (Lisbon time). If this was you, nothing to do. If it wasn't you, reset your \
+             calendar link in Settings › Calendar, then log out other devices and change your password."
+        );
+        let summer = time::macros::datetime!(2027-07-01 17:00 UTC);
+        assert!(feed_reset_notice(summer, false).starts_with("This happened on 1 Jul at 18:00 (Lisbon time)."));
+        assert!(feed_reset_notice(summer, false).ends_with("change your 42 password on the intra."));
+    }
 }

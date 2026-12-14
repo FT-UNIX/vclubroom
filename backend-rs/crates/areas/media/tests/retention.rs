@@ -1,6 +1,6 @@
 //! #1227: the daily purge against PostgreSQL (`TEST_DATABASE_URL`; skipped without it), over Java's tables.
 
-use media::retention::{KEEP_DELETED, KEEP_NOTIFICATIONS, purge};
+use media::retention::{KEEP_DELETED, KEEP_NOTIFICATIONS, KEEP_REPORTED, purge};
 use platform::db::PgPool;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -151,4 +151,57 @@ async fn every_report_status_is_either_skipped_by_the_purge_or_decided() {
         ["ACTIONED", "DISMISSED", "OPEN"],
         "a new report status: make media::retention skip its content if it is undecided, then update this list"
     );
+}
+
+/// #1534 (owner): 90 days after a report is decided, its copy of what was reported goes (text, a picture's reference
+/// and address); the report stays. An open one, or one decided more recently, keeps it.
+#[tokio::test]
+async fn decided_reports_lose_the_reported_text_after_90_days() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let report = |status: &'static str, decided: Option<OffsetDateTime>| {
+        let pool = pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO report.reports (id, reporter_id, target_type, target_id, target_author_id, reason,
+                                             created_at, status, decided_at, snapshot_text, snapshot_media, picture_ref,
+                                             picture_url)
+                 VALUES ($1, $2, 'PROFILE_PICTURE', $3, $2, 'OTHER', now() - interval '200 days', $4, $5,
+                         'what they wrote', ARRAY[$2], 'ref-1', 'https://club.invalid/p.webp')",
+            )
+            .bind(id)
+            .bind(Uuid::now_v7())
+            .bind(id.to_string())
+            .bind(status)
+            .bind(decided)
+            .execute(&pool)
+            .await
+            .expect("a report");
+            id
+        }
+    };
+    let old = report("ACTIONED", Some(now - KEEP_REPORTED - Duration::days(1))).await;
+    let recent = report("DISMISSED", Some(now - KEEP_REPORTED + Duration::days(1))).await;
+    let open = report("OPEN", None).await;
+
+    let purged = purge(&pool, now).await.expect("a run");
+    assert!(purged.reports >= 1);
+    let copy = |id: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (Option<String>, Option<String>, Option<String>, String)>(
+                "SELECT snapshot_text, picture_ref, picture_url, status || ':' || cardinality(snapshot_media)
+                 FROM report.reports WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .expect("the report stays")
+        }
+    };
+    assert_eq!(copy(old).await, (None, None, None, "ACTIONED:0".to_owned()));
+    assert_eq!(copy(recent).await.0.as_deref(), Some("what they wrote"));
+    assert_eq!(copy(open).await.0.as_deref(), Some("what they wrote"));
+    assert_eq!(purge(&pool, now).await.expect("again").reports, 0, "nothing left to clear");
 }
