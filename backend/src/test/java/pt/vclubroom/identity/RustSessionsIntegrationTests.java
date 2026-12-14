@@ -200,13 +200,14 @@ class RustSessionsIntegrationTests {
         String id = javaId(java);
         redis.opsForValue().set("vclubroom:rs:converted:" + id, "0".repeat(64), Duration.ofMinutes(5));
         mvc.perform(get("/api/me").cookie(java, rust)).andExpect(status().isOk());
-        assertThat(redis.hasKey("vclubroom:session:sessions:" + id)).as("not this browser's Rust session: kept").isTrue();
+        assertThat(redis.hasKey("vclubroom:session:sessions:expires:" + id)).as("not this browser's Rust session: kept").isTrue();
         Integer before = signedOuts(ana.id());
         redis.opsForValue().set("vclubroom:rs:converted:" + id, RustSessions.hash(rust.getValue()), Duration.ofMinutes(5));
         var answer = mvc.perform(get("/api/me").cookie(java, rust)).andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(ana.id().toString())).andReturn().getResponse();
         assertThat(answer.getCookie("SESSION")).isNotNull().extracting(Cookie::getMaxAge).isEqualTo(0);
-        assertThat(redis.hasKey("vclubroom:session:sessions:" + id)).as("the Java session went").isFalse();
+        // Spring's indexed store keeps a deleted session's hash a few minutes; its "alive" key is what goes
+        assertThat(redis.hasKey("vclubroom:session:sessions:expires:" + id)).as("the Java session went").isFalse();
         assertThat(signedOuts(ana.id())).as("no signed-out cleanup: its pushes live on").isEqualTo(before);
         mvc.perform(get("/api/me").cookie(java)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/me").cookie(rust)).andExpect(status().isOk());
