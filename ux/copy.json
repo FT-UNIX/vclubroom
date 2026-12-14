@@ -708,12 +708,22 @@
    ]
   },
   "MEDIA_REJECTED": {
-   "text": "This file can't be used. Try a different one.",
-   "spec": "failure-copy.md#FC2-3"
+   "text": "This picture is too big to use. Choose one under {n} megapixels.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
   },
   "MEDIA_TOO_MANY_PENDING": {
    "text": "You have too many files waiting to be sent. Send or remove some first, or try again in an hour.",
    "spec": "failure-copy.md#FC2-3"
+  },
+  "MEDIA_TOO_MANY_PIXELS": {
+   "text": "This picture is too big to use. Choose one under {n} megapixels.",
+   "spec": "failure-copy.md#FC2-3",
+   "vars": [
+    "n"
+   ]
   },
   "MEDIA_TYPE_NOT_ALLOWED": {
    "text": "This kind of file can't be uploaded. Use JPG, PNG, GIF or WebP.",
@@ -1614,7 +1624,7 @@
    ]
   },
   "event.hostHint": {
-   "text": "Need to tell people something? Post in # Lounge so people coming see it.",
+   "text": "Need to tell people something? Post in the club's chat, so people coming see it.",
    "spec": "event-day.md",
    "where": [
     "frontend/src/features/calendar/**"
