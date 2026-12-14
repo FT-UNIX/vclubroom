@@ -26,7 +26,7 @@ import { failureLine } from "@/shared/api/errors";
 import { copyText } from "@/shared/lib/copyText";
 
 /**
- * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
+ * Settings › Account and security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
  * browser: the secret never goes to another site) and the key to type, then needs one code from the app. The recovery
  * codes are shown once, right after.
  */

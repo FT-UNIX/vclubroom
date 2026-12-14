@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { useMyPresence } from "@/features/presence";
 import { Button } from "@/shared/ui/button";
+import { toastError } from "@/shared/ui/toastError";
 import { BlockedHelp, InstallGuide, sayOutcome } from "./PushSettings";
 import { useOnline, usePushState, useTurnOnPush } from "./push";
 import { markShown, mayOffer, notNow, type OfferMoment } from "./pushOffers";
@@ -45,22 +45,23 @@ export function PushOffer({ moment, text, when = true }: { moment: OfferMoment; 
   const later = () => { notNow(userId); setClosed(true); };
   const turningOn = turnOn.isPending;
   const on = () => {
-    if (turningOn) return;                                    // FC2-5: aria-disabled while it works
     if (state === "install") { setGuide(true); setClosed(true); return; }     // iOS in the browser: the Home Screen first (PU-2)
     turnOn.mutate(undefined, {
       onSuccess: (outcome) => {
         sayOutcome(outcome, () => setBlockedHelp(true));
         if (outcome === "dismissed") later(); else setClosed(true);
       },
-      onError: () => toast.error("Couldn't turn on push.", { action: { label: "Try again", onClick: on } }),   // the card stays
+      onError: (error) => toastError(error, "turn on push", { retry: on }),   // the card stays (F345-11)
     });
   };
 
   return (
     <section aria-label="Notification offer" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
       <p className="mr-auto">{text}</p>
-      {!online && <span className="text-xs text-muted-foreground">You're offline.</span>}
-      <Button variant="outline" size="sm" disabled={!online} aria-disabled={turningOn || undefined} onClick={on}>Turn on</Button>
+      {!online && <span id={`push-offer-offline-${moment}`} className="text-xs text-muted-foreground">You're offline.</span>}
+      {/* FC2-5 busy while it works; F345-10 offline: focusable, pointing at the line that says why */}
+      <Button variant="outline" size="sm" busy={turningOn} onClick={on}
+              {...(online ? {} : { disabled: true, focusableWhenDisabled: true, "aria-describedby": `push-offer-offline-${moment}` })}>Turn on</Button>
       <Button variant="ghost" size="sm" onClick={later}>Not now</Button>
     </section>
   );

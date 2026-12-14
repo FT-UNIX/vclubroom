@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification.notifications n\n           SET read_at = $4, email_requested = n.email_requested AND n.email_sent_at IS NOT NULL\n           WHERE n.recipient_id = $1 AND n.read_at IS NULL AND n.data->>'conversationId' = $2::uuid::text\n             AND ((n.type = 'DIRECT_MESSAGE_MENTION' AND split_part(n.dedup_key, ':', 2)::bigint <= $3)\n                  OR (n.type = 'NEW_DIRECT_MESSAGE' AND NOT EXISTS (\n                        SELECT 1 FROM conversation.messages m\n                        WHERE m.conversation_id = $2 AND m.id > $3 AND m.author_id <> $1 AND NOT m.system\n                          AND m.deleted_at IS NULL AND m.created_at <= n.created_at)))\n           RETURNING n.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification.notifications",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e5344ecdafbecc4faf50a473d1cc0f17f6df57bfa6990956f49ac9856132d45d"
+}

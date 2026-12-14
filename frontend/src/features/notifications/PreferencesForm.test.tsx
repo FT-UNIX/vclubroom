@@ -126,7 +126,8 @@ describe("PreferencesForm", () => {
     await expandAll();
 
     expect((await toggle("Messages: push")).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getAllByText("Applies once a device has push on.").length).toBeGreaterThan(0);   // no device yet
+    // NP-2: no device yet, so one line under each table leads to This device
+    expect(screen.getAllByRole("link", { name: "Turn on push on this device" })[0]!.getAttribute("href")).toBe("#this-device");
     expect(screen.getByText("Default: in-app and push")).toBeTruthy();
     expect(screen.queryByRole("switch", { name: "A report I made is dealt with: push" })).toBeNull();
     expect(screen.getAllByText("Email only").length).toBe(1);
