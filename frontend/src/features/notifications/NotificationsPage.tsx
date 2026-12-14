@@ -7,6 +7,7 @@ import { BusyBanner } from "@/features/presence";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Notification, useMarkAllRead, useMarkRead, useNotifications, useUnreadCount } from "./api";
+import { GroupInviteActions } from "@/features/conversations";
 import { NotificationItem } from "./NotificationItem";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
@@ -60,6 +61,7 @@ export function NotificationsPage() {
                 className="w-full p-3 outline-hidden hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
                 <NotificationItem notification={notification} />
               </button>
+              {notification.type === "GROUP_INVITED" && <GroupInviteActions link={notification.link ?? ""} />}
             </li>
           ))}
         </ul>
