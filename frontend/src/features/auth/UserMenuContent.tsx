@@ -14,6 +14,12 @@ import { endSessionHere } from "./sessionEnd";
 import type { Me } from "./useMe";
 import { ACCOUNT_TRIGGER_CLASS, AccountAvatar } from "./UserMenu";
 import { pageForReport } from "@/shared/lib/pageForReport";
+import { LogoutChoice } from "./LogoutChoice";
+import { useMediaQuery } from "@/shared/lib/useMediaQuery";
+import { confirmed } from "@/shared/lib/confirmIdentity";
+import { ConfirmCancelled } from "@/shared/api/errors";
+import { toastError } from "@/shared/ui/toastError";
+import { api } from "@/shared/api/client";
 
 /**
  * Avatar in the top bar: My profile, Settings, Help & feedback, Admin (admins only), Install app (when offered), Log out.
@@ -29,10 +35,13 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
   const canInstall = useCanInstall();                  // E42-S05: only when the browser offers it
   const presence = useMyPresence();                     // E44-S01: my status on my avatar
 
-  async function onLogout() {
+  async function logOutHere() {
+    setLoggingOut(true);
     try {
       await logout();
     } catch {
+      setLoggingOut(false);
+      setChoosing(false);
       showLogoutFailed();                    // SD-3: a banner that stays, not a toast
       return;
     }
@@ -40,8 +49,35 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
     endSessionHere(me.provider !== "LOCAL" || !!me.fortyTwoLogin);   // every tab, then a full load of Log in
   }
 
+  // SD-1 (#1188, UXM-26): phones always ask; from 1024 px only when other devices are logged in
+  const phone = !useMediaQuery("(min-width: 64rem)");
+  const [choosing, setChoosing] = useState(false);
+  const [others, setOthers] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+  async function onLogout() {
+    const sessions = await api.GET("/api/me/sessions").then((r) => r.data ?? [], () => []);   // not countable: just Log out
+    const count = sessions.filter((session) => !session.current).length;
+    setOthers(count);
+    if (phone || count > 0) setChoosing(true);
+    else void logOutHere();
+  }
+  async function logOutEverywhere() {
+    setLoggingOut(true);
+    try {
+      // SD-2: logging out the other devices asks to confirm it's you when the last proof is old
+      await confirmed(async () => (await api.POST("/api/me/sessions/log-out-others")).data, { form: "log-out-everywhere", action: "Log out everywhere" });
+    } catch (error) {
+      setLoggingOut(false);
+      if (!(error instanceof ConfirmCancelled)) toastError(error, "log out the other devices");
+      return;
+    }
+    await logOutHere();
+  }
+
   return (
     <>
+    <LogoutChoice open={choosing} phone={phone} others={others} busy={loggingOut} onClose={() => setChoosing(false)}
+                  onLogOut={() => void logOutHere()} onEverywhere={() => void logOutEverywhere()} />
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger
         data-account-menu=""                    // F378-5: where focus goes back when a dialog opened from the menu closes
