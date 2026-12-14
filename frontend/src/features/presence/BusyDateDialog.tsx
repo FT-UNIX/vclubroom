@@ -5,14 +5,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
 import { useMyStatus, useSaveStatus } from "./api";
-import { formatDayLabel } from "@/shared/lib/dates";
+import { formatDayLabel, lisbonDay as lisbonDayOf, toLisbonInput } from "@/shared/lib/dates";
 
-const ZONE = "Europe/Lisbon";
 const DAY = 86_400_000;
 
 /** A Lisbon calendar day as yyyy-mm-dd. */
 export function lisbonDay(at: Date): string {
-  return at.toLocaleDateString("en-CA", { timeZone: ZONE });
+  return lisbonDayOf(at);
 }
 
 /**
@@ -22,7 +21,7 @@ export function lisbonDay(at: Date): string {
 export function endOfBusyDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
   const guess = Date.UTC(y!, m! - 1, d! + 1, 4, 0, 0);
-  const shown = new Date(guess).toLocaleString("en-US", { timeZone: ZONE, hour12: false, hour: "2-digit" });
+  const shown = toLisbonInput(guess).slice(11, 13);                    // the hour on Lisbon's clock then
   const offsetHours = (Number(shown) % 24) - 4;               // Lisbon is UTC+0 or UTC+1
   return new Date(guess - offsetHours * 3_600_000).toISOString();
 }

@@ -1,10 +1,33 @@
-import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatRelative, formatTime, fromLisbonInput, toLisbonInput } from "./dates";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  formatDate, formatDateTime, formatDayMonth, formatDayMonthYear, formatMonthTitle, formatRelative, formatTime, fromLisbonInput,
+  isLisbonToday, isLisbonTomorrow, lisbonDayEnd, lisbonDayStart, setDateClock, toLisbonInput,
+} from "./dates";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));
+afterEach(() => setDateClock(null));
 
 describe("dates (Europe/Lisbon)", () => {
   it("shows Lisbon summer time (UTC+1) before the clocks change on 25 Oct 2026", () => {
-    expect(formatDateTime("2026-10-19T09:30:00Z")).toBe("19 Oct 2026, 10:30");
-    expect(formatDate("2026-10-19T23:30:00Z")).toBe("20 Oct 2026");   // already the next day in Lisbon
+    expect(formatDateTime("2026-10-19T09:30:00Z")).toBe("Mon 19 Oct, 10:30");
+    expect(formatDate("2026-10-19T23:30:00Z")).toBe("Tue 20 Oct");   // already the next day in Lisbon
+  });
+
+  it("writes PT-28's dates: a weekday, the year only when it isn't this year, three-letter months (IV3-1, IV3-2)", () => {
+    expect(formatDate("2027-01-12T10:00:00Z")).toBe("Tue 12 Jan 2027");
+    expect(formatDateTime("2025-09-03T17:00:00Z")).toBe("Wed 3 Sep 2025, 18:00");
+    expect(formatDate("2026-09-21T10:00:00Z")).toBe("Mon 21 Sep");                   // never "Sept"
+    expect(formatDayMonth("2026-09-21T10:00:00Z")).toBe("21 Sep");
+    expect(formatDayMonthYear("2026-09-21T10:00:00Z")).toBe("21 Sep 2026");
+    expect(formatMonthTitle("2026-09-21T10:00:00Z")).toBe("September 2026");
+    expect(formatTime("2026-12-14T23:05:00Z")).toBe("23:05");                          // 24-hour
+  });
+
+  it("reads today, tomorrow and a day's ends in Lisbon, whatever the device's zone", () => {
+    expect(isLisbonToday("2026-12-14T23:30:00Z")).toBe(true);
+    expect(isLisbonTomorrow("2026-12-15T00:30:00Z")).toBe(true);
+    expect(lisbonDayStart("2026-10-20")).toBe("2026-10-19T23:00:00.000Z");             // summer: UTC+1
+    expect(lisbonDayEnd("2026-12-08")).toBe("2026-12-08T23:59:59.999Z");
   });
 
   it("shows Lisbon winter time (UTC+0) after the change", () => {

@@ -2,8 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import { CampusCalendarPage } from "./CampusCalendarPage";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 vi.mock("@fullcalendar/react", () => import("./fullCalendarStub"));
@@ -30,7 +34,7 @@ describe("CampusCalendarPage", () => {
     render(<QueryClientProvider client={new QueryClient()}><TestRouter><CampusCalendarPage /></TestRouter></QueryClientProvider>);
 
     const line = await screen.findByRole("status");
-    expect(line.textContent).toContain("No events in November. Next: Robot night, Tue 12 Jan.");
+    expect(line.textContent).toContain("No events in November. Next: Robot night, Tue 12 Jan 2027.");
     fireEvent.click(screen.getByRole("button", { name: "Go to January" }));
     expect(await screen.findByRole("heading", { name: "January 2027" })).toBeTruthy();
   });

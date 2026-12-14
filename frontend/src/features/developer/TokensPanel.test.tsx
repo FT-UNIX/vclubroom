@@ -1,9 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDateClock } from "@/shared/lib/dates";
 import { api } from "@/shared/api/client";
 import { TokensPanel } from "./TokensPanel";
 import { TestRouter } from "@/shared/navigation/testing";
+
+beforeEach(() => setDateClock(() => new Date("2026-12-14T12:00:00Z")));   // PT-28: "this year" is 2026 here
+afterEach(() => setDateClock(null));
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -37,8 +41,8 @@ describe("TokensPanel", () => {
     const [first, second, third] = within(list).getAllByRole("listitem");
     expect(first.textContent).toContain("vcr_pat_…a1b2");
     expect(first.textContent).toContain("Profile: read · Forum: read, write");
-    expect(first.textContent).toContain("Expires 1 Dec 2026");
-    expect(first.textContent).toContain("Last used 29 Oct 2026");
+    expect(first.textContent).toContain("Expires Tue 1 Dec");
+    expect(first.textContent).toContain("Last used Thu 29 Oct");
     expect(within(second).getByText("Never expires")).toBeTruthy();
     expect(second.textContent).toContain("Never used");
     expect(within(third).getByText("Expired")).toBeTruthy();

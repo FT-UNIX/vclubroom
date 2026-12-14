@@ -2,7 +2,7 @@ import { CheckIcon, ChevronUpIcon } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { Link } from "@/shared/navigation";
 import { clubHueStyle } from "@/shared/lib/clubHue";
-import { formatTime, lisbonDay } from "@/shared/lib/dates";
+import { formatDate, formatTime, lisbonDay, lisbonNoon } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { CalendarItem } from "./api";
@@ -135,9 +135,8 @@ function daysBetween(first: string, last: string): string[] {
   return days;
 }
 
-const dayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 
 /** "Thu 12 Dec". */
 function dayLabel(day: string): string {
-  return dayFormat.format(new Date(`${day}T12:00:00Z`)).replace(",", "");
+  return formatDate(lisbonNoon(day));
 }
