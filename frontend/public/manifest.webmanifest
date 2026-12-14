@@ -3,7 +3,7 @@
   "name": "Clubroom App",
   "short_name": "Clubroom",
   "description": "Clubs, chat, events and people, in one place.",
-  "start_url": "/",
+  "start_url": "/?source=app",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#0f1222",

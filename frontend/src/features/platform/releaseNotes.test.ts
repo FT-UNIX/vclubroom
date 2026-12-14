@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { loggedOutOnceShows, notesFor } from "./releaseNotes";
+
+describe("release notes (#1562)", () => {
+  it("show a guarded line only once what it needs has shipped, and one of two alternatives", () => {
+    const now = notesFor("v1.5.0", ["#375"])!;
+    const everyone = now.sections.find((s) => s.audience === "everyone")!.lines.map((l) => l.md);
+    expect(everyone.some((l) => l.startsWith("**Pause at night.**"))).toBe(false);                 // #1315 not shipped
+    expect(everyone.filter((l) => l.startsWith("**Screen readers.**"))).toHaveLength(1);
+    expect(everyone.find((l) => l.startsWith("**Screen readers.**"))).toContain("read out one at a time");
+    const without = notesFor("1.5.0", [])!.sections[0]!.lines.map((l) => l.md);
+    expect(without.find((l) => l.startsWith("**Screen readers.**"))).toBe("**Screen readers.** Every page announces its name, and buttons say what they do.");
+    const admins = notesFor("1.5.0", ["#1251"])!.sections.find((s) => s.audience === "admins")!.lines.map((l) => l.md);
+    expect(admins.some((l) => l.startsWith("**Other admins are told.**"))).toBe(true);
+    expect(admins.some((l) => l.startsWith("**Disabling pauses access.**"))).toBe(false);          // needs U-242, U-243 too
+  });
+
+  it("have none for a release without notes", () => {
+    expect(notesFor("1.4.3")).toBeNull();
+  });
+
+  it("show Logged out once? from the session end for 14 days only", () => {
+    const end = "2027-01-19T10:00:00Z";
+    expect(loggedOutOnceShows(Date.parse(end) - 1, end)).toBe(false);
+    expect(loggedOutOnceShows(Date.parse(end) + 1, end)).toBe(true);
+    expect(loggedOutOnceShows(Date.parse(end) + 14 * 86_400_000, end)).toBe(false);
+    expect(loggedOutOnceShows(Date.now(), null)).toBe(false);
+  });
+
+  it("lists the merged #1565 (P1562-1): Club links ask first", () => {
+    expect(notesFor("1.5.0")!.sections[0]!.lines.some((l) => l.md.startsWith("**Club links ask first.**"))).toBe(true);
+  });
+});

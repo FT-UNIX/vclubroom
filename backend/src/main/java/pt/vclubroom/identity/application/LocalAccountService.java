@@ -174,6 +174,12 @@ public class LocalAccountService {
         User user = load(userId);
         boolean demotes = role != null && role != PlatformRole.ADMIN && user.isAdmin();
         boolean disables = status == UserStatus.DISABLED && user.status() != UserStatus.DISABLED && user.isAdmin();
+        UserStatus after = status != null ? status : user.status();
+        if (role == PlatformRole.ADMIN && !user.isAdmin() && after != UserStatus.ACTIVE) {   // the code review: no admin rights
+            String name = user.displayName() == null || user.displayName().isBlank() ? "@" + user.handle() : user.displayName();
+            throw new BusinessRuleException("ACCOUNT_DISABLED",                              // on an account that can't use them
+                name + "'s account is disabled. Enable it first, then make them an admin.");
+        }
         if (demotes || disables) {
             requireAnotherAdmin(admin, user);
         }
@@ -326,6 +332,7 @@ public class LocalAccountService {
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
             u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride(),
             u.handle(), u.ftLoginOverride(), mergedInto,
-            u.isAdmin() && u.status() == UserStatus.ACTIVE && activeAdmins == 1);                // #1525 (AC-10)
+            u.isAdmin() && u.status() == UserStatus.ACTIVE && activeAdmins == 1,                 // #1525 (AC-10)
+            u.status() == UserStatus.DISABLED && u.disabledAsAdmin());
     }
 }

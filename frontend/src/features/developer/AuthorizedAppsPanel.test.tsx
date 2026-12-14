@@ -23,8 +23,9 @@ describe("AuthorizedAppsPanel", () => {
 
     const item = (await screen.findByRole("link", { name: "Club stats" }, { timeout: 3000 })).closest("li") as HTMLElement;
     expect(within(item).getByRole("link", { name: "Club stats" })).toBeTruthy();
-    expect(item.textContent).toContain("Read your profile");
-    expect(item.textContent).toContain("Create, change and delete your forum");
+    expect(item.textContent).toContain("Profile: see your profile and other people's profiles");      // #1026: what it really allows
+    expect(item.textContent).toContain("Includes other people's messages");
+    expect(item.textContent).toContain("Forum: post and comment as you");
 
     fireEvent.click(within(item).getByRole("button", { name: "Remove access" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove access" }));
@@ -35,5 +36,16 @@ describe("AuthorizedAppsPanel", () => {
     renderPanel([]);
 
     expect(await screen.findByText("No apps can use your account.", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("lists a scope it can't word by its name, never leaving it out (#1026)", async () => {
+    renderPanel([{ appId: "a-1", name: "Club stats", scopes: ["profile:read", "polls:read"] }]);
+    expect(await screen.findByText("polls:read", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("says when the apps can't be loaded, with a retry (#1026)", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("down"));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuthorizedAppsPanel /></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: /try again/i }, { timeout: 3000 })).toBeTruthy();
   });
 });
