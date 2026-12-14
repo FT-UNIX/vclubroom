@@ -33,11 +33,22 @@ class AdminBootstrap implements ApplicationRunner {
         this.clock = clock;
     }
 
+    /**
+     * #1338: an install that kept .env.example's old pair says so at every start, changing nothing: the bootstrap
+     * account still opens with the public example password.
+     */
+    void warnIfStillTheExample(String login) {
+        users.findLocalByLogin(login).filter(u -> u.passwordHash() != null)
+            .filter(u -> passwordEncoder.matches(EXAMPLE_PASSWORD, u.passwordHash()))
+            .ifPresent(u -> log.error("The bootstrap admin ({}) still uses the example password: change it now.", login));
+    }
+
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
         String username = properties.bootstrapLocalUsername();
         String password = properties.bootstrapLocalPassword();
+        warnIfStillTheExample(username == null || username.isBlank() ? "admin" : username);
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             return;
         }
