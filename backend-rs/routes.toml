@@ -309,6 +309,7 @@ route = [
   { method = "GET", path = "/api/public/landing",                                        served = "rust", crate = "discovery", role = "public", java = "discovery/PublicDirectoryController" },
   { method = "GET", path = "/api/public/invites/{token}",                                served = "java", crate = "clubs", role = "api", java = "membership/InviteLinkController" },
   { method = "GET", path = "/api/public/invites/{token}/preview.html",                   served = "java", crate = "clubs", role = "api", java = "membership/InvitePreviewController" },
+  { method = "GET", path = "/api/public/email-confirmation",                              served = "java", crate = "identity", role = "api", java = "identity/AdminSetupController", note = "#1338: follow a confirm link, logged in or not" },
   { method = "POST", path = "/api/public/email-confirmation",                             served = "java", crate = "identity", role = "api", java = "identity/AdminSetupController", note = "#1338: follow a confirm link, logged in or not" },
   { method = "POST", path = "/api/public/password-reset",                                served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },
   { method = "POST", path = "/api/public/password-reset/confirm",                        served = "java", crate = "identity", role = "api", java = "identity/PasswordResetController" },

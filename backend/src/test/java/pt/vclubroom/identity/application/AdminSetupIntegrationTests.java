@@ -115,8 +115,19 @@ class AdminSetupIntegrationTests {
             .reduce((a, b) -> b).orElseThrow().token();
         mvc.perform(post("/api/me/email/confirmation").with(user(admin.id(), true)).with(xsrf(mvc)))
             .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_TOO_SOON"));
+        // #1338 (comment 14026): the page asks first; looking, even twice, uses nothing
+        String handle = users.findById(admin.id()).orElseThrow().handle();
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(get("/api/public/email-confirmation").param("token", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(address.substring(0, address.indexOf('@')) + "@…"))
+                .andExpect(jsonPath("$.handle").value(handle));
+        }
+        mvc.perform(get("/api/public/email-confirmation").param("token", "not-a-token"))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_NOT_FOUND"));
         confirm(token).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(address));
         confirm(token).andExpect(status().isGone()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_USED"));
+        mvc.perform(get("/api/public/email-confirmation").param("token", token))
+            .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_USED"));
         confirm("not-a-token").andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("EMAIL_CONFIRMATION_NOT_FOUND"));
         mvc.perform(get("/api/me").with(user(admin.id(), true))).andExpect(jsonPath("$.emailConfirmed").value(true));
     }

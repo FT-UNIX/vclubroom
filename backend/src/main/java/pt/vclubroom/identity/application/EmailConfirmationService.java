@@ -106,6 +106,52 @@ public class EmailConfirmationService {
         return send(userId, user.email());
     }
 
+    /** What a link would confirm, for its page to ask first: the address, masked, and whose Clubroom name it is. */
+    public record Preview(String email, String handle) { }
+
+    /**
+     * #1338 (the security finding, comment 14026): what a link would confirm, without using it, so the page confirms
+     * only when the person presses Confirm (a mail scanner that opens the page uses nothing). The same answers as
+     * {@link #confirm} for a link that no longer works; never writes.
+     */
+    @Transactional(readOnly = true)
+    public Preview preview(String token) {
+        if (token == null || token.isBlank()) {
+            throw notFound();
+        }
+        record Link(UUID userId, String email, Instant expiresAt, Instant usedAt, Instant replacedAt) { }
+        List<Link> found = jdbc.query("""
+            select user_id, email, expires_at, used_at, replaced_at from identity.email_confirmations where token_hash = ?""",
+            (rs, n) -> new Link(rs.getObject("user_id", UUID.class), rs.getString("email"),
+                rs.getTimestamp("expires_at").toInstant(), instant(rs.getTimestamp("used_at")),
+                instant(rs.getTimestamp("replaced_at"))),
+            PasswordResetService.hash(token.strip()));
+        if (found.isEmpty()) {
+            throw notFound();
+        }
+        Link link = found.getFirst();
+        if (link.usedAt() != null) {
+            throw new GoneException("EMAIL_CONFIRMATION_USED", "This link was already used.");
+        }
+        if (link.replacedAt() != null) {
+            throw new GoneException("EMAIL_CONFIRMATION_REPLACED", "A newer link was sent. Use the latest email.");
+        }
+        if (!link.expiresAt().isAfter(clock.instant())) {
+            throw new GoneException("EMAIL_CONFIRMATION_EXPIRED", "This link has expired.");
+        }
+        User user = users.findById(link.userId()).orElseThrow(EmailConfirmationService::notFound);
+        if (!users.findOthersWithConfirmedEmail(link.email(), user.id()).isEmpty()) {
+            throw notFound();                                  // confirmed by someone else meanwhile
+        }
+        return new Preview(masked(link.email()), user.handle());
+    }
+
+    /** "alice@…": the name part, never the domain (the page says whose address it is without giving it away whole). */
+    static String masked(String email) {
+        int at = email.lastIndexOf('@');
+        return (at < 0 ? email : email.substring(0, at)) + "@…";
+    }
+
     /** Follows a link: the address it confirmed. Used, replaced or expired links are 410, unknown ones 404. */
     @Transactional
     public String confirm(String token) {

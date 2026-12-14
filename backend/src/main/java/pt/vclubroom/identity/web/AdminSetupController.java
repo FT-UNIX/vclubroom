@@ -3,6 +3,8 @@ package pt.vclubroom.identity.web;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -50,7 +52,17 @@ class AdminSetupController {
         }
     }
 
-    /** From /confirm-email?token=…, logged in or not: the address it confirmed. */
+    /**
+     * #1338 (comment 14026): what /confirm-email?token=… would confirm, for the page to ask "Confirm alice@… for
+     * @rui?" before its button. Never uses the link: 404 EMAIL_CONFIRMATION_NOT_FOUND or 410 (USED, REPLACED, EXPIRED)
+     * as confirming would answer.
+     */
+    @GetMapping("/api/public/email-confirmation")
+    EmailConfirmationService.Preview preview(@RequestParam(name = "token", required = false) String token) {
+        return confirmations.preview(token);
+    }
+
+    /** From /confirm-email?token=…, logged in or not, once its button is pressed: the address it confirmed. */
     @PostMapping("/api/public/email-confirmation")
     Confirmed confirm(@RequestBody ConfirmLink body) {
         return new Confirmed(confirmations.confirm(body.token()));
