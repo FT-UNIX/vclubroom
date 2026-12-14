@@ -102,19 +102,25 @@ export function ReactionPicker({ onPick, onClose, quick = QUICK_REACTIONS, class
   useEffect(() => { latestClose.current = onClose; });
 
   useEffect(() => {
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent) { if (event.key === "Escape") latestClose.current("escape"); }
-      else if (!panel.current?.contains(event.target as Node) && !anchor?.current?.contains(event.target as Node)) latestClose.current("outside");
+    // P1089-1: pointerdown, as iOS Safari sends no mousedown for a tap on something that isn't clickable
+    const outside = (event: PointerEvent) => {
+      if (!panel.current?.contains(event.target as Node) && !anchor?.current?.contains(event.target as Node)) latestClose.current("outside");
+    };
+    // PT-33: Escape closes this, the innermost layer, and nothing under it (a sheet or dialog it's in stays open)
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      latestClose.current("escape");
     };
     const track = (event: KeyboardEvent | MouseEvent) => { shift.current = event.shiftKey; };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape, true);
     document.addEventListener("keydown", track, true);
     document.addEventListener("keyup", track, true);
     document.addEventListener("click", track, true);
     return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape, true);
       document.removeEventListener("keydown", track, true);
       document.removeEventListener("keyup", track, true);
       document.removeEventListener("click", track, true);

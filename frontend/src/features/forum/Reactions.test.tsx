@@ -99,6 +99,21 @@ describe("Reactions (E32-S04: any emoji)", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/posts/{postId}/reactions/{code}", { params: { path: { postId: "p1", code: "🦆" } } }));
   });
 
+  it("closes the picker on a tap elsewhere (pointerdown, iOS) and on Escape without closing what's under it (PT-33)", async () => {
+    renderBar();
+    fireEvent.click(await screen.findByRole("button", { name: "Add a reaction" }));
+    expect(screen.getByRole("dialog", { name: "Pick a reaction" })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog", { name: "Pick a reaction" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add a reaction" }));
+    const under = vi.fn();
+    document.addEventListener("keydown", under);
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Pick a reaction" }), { key: "Escape" });
+    document.removeEventListener("keydown", under);
+    expect(screen.queryByRole("dialog", { name: "Pick a reaction" })).toBeNull();
+    expect(under).not.toHaveBeenCalled();
+  });
+
   it("only shows the counts on a read-only post", async () => {
     renderBar(true);
     expect(((await chip(/🎉/)) as HTMLButtonElement).disabled).toBe(true);
