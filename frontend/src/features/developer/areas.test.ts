@@ -12,6 +12,7 @@ import { AREAS, consentLine } from "./scopes";
 const repo = (path: string) => resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", path);
 const JAVA = repo("backend/src/main/java/pt/vclubroom/shared/security/ApiArea.java");
 const RUST = repo("backend-rs/crates/platform/src/http/scope.rs");
+const SIGN_IN = repo("backend/src/main/java/pt/vclubroom/identity/application/AuthorizedAppService.java");
 
 function javaAreas(): string[] | null {
   if (!existsSync(JAVA)) return null;
@@ -38,5 +39,16 @@ describe("API areas (#1026)", () => {
       expect(consentLine(`${area.id}:read`)).toMatch(new RegExp(`^${area.label}: `));
       expect(consentLine(`${area.id}:write`)).toMatch(new RegExp(`^${area.label}: `));
     }
+  });
+
+  it("word every sign-in scope the server grants (openid, clubs:roles, platform:identity, uc-os:connect)", () => {
+    if (!existsSync(SIGN_IN)) return;                     // once the sign-in scopes move, the test moves with them
+    const source = readFileSync(SIGN_IN, "utf8");
+    const constants = Object.fromEntries([...source.matchAll(/static final String ([A-Z_]+) = "([^"]+)";/g)].map((m) => [m[1]!, m[2]!]));
+    const listed = [...source.matchAll(/(?:FIRST_PARTY_SCOPES|APP_SIGN_IN_SCOPES) = List\.of\(([^)]*)\)/g)]
+      .flatMap((m) => m[1]!.split(",").map((part) => part.trim()))
+      .map((part) => (part.startsWith('"') ? part.slice(1, -1) : constants[part]));
+    expect(listed.length).toBeGreaterThanOrEqual(4);
+    for (const scope of listed) expect(consentLine(scope!), `no line for ${scope}`).not.toBeNull();
   });
 });
