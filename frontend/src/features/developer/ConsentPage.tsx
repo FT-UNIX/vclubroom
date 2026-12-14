@@ -4,9 +4,9 @@ import { loadPage } from "@/shared/lib/loadPage";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/shared/ui/card";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
-import { answerConsent, useConsentRequest } from "./api";
+import { answerConsent, CONSENT_EXPIRED, useConsentRequest } from "./api";
 import { ConsentLine, consentLine, NO_DIRECT_MESSAGES } from "./scopes";
-import { ApiError, ConfirmCancelled } from "@/shared/api/errors";
+import { ApiError, ConfirmCancelled, failureText } from "@/shared/api/errors";
 import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -66,7 +66,9 @@ export function ConsentPage() {
     try {
       loadPage(await answerConsent(clientId, state, chosen));
     } catch (error) {
-      if (!(error instanceof ConfirmCancelled)) setFailure((error as Error).message);   // #1188-1: cancelled, nothing to say
+      // #1188-1: cancelled, nothing to say; RE-1 (#1586): never the error's own text
+      if (!(error instanceof ConfirmCancelled)) setFailure(failureText(error, { action: "answer this app",
+        known: { [CONSENT_EXPIRED]: "This request has expired: go back to the app and log in again." } }).text);
       setBusy(false);
     }
   }
