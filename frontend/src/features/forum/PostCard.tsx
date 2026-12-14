@@ -3,7 +3,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { MediaGallery, usePostViewer } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
-import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { jumpTo } from "@/shared/lib/jumpTo";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
@@ -17,6 +16,7 @@ import { Comments } from "./Comments";
 import { PostActions } from "./PostActions";
 import { Reactions } from "./Reactions";
 import { personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /**
  * One post: author and time, optional title, Markdown body, players for its media, and its thread on demand.
@@ -47,9 +47,7 @@ export function PostCard({ post, context, target }: { post: Post; context?: Reac
         <div className="min-w-0 text-sm">
           <p className="truncate font-medium"><PersonLink login={post.author?.login} name={author} /></p>
           {post.createdAt && (
-            <time suppressHydrationWarning dateTime={post.createdAt} title={formatDateTime(post.createdAt)} className="text-muted-foreground">
-              {formatRelative(post.createdAt)}{post.editedAt && " · edited"}
-            </time>
+            <RelativeTime standalone value={post.createdAt} className="text-muted-foreground">{post.editedAt && " · edited"}</RelativeTime>
           )}
           {context && <span className="text-muted-foreground"> · {context}</span>}
         </div>

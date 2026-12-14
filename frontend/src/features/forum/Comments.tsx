@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { RemoveWithReasonDialog, ReportButton } from "@/features/reports";
-import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { jumpTo } from "@/shared/lib/jumpTo";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Button } from "@/shared/ui/button";
@@ -23,6 +22,7 @@ import { failedLoad } from "@/shared/ui/failedLoad";
 import { useDraftText } from "@/shared/chat/placeDrafts";
 import { discardDraft } from "@/shared/chat/discardDraft";
 import { isolate, personName } from "@/shared/lib/bidi";
+import { RelativeTime } from "@/shared/ui/RelativeTime";
 
 /** FUB-1: where a post's new comment, or a reply to one of its comments, is kept as a draft. */
 const commentDraft = (postId: string, parentId?: string) => (parentId ? `comment.${postId}.reply.${parentId}` : `comment.${postId}`);
@@ -146,9 +146,7 @@ function UserComment({ comment, readOnly, onDeleteOwn }: { comment: Comment; rea
         <p>
           <PersonLink login={comment.author?.login} name={author} className="font-medium" />{" "}
           {comment.createdAt && (
-            <time suppressHydrationWarning dateTime={comment.createdAt} title={formatDateTime(comment.createdAt)} className="text-xs text-muted-foreground">
-              {formatRelative(comment.createdAt)}{comment.editedAt && " · edited"}
-            </time>
+            <RelativeTime standalone value={comment.createdAt} className="text-xs text-muted-foreground">{comment.editedAt && " · edited"}</RelativeTime>
           )}
         </p>
         {comment.deleted ? (
