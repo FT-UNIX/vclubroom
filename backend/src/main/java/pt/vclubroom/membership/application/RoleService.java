@@ -85,6 +85,7 @@ public class RoleService {
         if (permissions != null) {
             ensureNoEscalation(actor, clubId, permissions);
             ensureMadeBelowYou(actor, clubId, name == null ? role.name() : name.trim(), permissions);   // U-299 A
+            ensureHoldersStayBelowYou(actor, clubId, role, permissions);         // U-299 A, through their other roles
             boolean changed = !permissions.equals(role.effectivePermissions());
             role.changePermissions(permissions);                                // SYSTEM_ROLE_IMMUTABLE for Owner
             if (changed) {                                                      // #1367 (R2C-7): holders refetch
@@ -162,10 +163,48 @@ public class RoleService {
         }
         Set<ClubPermission> mine = authorization.permissionsOf(clubId, actor);
         if (!mine.containsAll(role.effectivePermissions())) {
-            throw new ForbiddenException("PERMISSION_ESCALATION", "You cannot grant permissions you do not have.");
+            throw new ForbiddenException("PERMISSION_ESCALATION", "You can only give powers you have yourself.");
         }
         if (!MemberRank.strictlyMore(mine, role.effectivePermissions())) {
             throw new ForbiddenException("ROLE_NOT_BELOW_YOU", role.name() + " has every power you have, so only an owner can change it.");
+        }
+    }
+
+    /**
+     * #525 (U-299 A): a role's new permissions, with each holder's other roles, leave nobody but you level with you.
+     * Owners and admins are above everyone.
+     */
+    private void ensureHoldersStayBelowYou(Actor actor, UUID clubId, ClubRole role, Set<ClubPermission> permissions) {
+        if (actor.admin() || authorization.isOwner(clubId, actor.userId())) {
+            return;
+        }
+        Map<UUID, ClubRole> byId = roles.findByClubIdOrderByPositionAsc(clubId).stream()
+            .collect(Collectors.toMap(ClubRole::id, r -> r));
+        Map<UUID, Set<ClubPermission>> after = new java.util.HashMap<>();
+        Set<UUID> owners = new HashSet<>();                                     // above you anyway
+        for (Object[] pair : memberships.findRolesOfHolders(clubId, role.id())) {
+            UUID holder = (UUID) pair[0];
+            UUID held = (UUID) pair[1];
+            if (holder.equals(actor.userId())) {
+                continue;                                                       // your own roles: ensureMadeBelowYou
+            }
+            Set<ClubPermission> theirs = after.computeIfAbsent(holder, h -> EnumSet.noneOf(ClubPermission.class));
+            if (held.equals(role.id())) {
+                theirs.addAll(permissions);
+            } else if (byId.containsKey(held)) {
+                theirs.addAll(byId.get(held).effectivePermissions());
+                if (byId.get(held).isOwner()) {
+                    owners.add(holder);
+                }
+            }
+        }
+        Set<ClubPermission> mine = authorization.permissionsOf(clubId, actor);
+        for (Map.Entry<UUID, Set<ClubPermission>> holder : after.entrySet()) {
+            if (!owners.contains(holder.getKey()) && !MemberRank.strictlyMore(mine, holder.getValue())) {
+                throw new ForbiddenException("MEMBER_WOULD_EQUAL_YOU", "That would give "
+                    + users.findById(holder.getKey()).map(pt.vclubroom.identity.api.UserSummary::displayName).orElse("them")
+                    + " every power you have, so only an owner can do that.");
+            }
         }
     }
 
@@ -183,7 +222,7 @@ public class RoleService {
     /** BR-14: owners and admins hold every permission, so they are never stopped here. */
     private void ensureNoEscalation(Actor actor, UUID clubId, Set<ClubPermission> requested) {
         if (!authorization.permissionsOf(clubId, actor).containsAll(requested)) {
-            throw new ForbiddenException("PERMISSION_ESCALATION", "You cannot grant permissions you do not have.");
+            throw new ForbiddenException("PERMISSION_ESCALATION", "You can only give powers you have yourself.");
         }
     }
 
