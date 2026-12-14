@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,9 +37,11 @@ public class SupportService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final int dailyLimit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     SupportService(TicketRepository tickets, TicketMessageRepository messages, TicketLinks links, ApplicationEventPublisher events,
-                   Clock clock, @Value("${app.support.daily-limit:10}") int dailyLimit) {
+                   Clock clock, @Value("${app.support.daily-limit:10}") int dailyLimit, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.tickets = tickets;
         this.messages = messages;
         this.links = links;
@@ -64,17 +67,38 @@ public class SupportService {
     /** E37-S06: what the "I can't log in" form sends. what: LOST_42, NO_PASSWORD, FORGOT_PASSWORD or OTHER. */
     public record CantLogIn(String fortyTwoLogin, String displayName, String email, String what, String proof) { }
 
-    /** E37-S06: an "I can't log in" ticket, without an account; three a day per email, on top of the per-address limit. */
+    /** #1546: "I can't log in" requests a day from one address for one email; past it they join the open ticket. */
+    static final int CANT_LOG_IN_PER_ADDRESS = 3;
+    /** #1546: and for one email from every address together; past it, refused. */
+    static final int CANT_LOG_IN_PER_EMAIL = 10;
+
+    /**
+     * E37-S06: an "I can't log in" request, without an account. #1546: counted per (email, address), so a stranger
+     * typing someone's email can't use up theirs: past three a day from one address, the request is added to that
+     * email's open ticket (staff see both) and answers as any other; past ten a day for the email from anywhere, it's
+     * refused in words that say nothing about other requests. {@code from}: the address's keyed hash. Returns the
+     * ticket's reference, for the caller's logs only: the public form never shows it.
+     */
     @Transactional
-    public String submitCantLogIn(CantLogIn form) {
+    public String submitCantLogIn(CantLogIn form, String from) {
         String email = form.email() == null ? "" : form.email().strip();
         if (email.isEmpty() || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+") || email.length() > 320) {
             throw new pt.vclubroom.shared.error.InvalidRequestException("EMAIL_MISSING", "Add an email so we can answer you.");
         }
+        String lower = email.toLowerCase(java.util.Locale.ROOT);
         Instant now = clock.instant();
-        if (tickets.countByContactEmailIgnoreCaseAndCreatedAtAfter(email, now.minus(Duration.ofDays(1))) >= 3) {
-            throw new BusinessRuleException("TOO_MANY_TICKETS", "You've sent a few already. We'll answer the first one soon.");
+        // two at once for one email are counted one after the other (#1535's race)
+        jdbc.queryForObject("select 1 from (select pg_advisory_xact_lock(hashtextextended(?, 1546))) l", Integer.class, lower);
+        java.sql.Timestamp dayAgo = java.sql.Timestamp.from(now.minus(Duration.ofDays(1)));
+        int forEmail = jdbc.queryForObject("select count(*) from support.cant_log_in_requests where email = ? and created_at > ?",
+            Integer.class, lower, dayAgo);
+        if (forEmail >= CANT_LOG_IN_PER_EMAIL) {
+            throw new BusinessRuleException("CANT_LOG_IN_LIMIT", "We can't take another request for this email address today. "
+                + "If it's urgent, email support@clubroom.ft-unix.club from that address.");
         }
+        int fromHere = jdbc.queryForObject("""
+            select count(*) from support.cant_log_in_requests where email = ? and requested_from is not distinct from ? and created_at > ?""",
+            Integer.class, lower, from, dayAgo);
         String what = switch (form.what() == null ? "" : form.what()) {
             case "LOST_42" -> "I lost access to my 42 account";
             case "NO_PASSWORD" -> "I never set a password and 42 login doesn't work";
@@ -85,7 +109,18 @@ public class SupportService {
             + "\n42 login: " + trim(blankToDash(form.fortyTwoLogin()), 64)
             + "\nClubroom display name: " + trim(blankToDash(form.displayName()), 100)
             + "\nTo check it's them: " + trim(blankToDash(form.proof()), 2000);
-        Ticket ticket = tickets.save(Ticket.openCantLogIn(tickets.nextNumber(), "Can't log in", description, email, now));
+        java.util.Optional<Ticket> open = fromHere < CANT_LOG_IN_PER_ADDRESS ? java.util.Optional.empty()
+            : tickets.findFirstByContactEmailIgnoreCaseOrderByCreatedAtDesc(email).filter(t -> !t.status().closed());
+        Ticket ticket;
+        if (open.isPresent()) {
+            ticket = open.get();
+            messages.save(TicketMessage.fromReporter(ticket.id(), "Another Can't log in request for this email:\n" + description, now));
+            ticket.reporterReplied(now);
+        } else {
+            ticket = tickets.save(Ticket.openCantLogIn(tickets.nextNumber(), "Can't log in", description, email, now));
+        }
+        jdbc.update("insert into support.cant_log_in_requests (id, email, requested_from, ticket_id, created_at) values (?, ?, ?, ?, ?)",
+            UUID.randomUUID(), lower, from, ticket.id(), java.sql.Timestamp.from(now));
         return ticket.ref();
     }
 
