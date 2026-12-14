@@ -20,3 +20,4 @@ export { SessionsCard } from "./SessionsCard";
 export { ConfirmIdentityDialog } from "./LazyConfirmIdentityDialog";
 export { ConfirmResumeNote, useConfirmResume } from "./confirmResume";
 export { SessionEndedBanner } from "./SessionEndedBanner";
+export { SessionEndBanner } from "./SessionEndBanner";

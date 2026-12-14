@@ -172,6 +172,77 @@ class IdentityIntegrationTests {
                 containsString("redirect_uri=http://localhost:5173/login/oauth2/code/fortytwo")));
     }
 
+    @Autowired
+    org.springframework.data.redis.core.StringRedisTemplate redis;
+
+    /**
+     * #1165 (AW-3, AS-1): ten wrong passwords pause password logins for that name, real or not, with one identical
+     * answer and no password check (the right one waits too); the owner hears once; after the pause the right one works.
+     */
+    /** The typed name's pause key, as LoginThrottle makes it. */
+    private static String nameKey(String typed) throws Exception {
+        return "password-paused:name:" + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(typed.strip().toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * The code review on #1165: a pause answers only for the name that was typed, so pausing someone's handle and then
+     * trying their login name doesn't show the two are one account.
+     */
+    @Test
+    void aPausedNameDoesntGiveAwayTheAccountsOtherName() throws Exception {
+        User real = localUser("twonames", PlatformRole.USER);
+        String handle = "h-" + suffix();
+        jdbc.update("update identity.users set handle = ? where id = ?", handle, real.id());
+        for (int i = 0; i < 10; i++) {
+            login(handle, "wrong password").andExpect(status().isUnauthorized());
+        }
+        login(handle, "wrong password").andExpect(status().isTooManyRequests());        // that name is paused
+        login(real.login(), "wrong password").andExpect(status().isUnauthorized())     // the other isn't: no tell
+            .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        for (int i = 0; i < 9; i++) {                                                  // the code review: ten via the login
+            login(real.login(), "wrong password").andExpect(status().isUnauthorized());
+        }
+        login(real.login(), "wrong password").andExpect(status().isTooManyRequests());   // pause it too: no endless guessing
+        redis.delete(java.util.List.of("password-paused:" + real.id(), nameKey(handle), nameKey(real.login())));
+    }
+
+    @Test
+    void tenWrongPasswordsPauseLoginsTheSameForRealAndUnknownNames() throws Exception {
+        User real = localUser("paused", PlatformRole.USER);
+        String unknown = "nobody-" + suffix();
+        for (String name : new String[] {real.login(), unknown}) {
+            for (int i = 0; i < 10; i++) {                               // all ten answered as usual
+                login(name, "wrong password").andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+            }
+        }
+        String[] answers = new String[2];
+        int n = 0;
+        for (String[] attempt : new String[][] {{real.login(), PASSWORD}, {unknown, PASSWORD}}) {
+            answers[n++] = login(attempt[0], attempt[1]).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("PASSWORD_PAUSED"))
+                .andExpect(jsonPath("$.detail").value("Too many tries. Wait 15 minutes and try again, or reset your password."))
+                .andExpect(header().exists("Retry-After"))
+                .andReturn().getResponse().getContentAsString().replaceAll("\"instance\":\"[^\"]*\"", "");
+        }
+        org.assertj.core.api.Assertions.assertThat(answers[1]).isEqualTo(answers[0]);
+        login(real.login().toUpperCase(java.util.Locale.ROOT), PASSWORD).andExpect(status().isTooManyRequests());  // one name
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and type = 'SIGN_IN_PAUSED'"
+                + " and title = 'Someone tried to log in to your account'", Integer.class, real.id()) == 1);
+
+        redis.delete(java.util.List.of("password-paused:" + real.id(), nameKey(real.login())));   // the 15 minutes are up
+        for (int i = 0; i < 10; i++) {                                   // a second pause the same club day
+            login(real.login(), "wrong password").andExpect(status().isUnauthorized());
+        }
+        redis.delete(java.util.List.of("password-paused:" + real.id(), nameKey(real.login())));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and type = 'SIGN_IN_PAUSED'",
+            Integer.class, real.id())).as("told once a club day").isOne();
+        login("  " + real.login() + " ", PASSWORD).andExpect(status().isOk());   // stripped, as the throttle counts it
+    }
+
     private User localUser(String prefix, PlatformRole role) {
         String login = prefix + "-" + suffix();
         return users.save(User.createLocal(login, "Test " + prefix, login + "@example.test",

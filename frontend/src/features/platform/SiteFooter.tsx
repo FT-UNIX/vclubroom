@@ -15,7 +15,7 @@ export function SiteFooter() {
           {/* F271-2 (#1368): the app's own API reference, no full page load */}
           <Link to="/developers/api" className="hover:text-foreground">API docs</Link>
           <Link to="/status" className="hover:text-foreground">Status</Link>
-          <Link to="/changelog" className="hover:text-foreground">Changelog</Link>
+          <Link to="/whats-new" className="hover:text-foreground">What's new</Link>
         </nav>
       </div>
     </footer>

@@ -11,7 +11,7 @@ const CLUB = process.env.CLUB ?? "";
 const VISITORS = Number(process.env.VISITORS ?? 20);
 const DURATION = Number(process.env.DURATION ?? 60) * 1000;
 
-const PUBLIC = ["/", "/clubs", "/status", "/changelog", ...(CLUB ? [`/clubs/${CLUB}/about`] : [])];
+const PUBLIC = ["/", "/clubs", "/status", "/whats-new", ...(CLUB ? [`/clubs/${CLUB}/about`] : [])];
 const MEMBER = ["/", "/clubs", "/calendar", "/community", "/people", "/messages", "/notifications", "/settings/profile",
   "/support", ...(CLUB ? [`/c/${CLUB}`, `/c/${CLUB}/members`, `/c/${CLUB}/events`] : [])];
 
