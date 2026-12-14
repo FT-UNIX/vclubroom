@@ -93,12 +93,11 @@ class IdentityConfirmationController {
     }
 
     private static String currentId(HttpServletRequest http) {
-        HttpSession session = http.getSession(false);
-        return session == null ? null : session.getId();
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.currentSessionId(http);   // #1610 B: a Rust session too
     }
 
     /** The later of this session's sign-in and its last confirmation. */
     static Instant lastProof(HttpServletRequest http) {
-        return SecondFactorSessions.lastProof(http.getSession(false));
+        return pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.lastProof(http);   // #1610 B
     }
 }

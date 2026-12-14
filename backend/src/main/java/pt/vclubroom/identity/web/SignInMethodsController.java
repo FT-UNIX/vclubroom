@@ -83,7 +83,7 @@ class SignInMethodsController {
                               HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         return methods.setPassword(me.userId(), change.currentPassword(), change.newPassword(), signedInAt(http),
-            session == null ? null : session.getId(), !Boolean.FALSE.equals(change.logOutOtherDevices()),
+            pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.currentSessionId(http), !Boolean.FALSE.equals(change.logOutOtherDevices()),
             Boolean.TRUE.equals(change.removeAccess()));
     }
 

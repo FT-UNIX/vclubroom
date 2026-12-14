@@ -75,6 +75,6 @@ class MeController {
                         HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         accounts.changeOwnPassword(me.userId(), request.currentPassword(), request.newPassword(),
-            session == null ? null : session.getId(), Boolean.TRUE.equals(request.removeAccess()));
+            pt.vclubroom.identity.infrastructure.security.RustSessionAuthenticationFilter.currentSessionId(http), Boolean.TRUE.equals(request.removeAccess()));
     }
 }

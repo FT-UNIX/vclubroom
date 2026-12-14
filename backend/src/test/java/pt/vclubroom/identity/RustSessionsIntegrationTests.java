@@ -1,0 +1,184 @@
+package pt.vclubroom.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import jakarta.servlet.http.Cookie;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.application.RustSessions;
+import pt.vclubroom.identity.application.SessionRevocationService;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * #1610 B (FP-2, #597 §1): Java reads, checks, keeps and revokes the Rust backend's session records exactly as
+ * backend-rs/ARCHITECTURE.md §16 and its test vector say, so a rollback during the cut-over week keeps everyone in.
+ * Records are written here as Rust will write them: no Rust session exists yet.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class RustSessionsIntegrationTests {
+
+    private static final Path CONTRACTS = Path.of("..", "backend-rs", "contracts");
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    RustSessions sessions;
+
+    @Autowired
+    SessionRevocationService revocation;
+
+    @Autowired
+    StringRedisTemplate redis;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    private final ObjectMapper json = new ObjectMapper();
+
+    private User person(String name, PlatformRole role) {
+        String login = "rs-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, name, login + "@example.test", "{noop}x", role, Instant.now()));
+    }
+
+    private static String at(Instant instant) {
+        return RustSessions.INSTANT.format(instant);
+    }
+
+    /** A record as Rust writes it (MULTI: HSET, PEXPIRE, SADD), for a new random cookie; the cookie. */
+    private Cookie record(UUID user, Map<String, String> changes) {
+        String cookie = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
+        String hash = RustSessions.hash(cookie);
+        Instant now = Instant.now();
+        Map<String, String> fields = new HashMap<>(Map.of("v", "1", "userId", user.toString(), "factor", "done",
+            "started", at(now.minus(Duration.ofHours(1))), "lastActive", at(now.minus(Duration.ofMinutes(5))),
+            "authTime", at(now.minus(Duration.ofHours(1))), "amr", "pwd", "lastProof", at(now.minus(Duration.ofHours(1)))));
+        fields.putAll(changes);
+        fields.values().removeIf(v -> v == null || v.isEmpty());
+        redis.opsForHash().putAll("vclubroom:rs:session:" + hash, fields);
+        redis.expire("vclubroom:rs:session:" + hash, Duration.ofDays(14));
+        redis.opsForSet().add("vclubroom:rs:user:" + user, hash);
+        return new Cookie(RustSessions.COOKIE, cookie);
+    }
+
+    @Test
+    void theSharedScriptAndVectorAreTheOnesRustReads() throws Exception {
+        assertThat(Files.readString(Path.of("src", "main", "resources", "contracts", "rust-session-touch.lua")))
+            .as("Java's copy of the update script").isEqualTo(Files.readString(CONTRACTS.resolve("rust-session-touch.lua")));
+        JsonNode vector = json.readTree(Files.readString(CONTRACTS.resolve("rust-session-v1.json")));
+        assertThat(RustSessions.hash(vector.get("cookie").asString())).isEqualTo(vector.get("sha256").asString());
+        assertThat(vector.get("cookieName").asString()).isEqualTo(RustSessions.COOKIE);
+        Map<String, String> base = new HashMap<>();
+        vector.get("record").properties().forEach(e -> base.put(e.getKey(), e.getValue().asString()));
+        for (JsonNode verdict : vector.get("verdicts")) {
+            Map<String, String> fields = new HashMap<>(base);
+            if (verdict.has("change")) {
+                verdict.get("change").properties().forEach(e -> fields.put(e.getKey(), e.getValue().asString()));
+            }
+            RustSessions.Verdict got = sessions.judge(new RustSessions.Record(vector.get("sha256").asString(), fields),
+                Instant.parse(verdict.get("now").asString()));
+            RustSessions.Verdict want = verdict.get("accepted").asBoolean() ? RustSessions.Verdict.ACCEPTED
+                : "pending".equals(verdict.path("why").asString()) ? RustSessions.Verdict.PENDING : RustSessions.Verdict.REFUSED;
+            assertThat(got).as(verdict.toString()).isEqualTo(want);
+        }
+    }
+
+    @Test
+    void aRustSessionSignsTheRequestInAndActivityKeepsIt() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie cookie = record(ana.id(), Map.of());
+        String key = "vclubroom:rs:session:" + RustSessions.hash(cookie.getValue());
+        String before = (String) redis.opsForHash().get(key, "lastActive");
+        mvc.perform(get("/api/me").cookie(cookie)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(ana.id().toString()));
+        assertThat((String) redis.opsForHash().get(key, "lastActive")).as("lastActive moved on").isGreaterThan(before);
+        mvc.perform(get("/internal/whoami").cookie(cookie)).andExpect(header().string("X-Vc-Auth", "session"))
+            .andExpect(header().string("X-Vc-User-Id", ana.id().toString()))
+            .andExpect(header().exists("X-Vc-Last-Proof"));
+    }
+
+    @Test
+    void whatTheRecordOrTheAccountRefuses() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Instant now = Instant.now();
+        mvc.perform(get("/api/me").cookie(record(ana.id(), Map.of("v", "2")))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me").cookie(record(ana.id(), Map.of("lastActive", at(now.minus(Duration.ofDays(15)))))))
+            .andExpect(status().isUnauthorized());                                         // idle
+        mvc.perform(get("/api/me").cookie(record(ana.id(), Map.of("started", at(now.minus(Duration.ofDays(15)))))))
+            .andExpect(status().isUnauthorized());                                         // absolute
+        Cookie waiting = record(ana.id(), Map.of("factor", "pending"));
+        mvc.perform(get("/api/me").cookie(waiting)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/internal/whoami").cookie(waiting)).andExpect(header().string("X-Vc-Auth", "second-factor-pending"))
+            .andExpect(header().string("X-Vc-User-Id", ana.id().toString()));
+        User eve = person("Eve", PlatformRole.USER);
+        Cookie disabled = record(eve.id(), Map.of());
+        jdbc.update("update identity.users set status = 'DISABLED' where id = ?", eve.id());
+        mvc.perform(get("/api/me").cookie(disabled)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me").cookie(new Cookie(RustSessions.COOKIE, "nothing-like-it"))).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void revokingEveryoneElseKeepsTheRustSessionAskingAndLogoutEndsIt() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie mine = record(ana.id(), Map.of());
+        Cookie other = record(ana.id(), Map.of());
+        int gone = revocation.revokeAllExcept(ana.id(), SessionRevocationService.RUST + RustSessions.hash(mine.getValue()));
+        assertThat(gone).isEqualTo(1);
+        mvc.perform(get("/api/me").cookie(other)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me").cookie(mine)).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/logout").cookie(mine).with(xsrf(mvc))).andExpect(status().isNoContent())
+            .andExpect(header().stringValues("Set-Cookie", org.hamcrest.Matchers.hasItem(
+                org.hamcrest.Matchers.startsWith(RustSessions.COOKIE + "=; Path=/; Max-Age=0"))));
+        mvc.perform(get("/api/me").cookie(mine)).andExpect(status().isUnauthorized());
+        assertThat(redis.opsForSet().members("vclubroom:rs:user:" + ana.id())).isEmpty();
+    }
+
+    /** The review's must-fix: an update never brings back a revoked record, and two updates never lose each other's. */
+    @Test
+    void updatesNeverResurrectAndNeverLoseEachOther() {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie cookie = record(ana.id(), Map.of());
+        RustSessions.Record read = sessions.read(cookie.getValue()).orElseThrow();
+        Instant now = Instant.now();
+        // two writers: lastActive from one, lastProof from the other; both stay
+        sessions.touch(read, now, Map.of("lastActive", at(now)));
+        sessions.touch(read, now, Map.of("lastProof", at(now)));
+        RustSessions.Record after = sessions.read(cookie.getValue()).orElseThrow();
+        assertThat(after.fields()).containsEntry("lastActive", at(now)).containsEntry("lastProof", at(now));
+        // lastActive never moves back
+        sessions.touch(read, now, Map.of("lastActive", at(now.minus(Duration.ofMinutes(1)))));
+        assertThat(sessions.read(cookie.getValue()).orElseThrow().fields()).containsEntry("lastActive", at(now));
+        // read, revoked meanwhile, then written back: stays gone
+        sessions.revoke(read.hash(), ana.id());
+        assertThat(sessions.touch(read, now, Map.of("lastActive", at(now.plusSeconds(1))))).isFalse();
+        assertThat(redis.hasKey("vclubroom:rs:session:" + read.hash())).isFalse();
+    }
+}

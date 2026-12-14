@@ -71,6 +71,9 @@ class WhoAmIController {
         if (auth instanceof SecondFactorPending pending) {
             return answer("second-factor-pending").header("X-Vc-User-Id", pending.userId().toString()).build();
         }
+        if (request.getAttribute(RustSessionAuthenticationFilter.PENDING) instanceof java.util.UUID waiting) {
+            return answer("second-factor-pending").header("X-Vc-User-Id", waiting.toString()).build();   // #1610 B
+        }
         if (auth == null || auth instanceof AnonymousAuthenticationToken || !auth.isAuthenticated()
             || !(auth.getPrincipal() instanceof AuthenticatedUser user)) {
             return answer("anonymous").build();
@@ -79,7 +82,7 @@ class WhoAmIController {
             return passwordChangeRequired(user.userId());
         }
         boolean heldBack = request.getAttribute(AdminSecondFactorFilter.HELD_BACK) != null;
-        java.time.Instant proof = SecondFactorSessions.lastProof(request.getSession(false));     // #1188 (SD-2)
+        java.time.Instant proof = RustSessionAuthenticationFilter.lastProof(request);     // #1188 (SD-2); #1610 B: Rust's too
         return answer("session").header("X-Vc-User-Id", user.userId().toString())
             .header("X-Vc-Last-Proof", proof == null ? "" : Long.toString(proof.getEpochSecond()))
             .header("X-Vc-Admin", Boolean.toString(user.admin()))

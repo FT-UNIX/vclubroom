@@ -699,6 +699,40 @@ No sixth role is proposed now.
 plan here before it (a table, a `stopping` flag, Updating guessed from restarts) gave way to Redis beats and deploy.sh's
 window: a beat expires by itself, and a stop by hand must show as Not working, not as an update.
 
+## 16. Sessions: the record both backends read (#597 §1, #1610 FP-2)
+
+Fixed in the bridge release, before Rust signs anyone in, so a rollback during the cut-over week (to the bridge
+release, whose Java reads these) never logs people out. Java reads the records straight from Redis, never by calling
+Rust (a rollback usually means Rust is broken).
+
+- **Cookie:** `__Host-vc_session` = base64url (no padding) of 32 random bytes. `Secure; HttpOnly; SameSite=Lax; Path=/`,
+  no Domain.
+- **Key:** `vclubroom:rs:session:<hash>`, where hash is the lowercase hex SHA-256 of the cookie's value as sent (its
+  ASCII characters, not the decoded bytes), as Java's `SessionRevocationService.hash` and push's `session_hash` do.
+- **Record:** a Redis HASH, one field per item, every value a string; a missing field means "none":
+  `v` (`1`), `userId` (lowercase UUID), `factor` (`done` | `pending`), `started`, `lastActive`, `authTime`, `amr`
+  (exactly `pwd`, `ext`, `pwd otp` or `ext otp`), `lastProof` (the instant `X-Vc-Last-Proof` gives), `userAgent` (up to
+  300 characters). Instants are RFC 3339 UTC with exactly three decimals and `Z` (`2026-12-20T10:00:00.000Z`), so they
+  compare as strings. Unknown fields are ignored; `v` other than `1` is refused. Nothing about the account is stored:
+  its status, a password it must change and an admin held back for the second factor come from the database on every
+  request.
+- **Index:** `vclubroom:rs:user:<userId>`, a SET of the user's session hashes.
+- **Create:** `MULTI; HSET record …; PEXPIRE record ttl; SADD index hash; EXEC`.
+- **Revoke:** `MULTI; DEL record; SREM index hash; EXEC`; revoking everyone's: `SMEMBERS index`, then each as above.
+- **Update:** only through `contracts/rust-session-touch.lua` (one script; Java keeps a byte-identical copy and a test
+  fails if they drift). `KEYS = [record, index]`, `ARGV = [nowMillis, idleMillis, absoluteMillis, field, value, …]`.
+  It returns 0 without writing when the record is gone (a revoke is never undone), sets only the fields given
+  (`lastActive` only moves forward), then sets the TTL to `min(lastActive + idle, started + absolute) − now`, or
+  deletes the record and its index entry when that's not positive.
+- **Accepted when:** the record exists, `v = 1`, `factor = done`, `now < lastActive + idle` and
+  `now < started + absolute` (`app.session.idle` / `absolute`, U-175), and the account is active. A `factor = pending`
+  record is whoami's `second-factor-pending` with its user id.
+- **CSRF (for the port):** the same double-submit as Java: an `XSRF-TOKEN` cookie with Java's attributes exactly
+  (`Path=/; SameSite=Strict; Secure`, readable by scripts, no Domain), compared raw and in constant time with
+  `X-XSRF-TOKEN`; requests with a bearer token are exempt.
+- **Test vector:** `contracts/rust-session-v1.json`: a cookie, its hash, a record and the verdicts each clock gives.
+  Both stacks' tests read it.
+
 ## Appendix A. Coverage map: every Java entry point and its Rust home
 
 Generated on 2026-12-08 from `origin/main` (08a56bd1). It lists every controller, every scheduled job, and every event

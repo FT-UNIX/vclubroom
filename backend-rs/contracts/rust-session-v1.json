@@ -1,0 +1,59 @@
+{
+  "about": "backend-rs/ARCHITECTURE.md \u00a716: one session, how both backends name, read and time it. idle and absolute are U-175's 14 days.",
+  "cookieName": "__Host-vc_session",
+  "cookie": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+  "sha256": "eb9f16800c9029ffca85695763d23c3ace71011cf40e9354acd810205e250f87",
+  "key": "vclubroom:rs:session:eb9f16800c9029ffca85695763d23c3ace71011cf40e9354acd810205e250f87",
+  "index": "vclubroom:rs:user:0193d5a1-7f00-7a00-8000-000000000001",
+  "idleMillis": 1209600000,
+  "absoluteMillis": 1209600000,
+  "record": {
+    "v": "1",
+    "userId": "0193d5a1-7f00-7a00-8000-000000000001",
+    "factor": "done",
+    "started": "2026-12-20T10:00:00.000Z",
+    "lastActive": "2026-12-25T09:30:00.000Z",
+    "authTime": "2026-12-20T10:00:00.000Z",
+    "amr": "pwd otp",
+    "lastProof": "2026-12-22T08:15:00.000Z",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64)"
+  },
+  "verdicts": [
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "accepted": true,
+      "ttlMillis": 777600000,
+      "note": "lastActive + idle is 2027-01-08T09:30; started + absolute is 2027-01-03T10:00, sooner"
+    },
+    {
+      "now": "2027-01-03T10:00:00.000Z",
+      "accepted": false,
+      "why": "absolute"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "factor": "pending"
+      },
+      "accepted": false,
+      "why": "pending",
+      "whoami": "second-factor-pending"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "v": "2"
+      },
+      "accepted": false,
+      "why": "version"
+    },
+    {
+      "now": "2027-01-08T09:30:00.000Z",
+      "change": {
+        "started": "2026-12-30T00:00:00.000Z"
+      },
+      "accepted": false,
+      "why": "idle"
+    }
+  ]
+}
