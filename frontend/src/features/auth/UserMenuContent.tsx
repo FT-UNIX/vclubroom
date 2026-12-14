@@ -59,7 +59,7 @@ export function UserMenuContent({ me, defaultOpen }: { me: Me; defaultOpen?: boo
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} onChooseBusyDate={() => setChoosingBusyDate(true)} />
+        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} onChooseBusyDate={() => setChoosingBusyDate(true)} admin={!!me.admin} />
         <DropdownMenuSeparator />
         {me.login && (
           <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
