@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { TestRouter } from "@/shared/navigation/testing";
 import { lastUndoToast } from "@/shared/ui/undoTesting";
 import { BlockedMembersPage } from "./BlockedMembersPage";
@@ -40,6 +41,40 @@ describe("Blocked from {club} (#1185)", () => {
     shown.expire();
     await waitFor(() => expect(api.DELETE).toHaveBeenCalled());
     expect(api.DELETE).toHaveBeenCalledWith("/api/clubs/{clubId}/members/{userId}/block", { params: { path: { clubId: "c1", userId: "u2" } } });
+  });
+
+  it("says who blocked them, with their role, and why (CB-3, #1142)", async () => {
+    backend(["MEMBER_REMOVE"], [
+      { userId: "u2", login: "rui", displayName: "Rui Costa", blockedAt: "2026-12-12T10:00:00Z", canUnblock: true,
+        blockedBy: { userId: "u9", name: "Carol Silva", role: "Moderator" }, reason: "Spam in three spaces" },
+      { userId: "u3", login: "ana", displayName: "Ana Neves", blockedAt: "2026-12-12T10:00:00Z", canUnblock: true, blockedBy: null },
+    ]);
+    renderPage();
+    expect(await screen.findByText(/@rui · Blocked .* by Carol Silva \(Moderator\)/)).toBeTruthy();
+    expect(screen.getByText("Reason: Spam in three spaces")).toBeTruthy();
+    const left = screen.getByText(/@ana · Blocked/);                    // the blocker left the club: just when
+    expect(left.textContent).not.toContain(" by ");
+    expect(screen.getByRole("button", { name: "Unblock Ana Neves" })).toBeTruthy();
+  });
+
+  it("offers no Unblock where the blocker outranks me, and says who can (CB-3)", async () => {
+    backend(["MEMBER_REMOVE"], [{ userId: "u2", login: "rui", displayName: "Rui Costa", blockedAt: "2026-12-12T10:00:00Z", canUnblock: false,
+      blockedBy: { userId: "u9", name: "Carol Silva", role: "Admin" } }]);
+    renderPage();
+    expect(await screen.findByText("Carol or someone with a higher role can unblock them.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Unblock/ })).toBeNull();
+  });
+
+  it("says BLOCK_OUTRANKED in words when the page was from before (CB-3)", async () => {
+    backend(["MEMBER_REMOVE"], [{ userId: "u2", login: "rui", displayName: "Rui Costa", blockedAt: "2026-12-12T10:00:00Z", canUnblock: true,
+      blockedBy: { userId: "u9", name: "Carol Silva", role: "Admin" } }]);
+    vi.mocked(api.DELETE).mockRejectedValue(new ApiError(403, { status: 403, code: "BLOCK_OUTRANKED" } as never));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Unblock Rui Costa" }));
+    lastUndoToast(toast).expire();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(String(vi.mocked(toast.error).mock.calls[0][0])).toBe("Carol Silva blocked them, so only Carol or someone with a higher role can unblock them.");
+    expect(await screen.findByRole("button", { name: "Unblock Rui Costa" })).toBeTruthy();   // back in the list
   });
 
   it("says when nobody is blocked", async () => {
