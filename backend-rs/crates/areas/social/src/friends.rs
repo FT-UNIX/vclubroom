@@ -85,6 +85,24 @@ fn micros(t: OffsetDateTime) -> OffsetDateTime {
     t.replace_nanosecond(t.nanosecond() / 1000 * 1000).unwrap_or(t)
 }
 
+/// The code review on #1320: a request, an acceptance and a block between the same two people take turns, so an
+/// acceptance can't slip past a block made at the same moment. One lock per pair, the same whichever side asks, held
+/// until the transaction ends.
+///
+/// # Errors
+/// The database's.
+pub async fn lock_pair(conn: &mut PgConnection, a: Uuid, b: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT 1 AS "locked!" FROM (SELECT pg_advisory_xact_lock(
+               hashtextextended('social:' || least($1::uuid, $2::uuid)::text || greatest($1::uuid, $2::uuid)::text, 0))) l"#,
+        a,
+        b
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 async fn has_blocked(conn: &mut PgConnection, by: Uuid, who: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM identity.blocks WHERE blocker_id = $1 AND blocked_id = $2) AS "blocked!""#,
@@ -162,6 +180,7 @@ pub async fn send(conn: &mut PgConnection, me: Uuid, them: Uuid, now: OffsetDate
     if !exists(conn, them).await? {
         return Err(refused(404, "USER_NOT_FOUND", "User not found"));
     }
+    lock_pair(conn, me, them).await?;
     if has_blocked(conn, me, them).await? {
         // my own block: I know about it
         return Err(refused(
@@ -234,6 +253,8 @@ pub async fn send(conn: &mut PgConnection, me: Uuid, them: Uuid, now: OffsetDate
 /// # Errors
 /// 404 `FRIEND_REQUEST_NOT_FOUND`, 403 `FRIEND_REQUEST_NOT_ALLOWED` across a block; the database's.
 pub async fn accept(conn: &mut PgConnection, me: Uuid, id: Uuid, now: OffsetDateTime) -> Result<(), Error> {
+    let request = by_id(conn, id).await?.filter(|r| r.recipient == me && !r.cancelled).ok_or_else(gone)?;
+    lock_pair(conn, me, request.sender).await?;
     let request = by_id(conn, id).await?.filter(|r| r.recipient == me && !r.cancelled).ok_or_else(gone)?;
     if has_blocked(conn, me, request.sender).await? || has_blocked(conn, request.sender, me).await? {
         return Err(refused(403, "FRIEND_REQUEST_NOT_ALLOWED", "You can't accept this friend request."));

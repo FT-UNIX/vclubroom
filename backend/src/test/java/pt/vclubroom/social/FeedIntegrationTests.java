@@ -255,17 +255,45 @@ class FeedIntegrationTests {
             .andExpect(jsonPath("$.items[*].title", not(hasItem("From the other"))));             // they blocked me
     }
 
+    /**
+     * The #1320 review and the design lead's feed pass: a deleted post leaves the feed (FF-1), nothing by an account
+     * that isn't active shows (FF-3), and a new club shows only while it's active (FF-4).
+     */
+    @Test
+    void deletedPostsInactivePeopleAndArchivedClubsLeaveTheFeed() throws Exception {
+        User me = person("Me");
+        User other = person("Olga Other");
+        String[] mine = club(me, "Quiet club");
+        String[] theirs = club(other, "Gone club");
+        join(other, mine[0]);
+        publish(other, mine[1], "Soon deleted");
+        publish(other, mine[1], "Soon disabled");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(me)
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon deleted")))
+            .andExpect(jsonPath("$.items[?(@.kind == 'NEW_CLUB' && @.clubId == '" + theirs[0] + "')]", hasSize(1))));
+
+        jdbc.update("update forum.posts set status = 'DELETED', deleted_at = now(), deleted_by = author_id where title = ?",
+            "Soon deleted");
+        feed(me).andExpect(jsonPath("$.items[*].title", not(hasItem("Soon deleted"))))
+            .andExpect(jsonPath("$.items[*].title", hasItem("Soon disabled")));
+        jdbc.update("update club.clubs set status = 'ARCHIVED' where id = ?::uuid", theirs[0]);
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'NEW_CLUB' && @.clubId == '" + theirs[0] + "')]", hasSize(0)));
+        jdbc.update("update identity.users set status = 'DISABLED' where id = ?", other.id());
+        feed(me).andExpect(jsonPath("$.items[?(@.actor.id == '" + other.id() + "')]", hasSize(0)));
+    }
+
     /** Its items sit a day ahead, newer than anything other tests create, and it pages from there. */
     @Test
     void itPagesBackThirtyAtATime() throws Exception {
         User me = person("Me");
-        String[] club = club(person("Founder"), "Paging club");
+        User founder = person("Founder");
+        String[] club = club(founder, "Paging club");
         Instant base = Instant.now().plus(Duration.ofDays(1));
         for (int i = 0; i < 35; i++) {                                   // 35 "new club" items, one second apart, Paged 0 newest
             jdbc.update("""
                 insert into social.activities (id, kind, actor_id, club_id, target_id, title, at)
                 values (?, 'NEW_CLUB', ?, ?::uuid, ?, ?, ?)""",
-                UUID.randomUUID(), UUID.randomUUID(), club[0], UUID.randomUUID(), "Paged " + i,
+                UUID.randomUUID(), founder.id(), club[0], UUID.randomUUID(), "Paged " + i,   // FF-3: a real, active account
                 java.sql.Timestamp.from(base.minusSeconds(i)));
         }
         try {

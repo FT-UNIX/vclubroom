@@ -1,6 +1,8 @@
 //! My feed (E30-S02, ported in #1320), as Java's `FeedService`, newest first: posts and events in my clubs that I can
 //! read; new clubs; and my friends' activity when they share it (joining a club; posting or creating an event in a
-//! public space). Nothing of my own, nothing by people blocked either way, each item once. Java's `ActivityRecorder`
+//! public space). Nothing of my own, nothing by people blocked either way, each item once. The design lead's feed pass:
+//! nothing by an account that isn't active (disabled, deleted, merged; FF-3), and a new club only while it's active
+//! (FF-4). Java's `ActivityRecorder`
 //! still writes `social.activities`.
 
 use std::collections::{HashMap, HashSet};
@@ -87,8 +89,10 @@ pub async fn feed(
                  AND (a.kind <> 'SCHEDULED_EVENT'
                       OR EXISTS (SELECT 1 FROM calendar.events e WHERE e.id = a.target_id AND e.status = 'SCHEDULED'))
                  AND NOT (a.actor_id = ANY($3))
+                 AND EXISTS (SELECT 1 FROM identity.users u
+                             WHERE u.id = a.actor_id AND u.status = 'ACTIVE' AND u.merged_into IS NULL)
                  AND ((a.kind IN ('POSTED', 'SCHEDULED_EVENT') AND a.club_id = ANY($4))
-                      OR a.kind = 'NEW_CLUB'
+                      OR (a.kind = 'NEW_CLUB' AND EXISTS (SELECT 1 FROM club.clubs c WHERE c.id = a.club_id AND c.status = 'ACTIVE'))
                       OR (a.actor_id = ANY($5) AND NOT (a.kind = 'JOINED_CLUB'
                           AND (a.private_join OR (a.closed_join AND NOT coalesce(s.share_closed_club_joins, false))))))
                ORDER BY a.at DESC, a.id
@@ -109,19 +113,24 @@ pub async fn feed(
         let spaces: Vec<Uuid> = rows.iter().filter_map(|r| r.space_id).collect::<HashSet<_>>().into_iter().collect();
         let readable = clubs::spaces::readable(&mut *conn, &spaces, viewer).await?;
         let open = clubs::spaces::readable(&mut *conn, &spaces, anyone).await?;
-        // #1088: a post also needs its channel to be readable (an archived channel of a readable space isn't).
+        // #1088: a post also needs its channel to be readable (an archived channel of a readable space isn't). The code
+        // review on #1320: only a post that's still published shows, under its title and text now, so a deletion, a
+        // removal or an edit shows in the feed at once.
         let posts: Vec<Uuid> = rows.iter().filter(|r| r.kind == "POSTED").map(|r| r.target_id).collect();
-        let channel_of: HashMap<Uuid, Uuid> = if posts.is_empty() {
+        let current: HashMap<Uuid, Current> = if posts.is_empty() {
             HashMap::new()
         } else {
-            sqlx::query!("SELECT id, channel_id FROM forum.posts WHERE id = ANY($1)", &posts)
-                .fetch_all(&mut *conn)
-                .await?
-                .into_iter()
-                .map(|p| (p.id, p.channel_id))
-                .collect()
+            sqlx::query!(
+                "SELECT id, channel_id, title, body FROM forum.posts WHERE id = ANY($1) AND status = 'PUBLISHED'",
+                &posts
+            )
+            .fetch_all(&mut *conn)
+            .await?
+            .into_iter()
+            .map(|p| (p.id, Current { channel: p.channel_id, title: p.title, excerpt: excerpt(&p.body) }))
+            .collect()
         };
-        let channels: Vec<Uuid> = channel_of.values().copied().collect::<HashSet<_>>().into_iter().collect();
+        let channels: Vec<Uuid> = current.values().map(|c| c.channel).collect::<HashSet<_>>().into_iter().collect();
         let readable_channels: HashSet<Uuid> = clubs::spaces::channels(&mut *conn, &channels, viewer)
             .await?
             .into_values()
@@ -146,13 +155,17 @@ pub async fn feed(
             let shown = match row.kind.as_str() {
                 "NEW_CLUB" => true,
                 "JOINED_CLUB" => friend,
-                "POSTED" => channel_of.get(&row.target_id).is_some_and(|channel| {
-                    (mine && in_space(&readable) && readable_channels.contains(channel))
-                        || (friend && in_space(&open) && open_channels.contains(channel))
+                "POSTED" => current.get(&row.target_id).is_some_and(|post| {
+                    (mine && in_space(&readable) && readable_channels.contains(&post.channel))
+                        || (friend && in_space(&open) && open_channels.contains(&post.channel))
                 }),
                 _ => (mine && in_space(&readable)) || (friend && in_space(&open)),
             };
             if let Some(club) = club_by_id.get(&row.club_id).filter(|_| shown && items.len() < PAGE) {
+                let (title, excerpt) = match current.get(&row.target_id).filter(|_| row.kind == "POSTED") {
+                    Some(post) => (post.title.clone(), Some(post.excerpt.clone())),
+                    None => (row.title, row.excerpt),
+                };
                 items.push(FeedItem {
                     link: link(&row.kind, row.target_id, &club.slug),
                     id: row.id,
@@ -162,8 +175,8 @@ pub async fn feed(
                     club_slug: club.slug.clone(),
                     club_name: club.name.clone(),
                     target_id: row.target_id,
-                    title: row.title,
-                    excerpt: row.excerpt,
+                    title,
+                    excerpt,
                     at: row.at,
                     friend,
                 });
@@ -172,6 +185,19 @@ pub async fn feed(
     }
     let next_before = if items.len() == PAGE { items.last().map(|i| i.at) } else { None };
     Ok(FeedPage { items, next_before })
+}
+
+/// A post as it is now.
+struct Current {
+    channel: Uuid,
+    title: Option<String>,
+    excerpt: String,
+}
+
+/// The forum's excerpt (`posts::excerpt`, which this crate can't call): up to 140 UTF-16 units, else 137 and "...".
+fn excerpt(text: &str) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    if units.len() <= 140 { text.to_owned() } else { format!("{}...", String::from_utf16_lossy(&units[..137])) }
 }
 
 /// My friends who share their activity (no row: they do, as decided).

@@ -35,6 +35,7 @@ pub async fn block(conn: &mut PgConnection, me: Uuid, them: Uuid, now: OffsetDat
     if !found {
         return Err(Error::refused(Problem::new(404, "USER_NOT_FOUND", "User not found")));
     }
+    friends::lock_pair(conn, me, them).await?; // the code review on #1320: never past an acceptance under way
     let at = now.replace_nanosecond(now.nanosecond() / 1000 * 1000).unwrap_or(now);
     let inserted = sqlx::query!(
         "INSERT INTO identity.blocks (blocker_id, blocked_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",

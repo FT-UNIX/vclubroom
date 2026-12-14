@@ -281,3 +281,121 @@ async fn the_feed_shows_friends_who_share_and_never_blocked_people() {
     blocks::block(&mut c, other, me, now()).await.unwrap();
     assert!(feed::feed(&mut c, me, None, now()).await.unwrap().items.is_empty(), "nothing by people across a block");
 }
+
+/// The code review on #1320: a post shows under its title now, and not at all once deleted or removed.
+#[tokio::test]
+async fn the_feed_shows_posts_as_they_are_now() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let p = people(&pool, "fp", 3).await;
+    let (me, friend, owner) = (p[0], p[1], p[2]);
+    let club = clubs::testing::club(&pool, owner, &[friend]).await;
+    let space = clubs::testing::space(&pool, club, "PUBLIC", &[]).await;
+    let (channel, post) = (Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query(
+        "INSERT INTO space.channels (id, space_id, type, name, slug, created_at) VALUES ($1, $2, 'FORUM', 'Posts', 'posts', now())",
+    )
+    .bind(channel)
+    .bind(space)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO forum.posts (id, channel_id, space_id, club_id, author_id, era, title, body, status, created_at,
+                                  last_activity_at)
+         VALUES ($1, $2, $3, $4, $5, 1, 'Old title', 'Old text', 'PUBLISHED', now(), now())",
+    )
+    .bind(post)
+    .bind(channel)
+    .bind(space)
+    .bind(club)
+    .bind(friend)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO social.activities (id, kind, actor_id, club_id, space_id, target_id, title, excerpt, at)
+         VALUES ($1, 'POSTED', $2, $3, $4, $5, 'Old title', 'Old text', now() - interval '1 minute')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(friend)
+    .bind(club)
+    .bind(space)
+    .bind(post)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    friends::send(&mut c, me, friend, now()).await.unwrap();
+    friends::send(&mut c, friend, me, now()).await.unwrap();
+    let posted = |page: feed::FeedPage| {
+        page.items.into_iter().filter(|i| i.kind == "POSTED").map(|i| (i.title, i.excerpt)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        posted(feed::feed(&mut c, me, None, now()).await.unwrap()),
+        [(Some("Old title".to_owned()), Some("Old text".to_owned()))]
+    );
+    sqlx::query("UPDATE forum.posts SET title = 'New title', body = 'New text' WHERE id = $1")
+        .bind(post)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(
+        posted(feed::feed(&mut c, me, None, now()).await.unwrap()),
+        [(Some("New title".to_owned()), Some("New text".to_owned()))]
+    );
+    sqlx::query("UPDATE forum.posts SET status = 'DELETED', deleted_at = now(), deleted_by = $2 WHERE id = $1")
+        .bind(post)
+        .bind(friend)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert!(posted(feed::feed(&mut c, me, None, now()).await.unwrap()).is_empty(), "deleted: gone from the feed");
+}
+
+/// The design lead's feed pass: nothing by an account that isn't active, disabled or merged away (FF-3), and a new
+/// club only while it's active (FF-4).
+#[tokio::test]
+async fn the_feed_leaves_out_inactive_people_and_clubs() {
+    let Some(pool) = platform::testing::database().await else { return };
+    let p = people(&pool, "fi", 4).await;
+    let (me, friend, other, merged_into) = (p[0], p[1], p[2], p[3]);
+    let club = clubs::testing::club(&pool, other, &[]).await;
+    let mut c = pool.acquire().await.unwrap();
+    friends::send(&mut c, me, friend, now()).await.unwrap();
+    friends::send(&mut c, friend, me, now()).await.unwrap();
+    for (kind, actor) in [("JOINED_CLUB", friend), ("NEW_CLUB", other)] {
+        sqlx::query(
+            "INSERT INTO social.activities (id, kind, actor_id, club_id, target_id, at, private_join, closed_join)
+             VALUES ($1, $2, $3, $4, $5, now() - interval '1 minute', false, false)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(kind)
+        .bind(actor)
+        .bind(club)
+        .bind(Uuid::now_v7())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let kinds = |page: feed::FeedPage| page.items.into_iter().map(|i| i.kind).collect::<Vec<_>>();
+    assert_eq!(kinds(feed::feed(&mut c, me, None, now()).await.unwrap()).len(), 2);
+    sqlx::query("UPDATE identity.users SET status = 'DISABLED' WHERE id = $1")
+        .bind(friend)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(
+        kinds(feed::feed(&mut c, me, None, now()).await.unwrap()),
+        ["NEW_CLUB"],
+        "a disabled friend's join goes"
+    );
+    sqlx::query("UPDATE identity.users SET status = 'ACTIVE', merged_into = $2 WHERE id = $1")
+        .bind(friend)
+        .bind(merged_into)
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    assert_eq!(kinds(feed::feed(&mut c, me, None, now()).await.unwrap()), ["NEW_CLUB"], "so does a merged one's");
+    sqlx::query("UPDATE club.clubs SET status = 'ARCHIVED' WHERE id = $1").bind(club).execute(&mut *c).await.unwrap();
+    assert!(feed::feed(&mut c, me, None, now()).await.unwrap().items.is_empty(), "an archived club isn't new");
+}

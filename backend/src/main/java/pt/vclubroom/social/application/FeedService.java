@@ -50,8 +50,9 @@ public class FeedService {
           and (a.kind <> 'SCHEDULED_EVENT'
                or exists (select 1 from calendar.events e where e.id = a.target_id and e.status = 'SCHEDULED'))
           and not (a.actor_id = any(cast(:hidden as uuid[])))
+          and exists (select 1 from identity.users u where u.id = a.actor_id and u.status = 'ACTIVE' and u.merged_into is null)
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
-               or a.kind = 'NEW_CLUB'
+               or (a.kind = 'NEW_CLUB' and exists (select 1 from club.clubs c where c.id = a.club_id and c.status = 'ACTIVE'))
                or (a.actor_id = any(cast(:friends as uuid[])) and not (a.kind = 'JOINED_CLUB'
                    and (a.private_join or (a.closed_join and not coalesce(s.share_closed_club_joins, false))))))
         order by a.at desc, a.id
