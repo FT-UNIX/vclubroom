@@ -91,7 +91,7 @@ describe("GroupsSettings", () => {
     backend(["GROUP_MANAGE"], [{ ...board, name: "Leads", canEdit: false }]);
     renderPage();
     const card = (await screen.findByText("Leads", {}, { timeout: 3000 })).closest('[data-slot="card"]') as HTMLElement;
-    expect(within(card).getByText("Leads opens spaces you can't see, so only an owner or someone who manages spaces can change it.")).toBeTruthy();
+    expect(within(card).getByText("Leads opens spaces you can't see, so only an owner or someone who can see every space it opens can change it.")).toBeTruthy();
     expect(within(card).queryByRole("button", { name: "Delete…" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Members" }));
     expect(await within(card).findByText("Ada Lopes")).toBeTruthy();                        // still readable
@@ -106,7 +106,7 @@ describe("GroupsSettings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Delete…" }, { timeout: 3000 }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete group" }));
-    expect(await within(dialog).findByText("Leads opens spaces you can't see, so only an owner or someone who manages spaces can change it.")).toBeTruthy();
+    expect(await within(dialog).findByText("Leads opens spaces you can't see, so only an owner or someone who can see every space it opens can change it.")).toBeTruthy();
   });
 
   it("is for group managers only", async () => {

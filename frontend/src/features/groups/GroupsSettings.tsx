@@ -18,7 +18,7 @@ import { isolate } from "@/shared/lib/bidi";
 
 /** #1519: a group that opens spaces I can't see is someone else's to change (GROUP_GIVES_MORE_THAN_YOU_HAVE). */
 const beyondMe = (group?: ClubGroup | null) =>
-  `${isolate(group?.name ?? "This group")} opens spaces you can't see, so only an owner or someone who manages spaces can change it.`;
+  `${isolate(group?.name ?? "This group")} opens spaces you can't see, so only an owner or someone who can see every space it opens can change it.`;
 const refusals = (group?: ClubGroup | null) => ({ GROUP_GIVES_MORE_THAN_YOU_HAVE: beyondMe(group) });
 
 /**
