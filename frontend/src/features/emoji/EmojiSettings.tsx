@@ -111,7 +111,7 @@ function AddEmojiForm({ clubId }: { clubId: string | null }) {
       const mediaId = await uploadMedia(prepared.file, "EMOJI");
       const posterId = prepared.poster ? await uploadMedia(prepared.poster, "EMOJI") : undefined;
       await add.mutateAsync({ name, mediaId, posterId, animated: prepared.animated });
-      toast.success(`:${name}: added.`);
+      toast.success(`:${name}: added.`);   // rtl-ok: an emoji shortcode, ASCII only
       setPrepared(null);
       setName("");
       setFileKey((k) => k + 1);

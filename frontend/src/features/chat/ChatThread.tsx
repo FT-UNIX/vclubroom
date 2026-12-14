@@ -177,7 +177,7 @@ export function ChatThread<M extends ThreadMessage>({
       skip: m.deleted || m.hidden || sentHere.current.has(m.clientNonce ?? "") || !!system?.(m)
         || !!(m as { fromBlocked?: boolean }).fromBlocked || blocked.has(m.author?.id ?? ""),
       // F375-2: no text and no files (a sticker, a poll, something this app can't show) reads "Ana Silva sent a message"
-      line: text ? `${name}: ${text}` : files ? `${name}: ${files === 1 ? "1 attachment" : `${files} attachments`}` : `${name} sent a message`,
+      line: text ? `${name}: ${text}` : files ? `${name}: ${files === 1 ? "1 attachment" : `${files} attachments`}` : `${name} sent a message`,   // rtl-ok: the thread's announcer, a live region
     };
   }), me?.id, resetKey, announceWhere);
 
@@ -394,7 +394,7 @@ function ThreadItem({ message, first, mine, author, myId, above, canEdit, save, 
     <BlockedContent authorId={message.author?.id} blocked={message.fromBlocked} kind="message" listItem>
       <MessageRow id={`message-${message.id}`} author={message.author} createdAt={message.createdAt} first={first} mine={mine} above={above}
                   actions={draft === null ? {
-                    label: `Message from ${mine ? "you" : author}`, author,
+                    label: `Message from ${mine ? "you" : author}`, author,   // rtl-ok: the row's accessible label
                     react: toggle && { mine: message.myReactions, onToggle: toggle },
                     onReply,
                     onEdit: canEdit ? () => setDraft(text ?? "") : undefined,
