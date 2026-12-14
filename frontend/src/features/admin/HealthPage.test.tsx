@@ -22,7 +22,7 @@ describe("Admin > Health (E61-S14)", () => {
   it("shows each service's instances, a rolling update, and the service's own numbers", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { checkedAt: now, deploy: null, services: [
       { id: "clubs", name: "Clubs, posts and messages", status: "UPDATING", reason: null, checkedAt: now, newestVersion: "v1.4.0", signals: {},
-        instances: [instance("a1", "v1.4.0"), instance("b2", "v1.3.9", { previousVersion: true })] },
+        instances: [instance("a1", "v1.4.0"), instance("b2", "v1.3.9", { previousVersion: true, memory: { used: 512 * 1024 ** 2, limit: 1024 ** 3 } })] },
       { id: "database", name: "database", status: "OPERATIONAL", reason: null, checkedAt: now, newestVersion: null, instances: [],
         signals: { connections: 12, maxConnections: 100, replicationLagSeconds: null } },
     ] } } as never);
@@ -33,6 +33,9 @@ describe("Admin > Health (E61-S14)", () => {
     expect(within(rows[1]!).getByText("Previous version")).toBeTruthy();
     expect(rows[0]!.textContent).toContain("2 d 4 h");
     expect(rows[0]!.textContent).toContain("900 MB / 1.0 GB");
+    // G-8 (#1612): the share as text, with an icon over 80%, never colour alone
+    expect(within(rows[0]!).getByText("88% used").querySelector("svg")).toBeTruthy();
+    expect(within(rows[1]!).getByText("50% used").querySelector("svg")).toBeNull();
     expect(rows[0]!.textContent).toContain("4 s ago");
     const db = screen.getByRole("region", { name: "database" });
     expect(within(db).queryByRole("table")).toBeNull();

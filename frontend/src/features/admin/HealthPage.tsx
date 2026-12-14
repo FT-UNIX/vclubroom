@@ -1,3 +1,4 @@
+import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { ServiceStateLabel } from "@/features/platform";
@@ -135,6 +136,13 @@ function InstanceRow({ instance: i, now }: { instance: HealthInstance; now: numb
             {share != null && (
               <span aria-hidden="true" className="h-1 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
                 <span className={cn("block h-full rounded-full", share > 0.8 ? "bg-amber-500" : "bg-live")} style={{ width: `${Math.min(100, share * 100)}%` }} />
+              </span>
+            )}
+            {/* G-8 (#1612, status-page.md:75): the share as text, and over 80% an icon too, so it's never colour alone */}
+            {share != null && (
+              <span className="flex items-center gap-1 text-xs whitespace-nowrap">
+                {share > 0.8 && <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-amber-600 dark:text-amber-400" />}
+                {Math.round(share * 100)}% used
               </span>
             )}
           </span>
