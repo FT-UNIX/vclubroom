@@ -33,6 +33,18 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 public class SecondFactorSessions {
 
     public static final String AUTH_TIME = "vclubroom.authTime";
+    /** #1188 (SD-2): when this session last confirmed it's its person (POST /api/me/confirm-identity). */
+    public static final String CONFIRMED_AT = "vclubroom.confirmedAt";
+
+    /** #1188 (SD-2): the later of this session's sign-in and its last confirmation; null without either. */
+    public static java.time.Instant lastProof(jakarta.servlet.http.HttpSession session) {
+        if (session == null) {
+            return null;
+        }
+        java.time.Instant signedIn = session.getAttribute(AUTH_TIME) instanceof java.time.Instant at ? at : null;
+        java.time.Instant confirmed = session.getAttribute(CONFIRMED_AT) instanceof java.time.Instant at ? at : null;
+        return signedIn == null ? confirmed : confirmed == null || signedIn.isAfter(confirmed) ? signedIn : confirmed;
+    }
     public static final String AMR = "vclubroom.amr";
 
     private final TwoFactorService twoFactor;
@@ -58,6 +70,15 @@ public class SecondFactorSessions {
         request.getSession().setAttribute(AUTH_TIME, clock.instant());
         request.getSession().setAttribute(AMR, firstFactor(full));
         return false;
+    }
+
+    /**
+     * #1414: nobody is signed in on this session any more, whatever was saved in it (the login filter saves the full
+     * authentication before its success handler runs).
+     */
+    public void discard(HttpServletRequest request, HttpServletResponse response) {
+        holder.clearContext();
+        repository.saveContext(holder.createEmptyContext(), request, response);
     }
 
     /** The session's waiting sign-in, if there is one and it hasn't timed out. */

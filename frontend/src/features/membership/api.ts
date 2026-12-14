@@ -152,8 +152,9 @@ export function useBlockedMembers(clubId: string, enabled = true) {
 export function useRemoveMember(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, removal }: { userId: string; removal?: { reason?: string; note?: string } }) => {
-      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't
+    mutationFn: async ({ userId, removal }: { userId: string; removal?: { moderation?: boolean; reason?: string; note?: string } }) => {
+      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't. #1519 (CM2-10): and whether it's
+      // moderation, which turns off their invite links and makes them ask to join again
       await api.DELETE("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId, userId } }, body: removal });
     },
     onSuccess: () => refreshClub(queryClient, clubId),
@@ -216,14 +217,21 @@ export function useAssignRoles(clubId: string) {
  * The club's members, for pickers: without owners for the ownership invitation (only members can become owners),
  * with them for groups.
  */
+/** How many people a picker offers at once. */
+const PICKER_SIZE = 8;
+
 export function useMemberSearch(clubId: string, query: string, includeOwners = false) {
   const q = query.trim();
   return useQuery({
     queryKey: [...membershipKeys.members(clubId, q), "picker", { includeOwners }] as const,
     queryFn: async () => ((await api.GET("/api/clubs/{clubId}/members", {
-      params: { path: { clubId }, query: { query: q, size: 8 } },
+      // #1212 (LM-6): a picker never offers someone across a block, nor a disabled account (excludeBlocked does both,
+      // #1253); the member list still shows everyone. Owners are read too and left out after, so ask for enough rows
+      // that up to 8 others are still there.
+      params: { path: { clubId }, query: { query: q, size: includeOwners ? PICKER_SIZE : PICKER_SIZE * 2, excludeBlocked: true } },
     })).data?.items ?? [])
       .filter((member) => includeOwners || !member.owner)
+      .slice(0, PICKER_SIZE)
       .map((member): UserSummary => ({ id: member.userId, login: member.login, displayName: member.displayName, avatarUrl: member.avatarUrl })),
     enabled: q.length >= 2,
     placeholderData: keepPreviousData,
@@ -245,6 +253,34 @@ export function useJoinClub(clubId: string) {
       (await api.POST("/api/clubs/{clubId}/join", { params: { path: { clubId } }, body: {} })).data as JoinResponse,
     onSuccess: () => refreshClub(queryClient, clubId),
   });
+}
+
+/**
+ * #985 (JR-7): what leaving would remove, asked when the leave dialog opens: my upcoming RSVPs and the goals I have
+ * progress on, each with a count and the first few titles.
+ */
+export function useLeavingCounts(clubId: string, enabled: boolean) {
+  const rsvps = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "rsvps"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-upcoming-rsvps", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your RSVPs.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  const goals = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "goals"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-goal-progress", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your goals.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  return { rsvps, goals };
 }
 
 export function useLeaveClub(clubId: string) {

@@ -22,7 +22,7 @@ import pt.vclubroom.identity.api.UserDirectory;
  * SHA-256. A new secret replaces the old one, so a leaked URL stops working; a disabled account's feed answers nothing.
  */
 @Service
-public class FeedTokenService {
+public class FeedTokenService implements pt.vclubroom.shared.security.CalendarLinkAccess {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -51,6 +51,22 @@ public class FeedTokenService {
     @Transactional
     public void revoke(UUID userId) {
         tokens.deleteById(userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasCalendarLink(UUID userId) {
+        return tokens.existsById(userId);
+    }
+
+    @Override
+    @Transactional
+    public boolean removeCalendarLink(UUID userId) {
+        if (!tokens.existsById(userId)) {
+            return false;
+        }
+        tokens.deleteById(userId);
+        return true;
     }
 
     /** When my current feed was created, if I have one. */

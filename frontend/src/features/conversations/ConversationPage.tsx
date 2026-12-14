@@ -3,20 +3,22 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
 import { ChatThread } from "@/features/chat";
+import { PushOffer } from "@/features/notifications";
 import { ApiError } from "@/shared/api/errors";
 import { useMediaQuery } from "@/shared/lib/useMediaQuery";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
-import { buttonVariants } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useConversationTyping, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
-import { GroupPanel } from "./GroupPanel";
+import { GroupPanel, LeaveGroupDialog } from "./GroupPanel";
 import { conversationName, othersIn } from "./names";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 import { cn } from "@/shared/lib/utils";
 import { CustomStatus, presenceLabel, usePresence } from "@/features/presence";
 import { ConversationAvatar } from "./ConversationAvatar";
 import type { Conversation } from "./api";
+import { Loading } from "@/shared/ui/Loading";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { NotFoundState } from "@/shared/ui/NotFoundState";
 import { ErrorState } from "@/shared/ui/ErrorState";
@@ -38,7 +40,9 @@ export function ConversationPage() {
   const change = useChangeDirectMessage(id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
-  usePageTitle(error instanceof ApiError && error.status === 404 ? "Conversation not found" : conversationName(conversation, me?.id), "Messages");
+  const [leaving, setLeaving] = useState(false);
+  const [sentHere, setSentHere] = useState(false);
+  usePageTitle(conversationName(conversation, me?.id), "Messages");          // MG-2: a 404's title is NotFoundState's
 
   const list = flatten(messages.data);
   const react = useReactToDirectMessage(id);
@@ -49,7 +53,7 @@ export function ConversationPage() {
   }, [conversation, id, stoppedAt?.id]);
 
 
-  if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
+  if (isPending) return <Loading label="Loading messages…"><Skeleton className="h-64 max-w-2xl" /></Loading>;
   if (error instanceof ApiError && error.status === 404) {
     // LS-1 (NX-3): gone, or never mine, reads as not available, with the way back
     return <NotFoundState pageTitle="Conversation isn't available" icon={MessageSquareOffIcon} title="This conversation isn't available."
@@ -98,13 +102,32 @@ export function ConversationPage() {
       )}
     </header>
   );
+  // PF-1 (#1203): only I see this; their messages are collapsed and don't count as unread
+  const withBanner = group && conversation.hasBlockedParticipant ? (
+    <>
+      {header}
+      <div role="note" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
+        <p className="min-w-0 flex-1">Someone you blocked is in this group. They can still see what you write here.</p>
+        <Button variant="outline" size="sm" onClick={() => setLeaving(true)}>Leave group</Button>
+      </div>
+      <LeaveGroupDialog open={leaving} onClose={() => setLeaving(false)} conversationId={id} meId={me?.id} />
+    </>
+  ) : header;
 
   const mine = (m: { author?: { id?: string } }) => !!me?.id && m.author?.id === me.id;
   const people = conversation.people ?? [];
+  // PU-1: after I send here, or when I open it with something new; once per account and device
+  const firstName = (others[0]?.displayName || others[0]?.login || "").split(/\s+/)[0];
+  const offer = (
+    <PushOffer moment="messages" when={sentHere || firstNewId !== undefined}
+               text={group || !firstName ? "Get a notification when someone here replies?" : `Get a notification when ${firstName} replies?`} />
+  );
 
   return (
     // One thread per conversation (#951): its draft, reply and unsent messages are its own, never the next one's
-    <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={header}
+    <ChatThread key={id} label={`Conversation: ${name}`} hideTabsOnPhone header={withBanner}
+                // #1223: DMs and groups were silent for screen readers
+                announceWhere={group ? `in ${name}` : `from ${name}`}
                 // #1084 (LU-9): read only once seen, at the bottom of a visible tab; never behind the pill
                 onSeen={markRead}
                 me={me ?? undefined} messages={list.map((m) => ({ ...m, mentions: m.mentions ?? people }))} resetKey={id} firstNewId={firstNewId}
@@ -113,14 +136,19 @@ export function ConversationPage() {
                 system={(m) => m.system ? <li className="py-1 text-center text-xs text-muted-foreground italic">{m.body}</li> : null}
                 write={conversation.canWrite ? {
                   replies: true, attachments: true, onTyping: typing.typed,
-                  people: conversation.kind === "GROUP" ? people.filter((p) => p.id !== me?.id) : undefined,
+                  // #1212: only people I may mention (nobody across a block, either way), when the server says
+                  people: conversation.kind === "GROUP"
+                    ? people.filter((p) => p.id !== me?.id && (!conversation.mentionable || conversation.mentionable.includes(p.id ?? "")))
+                    : undefined,
                   send: ({ body, mediaIds, replyTo }, clientNonce) => {
                     typing.stop();
                     // errors: the thread shows "Not sent" with Retry
-                    return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id });
+                    return send.mutateAsync({ body, mediaIds, clientNonce, replyToId: replyTo?.id }).then((sent) => { setSentHere(true); return sent; });
                   },
-                } : { note: "You can't send messages here anymore. You can still read the conversation and remove your own messages." }}
+                } : { note: "You can't send messages here any more. You can still read the conversation and remove your own messages." }}
                 typing={{ names: typing.names }}
+                // F345-12: only above a composer someone can write in (never blocked, archived or read-only)
+                aboveComposer={conversation.canWrite ? offer : undefined}
                 // errors: the thread toasts them and keeps the edit open
                 edit={{ can: (m) => mine(m) && !!conversation.canWrite, save: (m, body) => change.mutateAsync({ messageId: m.id ?? 0, body }) }}
                 // errors: the thread toasts them
@@ -128,6 +156,7 @@ export function ConversationPage() {
                 // errors: Undo brings it back with the error
                 remove={{ can: mine, run: (m) => change.mutateAsync({ messageId: m.id ?? 0 }) }}
                 report="DIRECT_MESSAGE"
+                focusComposer={list.length === 0 && !!conversation.canWrite}
                 empty="No messages yet. Say hello." />
   );
 }

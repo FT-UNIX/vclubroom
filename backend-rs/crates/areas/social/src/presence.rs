@@ -92,22 +92,50 @@ pub struct Seen {
     pub text: Option<String>,
     pub emoji: Option<String>,
     pub expires_at: Option<OffsetDateTime>,
+    /// When Busy ends (#1190, FC-10), for Busy only: None otherwise, or when it lasts until turned off.
+    pub busy_until: Option<OffsetDateTime>,
 }
 
 /// The rules, on what Redis and the database said: hidden (a block) or invisible looks offline with nothing else;
-/// otherwise no heartbeat is offline, Busy is busy, an active heartbeat online and an idle one away. The custom
+/// otherwise Busy is busy, an active heartbeat online and an idle one away. With no heartbeat (the app closed),
+/// friends still see Busy and its end (U-177 A, FC-10: their message waits); everyone else sees offline, and nobody
+/// but friends gets Busy's end, until #1110's audience and "Show my status" decide who may know more. The custom
 /// status shows with any of them.
-fn see(user_id: Uuid, beat: Option<&str>, status: &Status, hidden: bool) -> Seen {
+fn see(user_id: Uuid, beat: Option<&str>, status: &Status, hidden: bool, friend: bool) -> Seen {
     if hidden || status.mode == Mode::Invisible {
-        return Seen { user_id, state: State::Offline, text: None, emoji: None, expires_at: None };
+        return Seen { user_id, state: State::Offline, text: None, emoji: None, expires_at: None, busy_until: None };
     }
     let state = match (beat, status.mode) {
-        (None, _) => State::Offline,
         (Some(_), Mode::Busy) => State::Busy,
+        (None, Mode::Busy) if friend => State::Busy,
+        (None, _) => State::Offline,
         (Some("active"), _) => State::Online,
         (Some(_), _) => State::Away,
     };
-    Seen { user_id, state, text: status.text.clone(), emoji: status.emoji.clone(), expires_at: status.expires_at }
+    Seen {
+        user_id,
+        state,
+        text: status.text.clone(),
+        emoji: status.emoji.clone(),
+        expires_at: status.expires_at,
+        busy_until: status.busy_until.filter(|_| state == State::Busy && friend),
+    }
+}
+
+/// Who among `ids` is my friend; myself too (my own end is mine to see).
+async fn friends_among(pool: &PgPool, me: Uuid, ids: &[Uuid]) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let mut friends: HashSet<Uuid> = sqlx::query_scalar!(
+        r#"SELECT CASE WHEN user_a = $1 THEN user_b ELSE user_a END AS "person!" FROM social.friendships
+           WHERE (user_a = $1 AND user_b = ANY($2)) OR (user_b = $1 AND user_a = ANY($2))"#,
+        me,
+        ids
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+    friends.insert(me);
+    Ok(friends)
 }
 
 /// The presence of up to [`MAX_LOOKUP`] people (the first ones, repeats dropped) as I see them, in the order asked.
@@ -128,12 +156,13 @@ pub async fn of(
     let beats: Vec<Option<String>> =
         redis::cmd("MGET").arg(ids.iter().map(|id| key(*id)).collect::<Vec<_>>()).query_async(redis).await?;
     let chosen = status::of_people(pool, &ids, now).await?;
+    let friends = friends_among(pool, me, &ids).await?;
     Ok(ids
         .iter()
         .enumerate()
         .map(|(i, id)| {
             let beat = beats.get(i).and_then(Option::as_deref);
-            see(*id, beat, chosen.get(id).unwrap_or(&Status::AUTO), hidden.contains(id))
+            see(*id, beat, chosen.get(id).unwrap_or(&Status::AUTO), hidden.contains(id), friends.contains(id))
         })
         .collect())
 }
@@ -189,20 +218,33 @@ mod tests {
     #[test]
     fn what_others_see() {
         let id = Uuid::nil();
-        let state = |beat, mode, hidden| see(id, beat, &status(mode), hidden).state;
+        let state = |beat, mode, hidden| see(id, beat, &status(mode), hidden, false).state;
         assert_eq!(state(Some("active"), Mode::Auto, false), State::Online);
         assert_eq!(state(Some("idle"), Mode::Auto, false), State::Away);
         assert_eq!(state(Some("idle"), Mode::Busy, false), State::Busy);
-        assert_eq!(state(None, Mode::Busy, false), State::Offline, "Busy needs the app open too");
+        assert_eq!(state(None, Mode::Busy, false), State::Offline, "app closed: offline to anyone but friends");
+        assert_eq!(see(id, None, &status(Mode::Busy), false, true).state, State::Busy, "FC-10: friends see Busy");
+        assert_eq!(state(None, Mode::Auto, false), State::Offline);
+        let friday = OffsetDateTime::UNIX_EPOCH + time::Duration::days(20_000);
+        let busy = Status { busy_until: Some(friday), ..status(Mode::Busy) };
+        assert_eq!(see(id, None, &busy, false, true).busy_until, Some(friday), "its end, to say \"Busy until Fri\"");
+        assert_eq!(see(id, Some("active"), &busy, false, false).busy_until, None, "not a friend: Busy, no end");
+        assert_eq!(see(id, Some("active"), &busy, false, false).state, State::Busy);
+        assert_eq!(see(id, Some("active"), &status(Mode::Busy), false, true).busy_until, None, "until turned off");
+        assert_eq!(see(id, Some("active"), &busy, true, true).busy_until, None, "across a block: nothing");
+        assert_eq!(
+            see(id, None, &Status { busy_until: Some(friday), ..status(Mode::Auto) }, false, true).busy_until,
+            None
+        );
         assert_eq!(state(Some("active"), Mode::Invisible, false), State::Offline);
         assert_eq!(state(Some("active"), Mode::Auto, true), State::Offline);
         assert_eq!(
-            see(id, None, &status(Mode::Auto), false).text.as_deref(),
+            see(id, None, &status(Mode::Auto), false, false).text.as_deref(),
             Some("Exams"),
             "offline keeps its status"
         );
-        assert_eq!(see(id, Some("active"), &status(Mode::Invisible), false).text, None);
-        assert_eq!(see(id, Some("active"), &status(Mode::Auto), true).text, None);
+        assert_eq!(see(id, Some("active"), &status(Mode::Invisible), false, false).text, None);
+        assert_eq!(see(id, Some("active"), &status(Mode::Auto), true, false).text, None);
     }
 
     #[tokio::test]
@@ -244,5 +286,24 @@ mod tests {
             .unwrap();
         assert_eq!(of(&pool, &mut redis, me, &[ana], now).await.unwrap()[0].state, State::Offline);
         assert!(!around_now(&pool, &mut redis, me, now).await.unwrap().iter().any(|a| a.person.id == ana));
+
+        // #1190: Busy with the app closed, and its end, reach friends only (until #1110's audience).
+        let away = identity::test_person(&pool, "busy", None).await;
+        let friday = now + time::Duration::days(3);
+        status::store(&pool, away, &Status { mode: Mode::Busy, busy_until: Some(friday), ..Status::AUTO })
+            .await
+            .unwrap();
+        let stranger = of(&pool, &mut redis, me, &[away], now).await.unwrap().remove(0);
+        assert_eq!((stranger.state, stranger.busy_until), (State::Offline, None));
+        let (a, b) = if me < away { (me, away) } else { (away, me) };
+        sqlx::query("INSERT INTO social.friendships (user_a, user_b, since) VALUES ($1, $2, now())")
+            .bind(a)
+            .bind(b)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let friend = of(&pool, &mut redis, me, &[away], now).await.unwrap().remove(0);
+        assert_eq!(friend.state, State::Busy);
+        assert_eq!(friend.busy_until.map(time::OffsetDateTime::unix_timestamp), Some(friday.unix_timestamp()));
     }
 }

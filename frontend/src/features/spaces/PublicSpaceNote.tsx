@@ -42,12 +42,12 @@ export function PublicSpaceNote({ club, spaceId, readLevel, channelName }: {
         </>
       ) : (
         <>
-          <span>You're reading as a visitor. Join {club.name} to write here.</span>
+          <span>You're reading as a visitor. Join <bdi>{club.name}</bdi> to write here.</span>
           <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "", slug: club.slug, hidden: club.hidden }} />
         </>
       )}
       <button type="button" aria-label="Dismiss" onClick={dismiss}
-              className="ml-auto inline-flex size-7 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden">
+              className="ml-auto inline-flex size-7 pointer-coarse:size-11 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring outline-hidden">
         <XIcon aria-hidden="true" className="size-4" />
       </button>
     </div>

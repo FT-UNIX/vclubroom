@@ -298,8 +298,9 @@ public class ConversationService {
     public ConversationView acceptInvite(UUID me, UUID inviteId) {
         Map<String, Object> invite = pendingInvite(me, inviteId);
         UUID conversationId = (UUID) invite.get("conversation_id");
+        jdbc.queryForList("select id from conversation.conversations where id = ? for update", conversationId);   // #1539
         Set<UUID> current = otherParticipants(me, conversationId);
-        if (current.size() + 1 >= MAX_PEOPLE) {
+        if (current.size() >= MAX_PEOPLE) {                             // #1539: with me, the 20th may still join
             throw new ConflictException("GROUP_FULL", "A group has at most " + MAX_PEOPLE + " people.");
         }
         for (UUID other : current) {
@@ -375,9 +376,13 @@ public class ConversationService {
         return view(me, conversationId);
     }
 
+    /**
+     * #1539: the group's row is locked first, so adding, removing and joining are decided one after the other: two
+     * at once can't both see room for the 20th person, nor work from a list the other just changed.
+     */
     private Map<String, Object> requireGroup(UUID me, UUID conversationId) {
         requireParticipant(me, conversationId);
-        Map<String, Object> c = jdbc.queryForMap("select * from conversation.conversations where id = ?", conversationId);
+        Map<String, Object> c = jdbc.queryForMap("select * from conversation.conversations where id = ? for update", conversationId);
         if (!"GROUP".equals(c.get("kind"))) {
             throw new InvalidRequestException("NOT_A_GROUP", "This is a conversation between two people.");
         }
@@ -720,6 +725,13 @@ public class ConversationService {
     private static final int REPLY_PREVIEW = 140;
 
     private List<DirectMessageView> views(List<Message> messages, UUID viewer) {
+        if (messages.isEmpty()) {
+            return List.of();
+        }
+        // #1405: what the viewer may read starts when they joined; a reply's preview too. Not a participant: nothing.
+        Instant joinedAt = jdbc.query("select joined_at from conversation.participants where conversation_id = ? and user_id = ?",
+            (rs, n) -> rs.getTimestamp(1).toInstant(), messages.getFirst().conversationId(), viewer).stream().findFirst()
+            .orElse(Instant.MAX);
         Map<Long, Message> quoted = new HashMap<>();
         List<Long> replyIds = messages.stream().map(Message::replyToId).filter(java.util.Objects::nonNull).distinct().toList();
         if (!replyIds.isEmpty()) {
@@ -730,7 +742,7 @@ public class ConversationService {
             .filter(m -> m.deletedAt() == null).flatMap(m -> m.mediaIds().stream()).toList());
         Set<UUID> authorIds = messages.stream().map(Message::authorId).collect(Collectors.toSet());
         messages.stream().filter(m -> m.deletedAt() == null).forEach(m -> authorIds.addAll(Mentions.in(m.body())));
-        quoted.values().forEach(q -> authorIds.add(q.authorId()));
+        quoted.values().stream().filter(q -> !q.createdAt().isBefore(joinedAt)).forEach(q -> authorIds.add(q.authorId()));
         Map<UUID, UserSummary> authors = users.findByIds(authorIds);
 
         // Reactions: counted without people across a block from the viewer (as elsewhere), and the viewer's own.
@@ -756,8 +768,11 @@ public class ConversationService {
         }
         return messages.stream().map(m -> {
             Message q = m.replyToId() == null ? null : quoted.get(m.replyToId());
-            DirectMessageView.ReplyPreview reply = q == null ? null : new DirectMessageView.ReplyPreview(q.id(), authors.get(q.authorId()),
-                q.deletedAt() == null ? preview(Mentions.plain(q.body(), authors)) : null, q.deletedAt() != null);
+            boolean before = q != null && q.createdAt().isBefore(joinedAt);
+            DirectMessageView.ReplyPreview reply = q == null ? null : before
+                ? new DirectMessageView.ReplyPreview(q.id(), null, null, false, true)      // nothing of it, not even a deletion
+                : new DirectMessageView.ReplyPreview(q.id(), authors.get(q.authorId()),
+                    q.deletedAt() == null ? preview(Mentions.plain(q.body(), authors)) : null, q.deletedAt() != null, false);
             List<UserSummary> mentions = m.deletedAt() != null ? List.of()
                 : Mentions.in(m.body()).stream().map(authors::get).filter(java.util.Objects::nonNull).toList();
             return new DirectMessageView(m.id(), m.conversationId(), authors.get(m.authorId()),

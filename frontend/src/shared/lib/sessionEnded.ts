@@ -6,17 +6,24 @@ import { useSyncExternalStore } from "react";
  * so; Log in is their move. Nothing else toasts meanwhile.
  */
 let ended = false;
+/** RD-2 (#1236): "update" when the session ended at the 1.5.0 cut (UD-2), so Log in says "We've updated Clubroom." */
+let reason: "update" | null = null;
 const listeners = new Set<() => void>();
 
-export function markSessionEnded() {
+export function markSessionEnded(why: "update" | null = null) {
   if (ended) return;
   ended = true;
+  reason = why;
   listeners.forEach((listener) => listener());
 }
+
+/** Why the session ended, for the Log in page's line: ?ended=update or ?ended=1. */
+export const sessionEndReason = () => reason;
 
 export function clearSessionEnded() {
   if (!ended) return;
   ended = false;
+  reason = null;
   listeners.forEach((listener) => listener());
 }
 

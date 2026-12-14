@@ -12,6 +12,12 @@
    the "Clubroom Night shift" design system, tokens.json. Change values there first. */
 
 @custom-variant dark (&:is(.dark *));
+/* TZ-2, S-A (#1089): under 520 px of visible height (landscape phones, iPad with the keyboard, 200% zoom). The data
+   attribute follows the visual viewport (shared/lib/visualViewport.ts); the media query covers the first paint. */
+@custom-variant short {
+  @media (max-height: 32.5rem) { @slot; }
+  &:where([data-short], [data-short] *) { @slot; }
+}
 
 @theme inline {
     --font-sans: 'Figtree Variable', system-ui, sans-serif;
@@ -128,6 +134,7 @@
     --duck: #ffd23f;
     --on-duck: #12152a;
     --duck-soft: #fff1b8;
+    --highlight-border: #8a6400;   /* PT-5, PT-14: 4.98:1 on the background */
     --on-duck-soft: #5a4300;
     --spot: #12152a;
     --on-spot: #ffd23f;
@@ -200,6 +207,7 @@
     --duck: #ffd23f;
     --on-duck: #12152a;
     --duck-soft: #3a3315;
+    --highlight-border: var(--duck);
     --on-duck-soft: #ffe07a;
     --spot: #ffd23f;
     --on-spot: #12152a;
@@ -317,7 +325,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-button] {
 
 /*
  * E57-S04: on phones toasts sit above the bottom tab bar (--bottom-tabs-height plus the safe area), not over it. Only while the tab
- * bar shows (signed in, under sm), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
+ * bar shows (signed in, under lg: U-151 A), which Sonner's own mobile breakpoint (600 px) and mobileOffset can't know.
  */
 :root {
   --bottom-tabs-height: 4rem;                            /* the tab bar's row; it adds the safe area below it */
@@ -349,4 +357,76 @@ body:has([data-bottom-tabs]) { --toast-bottom: var(--bottom-tabs-height); }
 @keyframes nav-progress {
   from { transform: scaleX(0); }
   to { transform: scaleX(0.9); }
+}
+
+/*
+ * PT-25 (PW-A 2, TZ-4; #1074, #1089): a field under 16 px makes iOS zoom in on focus. Below sm, and on any coarse
+ * pointer (landscape phones, touch tablets), every field is at least 16 px, whatever its own classes say.
+ */
+@media (max-width: 639.98px), (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select, [contenteditable="true"] {
+    font-size: max(1rem, 1em) !important;
+  }
+}
+
+/* PT-25 (PW-A 1, #1074): nothing scrolls sideways. Long words, URLs, logins and IDs break where they must. */
+body {
+  overflow-wrap: break-word;
+}
+
+/*
+ * PT-3, PW-A 5 (#1074): the sticky layers leave room, so a focused field or a jumped-to item never sits under the top
+ * bar, or under the tab bar on phones. Fixed heights until the layers publish theirs (E81-S28, #998).
+ */
+html {
+  /* RZ-1: the top bar's height. Under short: it scrolls away (static), so only the safe area stays covered. */
+  --header-offset: calc(3.5rem + var(--sa-top, 0px));
+  scroll-padding-top: calc(var(--header-offset) + 0.5rem);
+}
+@media (max-height: 32.5rem) {
+  html { --header-offset: var(--sa-top, 0px); }
+}
+html[data-short] {
+  --header-offset: var(--sa-top, 0px);
+}
+@media (max-width: 1023.98px) {                       /* while the bottom tabs show (U-151 A) */
+  html {
+    scroll-padding-bottom: calc(var(--bottom-tabs-height, 3.5rem) + var(--sa-bottom, 0px) + 0.5rem);
+  }
+}
+
+/* PW-A 6 (#1074): while a keyboard is up (shared/lib/visualViewport.ts) the tab bar steps aside, on every page */
+html[data-keyboard="open"] {
+  --bottom-tabs-height: 0px;
+}
+html[data-keyboard="open"] [data-bottom-tabs] {
+  display: none;
+}
+
+/*
+ * TL-37, TZ-5 (#1089): the installed iOS app keeps black-translucent, so the clock and battery are always white. In
+ * the light theme they sat on the light top bar; the strip under them is the dark top bar's colour in both themes.
+ */
+@media (display-mode: standalone) {
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 60;
+    height: var(--sa-top, 0px);
+    background: #0f1222;
+    pointer-events: none;
+  }
+}
+
+/* TL-03, SA-3 (#1089): on a short screen the tab bar is 56 px, not 64 (the keyboard rule above still hides it) */
+html[data-short]:not([data-keyboard="open"]) {
+  --bottom-tabs-height: 3.5rem;
+}
+
+/* PT-14: the item a link or a notification jumped to, for 2 s (shared/lib/jumpTo.ts) */
+[data-jump-target] {
+  outline: 2px solid var(--highlight-border);
+  outline-offset: 2px;
+  background-color: var(--duck-soft);
 }

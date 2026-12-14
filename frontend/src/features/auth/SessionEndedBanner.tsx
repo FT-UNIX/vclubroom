@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { useLocation } from "@/shared/navigation";
-import { useSessionEnded } from "@/shared/lib/sessionEnded";
+import { sessionEndReason, useSessionEnded } from "@/shared/lib/sessionEnded";
 import { Button } from "@/shared/ui/button";
 
 /**
@@ -15,10 +15,10 @@ export function SessionEndedBanner() {
   const logIn = () => {
     toast.dismiss();
     const back = encodeURIComponent(location.pathname + location.search + location.hash);   // F351-3: the place on the page too
-    window.location.assign(`/login?ended=1&returnTo=${back}`);
+    window.location.assign(`/login?ended=${sessionEndReason() === "update" ? "update" : "1"}&returnTo=${back}`);   // RD-2
   };
   return (
-    <div role="alert" className="sticky top-[calc(3.5rem+var(--sa-top,0px))] z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50">
+    <div role="alert" className="sticky top-[var(--header-offset)] z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50">
       <p className="font-medium">Your session ended. Log in again to carry on.</p>
       <Button size="sm" onClick={logIn}>Log in</Button>
     </div>

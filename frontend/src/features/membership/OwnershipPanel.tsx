@@ -15,7 +15,9 @@ import {
   type UserSummary, useClubInvitations, useInviteOwner, useMemberSummary, useMyMembership, useRevokeInvitation, useStepDown,
 } from "./api";
 import { UserPicker } from "./UserPicker";
+import { toastError } from "@/shared/ui/toastError";
 import { failedLoad } from "@/shared/ui/failedLoad";
+import { isolate } from "@/shared/lib/bidi";
 
 /**
  * Club settings › Ownership (owners only, 08-frontend §9.3): the owners, inviting a co-owner or transferring
@@ -80,10 +82,10 @@ function InviteOwner({ clubId }: { clubId: string }) {
     if (!invitee?.id) return;
     invite.mutate({ inviteeId: invitee.id, transfer }, {
       onSuccess: () => {
-        toast.success(`Invitation sent to ${invitee.displayName}.`);
+        toast.success(`Invitation sent to ${isolate(invitee.displayName)}.`);
         setInvitee(null);
       },
-      onError: (error) => toast.error(error.message),          // e.g. INVITEE_NOT_MEMBER, INVITATION_PENDING
+      onError: (error) => toastError(error, "send the invitation"),          // e.g. INVITEE_NOT_MEMBER, INVITATION_PENDING
     });
   }
 
@@ -134,7 +136,7 @@ function PendingInvitations({ clubId }: { clubId: string }) {
                 disabled={revoke.isPending}
                 onClick={() => revoke.mutate(invitation.id ?? "", {
                   onSuccess: () => toast.success("Invitation revoked."),
-                  onError: (error) => toast.error(error.message),
+                  onError: (error) => toastError(error, "withdraw the invitation"),
                 })}
               >
                 Revoke
@@ -155,7 +157,7 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
   async function confirm() {
     // errors: the ConfirmDialog shows them, e.g. LAST_OWNER if the other owner stepped down first
     await stepDown.mutateAsync(undefined);
-    toast.success(`You are no longer an owner of ${club.name}.`);
+    toast.success(`You are no longer an owner of ${isolate(club.name)}.`);
     void navigate(`/c/${club.slug}`);
   }
 
@@ -174,7 +176,7 @@ function StepDown({ club, lastOwner }: { club: { id: string; slug: string; name:
           <CrownIcon /> Step down as owner
         </Button>
       </CardContent>
-      <ConfirmDialog open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${club.name}?`}
+      <ConfirmDialog action="step down" open={open} onClose={() => setOpen(false)} title={`Step down as owner of ${isolate(club.name)}?`}
                      description="To become an owner again, another owner has to invite you."
                      confirmLabel="Step down" busyLabel="Stepping down…" onConfirm={confirm} />
     </Card>

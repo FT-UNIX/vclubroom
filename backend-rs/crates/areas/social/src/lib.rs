@@ -81,7 +81,8 @@ async fn change_my_status(
     Body(wanted): Body<Option<http::StatusIn>>,
 ) -> Result<Json<http::MyStatus>, ApiProblem> {
     let now = OffsetDateTime::now_utc();
-    let chosen = status::decide(&wanted.unwrap_or_default().into(), now).map_err(|refusal| {
+    let current = status::mine(&state.pool, me.0, now).await?;
+    let chosen = status::decide(&wanted.unwrap_or_default().into(), Some(&current), now).map_err(|refusal| {
         let (code, detail) = refusal.code_and_detail();
         ApiProblem::bad_request(code, detail)
     })?;

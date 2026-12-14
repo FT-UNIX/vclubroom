@@ -4,6 +4,7 @@ import { TestRouter } from "@/shared/navigation/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { ApiError } from "@/shared/api/errors";
 import { ReportButton } from "./ReportButton";
 import type { Report } from "./api";
 import { ReportQueue } from "./ReportQueue";
@@ -31,7 +32,7 @@ describe("reports (E25-S02)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/moderators will look at it/)).toBeTruthy();
     const send = within(dialog).getByRole("button", { name: "Send report" });
-    expect(send.hasAttribute("disabled")).toBe(true);
+    expect(send.hasAttribute("disabled")).toBe(false);                            // KA-5: it says what is missing instead
 
     fireEvent.click(within(dialog).getByRole("radio", { name: "Harassment or bullying" }));
     fireEvent.change(within(dialog).getByLabelText(/Anything else/), { target: { value: " third time " } });
@@ -56,11 +57,43 @@ describe("reports (E25-S02)", () => {
     expect(within(first).getByText("Buy now")).toBeTruthy();
     expect(within(first).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/posts/p1");
     expect(within(second).getByText("Already deleted.")).toBeTruthy();
-    fireEvent.click(within(first).getByRole("button", { name: "Handled" }));
+    fireEvent.click(within(first).getByRole("button", { name: "Mark handled" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Marked handled. Everyone who reported it is told."));
     fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. The reporter is told we didn't find a rule broken."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dismissed. Everyone who reported it is told no rule was broken."));
+  });
+
+  it("says when someone else already decided a report, or it's about me, and reads the queue again (RQ-1, #1448)", async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const report: Report = { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } };
+    render(<QueryClientProvider client={client}><TestRouter><ReportQueue query={loaded([report])} /></TestRouter></QueryClientProvider>);
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(409, { status: 409, code: "REPORT_ALREADY_HANDLED", detail: "Someone already handled this report." }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Someone already handled this report.", expect.objectContaining({ action: undefined })));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
+
+    invalidate.mockClear();
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "REPORT_ABOUT_YOU", detail: "This report is about you, so someone else will decide it." }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This report is about you, so someone else will decide it.", expect.anything()));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["reports"] });
+  });
+
+  it("keeps the general words, with Try again, when the server fails, and Dismiss and Handled stay focusable while it works", async () => {
+    let fail: (error: unknown) => void = () => {};
+    renderWith(<ReportQueue query={loaded([{ id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", targetAuthor: { displayName: "Mo" } }])} />);
+    vi.mocked(api.POST).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Mark handled" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Dismiss" }).getAttribute("aria-disabled")).toBe("true"));
+    expect(screen.getByRole("button", { name: "Mark handled" }).hasAttribute("disabled")).toBe(false);   // FC2-5: focus stays
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));                              // ignored while it works
+    expect(api.POST).toHaveBeenCalledTimes(1);
+    fail(new ApiError(500, { status: 500 }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong on our side. Try again.",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Try again" }) })));
   });
 
   it("removes a reported post from the club queue in one step, with a reason, and marks it handled (OM-4, #1185)", async () => {
@@ -86,12 +119,12 @@ describe("reports (E25-S02)", () => {
       { id: "r9", targetType: "PROFILE_PICTURE", reason: "INAPPROPRIATE", pictureUrl: "https://media/p.png", link: "/u/mo", targetAuthor: { displayName: "Mo" } },
     ])} /></TestRouter></QueryClientProvider>);
     expect(screen.getByRole("img", { name: "Reported picture of Mo" }).getAttribute("src")).toBe("https://media/p.png");
-    expect(screen.queryByRole("button", { name: "Handled" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
     const dialog = await screen.findByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Remove picture" }) as HTMLButtonElement;
     fireEvent.click(confirm);                                                                    // a reason first
-    expect(await screen.findByText("Write a reason first.")).toBeTruthy();
+    expect(await screen.findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "Graphic" } });
     fireEvent.click(confirm);
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/reports/{reportId}/remove-picture",

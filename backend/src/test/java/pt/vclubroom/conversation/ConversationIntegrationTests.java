@@ -93,6 +93,12 @@ class ConversationIntegrationTests {
         return as(who, request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
+    /** Friends straight away, for groups too big for the friend-request limits. */
+    private void friends(User a, User b) {
+        jdbc.update("insert into social.friendships (user_a, user_b, since) values (least(?::uuid, ?::uuid), greatest(?::uuid, ?::uuid), now())",
+            a.id(), b.id(), a.id(), b.id());
+    }
+
     private void befriend(User a, User b) throws Exception {
         as(a, post("/api/me/friend-requests"), "{\"userId\":\"" + b.id() + "\"}").andExpect(status().isOk());
         as(b, post("/api/me/friend-requests"), "{\"userId\":\"" + a.id() + "\"}").andExpect(jsonPath("$.status").value("FRIENDS"));
@@ -333,6 +339,25 @@ class ConversationIntegrationTests {
         as(ada, patch("/api/conversation-messages/{id}", secret), "{\"body\":\"Dan's birthday gift: a red bike\"}").andExpect(status().isOk());
         as(bob, put("/api/conversation-messages/{m}/reactions/{e}", secret, "🚲")).andExpect(status().isOk());
         verify(realtime, org.mockito.Mockito.never()).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.updated"), any());
+
+        // #1405: nor through someone else's reply: its preview of the earlier message shows neither who nor what.
+        String reply = "{\"body\":\"Shh, he's here\",\"replyToId\":" + secret + "}";
+        as(ada, post("/api/conversations/{id}/messages", id), reply).andExpect(status().isCreated());
+        as(dan, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.beforeYouJoined").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.body").value(org.hamcrest.Matchers.contains((Object) null)))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.author").value(org.hamcrest.Matchers.contains((Object) null)));
+        as(bob, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.body")
+                .value(org.hamcrest.Matchers.contains("Dan's birthday gift: a red bike")))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.beforeYouJoined").value(org.hamcrest.Matchers.contains(false)));
+        verify(realtime).toUser(eq(dan.id()), eq("/queue/conversations"), eq("message.created"),
+            org.mockito.ArgumentMatchers.<Object>argThat(v -> v instanceof pt.vclubroom.conversation.application.DirectMessageView m
+                && m.replyTo() != null && m.replyTo().beforeYouJoined() && m.replyTo().body() == null && m.replyTo().author() == null));
+        // Deleted since: still nothing of it, not even that it went.
+        as(ada, delete("/api/conversation-messages/{id}", secret)).andExpect(status().is2xxSuccessful());
+        as(dan, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.body == \"Shh, he's here\")].replyTo.deleted").value(org.hamcrest.Matchers.contains(false)));
     }
 
     /** #1203: a block between anyone in a group and someone added refuses them, either way, without saying who blocked. */
@@ -540,6 +565,30 @@ class ConversationIntegrationTests {
         as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
         verify(realtime, never()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
         verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+    }
+
+    /** #1539: a group of 20 that someone left takes them back by invitation (the 20th place is theirs), not a 21st. */
+    @Test
+    void theTwentiethPersonRejoinsByInvitation() throws Exception {
+        User ada = person("Ada Full");
+        List<User> others = new java.util.ArrayList<>();
+        for (int i = 0; i < 19; i++) {
+            User other = person("Member " + i);
+            friends(ada, other);                                       // past the request limits
+            others.add(other);
+        }
+        String id = group(ada, "Twenty", others.toArray(User[]::new));
+        User bob = others.getFirst();
+        as(bob, delete("/api/conversations/{id}/participants/{u}", id, bob.id())).andExpect(status().isNoContent());
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + bob.id() + "\"}").andExpect(status().isOk());
+        String invite = json.readTree(as(bob, get("/api/conversations/invites")).andReturn().getResponse().getContentAsString())
+            .get(0).get("id").asText();
+        as(bob, post("/api/conversations/invites/{i}/join", invite)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.people", hasSize(19)));                                    // the other 19
+        User extra = person("Twenty-first");
+        friends(ada, extra);
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + extra.id() + "\"}")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GROUP_FULL"));
     }
 
     /** E38-S01: replies quote what they answer; reactions with any emoji, live, without people across a block. */

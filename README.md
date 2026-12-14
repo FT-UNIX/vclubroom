@@ -88,7 +88,7 @@ cd web && npm run dev                   # the Next.js app on :3000: the shell an
 cd backend-rs && DB_PASSWORD=… PORT=8081 cargo run   # the Rust backend (E61), see backend-rs/README.md
 ```
 
-Open <http://localhost:5173> and log in with the password form: `admin` / `change-me-admin` (`APP_BOOTSTRAP_ADMIN_USERNAME` / `APP_BOOTSTRAP_ADMIN_PASSWORD` in `.env`).
+Open <http://localhost:5173> and log in with the password form: `admin` and the password you set as `APP_BOOTSTRAP_ADMIN_PASSWORD` in `.env` before the first start (at least 10 characters; the old example `change-me-admin` is refused, and no admin is made while any exists).
 
 - **Login with 42** needs your own 42 OAuth application: set `FT_CLIENT_ID` and `FT_CLIENT_SECRET` in `.env`, with the redirect URI `http://localhost:5173/login/oauth2/code/fortytwo`.
 - **Emails** land in Mailpit: <http://localhost:8025>.

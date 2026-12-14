@@ -46,7 +46,8 @@ describe("PeopleView (E32-S05)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Find people" }), { target: { value: "ru" } });
     expect(await screen.findByRole("link", { name: "Rui" })).toBeTruthy();
     const found = screen.getByRole("list", { name: "People found" });
-    expect(await within(found).findByRole("img", { name: "Away" })).toBeTruthy();
+    expect(await within(found).findByText("Away")).toBeTruthy();                       // the line under the name
+    expect(within(found).queryByRole("img", { name: "Away" })).toBeNull();             // R7F-19: the dot isn't read again
     expect(within(found).getAllByRole("button", { name: /Add/ })).toHaveLength(1);              // not for me
     expect(api.GET).toHaveBeenCalledWith("/api/users", { params: { query: { query: "ru", limit: 20 } } });
   });
