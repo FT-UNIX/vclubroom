@@ -52,6 +52,13 @@ afterEach(() => {
 });
 
 describe("JoinButton", () => {
+  it("tells someone blocked from the club they can't join, with no Join (AM-8, #1142)", async () => {
+    backend({ ...visitor, blocked: true });
+    renderButton(open);
+    expect(await screen.findByText("You can't join Chess Club.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Join/ })).toBeNull();
+  });
+
   it("joins an open club in one click", async () => {
     backend(visitor, member);
     vi.mocked(api.POST).mockResolvedValue({ data: { status: "JOINED", membershipId: "m1" } } as never);

@@ -43,6 +43,13 @@ describe("InviteLinkPage, logged in", () => {
     expect(api.POST).toHaveBeenCalledWith("/api/invite-links/{token}/join", { params: { path: { token: "tok123" } } });
   });
 
+  it("says someone blocked from the club can't join, even through a link (AM-8, #1142)", async () => {
+    renderPage({ member: { ...base, state: "ACTIVE", inviterName: "Rui" } });
+    vi.mocked(api.POST).mockRejectedValueOnce(new ApiError(403, { status: 403, code: "CLUB_BLOCKED" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Join Go Club" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("You can't join Go Club.");
+  });
+
   it("says \"You're invited to\" when the creator left", async () => {
     renderPage({ member: { ...base, state: "ACTIVE", inviterName: null } });
     expect(await screen.findByText("You're invited to")).toBeTruthy();

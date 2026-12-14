@@ -72,7 +72,7 @@ function MemberInvite({ token }: { token: string }) {
   const join = useJoinThroughInviteLink(token);
   const navigate = useNavigate();
   const [diedMeanwhile, setDiedMeanwhile] = useState(false);     // G-2: the link stopped working while the page was open
-  const [joinFailed, setJoinFailed] = useState(false);
+  const [joinFailed, setJoinFailed] = useState<string | false>(false);
   const state = invite?.state ?? "ACTIVE";
   // G-1: a member is told they're in whatever the link's state, so an old pinned link never reads as "dead" to them
   const dead = diedMeanwhile || (!invite?.alreadyMember && DEAD.includes(state)) || !invite?.clubName;
@@ -116,11 +116,12 @@ function MemberInvite({ token }: { token: string }) {
                   const code = e instanceof ApiError ? e.code ?? "" : "";
                   if (DEAD_CODES.includes(code)) setDiedMeanwhile(true);
                   else if (code === "ALREADY_MEMBER") navigate(clubPage, { replace: true });
-                  else setJoinFailed(true);
+                  // AM-8 (#1142): an invite link doesn't let someone blocked from the club back in
+                  else setJoinFailed(code === "CLUB_BLOCKED" ? `You can't join ${club.name ?? "this club"}.` : "Couldn't join. Try again.");
                 },
               });
             }}>{join.isPending ? "Joining…" : `Join ${club.name}`}</Button>
-            {joinFailed && <p role="alert" className="text-destructive-ink">Couldn't join. Try again.</p>}
+            {joinFailed && <p role="alert" className="text-destructive-ink">{joinFailed}</p>}
           </>
         )}
     </InviteCard>

@@ -84,6 +84,8 @@ export function JoinButton({ club }: { club: JoinableClub }) {
   // CM2-7 (#1206): members of an archived club keep the menu, so they can leave it
   const archived = club.status === "ARCHIVED";
   if (!membership || (club.status !== "ACTIVE" && !(archived && membership.member))) return null;
+  // AM-8 (#1142, U-160 A): someone blocked from this club sees why, never a Join that can only fail
+  if (membership.blocked && !membership.member) return <p className="text-sm text-muted-foreground">You can't join {isolate(club.name)}.</p>;
 
   const action = membership.member ? (
     <DropdownMenu>
@@ -149,7 +151,8 @@ function joinFeedback(clubName: string, tooSoon: (line: string) => void, arrived
     onError: (error: Error) => {
       // JOIN_REQUEST_TOO_SOON: "Robot Lab didn't accept your last request. You can ask again on 21 Dec." (the server's words)
       if (error instanceof ApiError && error.code === "JOIN_REQUEST_TOO_SOON") tooSoon(failureLine(error, `join ${clubName}`));
-      else toastError(error, `join ${clubName}`);
+      // AM-8 (#1142): blocked from this club, in the decided words
+      else toastError(error, `join ${clubName}`, { known: { CLUB_BLOCKED: `You can't join ${clubName}.` } });
     },
   };
 }
