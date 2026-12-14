@@ -37,6 +37,18 @@ function lastAnnounced(): Who | undefined {
 }
 
 /**
+ * R1236-1, R1236-2: this device's tabs last said someone was logged in (and nothing said they logged out), so an
+ * installed app opening logged out had a login that ended, not a first visit. Read once, when the app loads: as soon
+ * as /api/me answers "nobody", this tab announces it, and the device would forget.
+ */
+let rememberedAtLoad = false;
+export function noteRememberedLogin() {
+  rememberedAtLoad = !!lastAnnounced();
+}
+noteRememberedLogin();
+export const rememberedLogin = () => rememberedAtLoad;
+
+/**
  * EF-1 (#1136): the last person this tab knew, so a deploy's failed /api/me never looks like a logout. F432-1: only
  * what the shell shows (id, login, name, picture), never email or admin rights. #432 review: kept with the person's
  * tag and read only while the tabs last said that same person, so after another tab's login or logout a reload never

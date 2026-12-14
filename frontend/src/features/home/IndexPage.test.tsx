@@ -3,6 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "@/features/auth";
 import { TestRouter } from "@/shared/navigation/testing";
+import { useLocation } from "@/shared/navigation";
+import { noteRememberedLogin } from "@/shared/lib/sessionTabs";
 import { IndexPage } from "./IndexPage";
 
 vi.mock("./HomePage", () => ({ HomePage: () => <p>member home</p> }));
@@ -10,11 +12,16 @@ vi.mock("@/features/discovery", () => ({ LandingPage: () => <p>landing page</p> 
 
 afterEach(cleanup);
 
+function LoginProbe() {
+  const location = useLocation();
+  return <p>login page{location.search}</p>;
+}
+
 function renderIndex(me: Me | null, url = "/") {
   const queryClient = new QueryClient();
   queryClient.setQueryData(["me"], me);
   render(<QueryClientProvider client={queryClient}>
-    <TestRouter url={url} routes={{ "/login": <p>login page</p> }}><IndexPage /></TestRouter>
+    <TestRouter url={url} routes={{ "/login": <LoginProbe /> }}><IndexPage /></TestRouter>
   </QueryClientProvider>);
 }
 
@@ -48,9 +55,19 @@ describe("IndexPage's gates (#1075)", () => {
     expect(screen.getByText("landing page")).toBeTruthy();
   });
 
-  it("opens the installed app on Log in when its session has ended, never the landing page (RD-3, #1236)", async () => {
+  it("opens the installed app on Log in, saying the session ended when the device had a login (RD-3, R1236-2)", async () => {
+    // the device's tabs last said someone was logged in; the app loads and /api/me answers nobody (a 401)
+    localStorage.setItem("clubroom-session", JSON.stringify({ who: "t1", at: 1 }));
+    noteRememberedLogin();
+    localStorage.setItem("clubroom-session", JSON.stringify({ who: null, at: 2 }));   // what this tab says next
     renderIndex(null, "/?source=app");
-    expect(await screen.findByText("login page")).toBeTruthy();
+    expect(await screen.findByText("login page?ended=1")).toBeTruthy();
     expect(screen.queryByText("landing page")).toBeNull();
+    cleanup();
+
+    localStorage.removeItem("clubroom-session");                                     // a first visit
+    noteRememberedLogin();
+    renderIndex(null, "/?source=app");
+    expect(await screen.findByText("login page?from=app")).toBeTruthy();
   });
 });
