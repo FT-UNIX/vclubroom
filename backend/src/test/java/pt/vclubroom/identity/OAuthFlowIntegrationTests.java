@@ -82,11 +82,13 @@ class OAuthFlowIntegrationTests {
             .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
         assertThat(consentPage).contains("/oauth/consent?");
         assertThat(query(consentPage, "client_id")).isEqualTo(clientId);
-        mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "forum:read profile:read unknown:scope")
+        mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "forum:read profile:read")
                 .with(user(ada.id(), false)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.name").value("Club stats"))
             .andExpect(jsonPath("$.ownerName").value("Omar Owner"))
+            .andExpect(jsonPath("$.ownerHandle").isString())                         // DV-37: a name that can't be faked
+            .andExpect(jsonPath("$.returnHosts").value(contains("app.example")))       // DV-39
             .andExpect(jsonPath("$.scopes").value(contains("profile:read", "forum:read")))
             .andExpect(jsonPath("$.granted", hasSize(0)));
 

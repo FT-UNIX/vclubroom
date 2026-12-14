@@ -1388,8 +1388,17 @@
           "name" : {
             "type" : "string"
           },
+          "ownerHandle" : {
+            "type" : "string"
+          },
           "ownerName" : {
             "type" : "string"
+          },
+          "returnHosts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "scopes" : {
             "items" : {
@@ -5675,7 +5684,7 @@
     "securitySchemes" : {
       "bearer" : {
         "bearerFormat" : "vcr_pat_…",
-        "description" : "A personal access token, or an app's access token. The scopes, one read and one write per area:\n\n- `profile:read`, `profile:write`: Your profile, and the people directory\n- `clubs:read`, `clubs:write`: Clubs: their spaces, channels, members, roles and invitations\n- `forum:read`, `forum:write`: Posts, comments and reactions\n- `chat:read`, `chat:write`: Chat messages\n- `events:read`, `events:write`: Events, RSVPs and calendars\n- `notifications:read`, `notifications:write`: Notifications and their preferences\n- `support:read`, `support:write`: Support tickets\n- `media:read`, `media:write`: Uploads",
+        "description" : "A personal access token, or an app's access token. The scopes, one read and one write per area:\n\n- `profile:read`: See your name, picture, 42 login and status.\n- `profile:write`: Change your profile and status.\n- `clubs:read`: See the clubs you're in, their members, goals, emoji and badges.\n- `clubs:write`: Change clubs you manage, including members, roles, invites and goals; check in to goals as you.\n- `forum:read`: Read posts and comments in clubs and Community you can see, including other people's.\n- `forum:write`: Post and comment as you.\n- `chat:read`: Read messages in club channels and Community rooms you can see, including other people's.\n- `chat:write`: Send messages as you in those channels.\n- `events:read`: See events and your RSVPs.\n- `events:write`: Create events you're allowed to, and RSVP as you.\n- `notifications:read`: See your notifications.\n- `notifications:write`: Mark them read.\n- `support:read`: See your Help & feedback requests.\n- `support:write`: Send and reply to requests as you.\n- `media:read`: See pictures and files you uploaded.\n- `media:write`: Upload pictures and files as you.\n\nNo scope reads your direct messages.",
         "scheme" : "bearer",
         "type" : "http"
       },
