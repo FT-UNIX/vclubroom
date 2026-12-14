@@ -29,12 +29,16 @@ function forgetSessionOn401(client: QueryClient, error: unknown) {
     // EF-1 (#1221): someone is on a page: say the session ended and keep the page (and what they typed) until they
     // choose Log in, which loads it afresh. Nothing is forgotten here, so nothing jumps.
     forgetKeptMe();                                  // #432 review: a reload after this starts logged out
-    if (typeof window !== "undefined") { markSessionEnded(); return; }
+    // RD-2 (#1236): a login the 1.5.0 cut ended (UD-2) says so on the Log in page
+    if (typeof window !== "undefined") { markSessionEnded(error.code === SESSION_ENDED_BY_UPDATE ? "update" : null); return; }
     client.setQueryData(["me"], null);
     // Nothing else of theirs (who they blocked…) for whoever signs in next in this tab. ["me"] itself stays, now
     // null: RequireAuth watches it to send them to the login page.
     client.removeQueries({ predicate: (query) => !(query.queryKey.length === 1 && query.queryKey[0] === "me") });
   }
 }
+
+/** The server's code for a session ended by the update cut (UD-2, U-219 A); agreed with the backend. */
+export const SESSION_ENDED_BY_UPDATE = "SESSION_ENDED_BY_UPDATE";
 
 export const queryClient = createQueryClient();

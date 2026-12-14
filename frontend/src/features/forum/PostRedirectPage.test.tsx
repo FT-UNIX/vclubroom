@@ -10,13 +10,13 @@ let router: TestRouterHandle;
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 
-function renderAt(postGet: () => Promise<unknown>) {
+function renderAt(postGet: () => Promise<unknown>, url = "/posts/p1") {
   vi.mocked(api.GET).mockImplementation(((path: string) => {
     if (path === "/api/posts/{postId}") return postGet();
     if (path === "/api/channels/{channelId}") return Promise.resolve({ data: { id: "ch1", spaceSlug: "general", slug: "posts" } });
     return Promise.resolve({ data: { id: "c1", slug: "chess-club" } });
   }) as never);
-  render(<QueryClientProvider client={new QueryClient()}><TestRouter url="/posts/p1" path="/posts/:postId" routes={{ "/c/:slug/s/:space/:channel": <p>channel page</p> }} onReady={(handle) => { router = handle; }}><PostRedirectPage /></TestRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><TestRouter url={url} path="/posts/:postId" routes={{ "/c/:slug/s/:space/:channel": <p>channel page</p> }} onReady={(handle) => { router = handle; }}><PostRedirectPage /></TestRouter></QueryClientProvider>);
   return router;
 }
 
@@ -29,10 +29,16 @@ describe("PostRedirectPage", () => {
   it("goes to the post's channel", async () => {
     const router = renderAt(() => Promise.resolve({ data: { id: "p1", channelId: "ch1", clubId: "c1" } }));
     await waitFor(() => expect(router.location().pathname).toBe("/c/chess-club/s/general/posts"));
+    expect(router.location().search).toBe("?post=p1");                       // #981: and opens at the post
+  });
+
+  it("keeps a comment's id, for a comment or a reply notification (#981)", async () => {
+    const router = renderAt(() => Promise.resolve({ data: { id: "p1", channelId: "ch1", clubId: "c1" } }), "/posts/p1?comment=k9");
+    await waitFor(() => expect(router.location().search).toBe("?post=p1&comment=k9"));
   });
 
   it("says when the post is out of reach", async () => {
     renderAt(() => Promise.reject(new ApiError(403, { status: 403, code: "CHANNEL_READ_DENIED" })));
-    expect(await screen.findByText("You cannot see this post")).toBeTruthy();
+    expect(await screen.findByText("You can't see this post.")).toBeTruthy();
   });
 });

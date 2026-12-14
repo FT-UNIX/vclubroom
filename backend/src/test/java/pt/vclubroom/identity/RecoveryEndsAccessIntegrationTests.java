@@ -50,6 +50,10 @@ class RecoveryEndsAccessIntegrationTests {
         + " order by created_at";
 
     @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository springSessions;   // #1188: proofs live in real sessions
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -183,6 +187,7 @@ class RecoveryEndsAccessIntegrationTests {
         String state = java.net.URLDecoder.decode(org.springframework.web.util.UriComponentsBuilder.fromUriString(consentPage).build()
             .getQueryParams().getFirst("state"), java.nio.charset.StandardCharsets.UTF_8);
         String back = com.jayway.jsonpath.JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", clientId)
+                .cookie(pt.vclubroom.TestRequests.proven(springSessions, java.time.Instant.now()))   // allowing an app needs a proof (#1188)
                 .param("state", state).param("scope", "profile:read").with(user(eva.id(), false)).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.redirectUri");
         String code = java.net.URLDecoder.decode(org.springframework.web.util.UriComponentsBuilder.fromUriString(back).build()
