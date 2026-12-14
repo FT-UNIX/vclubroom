@@ -50,7 +50,7 @@ public class MemberService {
         Membership me = memberships.findActive(clubId, actor.userId())
             .orElseThrow(() -> new BusinessRuleException("NOT_A_MEMBER", "You are not a member of this club."));
         owner.filter(role -> me.holds(role.id()))
-            .ifPresent(role -> ClubOwnership.ensureAnotherOwnerRemains(memberships.countActiveWithRole(clubId, role.id())));
+            .ifPresent(role -> ClubOwnership.ensureAnotherOwnerRemains(memberships.countEnabledActiveWithRole(clubId, role.id())));   // #1253
 
         Instant now = clock.instant();
         me.leave(now);

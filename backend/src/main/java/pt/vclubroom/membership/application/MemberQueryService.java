@@ -88,7 +88,10 @@ public class MemberQueryService {
         return members(clubId, actor, query, roleId, page, size, false);
     }
 
-    /** excludeBlocked (#1212): for pickers, nobody with a block with me, either way (the list itself shows everyone). */
+    /**
+     * excludeBlocked (#1212): for pickers, nobody with a block with me, either way, and (#1253, R9H-2) no disabled
+     * account, who can't take what's offered (the list itself shows everyone).
+     */
     public PageResponse<MemberView> members(UUID clubId, Actor actor, String query, UUID roleId, int page, int size,
                                             boolean excludeBlocked) {
         if (!actor.admin() && !memberships.existsActive(clubId, actor.userId())) {
@@ -102,6 +105,10 @@ public class MemberQueryService {
         if (excludeBlocked) {
             hidden.addAll(blocks.blockedBy(actor.userId()));
             hidden.addAll(blocks.blockersOf(actor.userId()));
+            hidden.addAll(jdbc.queryForList("""
+                select d.user_id from membership.disabled_accounts d
+                join membership.memberships m on m.user_id = d.user_id and m.club_id = ? and m.status = 'ACTIVE'""",
+                UUID.class, clubId));
         }
         List<MemberView> matching = active.stream()
             .filter(m -> people.containsKey(m.userId()) && !hidden.contains(m.userId()))
@@ -134,7 +141,23 @@ public class MemberQueryService {
             joinRequests.findPending(clubId, actor.userId())
                 .map(r -> new MembershipView.PendingRequest(r.id(), r.createdAt())).orElse(null),
             invitations.findPending(clubId, actor.userId())
-                .map(i -> new MembershipView.PendingInvitation(i.id(), i.stepDownOnAccept(), i.expiresAt())).orElse(null));
+                .map(i -> new MembershipView.PendingInvitation(i.id(), i.stepDownOnAccept(), i.expiresAt())).orElse(null),
+            held.stream().anyMatch(ClubRole::isOwner) ? coOwners(clubId, actor.userId()) : List.of());
+    }
+
+    /** #1253: the other owners' last login day (UTC), read from identity.users as the timeline is read from history. */
+    private List<MembershipView.CoOwner> coOwners(UUID clubId, UUID me) {
+        return jdbc.query("""
+            select m.user_id, u.last_login_at from membership.memberships m
+            join membership.membership_roles mr on mr.membership_id = m.id
+            join membership.club_roles r on r.id = mr.role_id and r.system_role = 'OWNER'
+            left join identity.users u on u.id = m.user_id
+            where m.club_id = ? and m.status = 'ACTIVE' and m.user_id <> ?
+            order by m.joined_at""",
+            (rs, n) -> new MembershipView.CoOwner(rs.getObject("user_id", UUID.class),
+                rs.getTimestamp("last_login_at") == null ? null
+                    : rs.getTimestamp("last_login_at").toInstant().atZone(java.time.ZoneOffset.UTC).toLocalDate()),
+            clubId, me);
     }
 
     /** My clubs, by name, with my roles in each. */

@@ -11,7 +11,16 @@ import pt.vclubroom.membership.api.ClubPermission;
  * with it; the backend checks every action again anyway.
  */
 public record MembershipView(boolean member, boolean owner, List<RoleView> roles, Set<ClubPermission> permissions,
-                             PendingRequest pendingRequest, PendingInvitation pendingInvitation) {
+                             PendingRequest pendingRequest, PendingInvitation pendingInvitation,
+                             List<CoOwner> coOwners) {
+
+    /**
+     * #1253 (club-handover-2.md:43): to an owner only, the club's other owners and the day each last logged in (null if
+     * never), for Step down's "Rui hasn't logged in since June." Empty for anyone else.
+     */
+    public record CoOwner(UUID userId,
+                          @io.swagger.v3.oas.annotations.media.Schema(types = {"string", "null"}, format = "date")
+                          java.time.LocalDate lastLoginOn) { }
 
     public record RoleView(UUID id, String name, String color, boolean system) { }
 

@@ -1116,6 +1116,19 @@
         },
         "type" : "object"
       },
+      "CoOwner" : {
+        "properties" : {
+          "lastLoginOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CommentResponse" : {
         "properties" : {
           "author" : {
@@ -3043,6 +3056,12 @@
       },
       "MembershipView" : {
         "properties" : {
+          "coOwners" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CoOwner"
+            },
+            "type" : "array"
+          },
           "member" : {
             "type" : "boolean"
           },
