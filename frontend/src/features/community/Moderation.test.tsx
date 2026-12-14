@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { TestRouter } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
+import { toast } from "sonner";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityTopicsPage } from "./CommunityTopicsPage";
 
@@ -28,8 +29,40 @@ describe("Community moderation (E32-S03)", () => {
     vi.mocked(api.POST).mockResolvedValue({} as never);
     renderWith(<ul><CommunityPostCard post={post} /></ul>);
     expect(screen.getByRole("button", { name: /Report/ })).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Remove as moderator" }));
-    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts/{postId}/remove", { params: { path: { postId: "p1" } } }));
+    // MO-14 (#1080): it asks why first, then offers Undo for 10 s
+    fireEvent.click(await screen.findByRole("button", { name: "Remove as moderator…" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Remove Ana's post?" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "1. Be respectful" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove post" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts/{postId}/remove",
+      { params: { path: { postId: "p1" } }, body: { reason: "Rule 1: Be respectful", note: undefined } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [line, options] = vi.mocked(toast.success).mock.calls[0]! as [string, { duration: number; action: { label: string; onClick: () => void } }];
+    expect(line).toBe("Post removed. The author is told.");
+    expect(options.duration).toBe(10_000);
+    options.action.onClick();                                                         // Undo: back without a reason
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts/{postId}/restore", { params: { path: { postId: "p1" } }, body: undefined }));
+  });
+
+  it("shows moderators who removed a post and why, and admins Restore post… with a reason (MO-14, #1080)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me" ? { id: "a1", login: "boss", admin: true } : { moderator: true } })) as never);
+    vi.mocked(api.POST).mockResolvedValue({} as never);
+    const removed = { ...post, hidden: true, removal: { removedBy: { id: "m1", login: "marta", displayName: "Marta Costa" },
+      removedAt: "2026-12-14T15:30:00Z", reason: "Rule 1: Be respectful", note: "Repeated after a warning.", purged: false } };
+    renderWith(<ul><CommunityPostCard post={removed} /></ul>);
+    const banner = await screen.findByRole("note");
+    expect(banner.textContent).toContain("Removed by Marta Costa on Mon 14 Dec at 15:30.");
+    expect(banner.textContent).toContain("Reason: Rule 1: Be respectful.");
+    expect(banner.textContent).toContain("Note: “Repeated after a warning.”");
+    expect(screen.queryByRole("button", { name: "Remove as moderator…" })).toBeNull();
+    fireEvent.click(await within(banner).findByRole("button", { name: "Restore post…" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("It shows in Community again, and Ana is told.")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/^Reason/), { target: { value: "Removed by mistake" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore post" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts/{postId}/restore",
+      { params: { path: { postId: "p1" } }, body: { reason: "Removed by mistake" } }));
   });
 
   it("shows no Remove to others, and removed posts as removed", async () => {

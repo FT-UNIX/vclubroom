@@ -10,6 +10,7 @@ import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { failedLoad } from "@/shared/ui/failedLoad";
 import { ApiError } from "@/shared/api/errors";
+import { BlockedContent } from "@/features/profiles";
 
 /** /community/posts/:postId (E32-S01): a post, its replies oldest first, and a reply box. */
 export function CommunityThreadPage() {
@@ -34,7 +35,12 @@ export function CommunityThreadPage() {
           <CommunityComposer replyTo={data.post.id} placeholder="Write a reply…" />
           {!!data.replies?.length && (
             <ul aria-label="Replies" className="divide-y rounded-xl border">
-              {data.replies.map((reply) => <CommunityPostCard key={reply.id} post={reply} linkToThread={false} />)}
+              {/* CP-3 (#1096): a blocked person's reply is a line with Show, so the count matches what's there */}
+              {data.replies.map((reply) => (
+                <BlockedContent key={reply.id} authorId={reply.author?.id} kind="comment" listItem>
+                  <CommunityPostCard post={reply} linkToThread={false} />
+                </BlockedContent>
+              ))}
             </ul>
           )}
         </>

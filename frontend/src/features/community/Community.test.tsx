@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { TestRouter } from "@/shared/navigation/testing";
+import { TestRouter, type TestRouterHandle } from "@/shared/navigation/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { api } from "@/shared/api/client";
@@ -24,9 +24,11 @@ const post = { id: "p1", topic: topics[1], author: ana, body: "How do I join a c
   createdAt: "2026-12-02T10:00:00Z", deleted: false, mine: false };
 
 function renderAt(path: string, element: React.ReactNode, route = path) {
+  let router: TestRouterHandle | undefined;
   render(<QueryClientProvider client={new QueryClient()}>
-    <TestRouter url={path} path={route}>{element}</TestRouter>
+    <TestRouter url={path} path={route} onReady={(r) => { router = r; }}>{element}</TestRouter>
   </QueryClientProvider>);
+  return { location: () => router!.location() };
 }
 
 afterEach(() => {
@@ -37,12 +39,23 @@ afterEach(() => {
 describe("CommunityTab (E32-S01)", () => {
   it("opens a linked room, and says when a linked room isn't there (#1080)", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
-      : { items: [], nextBefore: null } })) as never);
+      : path === "/api/me/blocks" ? [] : { items: [], nextBefore: null } })) as never);
     renderAt(`/community?room=${topics[1]!.slug}&message=7`, <CommunityTab />, "/community");
     expect((await screen.findAllByLabelText("Help room", {}, { timeout: 3000 })).length).toBeGreaterThan(0);   // the room, in Chat
     cleanup();
-    renderAt("/community?room=gone&message=7", <CommunityTab />, "/community");
+    const gone = renderAt("/community?room=gone&message=7", <CommunityTab />, "/community");
     await waitFor(() => expect(toast).toHaveBeenCalledWith("This message isn't available."));
+    // L: the link leaves the address once used, so a reload or Back doesn't say it again
+    await waitFor(() => expect(gone.location().search).toBe(""));
+  });
+
+  it("drops a room link without a message from the address once the room is open (#1080)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/community/topics" ? topics
+      : path === "/api/me/blocks" ? [] : { items: [], nextBefore: null } })) as never);
+    const page = renderAt(`/community?room=${topics[1]!.slug}`, <CommunityTab />, "/community");
+    expect((await screen.findAllByLabelText("Help room", {}, { timeout: 3000 })).length).toBeGreaterThan(0);
+    await waitFor(() => expect(page.location().search).toBe(""));
+    expect(screen.getAllByLabelText("Help room").length).toBeGreaterThan(0);                 // still in the room
   });
 
   it("lists everyone's posts, filters by topic, and posts in the chosen topic", async () => {
@@ -125,6 +138,18 @@ describe("CommunityThreadPage (E32-S01)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a reply" }), { target: { value: "Thanks!" } });
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts", { body: { body: "Thanks!", mediaIds: [], replyTo: "p1" } }));
+  });
+
+  it("collapses a reply from someone I blocked to a line with Show (CP-3, #1096)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/blocks"
+      ? [{ person: { id: "u9", login: "pest", displayName: "Pest" } }]
+      : { post, replies: [{ id: "r1", rootId: "p1", author: { id: "u9", login: "pest", displayName: "Pest" }, body: "Rude reply", media: [], mine: false, deleted: false }] } })) as never);
+    renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
+    const replies = await screen.findByRole("list", { name: "Replies" });
+    expect(await within(replies).findByText("A comment from someone you blocked.")).toBeTruthy();
+    expect(within(replies).queryByText("Rude reply")).toBeNull();
+    fireEvent.click(within(replies).getByRole("button", { name: "Show" }));
+    expect(within(replies).getByText("Rude reply")).toBeTruthy();
   });
 
   it("says so when the post is gone", async () => {

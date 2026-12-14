@@ -170,11 +170,22 @@ export function useCommunityModeration() {
 export function useRemovePost() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (postId: string) => {
-      const { error } = await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } } });
-      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove it.");
+    // #1080 (MO-14): the reason and note the author is told
+    mutationFn: async ({ postId, removal }: { postId: string; removal?: { reason?: string; note?: string } }) => {
+      await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } }, body: removal ?? {} });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
+
+/** #1080 (MO-14): the remover's Undo within 10 s (no reason), or an admin's Restore post… (with one). */
+export function useRestorePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, reason }: { postId: string; reason?: string }) => {
+      await api.POST("/api/community/posts/{postId}/restore", { params: { path: { postId } }, body: reason ? { reason } : undefined });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
   });
 }
 
