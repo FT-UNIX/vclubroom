@@ -53,6 +53,7 @@ public class TwoFactorService {
     private final PasswordEncoder passwords;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final SessionRevocationService sessions;
 
     /** Lockouts of one account within REPEATED_WINDOW that tell admins (#376). */
     static final int REPEATED_LOCKOUTS = 3;
@@ -63,7 +64,8 @@ public class TwoFactorService {
 
     TwoFactorService(TwoFactorRepository twoFactors, RecoveryCodeRepository recoveryCodes, UserRepository users,
                      TwoFactorCipher cipher, ApplicationEventPublisher events, PasswordEncoder passwords, JdbcTemplate jdbc,
-                     Clock clock, PasswordCheck passwordCheck) {
+                     Clock clock, PasswordCheck passwordCheck, SessionRevocationService sessions) {
+        this.sessions = sessions;
         this.passwordCheck = passwordCheck;
         this.twoFactors = twoFactors;
         this.recoveryCodes = recoveryCodes;
@@ -171,6 +173,8 @@ public class TwoFactorService {
         TwoFactor t = requireOn(userId);
         recoveryCodes.deleteAllOf(userId);
         twoFactors.delete(t);
+        sessions.revokeAll(userId);                 // #1114: whoever holds a session signed in with the old factor;
+                                                    // tokens and apps stay (they never used it)
         log.warn("Two-factor sign-in of user {} reset by administrator {}", userId, admin.userId());
         events.publishEvent(new TwoFactorReset(userId, admin.userId(), clock.instant()));
     }

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
-import { type CustomEmojiItem, EmojiGlyph, useCustomEmoji } from "./customEmoji";
+import { type CustomEmojiItem, EmojiGlyph, useCustomEmoji, emojiToken } from "./customEmoji";
 import { useAnnounceCount } from "@/shared/lib/announce";
 
 /**
@@ -35,7 +35,7 @@ export function useEmojiAutocomplete<T extends HTMLTextAreaElement | HTMLInputEl
 
   function pick(item: CustomEmojiItem) {
     if (!query) return;
-    const before = value.slice(0, query.start) + `:${item.name}: `;
+    const before = value.slice(0, query.start) + `${emojiToken(item.name)} `;
     setValue(before + value.slice(query.start + 1 + query.text.length));
     setQuery(null);
     requestAnimationFrame(() => { ref.current?.focus(); ref.current?.setSelectionRange(before.length, before.length); });

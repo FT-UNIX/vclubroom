@@ -20,6 +20,7 @@ import { RsvpButtons } from "./RsvpButtons";
 import { BackTo } from "@/shared/ui/BackLink";
 import { ErrorState } from "@/shared/ui/ErrorState";
 import { copyText } from "@/shared/lib/copyText";
+import { isolate } from "@/shared/lib/bidi";
 
 /** "23 Oct 2026, 18:00 – 21:00", or both dates when it spans days (Lisbon time). */
 function when(event: ClubEvent): string {
@@ -58,7 +59,7 @@ export function EventPage() {
       <header className="space-y-2">
         <Link to={`/c/${event.clubSlug}`} className="text-sm font-medium text-link hover:underline">{event.clubName}</Link>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className={cn("text-2xl font-semibold tracking-tight", cancelled && "text-muted-foreground line-through")}>
+          <h1 dir="auto" className={cn("text-2xl font-semibold tracking-tight", cancelled && "text-muted-foreground line-through")}>
             {event.title}
           </h1>
           {cancelled && <Badge variant="destructive">Cancelled</Badge>}
@@ -114,7 +115,7 @@ export function EventPage() {
 function CancelDialog({ event, open, onClose }: { event: ClubEvent; open: boolean; onClose: () => void }) {
   const cancel = useCancelEvent(event.id ?? "");
   return (
-    <ConfirmDialog action="cancel the event" open={open} onClose={onClose} title={`Cancel ${event.title}?`}
+    <ConfirmDialog action="cancel the event" open={open} onClose={onClose} title={`Cancel ${isolate(event.title)}?`}
                    description={told(event)}
                    reason={{ label: "Reason (optional)", hint: "Shown on the event." }}
                    confirmLabel="Cancel event" busyLabel="Cancelling…" cancelLabel="Keep it"

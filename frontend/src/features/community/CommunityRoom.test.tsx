@@ -124,4 +124,20 @@ describe("CommunityRoom (E32-S02)", () => {
       Element.prototype.scrollIntoView = original;
     }
   });
+
+  it("opens at a linked message, loading older pages to reach it, highlighted and focused (#1080)", async () => {
+    vi.mocked(api.GET).mockImplementation(((_path: string, init: { params: { query?: { before?: number } } }) => Promise.resolve({ data:
+      init?.params?.query?.before
+        ? { items: [{ id: 3, author: author("ana", "Ana"), body: "Restored one", createdAt: "2026-12-03T09:00:00Z" }], nextBefore: null }
+        : { items: [{ id: 8, author: author("ana", "Ana"), body: "Newer", createdAt: "2026-12-03T10:00:00Z" }], nextBefore: 8 } })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><CommunityRoom topic={topic} target={3} /></TestRouter></QueryClientProvider>);
+    await waitFor(() => expect(document.activeElement?.id).toBe("message-3"));
+    expect(document.getElementById("message-3")!.hasAttribute("data-jump-target")).toBe(true);
+  });
+
+  it("says a linked message isn't available when it's gone (#1080)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [{ id: 8, author: author("ana", "Ana"), body: "Newer", createdAt: "2026-12-03T10:00:00Z" }], nextBefore: null } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><TestRouter><CommunityRoom topic={topic} target={3} /></TestRouter></QueryClientProvider>);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("This message isn't available."));
+  });
 });

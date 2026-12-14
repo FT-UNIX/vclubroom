@@ -49,8 +49,9 @@ class OpenApiConfig {
                 .addSecuritySchemes("bearer", new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer")
                     .bearerFormat("vcr_pat_…").description("A personal access token, or an app's access token. The scopes, one read and one write per area:\n\n"
                         + Arrays.stream(ApiArea.values())
-                            .map(a -> "- `" + a.read() + "`, `" + a.write() + "`: " + a.description())
-                            .collect(Collectors.joining("\n")))));
+                            .map(a -> "- `" + a.read() + "`: " + a.readAccess() + ".\n- `" + a.write() + "`: " + a.writeAccess() + ".")
+                            .collect(Collectors.joining("\n"))
+                        + "\n\nNo scope reads your direct messages.")));
     }
 
     /** The limits of E20-S03, from the configuration they are applied with. */

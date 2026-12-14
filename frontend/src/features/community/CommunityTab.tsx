@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon, UsersRoundIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@/shared/navigation";
 import { cn } from "@/shared/lib/utils";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
@@ -15,6 +15,9 @@ import { ErrorState } from "@/shared/ui/ErrorState";
 import { FILL, useInChatLayout } from "@/shared/chat";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { useShortScreen } from "@/shared/lib/visualViewport";
+import { isolate } from "@/shared/lib/bidi";
+import { useSearchParams } from "@/shared/navigation";
+import { toast } from "sonner";
 
 // A topic's chat (the whole chat thread) loads when Chat is first picked: Posts is the view Community opens on, and the
 // page stays within its size budget (E43-S15)
@@ -42,8 +45,20 @@ export function CommunityTab() {
 function PostsAndChat({ onPeople }: { onPeople: () => void }) {
   const { data: topics } = useTopics();
   const { data: moderation } = useCommunityModeration();
-  const [topic, setTopic] = useState("");                         // a slug; "" for every topic
-  const [view, setView] = useState<"posts" | "chat">("posts");
+  // #1080: /community?room=<slug>&message=<id> (a restored message's notice) opens that room at that message
+  const [params] = useSearchParams();
+  const linkedRoom = params.get("room") ?? "";
+  const linkedMessage = Number(params.get("message")) || undefined;
+  const [topic, setTopic] = useState(linkedRoom);                 // a slug; "" for every topic
+  const [view, setView] = useState<"posts" | "chat">(linkedRoom ? "chat" : "posts");
+  const roomGone = useRef(false);
+  useEffect(() => {
+    if (!linkedRoom || !topics || roomGone.current || topics.some((t) => t.slug === linkedRoom)) return;
+    roomGone.current = true;                                      // a room that's gone, or not for them
+    toast(linkedMessage ? "This message isn't available." : "This room isn't available.");
+    setTopic("");
+    setView("posts");
+  }, [linkedRoom, linkedMessage, topics]);
   const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, isError, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
@@ -84,9 +99,9 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
         </div>
       )}
       {/* One room per topic (#951): its live messages and draft stay its own */}
-      {inRoom ? <Suspense fallback={<Skeleton className="h-64" />}><CommunityRoom key={current.slug} topic={current} /></Suspense> : (<>
+      {inRoom ? <Suspense fallback={<Skeleton className="h-64" />}><CommunityRoom key={current.slug} topic={current} target={current.slug === linkedRoom ? linkedMessage : undefined} /></Suspense> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
-                         placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
+                         placeholder={current ? `Post in ${isolate(current.name)}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : isError && !data ? (
         <ErrorState what="the posts" onRetry={refetch} retrying={isRefetching} />
       ) : posts.length === 0 ? (

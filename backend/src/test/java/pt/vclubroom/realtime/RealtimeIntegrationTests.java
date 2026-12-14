@@ -331,6 +331,21 @@ class RealtimeIntegrationTests {
         assertThat(tab.next()).as("a push after the space became members-only").isNull();
     }
 
+    /** #1522 (NIT): someone removed since opening the channel no longer gets its subscribers' pushes (who's typing). */
+    @Test
+    void aSubscribersPushSkipsWhoCanNoLongerReadTheTopic() throws Exception {
+        tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        joins.join(new Actor(stranger.id(), false), clubId, null);
+        String topic = "/topic/channels/" + minutesId + "/posts";                       // members only
+        Tab tab = connect(sessionOf(stranger), ORIGIN).subscribe("/user/queue/chat").subscribe(topic);
+        awaitSubscribed(tab, topic);
+
+        members.remove(new Actor(founder.id(), false), clubId, stranger.id());
+        realtime.toSubscribersOf(topic, java.util.Set.of(), "/queue/chat", "chat.typing", Map.of("x", 1));
+
+        assertThat(tab.next()).as("who's typing, after being removed from the club").isNull();
+    }
+
     /** #1334: only who has the topic open gets it, on their own queue, and never the excepted. */
     @Test
     void aSubscribersPushReachesOpenScreensExceptTheExcepted() throws Exception {
@@ -374,10 +389,38 @@ class RealtimeIntegrationTests {
         awaitSubscribed(tab, topic);
 
         revocation.revokeAll(founder.id());                                              // what disabling does (BR-24)
-        await().pollDelay(Duration.ofSeconds(1)).until(() -> true);                      // the session deletion reaches the sockets
+        // #1399: Spring Session closes the sockets of a deleted session (WebSocketRegistryListener), not only their pushes.
+        await().atMost(Duration.ofSeconds(10)).until(() -> !tab.session.isConnected());
         realtime.toTopic(topic, "post.created", Map.of("postId", "secret"));
 
         assertThat(tab.next()).isNull();
+    }
+
+    @Autowired
+    org.springframework.session.SessionRepository<?> sessionRepository;
+
+    /**
+     * #1522: a session deleted while Redis's keyspace notifications are off (Redis restarted on its own) sends Spring
+     * Session no event; the next push finds it gone, isn't delivered, and the socket closes.
+     */
+    @Test
+    void aSessionGoneWithoutRedisSayingSoClosesItsSockets() throws Exception {
+        String cookie = sessionOf(founder);
+        Tab tab = connect(cookie, ORIGIN);
+        assertThat(tab.subscribeWithReceipt("/user/queue/notifications").await(5, TimeUnit.SECONDS)).isTrue();
+        String id = new String(java.util.Base64.getDecoder().decode(cookie), java.nio.charset.StandardCharsets.UTF_8);
+
+        var server = redis.getRequiredConnectionFactory().getConnection().serverCommands();
+        server.setConfig("notify-keyspace-events", "");
+        try {
+            sessionRepository.deleteById(id);
+        } finally {
+            server.setConfig("notify-keyspace-events", "Egx");
+        }
+        realtime.toUser(founder.id(), "/queue/notifications", "notification.created", Map.of("n", 1));
+
+        assertThat(tab.next()).isNull();
+        await().atMost(Duration.ofSeconds(5)).until(() -> !tab.session.isConnected());
     }
 
     @Test

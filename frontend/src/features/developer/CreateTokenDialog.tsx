@@ -76,7 +76,9 @@ export function CreateTokenDialog({ onClose, onCreated, resumed }: {
                   <tr key={area.id} className="border-t">
                     <td className="py-1.5 pr-2">
                       <span className="font-medium">{area.label}</span>
-                      <span className="block text-xs text-muted-foreground">{area.description}</span>
+                      {/* #1026: what each scope allows, in the consent screen's and the API docs' words */}
+                      <span className="block text-xs text-muted-foreground">Read: {area.read}.</span>
+                      <span className="block text-xs text-muted-foreground">Write: {area.write}.</span>
                     </td>
                     {(["read", "write"] as const).map((kind) => (
                       <td key={kind} className="px-2 py-1.5">

@@ -137,7 +137,7 @@ export function ProfilePage() {
         <p className="text-sm text-muted-foreground">This account isn't active.</p>
       ) : (
         <>
-          {person.bio && <p className="text-sm whitespace-pre-wrap break-words"><LinkedText>{person.bio}</LinkedText></p>}
+          {person.bio && <p dir="auto" className="text-sm whitespace-pre-wrap break-words"><LinkedText>{person.bio}</LinkedText></p>}
           <ProfileLinks links={look?.links ?? []} style={look?.linkStyle} />
           {pinned && (
             <section aria-labelledby="profile-pinned" className="space-y-2">
