@@ -43,7 +43,7 @@ export function ReportDialog({ targetType, targetId, toAdmins = false, open, onO
     file.mutate({ targetType, targetId, reason, details: details.trim() || undefined }, {
       onSuccess: () => { setOpen(false); toast.success("Thanks for telling us. The people who look after this will review it."); },
       onError: (error) => {
-        if (error instanceof ApiError && error.code === "ALREADY_REPORTED") { setOpen(false); toast.info?.(error.message); return; }
+        if (error instanceof ApiError && error.code === "ALREADY_REPORTED") { setOpen(false); toast.info?.("You've already reported this. Moderators will look at it."); return; }
         toastError(error, "send the report");
       },
     });

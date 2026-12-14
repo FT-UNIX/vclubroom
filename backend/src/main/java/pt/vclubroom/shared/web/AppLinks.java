@@ -113,4 +113,6 @@ public final class AppLinks {
     public static String tokenSettings() { return "/settings/developer#tokens"; }
 
     public static String calendarSettings() { return "/settings/calendar"; }
+    /** #1607 (IP-1): Settings › Connected apps. */
+    public static String connectedAppsSettings() { return "/settings/apps"; }
 }
