@@ -66,6 +66,86 @@ class IdentityNotificationListener {
     }
 
     /**
+     * #1399 (DE-1): what stopped working, and why. Raised only when something did. The parts with nothing in them are
+     * left out, the sentences about them too.
+     */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccessRemoved e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_REMOVED, "We removed your tokens and app access",
+            accessRemovedBody(e.cause(), e.tokens(), e.apps(), e.calendarLinkRemoved()), AppLinks.tokenSettings(),
+            Map.of("cause", e.cause(), "calendarLinkRemoved", e.calendarLinkRemoved()),
+            "ACCESS_REMOVED:" + e.userId() + ":" + e.at().toEpochMilli()), Set.of(e.userId()));
+    }
+
+    /**
+     * #1399: what still works after a password change, in the order tokens, apps, calendar link; nothing kept, no line.
+     * Without a calendar link, the line it always was.
+     */
+    static String keptLine(boolean tokens, boolean apps, boolean calendarLink) {
+        if (calendarLink && !tokens && !apps) {
+            return " Your calendar link still works. To stop it, get a new link in Settings › Calendar.";
+        }
+        // the design review of #1399: each part, and its place, only when it exists; apps live in Connected apps
+        java.util.List<String> what = new java.util.ArrayList<>();
+        java.util.List<String> where = new java.util.ArrayList<>();
+        if (tokens) {
+            what.add("personal tokens");
+            where.add("Settings › Developer");
+        }
+        if (apps) {
+            what.add("connected apps");
+            where.add("Settings › Connected apps");
+        }
+        if (calendarLink) {
+            what.add("calendar link");
+            where.add("Settings › Calendar");
+        }
+        if (what.isEmpty()) {
+            return "";
+        }
+        return " Your " + and(what) + " still work. Check them in " + and(where) + ".";
+    }
+
+    /** "a", "a and b", "a, b and c". */
+    private static String and(java.util.List<String> parts) {
+        return parts.size() == 1 ? parts.getFirst()
+            : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
+    }
+
+    static String accessRemovedBody(String cause, int tokens, java.util.List<String> apps, boolean calendarLink) {
+        String why = switch (cause) {
+            case "RESET" -> "You reset your password";
+            case "RESTORED" -> "An admin restored your account";
+            case "ADMIN_RESET" -> "A Clubroom admin reset your password";           // DE-1 (design lead): plain fact
+            case "LOGIN_LINK" -> "You logged in with a one-time login link";
+            default -> "You changed your password";
+        };
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (tokens > 0) {
+            parts.add(tokens == 1 ? "1 personal token" : tokens + " personal tokens");
+        }
+        if (!apps.isEmpty()) {
+            parts.add(apps.size() == 1 ? apps.getFirst() + "'s access" : apps.size() + " apps' access");
+        }
+        if (calendarLink) {
+            parts.add("your calendar link");                            // #1399: last in the list
+        }
+        String list = parts.size() <= 1 ? String.join("", parts)
+            : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
+        StringBuilder body = new StringBuilder(why).append(", so we removed ").append(list).append('.');
+        if (tokens > 0) {
+            body.append(" Make new tokens in Settings › Developer.");
+        }
+        if (!apps.isEmpty()) {
+            body.append(" Apps will ask you to allow them again the next time you use them.");
+        }
+        if (calendarLink) {
+            body.append(" Get a new calendar link in Settings › Calendar.");             // the design review of #1399
+        }
+        return body.append(" If this wasn't you, change your password and tell us.").toString();
+    }
+
+    /**
      * E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. #1543: in the
      * publishing transaction (a plain listener), as for a reset link below: the event carries the link's token.
      */
@@ -127,8 +207,9 @@ class IdentityNotificationListener {
             case "PASSWORD_REMOVED" -> "The password was removed from your account";
             default -> "Your password was changed";
         };
+        String kept = keptLine(e.tokensKept(), e.appsKept(), e.calendarLinkKept());
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
-            "This happened on " + day.format(e.at()) + ". If this wasn't you, change your password and tell us.",
+            "This happened on " + day.format(e.at()) + "." + kept + " If this wasn't you, change your password and tell us.",
             AppLinks.securitySettings(), Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }

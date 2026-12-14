@@ -28,8 +28,11 @@ class SignInMethodsController {
 
     record Proof(String password) { }
 
-    /** logOutOtherDevices (#1188, SD-1): a first password ends the other sessions too unless this is false. */
-    record PasswordChange(String currentPassword, String newPassword, Boolean logOutOtherDevices) { }
+    /**
+     * logOutOtherDevices (#1188, SD-1): a first password ends the other sessions too unless this is false. removeAccess
+     * (#1399, DE-1b): a change also ends every personal access token and app access; absent is false.
+     */
+    record PasswordChange(String currentPassword, String newPassword, Boolean logOutOtherDevices, Boolean removeAccess) { }
 
     record NewPassword(String newPassword) { }
 
@@ -80,7 +83,8 @@ class SignInMethodsController {
                               HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         return methods.setPassword(me.userId(), change.currentPassword(), change.newPassword(), signedInAt(http),
-            session == null ? null : session.getId(), !Boolean.FALSE.equals(change.logOutOtherDevices()));
+            session == null ? null : session.getId(), !Boolean.FALSE.equals(change.logOutOtherDevices()),
+            Boolean.TRUE.equals(change.removeAccess()));
     }
 
     @DeleteMapping("/password")
