@@ -35,6 +35,11 @@ public class RustSessions {
     public static final String COOKIE = "__Host-vc_session";
     static final String KEY = "vclubroom:rs:session:";
     static final String INDEX = "vclubroom:rs:user:";
+    /**
+     * #597 C1 (the code review's M1): a Java login Rust has turned into a Rust session names that session's hash here
+     * (contracts/rust-session-convert.lua), for as long as the Java session could live.
+     */
+    static final String CONVERTED = "vclubroom:rs:converted:";
     /** RFC 3339, UTC, exactly three decimals: the records' instants compare as text. */
     public static final DateTimeFormatter INSTANT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
@@ -113,6 +118,11 @@ public class RustSessions {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** The hash of the Rust session a Java login was turned into, if Rust turned it into one (#597 C1). */
+    public Optional<String> convertedTo(String javaSessionId) {
+        return Optional.ofNullable(redis.opsForValue().get(CONVERTED + javaSessionId));
     }
 
     /** The record behind a cookie, if there is one. */

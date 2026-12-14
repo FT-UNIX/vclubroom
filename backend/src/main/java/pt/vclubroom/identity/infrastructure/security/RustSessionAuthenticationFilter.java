@@ -79,11 +79,19 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
         return session != null && session.getAttribute(SecondFactorSessions.AMR) instanceof String a ? a : null;
     }
 
-    /** Ends the Rust session behind this request, if any: the record goes and the browser drops its cookie. */
+    /**
+     * Ends the Rust session behind this request, if any: the record goes and the browser drops its cookie. Whichever
+     * session signed the request in: a browser can hold a Java and a Rust cookie at once during the cut-over (#597 C1
+     * turns one into the other), and logging out ends both, never leaving the other signed in.
+     */
     public static void endRustSession(HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response, RustSessions sessions) {
-        if (request.getAttribute(RECORD) instanceof RustSessions.Record r && r.userId() != null) {
+        RustSessions.Record r = request.getAttribute(RECORD) instanceof RustSessions.Record signed ? signed
+            : sessions.read(cookie(request)).orElse(null);
+        request.removeAttribute(RECORD);
+        if (r != null && r.userId() != null) {
             sessions.revoke(r.hash(), r.userId());
-            request.removeAttribute(RECORD);
+        }
+        if (r != null || cookie(request) != null) {
             response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, org.springframework.http.ResponseCookie
                 .from(RustSessions.COOKIE, "").path("/").maxAge(0).secure(true).httpOnly(true).sameSite("Lax").build().toString());
         }
@@ -102,10 +110,36 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
         throws ServletException, IOException {
         Authentication current = SecurityContextHolder.getContext().getAuthentication();
         String cookie = cookie(request);
+        if (cookie != null && converted(request, cookie)) {
+            current = null;                                                 // the Java login lives on as the Rust one
+        }
         if (cookie != null && (current == null || current instanceof AnonymousAuthenticationToken || !current.isAuthenticated())) {
             sessions.read(cookie).ifPresent(r -> signIn(request, r));
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * #597 C1 (the code review's M1): Rust turned this browser's Java login into the Rust session it also sent, and
+     * that session is good: the Java one goes here, without the signed-out cleanup (its pushes moved with it to the Rust
+     * session), and the browser drops SESSION (Spring Session's resolver clears it for an invalidated session).
+     */
+    private boolean converted(HttpServletRequest request, String cookie) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return false;
+        }
+        String hash = RustSessions.hash(cookie);
+        if (!sessions.convertedTo(session.getId()).filter(hash::equals).isPresent()) {
+            return false;
+        }
+        Optional<RustSessions.Record> record = sessions.read(cookie);
+        if (record.isEmpty() || sessions.judge(record.get(), clock.instant()) != RustSessions.Verdict.ACCEPTED) {
+            return false;                                                   // the Rust one is gone: Java's carries on
+        }
+        session.invalidate();
+        SecurityContextHolder.clearContext();
+        return true;
     }
 
     private void signIn(HttpServletRequest request, RustSessions.Record r) {

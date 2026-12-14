@@ -163,6 +163,61 @@ class RustSessionsIntegrationTests {
         assertThat(redis.opsForSet().members("vclubroom:rs:user:" + ana.id())).isEmpty();
     }
 
+    /** A Java login: its SESSION cookie (the person's password is "x"). */
+    private Cookie login(User user) throws Exception {
+        return mvc.perform(post("/api/auth/login").with(xsrf(mvc)).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"password\":\"x\"}".formatted(user.login())))
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
+    }
+
+    private static String javaId(Cookie session) {
+        return new String(java.util.Base64.getDecoder().decode(session.getValue()), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private Integer signedOuts(UUID user) {
+        return jdbc.queryForObject("select count(*) from outbox.messages where kind = 'identity.signed_out' and payload->>'userId' = ?",
+            Integer.class, user.toString());
+    }
+
+    /**
+     * #597 C1 (the code review's M1): once Rust has turned a Java login into a Rust session (the converted mark names
+     * it), Java drops its own session the first time the browser shows both, without the signed-out cleanup (the
+     * pushes moved to the Rust session), and the browser drops SESSION. A mark naming another session changes nothing.
+     */
+    @Test
+    void aJavaLoginTurnedIntoARustSessionGoesQuietlyWhenBothAreShown() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie java = login(ana);
+        Cookie rust = record(ana.id(), Map.of());
+        String id = javaId(java);
+        redis.opsForValue().set("vclubroom:rs:converted:" + id, "0".repeat(64), Duration.ofMinutes(5));
+        mvc.perform(get("/api/me").cookie(java, rust)).andExpect(status().isOk());
+        assertThat(redis.hasKey("vclubroom:session:sessions:" + id)).as("not this browser's Rust session: kept").isTrue();
+        Integer before = signedOuts(ana.id());
+        redis.opsForValue().set("vclubroom:rs:converted:" + id, RustSessions.hash(rust.getValue()), Duration.ofMinutes(5));
+        var answer = mvc.perform(get("/api/me").cookie(java, rust)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(ana.id().toString())).andReturn().getResponse();
+        assertThat(answer.getCookie("SESSION")).isNotNull().extracting(Cookie::getMaxAge).isEqualTo(0);
+        assertThat(redis.hasKey("vclubroom:session:sessions:" + id)).as("the Java session went").isFalse();
+        assertThat(signedOuts(ana.id())).as("no signed-out cleanup: its pushes live on").isEqualTo(before);
+        mvc.perform(get("/api/me").cookie(java)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me").cookie(rust)).andExpect(status().isOk());
+    }
+
+    /** #597 C1: a browser with both cookies, signed in by its Java one, logs out of both: no Rust session stays. */
+    @Test
+    void loggingOutEndsTheRustSessionTheBrowserAlsoHolds() throws Exception {
+        User ana = person("Ana", PlatformRole.USER);
+        Cookie java = login(ana);
+        Cookie rust = record(ana.id(), Map.of());
+        mvc.perform(post("/api/auth/logout").cookie(java, rust).with(xsrf(mvc))).andExpect(status().isNoContent())
+            .andExpect(header().stringValues("Set-Cookie", org.hamcrest.Matchers.hasItem(
+                org.hamcrest.Matchers.startsWith(RustSessions.COOKIE + "=; Path=/; Max-Age=0"))));
+        assertThat(redis.hasKey("vclubroom:rs:session:" + RustSessions.hash(rust.getValue()))).isFalse();
+        assertThat(redis.opsForSet().members("vclubroom:rs:user:" + ana.id())).isEmpty();
+        mvc.perform(get("/api/me").cookie(rust)).andExpect(status().isUnauthorized());
+    }
+
     /** The review's must-fix: an update never brings back a revoked record, and two updates never lose each other's. */
     @Test
     void updatesNeverResurrectAndNeverLoseEachOther() {
