@@ -44,7 +44,8 @@ describe("TicketPage", () => {
     expect(api.GET).toHaveBeenCalledWith("/api/support/tickets/{number}", { params: { path: { number: 17 } } });
     expect(screen.getByText(/T-17 · Something doesn't work/)).toBeTruthy();
     expect(screen.getAllByText("Waiting for you")).toHaveLength(1);
-    expect(screen.getByRole("status").textContent).toBe("We need your answer to carry on.");
+    // the reply's character counter (FM-1) is a status of its own
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("We need your answer to carry on.");
     expect(screen.getByText("Clubroom team")).toBeTruthy();
     expect((await screen.findByText("browser")).tagName).toBe("STRONG");
     expect(screen.getByText(/on its way to the team/)).toBeTruthy();

@@ -93,7 +93,7 @@ describe("TwoFactorPanel", () => {
     fireEvent.change(screen.getByLabelText("Enter the 6-digit code it shows"), { target: { value: "123 456" } });
     fireEvent.click(turnOn);
 
-    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/confirm", { body: { code: "123 456" } }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor/confirm", { body: { code: "123456" } }));
     expect(within(await screen.findByRole("list", { name: "Recovery codes" })).getAllByRole("listitem").map((li) => li.textContent))
       .toEqual(CODES);
     fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));

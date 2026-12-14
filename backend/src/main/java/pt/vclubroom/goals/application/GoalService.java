@@ -93,12 +93,12 @@ public class GoalService {
         String kind = request.kind() == null ? "MILESTONES" : request.kind();
         String progress = request.progress() == null ? "PERSONAL" : request.progress();
         if (!Set.of("MILESTONES", "CHECKLIST", "CHALLENGE").contains(kind)) {
-            throw new InvalidRequestException("GOAL_KIND_INVALID", "A goal has milestones, a checklist, or is a challenge.");
+            throw new InvalidRequestException("GOAL_KIND_INVALID", "Pick what kind of goal this is: milestones, a checklist or a challenge.");
         }
         boolean challenge = "CHALLENGE".equals(kind);
         String cadence = challenge ? (request.cadence() == null ? "DAILY" : request.cadence()) : null;
         if (challenge && !Set.of("DAILY", "WEEKLY").contains(cadence)) {
-            throw new InvalidRequestException("GOAL_CADENCE_INVALID", "A challenge is daily or weekly.");
+            throw new InvalidRequestException("GOAL_CADENCE_INVALID", "Pick how often people check in: every day or every week.");
         }
         if (challenge) {
             progress = "PERSONAL";                                  // everyone keeps their own streak
@@ -366,7 +366,7 @@ public class GoalService {
         int changed = jdbc.update("update goals.joins set hide_from_leaderboard = :hide where goal_id = :g and user_id = :me",
             new MapSqlParameterSource("hide", hide).addValue("g", goalId).addValue("me", actor.userId()));
         if (changed == 0) {
-            throw new BusinessRuleException("GOAL_NOT_JOINED", "Join the challenge first.");
+            throw new BusinessRuleException("GOAL_NOT_JOINED", "Join this challenge first.");
         }
         return leaderboard(actor, goalId);
     }
