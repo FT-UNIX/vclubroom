@@ -16,6 +16,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type ClubEvent, useEditEvent, useScheduleEvent } from "./api";
 import { emptyEventForm, eventFormSchema, eventToForm, toEditRequest, toEventRequest, type EventFormValues } from "./eventForm";
 import { showServerErrors } from "@/shared/api/formErrors";
+import { ApiError } from "@/shared/api/errors";
 
 /** R-06: an event is seen by whoever can read its space. The hint says who that is before publishing. */
 const AUDIENCE: Record<string, string> = {
@@ -82,7 +83,9 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
     } catch (error) {
       // FC2-7: the failure in our words, never an exception's own message
       const action = event ? "save the event" : "schedule the event";
-      showServerErrors(form, error, action);              // #1146 (FC2-4): on the fields where they belong, else at the form
+      // EV-4 (#1585): a 403 here means the space no longer lets them; everything typed stays in the dialog
+      const root = error instanceof ApiError && error.status === 403 ? "You can't schedule events in this space any more." : undefined;
+      showServerErrors(form, error, action, { root });     // #1146 (FC2-4): on the fields where they belong, else at the form
     }
   });
 
@@ -163,12 +166,13 @@ function EventForm({ clubId, event, onDone }: { clubId: string; event?: ClubEven
           </Field>
         )}
       </FieldGroup>
-      <FieldError errors={[errors.root]} />
-      <DialogFooter>
+      {/* PH-3 (#1585): the failure sits in the sticky footer, above the buttons, so it shows with the keyboard up */}
+      <DialogFooter className="sm:flex-wrap">
         <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
         <Button type="submit" disabled={form.formState.isSubmitting || cover.uploading}>
           {cover.uploading ? "Uploading…" : event ? "Save changes" : "Schedule event"}
         </Button>
+        <FieldError errors={[errors.root]} className="w-full sm:order-first sm:basis-full" />
       </DialogFooter>
     </form>
   );
