@@ -152,8 +152,9 @@ export function useBlockedMembers(clubId: string, enabled = true) {
 export function useRemoveMember(clubId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, removal }: { userId: string; removal?: { reason?: string; note?: string } }) => {
-      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't
+    mutationFn: async ({ userId, removal }: { userId: string; removal?: { moderation?: boolean; reason?: string; note?: string } }) => {
+      // #1185: a removal by someone else carries its reason; leaving (my own) doesn't. #1519 (CM2-10): and whether it's
+      // moderation, which turns off their invite links and makes them ask to join again
       await api.DELETE("/api/clubs/{clubId}/members/{userId}", { params: { path: { clubId, userId } }, body: removal });
     },
     onSuccess: () => refreshClub(queryClient, clubId),
@@ -245,6 +246,34 @@ export function useJoinClub(clubId: string) {
       (await api.POST("/api/clubs/{clubId}/join", { params: { path: { clubId } }, body: {} })).data as JoinResponse,
     onSuccess: () => refreshClub(queryClient, clubId),
   });
+}
+
+/**
+ * #985 (JR-7): what leaving would remove, asked when the leave dialog opens: my upcoming RSVPs and the goals I have
+ * progress on, each with a count and the first few titles.
+ */
+export function useLeavingCounts(clubId: string, enabled: boolean) {
+  const rsvps = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "rsvps"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-upcoming-rsvps", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your RSVPs.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  const goals = useQuery({
+    queryKey: ["clubs", clubId, "leaving", "goals"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/clubs/{clubId}/my-goal-progress", { params: { path: { clubId } } });
+      if (error || !data) throw new Error("Couldn't count your goals.");
+      return data;
+    },
+    enabled,
+    staleTime: 0,
+  });
+  return { rsvps, goals };
 }
 
 export function useLeaveClub(clubId: string) {

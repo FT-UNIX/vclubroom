@@ -14,14 +14,21 @@ import pt.vclubroom.support.application.SupportService.CantLogIn;
 class CantLogInController {
 
     private final SupportService support;
+    private final pt.vclubroom.shared.web.AddressHasher addresses;
 
-    CantLogInController(SupportService support) {
+    CantLogInController(SupportService support, pt.vclubroom.shared.web.AddressHasher addresses) {
         this.support = support;
+        this.addresses = addresses;
     }
 
+    /**
+     * #1546: the answer is the same whether the request opened a ticket or joined an open one, and never carries the
+     * request's number (that's in the email): the number would tell a stranger a request exists for that address.
+     */
     @PostMapping("/api/public/support/cant-log-in")
     @ResponseStatus(HttpStatus.CREATED)
-    Map<String, String> submit(@RequestBody CantLogIn form) {
-        return Map.of("ticket", support.submitCantLogIn(form));
+    Map<String, String> submit(@RequestBody CantLogIn form, jakarta.servlet.http.HttpServletRequest http) {
+        support.submitCantLogIn(form, addresses.hash(http.getRemoteAddr()));
+        return Map.of();
     }
 }

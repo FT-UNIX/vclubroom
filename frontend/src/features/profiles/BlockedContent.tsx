@@ -1,21 +1,23 @@
 import { cn } from "@/shared/lib/utils";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/shared/ui/button";
-import { useBlockedIds } from "./api";
+import { useBlockedIds } from "./blocks";
 
 /**
  * E25-S01: what someone I blocked wrote, collapsed to one line for me ("Show" opens it). Nothing changes for anyone
  * else, and the author isn't told.
  */
-export function BlockedContent({ authorId, kind, listItem = false, children }: {
+export function BlockedContent({ authorId, blocked: flagged = false, kind, listItem = false, children }: {
   authorId?: string; kind: "post" | "comment" | "message";
+  /** The server already knows (#1203, a group's messages): collapsed whatever my block list says. */
+  blocked?: boolean;
   /** Inside a list (E58-S01, a chat's messages): the line stands in for an `<li>`. */
   listItem?: boolean;
   children: ReactNode;
 }) {
   const blocked = useBlockedIds();
   const [shown, setShown] = useState(false);
-  if (!authorId || !blocked.has(authorId) || shown) return <>{children}</>;
+  if (shown || !(flagged || (authorId && blocked.has(authorId)))) return <>{children}</>;
   const Line = listItem ? "li" : "p";
   return (
     <Line className={cn("flex items-center gap-2 text-sm text-muted-foreground italic", listItem && "mt-2 px-2 py-1")}>

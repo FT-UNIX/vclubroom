@@ -9,7 +9,8 @@ import { ProfilePictureForm } from "./ProfilePictureForm";
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me", login: "ana", displayName: "Ana Lopes" } }) }));
-vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
+// the real limits (#1370: IMAGE_ACCEPT, PICTURE_HINT and the checks), only the upload mocked
+vi.mock("@/features/media", async () => ({ ...(await vi.importActual<typeof import("@/features/media/limits")>("@/features/media/limits")), uploadMedia: vi.fn() }));
 
 afterEach(() => {
   cleanup();
@@ -28,7 +29,7 @@ describe("profile picture (E42-S01)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Change picture/ }));
     expect(await screen.findByRole("menuitem", { name: "Upload a picture" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Use my uploaded picture" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Delete uploaded picture" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Delete uploaded picture…" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Use my 42 picture" })).toBeNull();          // it's the one showing
   });
 

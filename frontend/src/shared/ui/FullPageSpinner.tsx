@@ -8,7 +8,7 @@ export const SLOW_MS = 10_000;
 export const FAILED_MS = 30_000;
 
 /**
- * Shown while a page or the current user is loading: the duck hops (stepped, still under reduced motion). EF-2: after
+ * Shown while a page or the current user is loading: the duck hops (stepped, still under reduced motion, R8I-9). EF-2: after
  * 10 s it adds "This is taking longer than usual." with Try again, and after 30 s it shows the error state instead.
  * Try again is the page's own refetch when it passes one, otherwise a reload.
  */
@@ -23,7 +23,7 @@ export function FullPageSpinner({ onRetry }: { onRetry?: () => unknown } = {}) {
   if (stage === "failed") return <div className="flex min-h-[50vh] items-center justify-center"><ErrorState what="this page" onRetry={retry} /></div>;
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-2" role="status">
-      <Duck pose="idle" size={60} className="animate-bounce [animation-timing-function:steps(4,end)]" />
+      <Duck pose="idle" size={60} className="animate-bounce [animation-timing-function:steps(4,end)] motion-reduce:animate-none" />
       <span className="font-mono text-xs text-muted-foreground">Loading…</span>
       {stage === "slow" && (
         <>

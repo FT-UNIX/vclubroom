@@ -22,6 +22,9 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
     long countByContactEmailIgnoreCaseAndCreatedAtAfter(String contactEmail, Instant since);
 
+    /** #1546: the newest ticket for a contact email. */
+    java.util.Optional<Ticket> findFirstByContactEmailIgnoreCaseOrderByCreatedAtDesc(String contactEmail);
+
     Optional<Ticket> findByTrackerIssue(int trackerIssue);
 
     /** Tickets the tracker doesn't have yet and that are due, oldest first. SKIP LOCKED: instances share the work. */

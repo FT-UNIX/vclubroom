@@ -104,20 +104,23 @@ public class SignInMethodsService {
 
     /**
      * Sets a first password (proof: a recent sign-in) or changes it (proof: the current one). Other browsers are logged
-     * out on a change; this one stays. With {@code removeAccess} (#1399, DE-1b) a change also ends their tokens and app
-     * access.
+     * out on a change, and on a first password unless logOutOthers is false (#1188, SD-1: on by default, since a
+     * forgotten session on a shared computer could otherwise go on); this one stays. With {@code removeAccess} (#1399,
+     * DE-1b) a change also ends their tokens and app access.
      */
     @Transactional
     public SignInMethods setPassword(UUID userId, String currentPassword, String newPassword, Instant signedInAt, String keptSessionId,
-                                     boolean removeAccess) {
+                                     boolean logOutOthers, boolean removeAccess) {
         User user = load(userId);
         boolean first = user.passwordHash() == null;
         prove(user, currentPassword, signedInAt);
         Instant now = clock.instant();
         user.changePasswordHash(accounts.encodeForSignInMethods(newPassword), now);   // WEAK_PASSWORD, PASSWORD_TOO_LONG
         CredentialRevocation.Kept kept = CredentialRevocation.Kept.NOTHING;
-        if (!first) {
+        if (!first || logOutOthers) {
             sessions.revokeAllExcept(userId, keptSessionId);
+        }
+        if (!first) {
             kept = removeAccess ? CredentialRevocation.Kept.NOTHING : revocation.kept(userId);
             if (removeAccess) {
                 revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.CHANGED);

@@ -126,6 +126,49 @@ pub async fn mark_all_read(conn: &mut PgConnection, me: Uuid, now: OffsetDateTim
     Ok(())
 }
 
+/// #1378 (NT-10): I read conversation `conversation` up to message `position`, so its message notices that this
+/// covers are read: a mention whose message I've reached, and "new messages" notices once no unread message from
+/// someone else written before it remains. A pending email for them isn't sent any more (EW-1). The bell is told
+/// (`notifications.read` with the ids). One statement for any number of notices.
+///
+/// # Errors
+/// A database error.
+pub async fn read_conversation(
+    conn: &mut PgConnection,
+    me: Uuid,
+    conversation: Uuid,
+    position: i64,
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    let ids = sqlx::query_scalar!(
+        r#"UPDATE notification.notifications n
+           SET read_at = $4, email_requested = n.email_requested AND n.email_sent_at IS NOT NULL
+           WHERE n.recipient_id = $1 AND n.read_at IS NULL AND n.data->>'conversationId' = $2::uuid::text
+             AND ((n.type = 'DIRECT_MESSAGE_MENTION' AND split_part(n.dedup_key, ':', 2)::bigint <= $3)
+                  OR (n.type = 'NEW_DIRECT_MESSAGE' AND NOT EXISTS (
+                        SELECT 1 FROM conversation.messages m
+                        WHERE m.conversation_id = $2 AND m.id > $3 AND m.author_id <> $1 AND NOT m.system
+                          AND m.deleted_at IS NULL AND m.created_at <= n.created_at)))
+           RETURNING n.id"#,
+        me,
+        conversation,
+        position,
+        now
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    if !ids.is_empty() {
+        let push = platform::realtime::Push::to_user(
+            me,
+            "/queue/notifications",
+            "notifications.read",
+            serde_json::json!({ "ids": ids }),
+        );
+        platform::realtime::queue(&mut *conn, &push).await?;
+    }
+    Ok(ids)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

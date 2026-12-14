@@ -21,6 +21,7 @@ import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ConflictException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.shared.web.PageResponse;
 
@@ -85,7 +86,8 @@ public class LocalAccountService {
         size = Math.min(Math.max(size, 1), 100);                          // and ?size=100000 read every account
         var found = users.searchAll(q, PageRequest.of(page, size, Sort.by("login")));
         Set<UUID> withSecondFactor = twoFactors.findConfirmedAmong(found.map(User::id).getContent());
-        return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()))).getContent(), page, size,
+        long admins = activeAdmins();                                         // #1525: once for the page
+        return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()), admins)).getContent(), page, size,
             found.getTotalElements());
     }
 
@@ -153,6 +155,12 @@ public class LocalAccountService {
         return login;
     }
 
+    /** One account as the console shows it; USER_NOT_FOUND as update does. */
+    @Transactional(readOnly = true)
+    public AdminUserView find(UUID userId) {
+        return view(load(userId));
+    }
+
     /** Role and/or status; never your own, so an admin can't lock themselves out by mistake. */
     @Transactional
     public AdminUserView update(Actor admin, UUID userId, PlatformRole role, UserStatus status) {
@@ -166,6 +174,11 @@ public class LocalAccountService {
             throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Ask another admin to change your own role or status.");
         }
         User user = load(userId);
+        boolean demotes = role != null && role != PlatformRole.ADMIN && user.isAdmin();
+        boolean disables = status == UserStatus.DISABLED && user.status() != UserStatus.DISABLED && user.isAdmin();
+        if (demotes || disables) {
+            requireAnotherAdmin(admin, user);
+        }
         boolean changed = false;
         if (role != null && role != user.platformRole()) {
             user.changeRole(role, clock.instant());
@@ -210,11 +223,31 @@ public class LocalAccountService {
      * and app access end, as with Restore access (#1399).
      */
     @Transactional
-    public void resetPassword(UUID userId, String temporaryPassword) {
+    public void resetPassword(Actor admin, UUID userId, String temporaryPassword) {
+        if (admin.userId().equals(userId)) {                                    // #1525: your own goes through Settings
+            throw new BusinessRuleException("CANNOT_CHANGE_SELF", "Change your own password in Settings › Account and security.");
+        }
         User user = requireLocal(load(userId));
+        if (user.isAdmin()) {                                                   // #1525: one admin can't take over another
+            throw new ForbiddenException("ADMIN_ACCOUNT",
+                user.displayName() + " is an admin, so their password can only be reset by Clubroom's owner.");
+        }
         user.temporaryPassword(encode(temporaryPassword), clock.instant());
         sessions.revokeAll(userId);
         revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESTORED);
+    }
+
+    /**
+     * #1525: someone stops being an active admin only while another stays one. The active admins are locked first, so
+     * two such changes at once are decided one after the other.
+     */
+    private void requireAnotherAdmin(Actor actor, User leaving) {
+        boolean another = users.lockActiveAdmins().stream().anyMatch(a -> !a.id().equals(leaving.id()));
+        if (!another) {
+            throw new BusinessRuleException("LAST_ADMIN", actor.userId().equals(leaving.id())
+                ? "You're Clubroom's only admin. Make someone else an admin first."
+                : leaving.displayName() + " is Clubroom's only admin. Make someone else an admin first.");
+        }
     }
 
     /**
@@ -280,13 +313,18 @@ public class LocalAccountService {
     }
 
     private AdminUserView view(User u) {
-        return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false));
+        return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false), activeAdmins());
     }
 
-    private AdminUserView view(User u, boolean twoFactorEnabled) {
+    private long activeAdmins() {
+        return users.countByPlatformRoleAndStatus(PlatformRole.ADMIN, UserStatus.ACTIVE);
+    }
+
+    private AdminUserView view(User u, boolean twoFactorEnabled, long activeAdmins) {
         String mergedInto = u.mergedInto() == null ? null : users.findById(u.mergedInto()).map(User::handle).orElse(null);  // E37-S04
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
             u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride(),
-            u.handle(), u.ftLoginOverride(), mergedInto);
+            u.handle(), u.ftLoginOverride(), mergedInto,
+            u.isAdmin() && u.status() == UserStatus.ACTIVE && activeAdmins == 1);                // #1525 (AC-10)
     }
 }

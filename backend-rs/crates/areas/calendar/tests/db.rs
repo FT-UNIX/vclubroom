@@ -449,3 +449,103 @@ async fn attendees_across_a_block_are_left_out_but_still_counted() {
     assert!(rsvps::attendees(&mut conn, w.owner, event, &going).await.unwrap().is_empty(), "they blocked me");
     assert_eq!(events::get(&mut conn, &files(), w.owner, event, now).await.unwrap().going, 1, "the count stays");
 }
+
+/// #985 (LC-1): leaving says which upcoming events I host, answered or not, and marks my answers to them.
+#[tokio::test]
+async fn leaving_lists_the_events_i_host() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let hosted = schedule(&w, "Mine", now + Duration::hours(30), now).await;
+    let _unanswered = schedule(&w, "Also mine", now + Duration::hours(50), now).await;
+    let mut tx = w.pool.begin().await.unwrap();
+    rsvps::answer(&mut tx, w.owner, hosted, Some(Answer::Going), now).await.unwrap();
+    rsvps::answer(&mut tx, w.member, hosted, Some(Answer::Going), now).await.unwrap();
+    let mine = rsvps::upcoming_in_club(&mut tx, w.owner.user, w.club, now).await.unwrap();
+    assert_eq!((mine.count, mine.first.len(), mine.first[0].hosting), (1, 1, true));
+    assert_eq!(mine.hosted_count, 2, "answered or not");
+    assert_eq!(mine.hosted.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Mine", "Also mine"]);
+    let theirs = rsvps::upcoming_in_club(&mut tx, w.member.user, w.club, now).await.unwrap();
+    assert_eq!((theirs.first[0].hosting, theirs.hosted_count), (false, 0));
+}
+
+/// #1142: someone blocked from a club can't answer its events or write in it, even where anyone may; taking an answer
+/// back stays allowed. A stranger who isn't blocked still can.
+#[tokio::test]
+async fn someone_blocked_from_the_club_can_t_answer_or_write_there() {
+    let Some(w) = world().await else { return };
+    let open = clubs::testing::space(&w.pool, w.club, "PUBLIC", &[]).await;
+    sqlx::query("UPDATE space.spaces SET write_level = 'PUBLIC' WHERE id = $1")
+        .bind(open)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let now = OffsetDateTime::now_utc();
+    let mut tx = w.pool.begin().await.unwrap();
+    let event = events::schedule(
+        &mut tx,
+        &files(),
+        w.owner,
+        w.club,
+        open,
+        form("Open day", now + Duration::hours(3), 2),
+        None,
+        now,
+    )
+    .await
+    .unwrap()
+    .id;
+    let blocked = Actor { user: identity::test_person(&w.pool, "blocked", None).await, admin: false };
+    let stranger = Actor { user: identity::test_person(&w.pool, "stranger", None).await, admin: false };
+    rsvps::answer(&mut tx, blocked, event, Some(Answer::Going), now).await.unwrap();
+    sqlx::query(
+        "INSERT INTO membership.club_blocks (club_id, user_id, blocked_by, blocked_at) VALUES ($1, $2, $3, now())",
+    )
+    .bind(w.club)
+    .bind(blocked.user)
+    .bind(w.owner.user)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        refused(rsvps::answer(&mut tx, blocked, event, Some(Answer::Interested), now).await),
+        Refusal::ClubBlocked
+    );
+    rsvps::answer(&mut tx, blocked, event, None, now).await.unwrap();
+    rsvps::answer(&mut tx, stranger, event, Some(Answer::Going), now).await.unwrap();
+    let theirs = clubs::spaces::access(&mut tx, open, blocked).await.unwrap().unwrap();
+    assert_eq!((theirs.can_read, theirs.can_write), (true, false));
+    assert!(clubs::spaces::access(&mut tx, open, stranger).await.unwrap().unwrap().can_write);
+}
+
+/// #1549: leaving a club hands that club's upcoming events you host to its longest-standing owner, as a disable does,
+/// and only that club's; past ones stay yours.
+#[tokio::test]
+async fn leaving_hands_your_upcoming_events_to_an_owner() {
+    let Some(w) = world().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let senior = identity::test_person(&w.pool, "leave-senior", None).await;
+    sqlx::query("INSERT INTO membership.memberships (id, club_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'ACTIVE', now())")
+        .bind(Uuid::now_v7())
+        .bind(w.club)
+        .bind(senior)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    make_owner(&w.pool, w.club, senior, now - Duration::days(20)).await;
+    let upcoming = schedule(&w, "Robot night", now + Duration::days(2), now).await;
+    let past = schedule(&w, "Last week", now + Duration::hours(1), now).await;
+    sqlx::query("UPDATE membership.memberships SET status = 'LEFT' WHERE club_id = $1 AND user_id = $2")
+        .bind(w.club)
+        .bind(w.owner.user)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let later = now + Duration::hours(2);
+    let left = bridge::MemberLeft { club_id: w.club, user_id: w.owner.user };
+    bridge::member_left(&w.pool, left, later).await.unwrap();
+    assert_eq!(host_of(&w.pool, upcoming).await, senior);
+    assert_eq!(host_of(&w.pool, past).await, w.owner.user);
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1);
+    bridge::member_left(&w.pool, bridge::MemberLeft { club_id: w.club, user_id: w.owner.user }, later).await.unwrap();
+    assert_eq!(host_notices(&w.pool, upcoming).await, 1, "once");
+}

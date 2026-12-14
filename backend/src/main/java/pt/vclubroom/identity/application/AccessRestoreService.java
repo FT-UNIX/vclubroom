@@ -66,7 +66,7 @@ public class AccessRestoreService {
             sessions.revokeAll(userId);
             revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESTORED);
             String token = links.createSignInLink(userId);
-            events.publishEvent(new AccessRestored(userId, method, token, now));
+            events.publishEvent(new AccessRestored(userId, method, token, now, user.passwordHash() != null));
             return new Restored(method, user.email(), null);
         }
         if (!"TEMPORARY_PASSWORD".equals(method)) {
@@ -79,7 +79,7 @@ public class AccessRestoreService {
         user.temporaryPassword(passwords.encode(temporary.toString()), now);
         sessions.revokeAll(userId);
         revocation.revokeTokensAndApps(userId, CredentialRevocation.Cause.RESTORED);
-        events.publishEvent(new AccessRestored(userId, method, null, now));
+        events.publishEvent(new AccessRestored(userId, method, null, now, true));   // the temporary one
         return new Restored(method, null, temporary.toString());
     }
 

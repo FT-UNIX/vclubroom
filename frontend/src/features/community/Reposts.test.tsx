@@ -34,12 +34,16 @@ describe("Reposts and quotes (E32-S08)", () => {
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/community/posts/{postId}/repost", { params: { path: { postId: "p1" } } }));
   });
 
-  it("embeds a quoted post, or says it was removed", () => {
+  it("embeds a quoted post, or says it isn't available (#1482)", () => {
     renderCard({ ...original, id: "q1", author: rui, body: "Look at this!", quoteOf: original });
     expect(screen.getByRole("link", { name: /My new project/ }).getAttribute("href")).toBe("/community/posts/p1");
     cleanup();
     renderCard({ ...original, id: "q2", author: rui, body: "Look!", quoteOf: { id: "p9", deleted: true } });
-    expect(screen.getByText("This post was removed.")).toBeTruthy();
+    expect(screen.getByText("This post isn't available.")).toBeTruthy();
+    cleanup();
+    renderCard({ ...original, id: "q3", author: rui, body: "Look!", quoteOf: { ...original, id: "p8", body: null } as never });   // removed by a moderator
+    expect(screen.getByText("This post isn't available.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Ana/ })).toBeNull();
   });
 
   it("quotes a post from its card", async () => {

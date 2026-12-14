@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.identity.api.UserDirectory;
@@ -25,6 +26,7 @@ class IdentityNotificationListener {
     private final NotificationDispatcher dispatcher;
     private final UserDirectory users;
     private final DateTimeFormatter day;
+    private final DateTimeFormatter when;                                  // Q396-1: "13 Dec at 14:05"
 
     /** Dates in the app's time zone, like the calendar's emails. */
     private final String rulesUrl;
@@ -36,7 +38,12 @@ class IdentityNotificationListener {
         this.dispatcher = dispatcher;
         this.users = users;
         this.day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(zone);
+        this.when = DateTimeFormatter.ofPattern("d MMM 'at' HH:mm", Locale.ENGLISH).withZone(zone);
+        this.zoneNote = "Europe/Lisbon".equals(zone.getId()) ? " (Lisbon time)" : " (" + zone.getId() + " time)";
     }
+
+    /** Q396-5: "13 Dec at 14:05 (Lisbon time)". */
+    private final String zoneNote;
 
     @ApplicationModuleListener
     void on(AccessTokenExpiring e) {
@@ -119,18 +126,23 @@ class IdentityNotificationListener {
         return body.append(" If this wasn't you, change your password and tell us.").toString();
     }
 
-    /** E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. */
-    @ApplicationModuleListener
+    /**
+     * E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. #1543: in the
+     * publishing transaction (a plain listener), as for a reset link below: the event carries the link's token.
+     */
+    @EventListener
     void on(pt.vclubroom.identity.events.AccessRestored e) {
-        String method = "SIGN_IN_LINK".equals(e.method()) ? "a one-time sign-in link" : "a temporary password";
+        // #1290 (LJ-1): "login", as everywhere the app says it
+        String method = "SIGN_IN_LINK".equals(e.method()) ? "a one-time login link" : "a temporary password";
         if (e.token() != null) {
-            dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom sign-in link",
+            dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom login link",
                 "An admin sent you this link to get back into your account. It works once, for 30 minutes.",
-                "/api/public/sign-in-link?token=" + e.token(), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
+                pt.vclubroom.shared.web.AppLinks.signInLink(e.token()), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
                 Set.of(e.userId()));
         }
         dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
-            "An admin helped you get back into your account using " + method + ". If this wasn't you, change your password and tell us.",
+            "An admin helped you get back into your account using " + method + ". If this wasn't you, change "
+                + (e.hasPassword() ? "your password" : "your 42 password on the intra") + " and tell us.",   // #1317
             AppLinks.securitySettings(), Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
@@ -152,8 +164,12 @@ class IdentityNotificationListener {
             AppLinks.login(), Map.of("keptLogin", e.keptLogin()), key + ":closed"), Set.of(e.mergedId()));
     }
 
-    /** E37-S03: the reset link, by email only; never shown in the app. */
-    @ApplicationModuleListener
+    /**
+     * E37-S03: the reset link, by email only; never shown in the app. #1543: the event carries the link's token, so
+     * it's handled in the publishing transaction (a plain listener: the notice and its outbox row commit with the
+     * reset), not as a module listener, whose publication Modulith stores, token and all, in event_publication.
+     */
+    @EventListener
     void on(pt.vclubroom.identity.events.PasswordResetRequested e) {
         dispatcher.dispatch(new NotificationDraft(NotificationType.PASSWORD_RESET_LINK, "Reset your Clubroom password",
             "Someone asked to reset the password of your account. If it was you, open the link within 30 minutes. "
@@ -176,6 +192,35 @@ class IdentityNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
             "This happened on " + day.format(e.at()) + "." + kept + " If this wasn't you, change your password and tell us.",
             AppLinks.securitySettings(), Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
+    /** #1188 (SD-2, DE-1): something sensitive done from a session, so a stranger's never goes unnoticed. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.SecurityActionTaken e) {
+        String what = switch (e.action()) {
+            case "TOKEN_CREATED" -> "New token “" + e.name() + "” created";                       // Q396-2
+            case "OTHER_DEVICES_LOGGED_OUT" -> "Your other devices were logged out";
+            case "CALENDAR_FEED_RESET" -> "A new calendar feed link was made";
+            default -> "Your account's security settings changed";
+        };
+        // Q396-4: undo the thing itself first, then the usual steps; the link goes where that undo is.
+        String undo = switch (e.action()) {
+            case "TOKEN_CREATED" -> "delete the token “" + e.name() + "” in Settings › Developer › Tokens, then log out other devices and change ";
+            case "CALENDAR_FEED_RESET" -> "reset your calendar link in Settings › Calendar, then log out other devices and change ";
+            default -> "go to Settings › Security, log out other devices, then change ";
+        };
+        String link = switch (e.action()) {
+            case "TOKEN_CREATED" -> AppLinks.tokenSettings();                  // Your tokens
+            case "CALENDAR_FEED_RESET" -> AppLinks.calendarSettings();
+            default -> AppLinks.securitySettings();                            // Your sessions
+        };
+        dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
+            // Q396-1: the last sentence becomes "If it wasn't, use Wasn't me to secure your account." with #1322 (v1.6.0)
+            "This happened on " + when.format(e.at()) + zoneNote + ". If this was you, nothing to do. If it wasn't you, " + undo
+                + (e.hasPassword() ? "your password." : "your 42 password on the intra."),
+            link,
+            Map.of("change", e.action()), "SECURITY_ACTION:" + e.userId() + ":" + e.action() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
 

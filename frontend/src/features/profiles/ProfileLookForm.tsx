@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { useUndoable } from "@/shared/ui/useUndoable";
 import { ACCENTS, type AccentName, DEFAULT_ACCENT } from "./accents";
 import { type ProfileLook, useProfileLook, useSaveProfileLook } from "./api";
+import { toastError } from "@/shared/ui/toastError";
 
 /** Settings › Profile (E32-S09): banner and accent of my profile. Links have their own editor (E42-S03). */
 export function ProfileLookForm({ userId }: { userId: string }) {
@@ -30,8 +31,8 @@ export function ProfileLookForm({ userId }: { userId: string }) {
 
   function submit(next: Partial<ProfileLook> = {}) {
     save.mutate({ accent, links: look?.links ?? [], bannerMediaId: removing ? undefined : banner, ...next }, {   // links as saved
-      onSuccess: () => { toast.success("Profile updated"); setPickerKey((k) => k + 1); },
-      onError: (e) => toast.error(e.message),
+      onSuccess: () => { toast.success("Look saved."); setPickerKey((k) => k + 1); },          // SM-2
+      onError: (e) => toastError(e, "save the look"),
     });
   }
 
@@ -52,7 +53,7 @@ export function ProfileLookForm({ userId }: { userId: string }) {
         {look?.bannerUrl && banner === look.bannerMediaId && !removing && (
           <div className="flex items-center gap-2">
             <img src={look.bannerUrl} alt="Your current banner" className="h-16 w-40 rounded-md object-cover" />
-            <Button type="button" variant="outline" size="sm" onClick={() => undo.run("banner", {
+            <Button type="button" variant="outline" size="sm" onClick={() => undo.run("banner", { action: "remove the banner",
                       message: "Banner removed.",
                       // the saved accent and links, not this form's unsaved ones
                       commit: () => save.mutateAsync({ accent: saved.current?.accent, links: saved.current?.links ?? [], bannerMediaId: undefined }),
@@ -62,11 +63,12 @@ export function ProfileLookForm({ userId }: { userId: string }) {
             </Button>
           </div>
         )}
-        <MediaPicker key={pickerKey} purpose="PROFILE_BANNER" accept="image/*" max={1}
+        <MediaPicker key={pickerKey} purpose="PROFILE_BANNER" max={1}
                      onChange={(ids, busy) => { setUploading(busy); if (ids[0]) setBanner(ids[0]); }} />
         <p className="text-xs text-muted-foreground">Without a banner, your profile's header uses your accent colour.</p>
       </fieldset>
-      <Button type="submit" disabled={save.isPending || uploading}>{uploading ? "Uploading…" : "Save look"}</Button>
+      {/* R7B-6: only when the accent or banner differs from what's saved */}
+      <Button type="submit" disabled={save.isPending || uploading || (accent === (look?.accent ?? DEFAULT_ACCENT) && (removing ? undefined : banner) === look?.bannerMediaId)}>{uploading ? "Uploading…" : "Save look"}</Button>
     </form>
   );
 }
