@@ -231,7 +231,7 @@ function PasswordField({ id, value, onChange, error }: { id: string; value: stri
                 onClick={() => void copyText(value, "Password", { select: id })}>Copy</Button>
       </div>
       {error && <p id={`${id}-error`} className="text-xs font-medium text-destructive-ink">{error}</p>}
-      <p id={`${id}-hint`} className="text-xs text-muted-foreground">At least 10 characters. They change it in Settings after logging in.</p>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">Use at least 10 characters. They change it in Settings after logging in.</p>
     </Field>
   );
 }
