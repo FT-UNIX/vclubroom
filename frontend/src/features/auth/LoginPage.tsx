@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate, useSearchParams } from "@/shared/navigation";
 import { z } from "zod/mini";   // the tree-shakable build (E43-S15)
@@ -21,10 +21,7 @@ import { peekReturnTo, rememberReturnTo, resumesOnServer } from "./returnTo";
 import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 import { LOGGED_OUT_ELSEWHERE } from "@/shared/lib/signedInAs";
-import { rememberedLogin } from "@/shared/lib/sessionTabs";
 
-/** Nothing to watch: what the device remembers is read once, after the server's render. */
-const noChange = () => () => {};
 
 const loginSchema = z.object({
   username: z.string().check(z.trim(), z.minLength(1, "Enter your Clubroom name.")),
@@ -47,15 +44,11 @@ export function LoginPage() {
   // FD-10 (U-179 A, #1309): someone only in the Piscine gets no account; not a fault, so a status, not an error.
   // The design lead: when it's there, it's the only notice on the page.
   const piscine = params.get("failure") === "piscine";
-  // R1236-1 (RD-3): the installed app opened logged out says the session ended only when this device had a login; read
-  // after mount, since only the browser knows
-  const fromApp = params.get("from") === "app";
-  const remembered = useSyncExternalStore(noChange, () => fromApp && rememberedLogin(), () => false);
   const notice = loggedOutElsewhere ? "You logged out in another tab."
     : params.has("error") || piscine ? ""
     // RD-2 (#1236, AN-1): only for someone whose old login the 1.5.0 cut just ended; a normal visit says nothing
     : params.get("ended") === "update" ? "We've updated Clubroom. Log in again to carry on."
-    : params.get("ended") === "1" || (fromApp && remembered) ? "Your session ended. Log in again to carry on." : "";
+    : params.get("ended") === "1" ? "Your session ended. Log in again to carry on." : "";
   const failure = piscine || params.get("error") === "link" ? null : fortyTwoFailure(params.get("error"));
   const loggedOut = params.get("loggedOut");                      // SD-3: "1", or "42" after Log in with 42
   const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);

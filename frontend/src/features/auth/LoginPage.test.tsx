@@ -98,21 +98,6 @@ describe("LoginPage", () => {
     expect(screen.queryByText(/We've updated Clubroom|Your session ended/)).toBeNull();      // a normal visit says nothing
   });
 
-  it("the installed app says the session ended only on a device that had a login (R1236-1)", () => {
-    localStorage.setItem("clubroom-session", JSON.stringify({ who: "t1", at: 1 }));
-    renderLogin("/login?from=app");
-    expect(screen.getByText("Your session ended. Log in again to carry on.")).toBeTruthy();
-    cleanup();
-    localStorage.removeItem("clubroom-session");
-    renderLogin("/login?from=app");
-    expect(screen.queryByText(/Your session ended/)).toBeNull();                        // a first visit: just Log in
-    localStorage.setItem("clubroom-session", JSON.stringify({ who: null, at: 2 }));
-    cleanup();
-    renderLogin("/login?from=app");
-    expect(screen.queryByText(/Your session ended/)).toBeNull();                        // they logged out themselves
-    localStorage.removeItem("clubroom-session");
-  });
-
   it("shows only the Piscine notice, even with another reason in the address", () => {
     renderLogin("/login?failure=piscine&error=unavailable");
     expect(screen.getAllByRole("status").filter((region) => region.textContent)).toHaveLength(1);   // F408-3's stays empty
