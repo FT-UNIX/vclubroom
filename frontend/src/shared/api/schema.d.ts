@@ -5029,6 +5029,8 @@ export interface components {
             emoji?: string;
             /** Format: date-time */
             expiresAt?: string;
+            /** @description #1190 FC-10 (hand-written until the backend's snapshot): Busy's end, only for viewers allowed to see the status; null until turned off */
+            busyUntil?: string | null;
         };
         TopicView: {
             /** Format: uuid */
@@ -5649,6 +5651,8 @@ export interface components {
             author?: components["schemas"]["UserSummary"];
             body?: string;
             deleted?: boolean;
+            /** @description #1405: the reply answers a message from before I joined; author and body are then null. Hand-typed until the snapshot has it. */
+            beforeYouJoined?: boolean;
         };
         AddPersonRequest: {
             /** Format: uuid */
@@ -5818,6 +5822,8 @@ export interface components {
             description?: string;
             /** Format: int64 */
             memberCount?: number;
+            /** @description #1519 (hand-written until the backend's snapshot): false when the group opens spaces I can't see */
+            canEdit?: boolean;
         };
         ScheduleEventRequest: {
             /** Format: uuid */

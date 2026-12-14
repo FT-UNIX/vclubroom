@@ -120,7 +120,7 @@ function PostsAndChat({ onPeople }: { onPeople: () => void }) {
             {posts.map((post) => <CommunityPostCard key={post.id} post={post} showTopic={!topic} />)}
           </ul>
           {hasNextPage && (
-            <Button variant="outline" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+            <Button variant="outline" onClick={() => { if (!isFetchingNextPage) void fetchNextPage(); }} aria-disabled={isFetchingNextPage || undefined}>
               {isFetchingNextPage ? "Loading…" : "Load more"}
             </Button>
           )}
