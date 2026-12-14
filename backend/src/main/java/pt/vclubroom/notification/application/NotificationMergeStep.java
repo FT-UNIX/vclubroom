@@ -8,7 +8,10 @@ import pt.vclubroom.shared.merge.AccountMergeStep;
 import pt.vclubroom.shared.merge.MergeCount;
 import pt.vclubroom.shared.merge.MergeSql;
 
-/** E37-S04: notifications, preferences and push devices (the account that stays keeps its own choices and settings). */
+/**
+ * E37-S04: notifications and preferences (the account that stays keeps its own choices and settings). The merged
+ * account's push devices are dropped, not moved: a browser signed in to it would get the kept account's notices.
+ */
 @Component
 class NotificationMergeStep implements AccountMergeStep {
 
@@ -24,7 +27,7 @@ class NotificationMergeStep implements AccountMergeStep {
         int notifications = m.moveDistinct("notification.notifications", "recipient_id", null, "dedup_key");
         m.moveDistinct("notification.preferences", "user_id", null, "type");
         m.moveDistinct("notification.settings", "user_id", null);
-        m.move("notification.push_subscriptions", "user_id");
+        jdbc.update("delete from notification.push_subscriptions where user_id = ?", from);
         return List.of(MergeCount.of("NOTIFICATIONS", notifications));
     }
 }

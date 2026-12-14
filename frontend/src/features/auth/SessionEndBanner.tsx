@@ -1,4 +1,5 @@
 import { InfoIcon, XIcon } from "lucide-react";
+import { AppBanner, BANNER_RANK } from "@/shared/ui/AppBanner";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { formatTime, lisbonDay } from "@/shared/lib/dates";
 import { personalKey } from "@/shared/lib/signedInAs";
@@ -62,7 +63,9 @@ export function SessionEndBanner({ now: fixedNow }: { now?: number }) {
     requestAnimationFrame(() => document.getElementById("main")?.focus());
   };
   return (
-    <div role="status" className="flex items-start gap-2 border-b bg-muted px-4 py-2 text-sm">
+    // HP-1: the fourth of the app banners (planned re-login)
+    <AppBanner rank={BANNER_RANK.sessionEnd}>
+    <div role="status" className="flex items-start gap-2 border-b bg-muted py-2 text-sm">
       <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <p className="flex-1">
         On {dayFormat.format(Date.parse(endsAt)).replace(",", "")} at {formatTime(endsAt)}, everyone needs to log in again once. Your messages, clubs and
@@ -70,5 +73,6 @@ export function SessionEndBanner({ now: fixedNow }: { now?: number }) {
       </p>
       <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={dismiss}><XIcon aria-hidden="true" /></Button>
     </div>
+    </AppBanner>
   );
 }
