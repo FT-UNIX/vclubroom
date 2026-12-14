@@ -63,6 +63,23 @@
       "accepted": false,
       "why": "shape",
       "note": "instants are exactly yyyy-MM-ddTHH:mm:ss.SSSZ; anything else is refused, as the shared script deletes it"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "authTime": ""
+      },
+      "accepted": false,
+      "why": "authTime",
+      "note": "an empty value stands for a missing field: no sign-in time, no session"
+    },
+    {
+      "now": "2026-12-25T10:00:00.000Z",
+      "change": {
+        "authTime": "yesterday"
+      },
+      "accepted": false,
+      "why": "authTime"
     }
   ]
 }

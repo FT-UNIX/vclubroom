@@ -132,11 +132,12 @@ public final class RustSessionAuthenticationFilter extends OncePerRequestFilter 
     /**
      * The principal a Java sign-in of the same kind would have: by password (pwd) or with 42 (ext), with the factor
      * Spring's own sign-in adds, issued when the record's sign-in happened (the authorization server reads an ID
-     * token's auth_time from it, and refuses to issue one without).
+     * token's auth_time from it, and refuses to issue one without). The record's authTime is always there: judge refuses
+     * one without.
      */
     private static Authentication authentication(User u, RustSessions.Record r) {
         String amr = r.amr() == null ? "" : r.amr();
-        Instant signedIn = r.authTime() != null ? r.authTime() : r.started();
+        Instant signedIn = r.authTime();                                   // judge refused a record without one
         boolean fortyTwo = amr.startsWith("ext");
         var factor = org.springframework.security.core.authority.FactorGrantedAuthority.withAuthority(fortyTwo
                 ? org.springframework.security.core.authority.FactorGrantedAuthority.AUTHORIZATION_CODE_AUTHORITY

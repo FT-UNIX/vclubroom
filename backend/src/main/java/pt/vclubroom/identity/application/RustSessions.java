@@ -131,12 +131,12 @@ public class RustSessions {
     }
 
     /**
-     * §16's rules: version 1, a user, a start, the second factor done, within the idle and absolute limits. A record
+     * §16's rules: version 1, a user, a start and a sign-in time, the second factor done, within the idle and absolute limits. A record
      * waiting for its second factor is PENDING (whoami says so); the account's status is the caller's to check.
      */
     public Verdict judge(Record r, Instant now) {
-        if (!"1".equals(r.fields().get("v")) || r.userId() == null || r.started() == null) {
-            return Verdict.REFUSED;
+        if (!"1".equals(r.fields().get("v")) || r.userId() == null || r.started() == null || r.authTime() == null) {
+            return Verdict.REFUSED;                                         // §16: Rust always writes authTime
         }
         if (!now.isBefore(r.started().plus(absolute)) || !now.isBefore(r.lastActive().plus(idle))) {
             return Verdict.REFUSED;
