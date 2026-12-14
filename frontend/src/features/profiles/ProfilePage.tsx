@@ -69,6 +69,9 @@ export function ProfilePage() {
   const name = person.displayName ?? person.login ?? "";
   const isMe = !!me?.id && me.id === person.id;
   const isBlocked = !!person.id && blocked.has(person.id);
+  // PP-2 (U-152 A): across a block either way the profile shows as usual, without ways to connect; the server says so
+  // for the side I can't see (they blocked me), never saying why
+  const connect = !isBlocked && profile.canConnect !== false;
   const presence = presenceMap?.get(person.id ?? "");
 
   return (
@@ -102,9 +105,9 @@ export function ProfilePage() {
         {/* Actions get their own line on phones, so the name keeps its width. */}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
-          {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
-          {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
-          {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
+          {!isMe && person.id && person.active && connect && <FollowButton userId={person.id} name={name} />}
+          {!isMe && person.id && person.active && connect && <FriendButton userId={person.id} name={name} />}
+          {!isMe && person.id && person.active && connect && <MessageButton userId={person.id} />}
           {!isMe && person.id && (isBlocked
             ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
                 onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toastError(e, "unblock them"),
