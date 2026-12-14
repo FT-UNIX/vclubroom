@@ -1,5 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -11,24 +10,27 @@ import { notSentLine } from "./emailConfirmation";
 import { useMe } from "./useMe";
 
 /**
- * /confirm-email?token= (#1338, AE-1): the link in "Confirm your Clubroom email". The page sends the token itself,
- * so a mail client's link scanner (a GET) can't confirm an address on its own. Works logged out. Copy: design lead.
+ * /confirm-email?token= (#1338, AE-1): the link in "Confirm your Clubroom email". Opening it only reads what the link
+ * would confirm (GET, which never writes); the address is confirmed when the person presses Confirm. So a mail
+ * scanner that opens and renders links can't use one up (#1338's security review). Works logged out. Copy: design lead.
  */
 export function ConfirmEmailPage() {
   usePageTitle("Confirm your email");
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
   const { data: me } = useMe();
+  const preview = useQuery({
+    queryKey: ["email-confirmation", token],
+    queryFn: async () => (await api.GET("/api/public/email-confirmation", { params: { query: { token } } })).data,
+    enabled: !!token,
+    retry: false,
+  });
   const confirm = useMutation({
     mutationFn: async () => (await api.POST("/api/public/email-confirmation", { body: { token } })).data,
   });
   const resend = useMutation({ mutationFn: async () => { await api.POST("/api/me/email/confirmation"); } });
-  const sent = useRef(false);
-  useEffect(() => {
-    if (token && !sent.current) { sent.current = true; confirm.mutate(); }
-  }, [token, confirm]);
-
-  const code = confirm.error instanceof ApiError ? confirm.error.code : undefined;
+  const failure = confirm.error ?? preview.error;
+  const code = failure instanceof ApiError ? failure.code : undefined;
   const onward = me
     ? <Link to="/" className={buttonVariants()}>{me.adminSetup ? "Continue setting up" : "Continue"}</Link>
     : <Link to="/login" className={buttonVariants()}>Log in</Link>;
@@ -52,7 +54,7 @@ export function ConfirmEmailPage() {
     title = "This link doesn't work.";
     line = "Use the latest email we sent, or send a new link.";
     action = newLink;
-  } else if (confirm.isPending || confirm.isIdle) {
+  } else if (preview.isPending) {
     return <div className="mx-auto max-w-md py-10"><Skeleton className="h-32" /></div>;
   } else if (confirm.isSuccess) {
     title = `Email confirmed. Clubroom mail now goes to ${confirm.data?.email ?? "your address"}.`;
@@ -66,6 +68,18 @@ export function ConfirmEmailPage() {
     title = "This link has expired.";
     line = "Links work for 24 hours.";
     action = newLink;
+  } else if (preview.isSuccess && !confirm.isError) {
+    // design lead (account-emails.md): the server masks the address (first letter, •••, the full domain)
+    const { email, handle } = preview.data ?? {};
+    title = "Confirm your email";
+    line = email && handle ? `Confirm ${email} for @${handle}?` : null;
+    action = (
+      <Button busy={confirm.isPending} onClick={() => confirm.mutate()}>{confirm.isPending ? "Confirming…" : "Confirm email"}</Button>
+    );
+  } else if (preview.isError && !code) {
+    title = "Couldn't load this link.";
+    line = "Try again in a few minutes.";
+    action = <Button onClick={() => void preview.refetch()}>Try again</Button>;
   } else {
     title = "Couldn't confirm your email.";
     line = "Try again in a few minutes.";

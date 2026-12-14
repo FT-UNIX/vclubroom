@@ -4649,7 +4649,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description What the link would confirm, without using it (#1338). Hand-written until the backend's snapshot. */
+        get: operations["previewEmailConfirmation"];
         put?: never;
         /** @description Confirm an email address with the link's token. */
         post: operations["confirmEmail"];
@@ -6793,6 +6794,11 @@ export interface components {
         };
         EmailConfirmationResponse: {
             email?: string;
+        };
+        /** @description Hand-written until the backend's snapshot (#1338): the address with its domain left out, and the handle without @. */
+        EmailConfirmationPreview: {
+            email?: string;
+            handle?: string;
         };
     };
     responses: never;
@@ -14032,6 +14038,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EmailConfirmationResponse"];
+                };
+            };
+        };
+    };
+    previewEmailConfirmation: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailConfirmationPreview"];
                 };
             };
         };
