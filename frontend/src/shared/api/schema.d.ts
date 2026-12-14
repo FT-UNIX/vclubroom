@@ -5028,6 +5028,8 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+            /** @description #1603 (hand-written until the backend's snapshot): "Clubroom setup" for the nil actor; null for people, looked up as before */
+            actorLabel?: string | null;
         };
         AuditPage: {
             items?: components["schemas"]["AuditEntry"][];

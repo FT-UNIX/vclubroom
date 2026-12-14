@@ -75,7 +75,7 @@ describe("UsersPage", () => {
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Make admin" }));
     const making = await screen.findByRole("dialog");
     expect(within(making).getByText("Admins can see and change everything in Admin. Everything they do is logged with their name. "
-      + "Nina will be logged out everywhere and asked to turn on two-factor login.")).toBeTruthy();                // AD-1
+      + "Nina will be logged out everywhere and asked to turn on two-factor login. Other admins are told, with your reason.")).toBeTruthy();   // AD-1, IP-5
     fireEvent.click(within(making).getByRole("button", { name: "Make admin" }));
     expect(await within(making).findByText("Add a reason. It goes in the audit log.")).toBeTruthy();
     expect(api.PATCH).not.toHaveBeenCalled();
@@ -112,12 +112,12 @@ describe("UsersPage", () => {
     renderPage([...users, rui]);
     fireEvent.click(within(await row("Rui Costa")).getByRole("button", { name: "Remove admin" }));
     const removing = await screen.findByRole("dialog");
-    expect(within(removing).getByText("They're logged out everywhere. They'll still be a member of Clubroom. Other admins are told.")).toBeTruthy();
+    expect(within(removing).getByText("They're logged out everywhere. They'll still be a member of Clubroom. Other admins are told, with your reason.")).toBeTruthy();
     fireEvent.click(within(removing).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(within(await row("Rui Costa")).getByRole("button", { name: "Disable" }));
     const disabling = await screen.findByRole("dialog");
-    expect(within(disabling).getByText(/their admin rights are removed too\. If you enable the account again, they come back as a member/)).toBeTruthy();
+    expect(within(disabling).getByText(/their admin rights are removed too\. If you enable the account again, they come back as a member.*Their clubs and posts stay\. Other admins are told, with your reason\.$/)).toBeTruthy();
   });
 
   it("offers a disabled account only Enable, and tells an ex-admin's rights don't come back (AF-10)", async () => {
