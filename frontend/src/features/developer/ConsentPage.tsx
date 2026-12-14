@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { PAGE_TITLES } from "@/shared/lib/pageTitles";
 import { useSearchParams } from "@/shared/navigation";
 import { loadPage } from "@/shared/lib/loadPage";
 import { Button } from "@/shared/ui/button";
@@ -27,6 +29,7 @@ function hostOf(url: string): string {
  * what the app is for, E31-S01). Consent is remembered per app and set of scopes; it's asked again only for new ones.
  */
 export function ConsentPage() {
+  usePageTitle(PAGE_TITLES.consent);                              // PW-1 (#1613): the same title in both apps
   const [params] = useSearchParams();
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
