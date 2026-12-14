@@ -58,6 +58,11 @@ self.addEventListener("message", (event) => {
       "clearAppBadge" in self.navigator ? self.navigator.clearAppBadge().catch(() => undefined) : Promise.resolve(),
     ]));
   }
+  if (message.type === "clubroom:clear" && message.tag && message.prefix) {      // NM-7: friend:{userId}, all at once
+    event.waitUntil(self.registration.getNotifications()
+      .then((shown) => shown.filter((n) => (n.tag || "").startsWith(message.tag)).forEach((n) => n.close())));
+    return;
+  }
   if (message.type === "clubroom:clear" && message.tag) {
     event.waitUntil(self.registration.getNotifications({ tag: message.tag })
       .then((shown) => shown.forEach((notification) => notification.close())));

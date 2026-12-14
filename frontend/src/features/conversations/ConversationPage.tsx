@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, MessageSquareOffIcon } from "lucide-react";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@/shared/navigation";
 import { useMe } from "@/features/auth";
@@ -30,6 +31,7 @@ import { ErrorState } from "@/shared/ui/ErrorState";
  */
 export function ConversationPage() {
   const { id = "" } = useParams();
+  useClearPushTag(id ? `dm:${id}` : undefined);                // PN-1: the conversation's pushes go
   const conversationQuery = useConversation(id);
   const { data: conversation, error, isPending } = conversationQuery;
   const messages = useDirectMessages(id);

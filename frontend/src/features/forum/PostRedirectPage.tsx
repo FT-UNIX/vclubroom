@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useClearPushTag } from "@/shared/lib/useClearPushTag";
 import { LockIcon, SearchXIcon } from "lucide-react";
 import { Navigate, useParams, useSearchParams } from "@/shared/navigation";
 import { api } from "@/shared/api/client";
@@ -15,6 +16,7 @@ import { failedLoad } from "@/shared/ui/failedLoad";
  */
 export function PostRedirectPage() {
   const { postId = "" } = useParams();
+  useClearPushTag(postId ? `post:${postId}` : undefined);      // PN-1: the push that led here goes
   const [params] = useSearchParams();
   const comment = params.get("comment");
   const location = useQuery({
