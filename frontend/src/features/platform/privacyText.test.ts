@@ -13,6 +13,7 @@ describe("/privacy's text (#1593, U-304 A)", () => {
     expect(now).not.toContain("If you're in the Piscine");
     expect(now).not.toContain("Online status");
     expect(now).not.toContain("support@clubroom.ft-unix.club");
+    expect(now).toContain("**Server logs:** kept for up to 14 days");                   // P1593-1: always said
     expect(now).toContain("**Help & feedback requests:** kept until we delete them, at most 1 year after the request is closed.");
     expect(now).toContain("A \"Can't log in\" request's email address is also held for up to 2 days");   // the rest of the line stays
 

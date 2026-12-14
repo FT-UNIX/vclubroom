@@ -80,7 +80,8 @@ export const PRIVACY: readonly Section[] = [
            otherwise: "**Reports you send or that are about you:** kept until we delete them, at most 1 year after the report is handled." },
          "Content that was reported is kept with the report for 90 days after the report is handled, then cleared."),
       li("**Backups:** taken daily and kept for 30 days."),
-      li({ md: "**Server logs:** kept for up to 14 days, then deleted. They include IP addresses and the pages asked for, used only to keep Clubroom running and look into problems.", needs: ["PV-4"] }),
+      // P1593-1: always said (PV-4 is a deploy step, not a merge): the logs do hold IP addresses
+      li("**Server logs:** kept for up to 14 days, then deleted. They include IP addresses and the pages asked for, used only to keep Clubroom running and look into problems."),
     ],
   },
   {
